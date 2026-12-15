@@ -1,0 +1,11 @@
+two unequal sources in parallel
+V1 a 0 1
+V2 a 0 2
+R1 a 0 1
+.tran 1n 1u
+.control
+run
+meas tran vend find v(a) at=0.5u
+quit
+.endc
+.end

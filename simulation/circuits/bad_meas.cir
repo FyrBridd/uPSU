@@ -1,0 +1,10 @@
+measurement of a node that does not exist
+V1 a 0 1
+R1 a 0 1
+.tran 1n 1u
+.control
+run
+meas tran x avg v(nope) from=0 to=1u
+quit
+.endc
+.end

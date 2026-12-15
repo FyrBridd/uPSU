@@ -1,0 +1,10 @@
+placeholder test
+V1 a 0 @vin@
+R1 a 0 1
+.tran 1n 1u
+.control
+run
+meas tran vend find v(a) at=0.5u
+quit
+.endc
+.end

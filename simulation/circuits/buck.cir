@@ -1,0 +1,29 @@
+12 V to 5 V converter controlled by compiled C code
+.include @models@/adc.inc
+Vin in 0 12
+S1 in sw gate 0 swpower
+D1 0 sw dpower
+L1 sw out 22u ic=0
+C1 out esr 100u ic=0
+Resr esr 0 20m
+Iload out 0 PWL(0 0.5 10m 0.5 10.001m 1.5)
+.model swpower sw vt=0.5 vh=0.1 ron=10m roff=1e6
+.model dpower d is=1e-9 rs=10m n=1
+Xadc out strobe d0 d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11 adc12 ref=20
+Actrl [d0 d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11] [dgate dstrobe] null controller
+.model controller d_cosim simulation="@shim@" delay=1e-10
+Aout [dgate dstrobe] [gate strobe] tolevel
+.model tolevel dac_bridge(out_low=0 out_high=1 t_rise=10n t_fall=10n)
+.tran 50n 20m uic
+.control
+run
+meas tran vout_light avg v(out) from=9m to=10m
+meas tran vout_heavy avg v(out) from=19m to=20m
+meas tran duty avg v(gate) from=9m to=10m
+meas tran t1 when v(gate)=0.5 rise=1000
+meas tran t2 when v(gate)=0.5 rise=1100
+let period=(t2-t1)/100
+print period
+quit
+.endc
+.end

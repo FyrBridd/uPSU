@@ -1,0 +1,11 @@
+1 ms RC charged for 10 ms
+V1 a 0 PULSE(0 1 0 1n 1n 1 2)
+R1 a b 1k
+C1 b 0 1u
+.tran 10u 10m
+.control
+run
+meas tran vend find v(b) at=9.99m
+quit
+.endc
+.end
