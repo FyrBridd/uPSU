@@ -308,7 +308,7 @@ The modulation method is left to the builder. Suggested start: duty-cycle contro
 
 **Ripple filter.** The LT3081 rejects only about 20 dB at 200 kHz, and 10 to 15 dB near 400 kHz. MID ripple of 50 mV would therefore leave about 5 mV p-p and 1.4 mV RMS on the output, which fails section 3.1. A small damped filter between MID and the LT3081, about 1 µH and 22 µF, removes a further 30 dB *est.* The flyback loop senses MID before the filter.
 
-**MOSFETs.** Estimated stress before ringing is 49 V on the primary and 82 V on the secondary. Use parts rated 80–100 V and 120–150 V respectively, fully enhanced at the gate voltage actually supplied. The sim's BSC320N20NS3 must be replaced.
+**MOSFETs.** Estimated stress before ringing is 49 V on the primary and 82 V on the secondary. A trial with 2% leakage and a weak snubber rang to 108 V on the primary, so a proper clamp is required. Use parts rated 80–100 V and 120–150 V respectively, fully enhanced at the gate voltage actually supplied. The sim's BSC320N20NS3 must be replaced.
 
 ### 5.3 Planar transformer (T1)
 
@@ -415,9 +415,9 @@ Two tools are used. LTspice cannot run the control code, and other simulators ca
 
 Once the behavioural LT3081 is accepted, LTspice is needed only if the linear stage changes.
 
-**Running the control core.** ngspice starts the compiled C program through its `d_process` model. That interface carries digital signals only, so the ADC and the PWM timer are modelled in the netlist, with their real resolution and delay.
+**Running the control core.** ngspice loads the compiled C code as a shared library through its `d_cosim` model. That interface carries digital signals only, so the ADC is modelled in the netlist with its real resolution and delay. The C adapter models the PWM timer, because `d_cosim` lets it place each edge at an exact time.
 
-**First simulation task.** Close a simple voltage loop around a switching converter with a C program this way, and compare it with a hand calculation. ngspice's own example is a digital counter, so this must be proven before anything relies on it. If it fails, use QSPICE, which runs C++ blocks but is a Windows program. Only a thin adapter around the control core changes.
+**First simulation task.** Close a simple voltage loop around a switching converter with a C program this way, and compare it with a hand calculation. A trial on 2026-12-15 with ngspice 45.2 did this: a 200 kHz converter regulated at 5.00 V, and 20 ms of circuit time took about 9 s. If a later, larger model fails, use QSPICE, which runs C++ blocks but is a Windows program. Only a thin adapter around the control core changes.
 
 **Behavioural LT3081.** It must include the 50 µA SET current, dropout, current limit against voltage drop, current monitor, and output impedance. It is accepted when it matches the LTspice model within 10% on load step, dropout and short-circuit current, and the datasheet curves where the two disagree.
 
@@ -536,7 +536,7 @@ Part choices not named here, modulation method, loop tuning, transformer core an
 | LT3081 simulation model may misbehave at higher input voltages, as one user has reported | Check it against datasheet curves before relying on it |
 | IMON drifts too much, or is poor below 100 mA | Measured in stage 1, with a fallback footprint on the board |
 | A firmware fault raises the current limit | Accepted: limited by the LT3081 to about 2 A. The adjustable voltage trip still applies |
-| ngspice's C interface is unproven for a power converter | Proven by the first simulation task; QSPICE is the fallback |
+| ngspice becomes too slow or unstable with the whole channel | A trial converter worked. QSPICE is the fallback |
 | A main IC goes out of stock at JLCPCB | Stock checked before ordering, with a named alternative |
 | Three channels do not fit the enclosure | Stage 1 proves the 50 × 110 mm area and its temperature. The 220 mm long Hammond 1455T2201 is the next size up |
 | Relay and wiring resistance upsets current sharing | Measured in stage 1 with two boards; the trim corrects the steady error |
