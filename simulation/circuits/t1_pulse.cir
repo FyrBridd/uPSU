@@ -1,0 +1,16 @@
+T1 driven by a 20 V pulse: current ramp, then saturation
+.include @models@/t1.inc
+V1 a 0 PULSE(0 20 1u 10n 10n 12.5u 100u)
+Vi a p 0
+X1 p 0 s 0 t1
+Rl s 0 10k
+.tran 10n 14u uic
+.control
+run
+let ip=i(Vi)
+meas tran i_5us find ip at=6u
+meas tran i_10us find ip at=11u
+meas tran i_12us find ip at=13u
+quit
+.endc
+.end

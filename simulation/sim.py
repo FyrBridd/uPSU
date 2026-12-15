@@ -90,13 +90,15 @@ def run(circuit: str, shim: str | None, params: dict | None = None,
     """
     values = {"models": MODELS, **(params or {})}
     if shim:
-        values["shim"] = build_shim(shim)
+        values["shim"] = "./shim.so"  # ngspice may lower-case the path, so keep it short and local
     values.setdefault("script", " ".join(f'"{s}"' for s in script or ["none"]))
     netlist = _fill((CIRCUITS / f"{circuit}.cir").read_text(), values)
 
     work = pathlib.Path(tempfile.mkdtemp(prefix="sim-"))
     try:
         (work / "circuit.cir").write_text(netlist)
+        if shim:
+            (work / "shim.so").symlink_to(build_shim(shim))
         try:
             done = subprocess.run([NGSPICE, "-b", "circuit.cir"], cwd=work, text=True, timeout=timeout_s,
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, errors="replace",

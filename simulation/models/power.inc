@@ -1,0 +1,43 @@
+* Flyback power stage from the input connector to MID. The secondary return is
+* com; the rectifier is in that return, so its gate is referred to com.
+* gate, sr and bleed are 0/1 V drives referred to gndp and com respectively.
+* ipri: primary current, 1 V/A to gndp. vsw: secondary winding voltage, to com;
+* it equals 1.667 x VIN while the primary switch is on.
+.subckt power vin gndp mid com gate sr bleed ipri vsw vin0=20 mid0=0 cmid=330u
+* input capacitors
+Cin1 vin ci 100u ic={vin0}
+Rin1 ci gndp 30m
+Cin2 vin gndp 15u ic={vin0}
+* primary
+Vpri vin p1 0
+Xt1 p1 drain s1 mid t1
+S1 drain gndp gate gndp swpri
+Cdrain drain gndp 300p ic=0
+Dbody gndp drain dfet
+Hpri ipri gndp Vpri 1
+* primary clamp: 42 V transient suppressor from the drain to VIN
+Dcl drain cl dfast
+Dz cl czz dfast
+Vz czz vin 41
+* secondary
+S2 s1 com sr com swsec
+Dsr com s1 dfet
+Csr s1 com 200p ic=0
+Rsn s1 sn 68
+Csn sn com 680p ic=0
+Evsw vsw com s1 mid 1
+* MID capacitors and the switched bleed
+Cmid mid cm {cmid} ic={mid0}
+Rmid cm com 10m
+Ccer mid com 12u ic={mid0}
+S3 mid bl bleed com swbleed
+Rbleed bl com 47
+* barrier
+Ciso gndp com 100p ic=0
+Riso gndp com 1e9
+.model swpri sw vt=0.5 vh=0.2 ron=10m roff=1e6
+.model swsec sw vt=0.5 vh=0.2 ron=10m roff=1e6
+.model swbleed sw vt=0.5 vh=0.2 ron=0.1 roff=1e8
+.model dfet d is=1e-11 n=1.2 rs=8m
+.model dfast d is=1e-9 n=1 rs=0.1
+.ends

@@ -1,0 +1,41 @@
+Flyback at a fixed duty into a resistor
+.include @models@/options.inc
+.include @models@/source.inc
+.include @models@/t1.inc
+.include @models@/power.inc
+Xsrc in 0 source v=@vin@ ilim=20
+Viin in vin 0
+Xpow vin 0 mid com gate sr zero ipri vsw power vin0=@vin@ mid0=32
+Vzero zero com 0
+Rload mid lo {32/@iload@}
+Vload lo com 0
+Vtie tie 0 0
+Atie [tie] [dtie] toline
+.model toline adc_bridge(in_low=0.4 in_high=0.6)
+Actrl [dtie] [dgate dsr] null controller
+.model controller d_cosim simulation="@shim@" delay=1e-10 sim_args=["duty=@duty@"]
+Agate [dgate dsr] [gate srg] tolevel
+.model tolevel dac_bridge(out_low=0 out_high=1 t_rise=10n t_fall=10n)
+Esr sr com srg 0 1
+.tran 50n 15m uic
+.control
+run
+let vm=v(mid)-v(com)
+let pin=v(in)*i(Viin)
+let pout=vm*i(Vload)
+let vsec=v(xpow.s1)-v(com)
+let iin=i(Viin)
+meas tran vmid avg vm from=13m to=15m
+meas tran vds_pri_pk max v(xpow.drain) from=14.9m to=15m
+meas tran vds_sec_pk max vsec from=14.9m to=15m
+meas tran iin_min min iin from=14.9m to=15m
+meas tran ripple_mid pp vm from=14.98m to=15m
+meas tran ipri_pk max v(ipri) from=14.9m to=15m
+meas tran vsw_pk max v(vsw) from=14.9m to=15m
+meas tran pin_avg avg pin from=13m to=15m
+meas tran pout_avg avg pout from=13m to=15m
+let efficiency=pout_avg/pin_avg
+print efficiency
+quit
+.endc
+.end
