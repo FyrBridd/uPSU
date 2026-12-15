@@ -1,0 +1,102 @@
+#include "flyback.h"
+
+#include <math.h>
+
+#define TWO_PI 6.2831853f
+#define GAIN_UPDATE_CYCLES 20u
+#define CROSSOVER_HZ 2000.0f
+#define POLE_HZ 40000.0f
+#define ZERO_Q 1.4f          /* damping of the zero pair that cancels the LC resonance */
+#define I_MIN 0.008f         /* the linear stage always draws this */
+#define V_MIN 1.0f           /* keeps the gain formulas finite during start-up */
+#define DEAD_TIME_S 50e-9f
+#define SR_MARGIN 0.97f      /* rectifier turns off this far into its natural conduction time */
+
+static float clamp(float x, float lo, float hi)
+{
+    return x < lo ? lo : x > hi ? hi : x;
+}
+
+void fb_init(fb_t *fb, const fb_cfg_t *cfg)
+{
+    *fb = (fb_t){ .cfg = *cfg };
+}
+
+void fb_reset(fb_t *fb, float vmid)
+{
+    (void)vmid; /* feed-forward supplies the operating point, so state starts at zero */
+    fb->integral = fb->filt1 = fb->filt2 = 0.0f;
+    fb->continuous = false;
+    fb->cycle = 0;
+}
+
+/* Conduction is continuous when k = 2*L2/(R*T) exceeds (1-D)^2. */
+static float conduction_k(const fb_t *fb, float vmid, float iload)
+{
+    float l2 = fb->cfg.lp_h * fb->cfg.n_sp * fb->cfg.n_sp;
+    return 2.0f * l2 * iload / (vmid * fb->cfg.t_s);
+}
+
+static void update_gains(fb_t *fb, float vs, float vmid, float iload)
+{
+    const float c = fb->cfg.c_f;
+    const float l2 = fb->cfg.lp_h * fb->cfg.n_sp * fb->cfg.n_sp;
+    const float d = vmid / (vmid + vs), off = 1.0f - d, r = vmid / iload;
+    const float k = conduction_k(fb, vmid, iload);
+
+    /* 10% hysteresis, so the mode does not chatter at the boundary */
+    fb->continuous = k > off * off * (fb->continuous ? 0.9f : 1.1f);
+
+    float wc = TWO_PI * CROSSOVER_HZ;
+    if (fb->continuous) {
+        float rhp_zero = off * off * r / (d * l2);
+        if (wc > rhp_zero / 5.0f) wc = rhp_zero / 5.0f;
+        float w0 = off / sqrtf(l2 * c);
+        fb->ki = wc * off * off / vs;
+        fb->kp = fb->ki / (ZERO_Q * w0);
+        fb->kd = fb->ki / (w0 * w0);
+    } else {
+        float duty = sqrtf(k) * vmid / vs;
+        fb->ki = wc * duty / vmid;
+        fb->kp = fb->ki * r * c / 2.0f;
+        fb->kd = 0.0f;
+    }
+}
+
+fb_out_t fb_step(fb_t *fb, const fb_meas_t *m, float vmid_set, float inject)
+{
+    const fb_out_t none = { 0.0f, 0.0f, 0.0f };
+    const float t_s = fb->cfg.t_s, duty_max = fb->cfg.duty_max;
+    const float vs = m->vin * fb->cfg.n_sp;
+    if (!(vs > 0.0f) || !isfinite(vs + m->vmid + m->iload + vmid_set + inject)) return none;
+
+    const float target = fmaxf(vmid_set, V_MIN);
+    const float iload = fmaxf(m->iload, I_MIN);
+    if (fb->cycle++ % GAIN_UPDATE_CYCLES == 0) update_gains(fb, vs, target, iload);
+
+    /* feed-forward uses the target, not measured MID, which would add a loop */
+    const float d_ccm = target / (target + vs);
+    const float d_dcm = sqrtf(conduction_k(fb, target, iload)) * target / vs;
+    const float feed = fminf(d_ccm, d_dcm);
+
+    const float wp = TWO_PI * POLE_HZ, a = wp * t_s / (1.0f + wp * t_s);
+    const float error = vmid_set - m->vmid;
+    fb->filt1 += a * (error - fb->filt1);
+    fb->filt2 += a * (fb->filt1 - fb->filt2);
+
+    const float shaped = fb->kp * fb->filt2 + fb->kd * wp * (fb->filt1 - fb->filt2);
+    const float wanted = feed + fb->integral + shaped;
+    /* hold the integral while the duty is limited and the error pushes further */
+    if (!((wanted >= duty_max && fb->filt2 > 0.0f) || (wanted <= 0.0f && fb->filt2 < 0.0f)))
+        fb->integral = clamp(fb->integral + fb->ki * t_s * fb->filt2, -feed, duty_max - feed);
+
+    fb_out_t out;
+    out.duty_ctrl = clamp(feed + fb->integral + shaped, 0.0f, duty_max);
+    out.duty = clamp(out.duty_ctrl + inject, 0.0f, duty_max);
+    if (out.duty * t_s < fb->cfg.t_on_min_s) out.duty = 0.0f;
+
+    const float on = out.duty * t_s;
+    const float until_zero = on * vs / fmaxf(m->vmid, 0.1f) * SR_MARGIN;
+    out.sr_on_s = out.duty > 0.0f ? clamp(until_zero, 0.0f, t_s - on - 2.0f * DEAD_TIME_S) : 0.0f;
+    return out;
+}

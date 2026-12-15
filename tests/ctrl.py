@@ -1,0 +1,73 @@
+"""Builds the C control core and exposes it to Python tests."""
+import ctypes as C
+import functools
+
+import sim as _sim
+
+
+@functools.cache
+def lib():
+    path = _sim.compile_library("libctrl", sorted(_sim.CTRL.glob("*.c")), [_sim.CTRL])
+    so = C.CDLL(str(path))
+    so.budget_current.restype = C.c_float
+    so.budget_current.argtypes = [C.POINTER(Budget), C.c_float, C.c_float]
+    so.fb_init.argtypes = [C.c_void_p, C.POINTER(FbCfg)]
+    so.fb_reset.argtypes = [C.c_void_p, C.c_float]
+    so.fb_step.restype = FbOut
+    so.fb_step.argtypes = [C.c_void_p, C.POINTER(FbMeas), C.c_float, C.c_float]
+    so.lg_start.argtypes = [C.c_void_p, C.c_float, C.c_float, C.c_uint32, C.c_uint32, C.c_float]
+    so.lg_inject.restype = C.c_float
+    so.lg_inject.argtypes = [C.c_void_p]
+    so.lg_record.restype = C.c_bool
+    so.lg_record.argtypes = [C.c_void_p, C.c_float, C.c_float]
+    so.lg_result.restype = LgPoint
+    so.lg_result.argtypes = [C.c_void_p]
+    return so
+
+
+def _floats(*names):
+    return [(n, C.c_float) for n in names]
+
+
+class Budget(C.Structure):
+    _fields_ = _floats("source_w", "housekeeping_w", "efficiency", "headroom_v")
+
+
+class FbCfg(C.Structure):
+    _fields_ = _floats("lp_h", "n_sp", "c_f", "esr_ohm", "t_s", "duty_max", "t_on_min_s")
+
+
+class FbMeas(C.Structure):
+    _fields_ = _floats("vin", "vmid", "iload")
+
+
+class FbOut(C.Structure):
+    _fields_ = _floats("duty_ctrl", "duty", "sr_on_s")
+
+
+class LgPoint(C.Structure):
+    _fields_ = _floats("freq_hz", "gain", "phase_deg")
+
+
+def state():
+    """Storage for any of the core's state structures."""
+    return C.create_string_buffer(4096)
+
+
+def budget_current(source_w, housekeeping_w, efficiency, headroom_v, v_set, i_request):
+    b = Budget(source_w, housekeeping_w, efficiency, headroom_v)
+    return lib().budget_current(C.byref(b), v_set, i_request)
+
+
+DEFAULT_FB = dict(lp_h=20e-6, n_sp=1.6667, c_f=342e-6, esr_ohm=0.01, t_s=5e-6, duty_max=0.85, t_on_min_s=100e-9)
+
+
+class Flyback:
+    def __init__(self, vmid, **cfg):
+        self.s = state()
+        c = FbCfg(**{**DEFAULT_FB, **cfg})
+        lib().fb_init(self.s, C.byref(c))
+        lib().fb_reset(self.s, vmid)
+
+    def step(self, vin, vmid, iload, vmid_set, inject=0.0):
+        return lib().fb_step(self.s, C.byref(FbMeas(vin, vmid, iload)), vmid_set, inject)
