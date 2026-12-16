@@ -44,9 +44,9 @@ The clamp is the hottest small part. Use a package that can lose 1.5 W continuou
 
 | Part | Value |
 |---|---|
-| Ripple filter | 1 µH with 100 Ω across it; 22 µF ceramic; 47 µF in series with 0.2 Ω |
+| Ripple filter | 1 µH with 100 Ω across it; ceramic with 22 µF left at 32 V; 47 µF, also at 32 V, in series with 0.2 Ω |
 | Ballast | 50 mΩ |
-| Output capacitors | 4.7 µF ceramic at the LT3081; 27 µF, 30 mΩ polymer at the terminals |
+| Output capacitors | 4.7 µF ceramic at the LT3081, taken as 2.5 µF at 30 V; 27 µF, 30 mΩ polymer at the terminals |
 | SET pin | 4.7 nF to ground, after 1.5 kΩ from the pin |
 | Voltage loop | 56 kΩ and 10 kΩ divider; 560 pF and 36 kΩ feedback; Schottky diode to SET |
 | Current loop | IMON into 1 kΩ, amplified by 12.5; 10 nF and 500 Ω feedback from 10 kΩ; signal diode to SET |
@@ -65,7 +65,7 @@ The full circuit is in [`linear.inc`](../../simulation/models/linear.inc) and, f
 | Primary switch on too long | 4.6 µs | Each cycle |
 | Rectifier on too long, or its current at zero | 4.9 µs | Each cycle |
 
-The latching trips must act within 5 µs, including comparator, filter and latch. The simulation uses a 0.3 µs filter and a 0.5 µs latch. The adjustable threshold needs a 1 ms filter, so that it decays and trips if its signal stops.
+The latching trips must act within 5 µs, including comparator, filter and latch. Reset is a rising edge that acts for about 7 µs, and a fault that is present overrides it. The simulation uses a 0.3 µs filter and a 0.5 µs latch. The adjustable threshold needs a 1 ms filter, so that it decays and trips if its signal stops.
 
 ## What the simulation changed
 
@@ -77,8 +77,12 @@ These are corrected in the specification.
 | 4.7 nF on SET, a Schottky diode, and clamps on the loop amplifiers | The output hunted by ±0.24 V at light load, because the LT3081 cannot sink current |
 | 1.5 kΩ in series with the SET pin | A trip with voltage on the output would have exceeded the pin's ratings |
 | A third amplifier for IMON, and a faster current loop | A 1000 µF load charged at 0.7 A with a 1.0 A limit |
-| The controller holds the input above 95% of nominal | A weak source collapsed while MID recharged after a load step |
-| The primary controller measures the input too | The isolated side can read it only during long enough pulses |
+| The controller cuts its demand if the input suddenly falls by 5% | A weak source collapsed while MID recharged after a load step |
+| The primary controller must measure the input too | The isolated side can read it only during long enough pulses |
+| The low-input cut-off moves from 4.5 V to 4.3 V | The channel must work at 4.5 V, with ripple |
+| The trip reset acts only on its rising edge, and not while a fault is present | Faulty firmware could hold reset on and disable every latching trip |
+| The trip threshold starts again from the present setting at turn-on | After a higher setting, it could let the output turn on into a battery it should refuse |
+| The power budget includes the linear stage's own 8 mA | The smallest sources were slightly overdrawn. Available currents fall by 8 mA |
 
 ## For the owner to know
 
@@ -87,5 +91,9 @@ These are corrected in the specification.
 - Two channels in parallel take up to 100 ms to share evenly after a load change, because the trim moves only 5 mV every 10 ms. Meanwhile one channel can sit at its current limit. The output voltage stays within its limits throughout. A faster trim is a firmware change.
 
 ## Not covered
+
+- The primary controller's own input measurement, and its control of the gate driver, are not simulated.
+- The phase margins were measured through a finer MID reading (a 4 V range) than the real one (40 V), and with the input and power limits off. With the real range, the test signal at light load is too small to read.
+- Only a step from 0.75 to 1.5 A and back was simulated, not smaller or larger steps.
 
 Noise, accuracy, temperature, efficiency including core loss, and the housekeeping supply are measured on the prototype. LTspice can estimate the linear stage's noise: run `linear_noise.asc`.

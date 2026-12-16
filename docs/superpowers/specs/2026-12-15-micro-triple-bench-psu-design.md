@@ -104,13 +104,13 @@ Remote sense is left out of the first product. Load regulation is specified at t
 | When power is short | Available current falls; voltage does not | D |
 | Turn-on time to 30 V, no load | About 10 ms from 60 W, and 90 ms from 7.5 W, because MID's capacitors must charge first | P |
 
-Estimated current from one 30 V channel, other channels off. Assumes 5% input margin, 1.5 W of housekeeping, 2 V headroom, and 82% flyback efficiency at 5 V or 87% at higher voltages.
+Estimated current from one 30 V channel, other channels off. Assumes 5% input margin, 1.5 W of housekeeping, 2 V headroom, the linear stage's own 8 mA, and 82% flyback efficiency at 5 V or 87% at higher voltages.
 
 | Source | At 30 V | At 24 V |
 |---|---|---|
-| 5 V, 1.5 A (7.5 W) | 0.14 A | 0.18 A |
-| 5 V, 3 A (15 W) | 0.33 A | 0.40 A |
-| 9 V, 3 A (27 W) | 0.66 A | 0.81 A |
+| 5 V, 1.5 A (7.5 W) | 0.14 A | 0.17 A |
+| 5 V, 3 A (15 W) | 0.32 A | 0.39 A |
+| 9 V, 3 A (27 W) | 0.65 A | 0.80 A |
 | 15 V, 3 A (45 W) | 1.1 A | 1.4 A |
 | 20 V, 3 A (60 W) | 1.5 A | 1.5 A |
 
@@ -215,6 +215,7 @@ Each of these must work with the firmware stopped or wrong (P):
 - Primary peak current limit, every switching cycle.
 - Maximum on-time limit, so a gate signal stuck high cannot saturate the transformer.
 - Overvoltage trip on the flyback output.
+- Trip reset acts once, when its signal rises, and never while a fault is present. Firmware that holds reset on cannot disable the trips.
 - Fixed overvoltage trip on the channel output, at 33 V.
 - Adjustable overvoltage trip on the channel output, described below.
 - Outputs off when the isolated controller is unpowered, in reset or unprogrammed.
@@ -227,12 +228,12 @@ The LT3081's own current, safe-area and thermal limits add a further layer.
 |---|---|
 | Range | 1 to 33 V |
 | Default | Set voltage + 10% + 0.5 V, kept within the range, and following each change of setting |
-| Fixed option | The user can fix the trip. Voltage settings above it are then refused |
+| Fixed option | The user can fix the trip. Voltage settings less than 0.2 V below it are then refused |
 | Accuracy | ±(2% + 100 mV) |
 | Action | Within 5 µs: flyback stopped, LT3081 set to zero, fault latched |
 | Independence | The channel controller can read the threshold but cannot change it |
 
-When the set voltage is lowered, the threshold follows only after the output has fallen, to avoid false trips.
+When the set voltage is lowered, the threshold follows only after the output has fallen, to avoid false trips. When the output is turned on, the threshold starts at the value for the present setting, whatever is already on the output.
 
 **External voltage on the output.** A battery may be connected before the output is turned on. If it is above the trip threshold, the channel refuses to start. A channel that is off draws about 15 mA from a 12 V battery and 27 mA from 30 V.
 
@@ -302,7 +303,7 @@ Stage 1 is powered through 4 mm sockets from a bench supply. The USB-C ports, PD
 - The controller measures MID and OUT directly. Only gate pulses and digital data cross the barrier.
 - Loop gains adapt to input voltage, MID and load. The right-half-plane zero ranges from about 8 kHz (5 V in, 5 V 1.5 A out) to about 50 kHz (28 V in, full load) *est.*, so bandwidth is about 2 kHz at 5 V in and may be higher elsewhere.
 - The synchronous rectifier turns off before its current reverses. Energy must never be driven back into the USB input.
-- The controller limits its demand to what the source can give. It caps the duty according to the power budget, and cuts it further to stop the input falling below 95% of its nominal voltage. Without this, recharging MID after a load step can collapse a weak source.
+- The controller limits its demand to what the source can give. It caps the duty according to the power budget, and cuts it further if the input suddenly falls by more than 5%. Without this, recharging MID after a load step can collapse a weak source. The 5% is measured from the input's recent average, so that a source at 4.5 V, or a long cable, does not reduce the power. The input is never pulled below 85% of the contract voltage, or 4.4 V.
 - The controller reads the input voltage from the transformer winding while the primary switch is on. Pulses shorter than 600 ns are too noisy to read, so at light load it keeps the last value. A reading older than 1 ms must not hold the duty down, because without pulses there would never be a new one.
 - MID follows upward voltage steps before the LT3081's setpoint does, and downward steps after it.
 - A switched bleed discharges MID on downward steps. Otherwise, at no load, MID would take seconds to fall and the LT3081's current limit would be reduced until it did.
@@ -412,7 +413,7 @@ The channel controller keeps regulating if only the data link fails. It applies 
 3. The PC or the button turns the output on. MID soft-starts to the headroom voltage, then the output ramps.
 4. A hardware trip stops the flyback and latches. Clearing it needs a command from the PC, or a press of the button.
 
-If the input falls below 4.5 V, the channel controller cuts its power first, before the source disconnects. It cannot read the input at light load, so the primary controller also measures it directly and disables the gate driver.
+If the input falls below 4.3 V, the channel controller cuts its power first, before the source disconnects. The level is below 4.5 V because full voltage is needed down to there, with ripple. The controller cannot read the input at light load, so the primary controller also measures it directly and disables the gate driver.
 
 ## 6. Simulation
 
