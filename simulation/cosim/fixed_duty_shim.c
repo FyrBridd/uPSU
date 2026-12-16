@@ -1,4 +1,4 @@
-/* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+/* SPDX-FileCopyrightText: 2026 The μPSU contributors
  * SPDX-License-Identifier: GPL-3.0-or-later */
 /* Drives the power stage at a fixed duty, with no control loop.
  * Argument: "duty=0.49". Outputs: gate, rectifier gate. One unused input. */

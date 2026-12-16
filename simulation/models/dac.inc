@@ -1,4 +1,4 @@
-* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+* SPDX-FileCopyrightText: 2026 The μPSU contributors
 * SPDX-License-Identifier: GPL-3.0-or-later
 * Three DACs on one 16-bit bus. A latch pulse copies the bus to one output.
 * Bus pins and latches are 0/1 V. Outputs: a and b 0 to 5 V, c 0 to 34 V.

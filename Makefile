@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+# SPDX-FileCopyrightText: 2026 The μPSU contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 PYTEST = .venv/bin/pytest -q
 # Simulations at once. Each may use 2 GB, so raise this only with memory to spare.

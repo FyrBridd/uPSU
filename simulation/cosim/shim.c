@@ -1,4 +1,4 @@
-/* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+/* SPDX-FileCopyrightText: 2026 The μPSU contributors
  * SPDX-License-Identifier: GPL-3.0-or-later */
 /* Runs the C control core inside ngspice (d_cosim). It stands in for the
  * microcontroller's hardware: PWM timer, ADC timing, DACs and serial link.

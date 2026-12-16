@@ -1,5 +1,5 @@
 Two channels in parallel. Channel 2 reads 20 mV low and has 50 mOhm of lead.
-* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+* SPDX-FileCopyrightText: 2026 The μPSU contributors
 * SPDX-License-Identifier: GPL-3.0-or-later
 .include @models@/options.inc
 .include @models@/source.inc

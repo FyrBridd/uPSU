@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+# SPDX-FileCopyrightText: 2026 The μPSU contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Runs all the tests and writes the table in docs/results/stage1-simulation.md.
 

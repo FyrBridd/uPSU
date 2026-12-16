@@ -1,4 +1,4 @@
-* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+* SPDX-FileCopyrightText: 2026 The μPSU contributors
 * SPDX-License-Identifier: GPL-3.0-or-later
 * LTC2057HV zero-drift amplifier: 1.5 MHz, 0.45 V/us, output within the rails.
 .subckt ltc2057hv inp inn vp vn out

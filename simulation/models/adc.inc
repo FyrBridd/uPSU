@@ -1,4 +1,4 @@
-* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+* SPDX-FileCopyrightText: 2026 The μPSU contributors
 * SPDX-License-Identifier: GPL-3.0-or-later
 * Four sample-and-holds that share one 12-bit converter, as in a small
 * microcontroller. All four track while strobe is high and hold while it is low.

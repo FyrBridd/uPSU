@@ -1,4 +1,4 @@
-/* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+/* SPDX-FileCopyrightText: 2026 The μPSU contributors
  * SPDX-License-Identifier: GPL-3.0-or-later */
 /* Proof that C code can control a converter in ngspice: a 200 kHz buck.
  * Inputs: 12 ADC bits of the output voltage (20 V full scale).

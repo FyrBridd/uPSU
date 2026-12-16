@@ -1,4 +1,4 @@
-* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+* SPDX-FileCopyrightText: 2026 The μPSU contributors
 * SPDX-License-Identifier: GPL-3.0-or-later
 * One complete channel. gndp and com are the isolated input and output grounds.
 * The circuit must define the d_cosim model "chmodel", with "channel" among its

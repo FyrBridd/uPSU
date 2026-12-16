@@ -1,5 +1,5 @@
 Linear stage from an ideal MID, with ideal DACs
-* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+* SPDX-FileCopyrightText: 2026 The μPSU contributors
 * SPDX-License-Identifier: GPL-3.0-or-later
 .include @models@/lt3081.inc
 .include @models@/ltc2057.inc

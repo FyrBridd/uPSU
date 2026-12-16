@@ -1,4 +1,4 @@
-* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+* SPDX-FileCopyrightText: 2026 The μPSU contributors
 * SPDX-License-Identifier: GPL-3.0-or-later
 * Linear stage from MID to the output terminals.
 * dac_v: 1/6.6 of the output voltage. dac_i: 2.5 V/A, including the 8 mA sink.

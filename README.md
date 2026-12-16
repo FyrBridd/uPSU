@@ -54,4 +54,4 @@ You may build, change and sell this design. If you pass on or sell a changed ver
 
 The PC library, when it exists, will use the MIT licence, so that closed programs can control the supply.
 
-Each file names its licence at the top or in `REUSE.toml`. The exception is `25Vout ADP1071-2 Based Rail.asc`, an early study that is not yet licensed.
+Each file names its licence at the top or in `REUSE.toml`.

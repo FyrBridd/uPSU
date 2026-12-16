@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+# SPDX-FileCopyrightText: 2026 The μPSU contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Hardware trips: these must work with the firmware stopped or wrong."""
 import pytest

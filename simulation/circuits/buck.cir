@@ -1,5 +1,5 @@
 12 V to 5 V converter controlled by compiled C code
-* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+* SPDX-FileCopyrightText: 2026 The μPSU contributors
 * SPDX-License-Identifier: GPL-3.0-or-later
 .include @models@/adc.inc
 Vin in 0 12
