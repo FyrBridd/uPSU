@@ -4,6 +4,8 @@
 * On-time: V(s1,s2) = n * V(p1,p2).
 .subckt t1 p1 p2 s1 s2 Lm=20 Isat=10 Lsat=2 Llk=0.4u n=1.6667
 Llk p1 x {Llk} ic=0
+* winding loss at the 14 MHz ringing frequency; the ringing lasts about 5 cycles
+Rlk p1 x 150
 Bint 0 phi I=V(x,p2)
 Cphi phi 0 1u ic=0
 Rphi phi 0 1e9
