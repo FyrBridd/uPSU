@@ -3,7 +3,7 @@
 #include <math.h>
 
 #define SINK_A 0.008f
-#define VIN_MIN 4.5f
+#define VIN_MIN 4.3f           /* full voltage is needed from 4.5 V, so allow for ripple and dips */
 #define LOW_VIN_STEPS 2
 #define MID_MIN 1.6f
 #define MID_MAX 32.5f
@@ -34,7 +34,7 @@ void ch_enable(ch_t *ch, bool on)
     if (ch->state == CH_FAULT) return;
     if (on && !ch->on) {
         ch->state = CH_STARTING;
-        ch->start_steps = 0;
+        ch->start_steps = ch->low_vin_steps = 0;
     }
     if (!on) ch->state = CH_OFF;
     ch->on = on;
@@ -100,7 +100,7 @@ ch_out_t ch_step(ch_t *ch, const ch_meas_t *m)
     const bool running = ch->state == CH_STARTING || ch->state == CH_ON;
     const bool checked = ch->state == CH_ON || ch->start_steps >= RESET_STEPS + CHECK_STEPS;
     if (running) {
-        ch->low_vin_steps = m->vin < VIN_MIN ? ch->low_vin_steps + 1 : 0;
+        if (m->vin_fresh) ch->low_vin_steps = m->vin < VIN_MIN ? ch->low_vin_steps + 1 : 0;
         if (!isfinite(m->vin + m->vmid + m->vout + m->iout)) fault(ch);
         else if (m->tripped && checked) fault(ch);
         else if (ch->low_vin_steps >= LOW_VIN_STEPS) fault(ch);

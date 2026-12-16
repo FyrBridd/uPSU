@@ -13,6 +13,7 @@ class Bench:
         self.ch = Channel()
         self.vmid, self.vout, self.iout = 0.0, battery, 0.0
         self.load, self.battery, self.vin, self.tripped = load_ohm, battery, vin, False
+        self.vin_read, self.gate = vin, False  # VIN can only be read while the gate runs
         self.trace = []
 
     def set(self, v, i=1.5, available=1.5):
@@ -25,7 +26,10 @@ class Bench:
 
     def run(self, ms):
         for _ in range(round(ms * 1e-3 / STEP)):
-            o = self.ch.step(self.vin, self.vmid, self.vout, self.iout, self.tripped)
+            if self.gate:
+                self.vin_read = self.vin
+            o = self.ch.step(self.vin_read, self.vmid, self.vout, self.iout, self.tripped, vin_fresh=self.gate)
+            self.gate = o.gate_enable
             if o.gate_enable and o.vmid_set > self.vmid:
                 self.vmid = o.vmid_set
             else:  # bleed or light load
@@ -116,13 +120,35 @@ def test_minimum_load_is_added_to_the_limit():
 
 def test_low_input_stops_gate():
     b = running(5)
-    b.vin = 4.3
-    assert not b.run(.2).gate_enable
+    b.vin = 4.2
+    assert not b.run(.5).gate_enable
+
+
+def test_works_at_the_lowest_input():
+    b = running(5, vin=4.5)
+    b.vin = 4.4  # ripple, or a short dip
+    assert b.run(5).state == CH_ON
+
+
+def test_restarts_after_the_input_recovers():
+    """With the gate off there are no new VIN readings, and the last one was low."""
+    b = running(5)
+    b.vin = 4.2
+    assert b.run(1).state == CH_FAULT
+    b.vin = 5
+    b.ch.clear_fault()
+    assert b.on().run(40).state == CH_ON
+
+
+def test_old_input_reading_is_counted_once():
+    b = running(5)
+    for _ in range(20):
+        assert b.ch.step(4.2, b.vmid, b.vout, 0, False, vin_fresh=False).state == CH_ON
 
 
 def test_one_low_input_reading_is_ignored():
     b = running(5)
-    b.vin = 4.3
+    b.vin = 4.2
     b.run(.05)
     b.vin = 5
     assert b.run(1).gate_enable

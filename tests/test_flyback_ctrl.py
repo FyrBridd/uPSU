@@ -105,8 +105,9 @@ def test_large_error_at_light_load_asks_for_no_more_than_the_source_gives():
 class WeakSource:
     """Averaged converter on a source that gives no more than its current limit."""
 
-    def __init__(self, v, limit, vmid, hold):
-        self.fb = Flyback(vmid).limits(100, hold)
+    def __init__(self, v, limit, vmid, lowest=None, ohms=.03):
+        self.fb = Flyback(vmid).limits(100, .85 * v if lowest is None else lowest)
+        self.ohms = ohms
         self.v, self.limit, self.vin, self.set = v, limit, v, vmid
         self.il, self.vmid, self.low = 0.0, vmid, v
 
@@ -121,7 +122,7 @@ class WeakSource:
                 rise = part * self.vin * 1.6667 - (1 - part) * self.vmid - .3 * self.il
                 self.il = max(self.il + rise * T / sub / l2, 0)
                 i_in = part * self.il * 1.6667
-                source = (self.v - self.vin) / .03
+                source = (self.v - self.vin) / self.ohms
                 if source > self.limit:
                     source = self.limit
                 self.vin = max(self.vin + (max(source, 0) - i_in) * T / sub / 115e-6, .1)
@@ -133,17 +134,35 @@ class WeakSource:
 @pytest.mark.parametrize("v,limit,iload", [(5, 3, .295), (9, 3, .59), (20, 3, 1.35)])
 def test_load_step_does_not_collapse_a_weak_source(v, limit, iload):
     """The load needs 90% of what the source can give, but recharging MID would take more."""
-    s = WeakSource(v, limit, 32, hold=.94 * v).run(.008, 3).run(iload, 20)
+    s = WeakSource(v, limit, 32).run(.008, 3).run(iload, 20)
     assert s.low >= .90 * v
     assert s.vmid == pytest.approx(32, abs=.15)
 
 
 @pytest.mark.parametrize("v,limit,iload", [(5, 1.5, .295), (9, 3, 1.2), (20, 3, 2.4)])
 def test_source_limit_holds_the_input_up_under_overload(v, limit, iload):
-    s = WeakSource(v, limit, 32, hold=.94 * v).run(.008, 3).run(iload, 4)
+    s = WeakSource(v, limit, 32).run(.008, 3).run(iload, 4)
     assert s.low >= .90 * v and s.vmid > 20  # still delivering power
     seen = [s.run(iload, .05).vin for _ in range(40)]
     assert max(seen) - min(seen) <= .01 * v and seen[-1] == pytest.approx(.94 * v, rel=.01)
+
+
+@pytest.mark.parametrize("v,ohms", [(4.6, .03), (5, .25)])
+def test_full_voltage_from_a_low_input(v, ohms):
+    """A 5 V source at the bottom of its range, or at the end of a long cable. Holding
+    VIN at a fixed 95% of 5 V would cut the power and let the output fall."""
+    s = WeakSource(v, 3, 32, lowest=4.4, ohms=ohms).run(.008, 3).run(.14, 60)
+    assert s.vin < 4.75 and s.vmid == pytest.approx(32, abs=.15)
+
+
+def test_sustained_overload_does_not_drag_the_input_down():
+    s = WeakSource(20, 1, 32).run(.008, 3).run(2.4, 400)
+    assert s.vin >= .84 * 20
+
+
+def test_old_low_reading_does_not_delay_a_restart():
+    fb = Flyback(5).limits(1, 4.4)
+    assert fb.step(4.2, 5, .1, 5, vin_fresh=False).duty > 0
 
 
 def test_one_bad_input_reading_does_not_stop_the_converter():
@@ -162,6 +181,6 @@ def test_one_bad_input_reading_does_not_stop_the_converter():
 
 
 def test_input_hold_has_no_effect_on_a_strong_source():
-    a = WeakSource(20, 99, 32, hold=0).run(.008, 2).run(1.5, 2)
-    b = WeakSource(20, 99, 32, hold=18.8).run(.008, 2).run(1.5, 2)
+    a = WeakSource(20, 99, 32, lowest=0).run(.008, 2).run(1.5, 2)
+    b = WeakSource(20, 99, 32).run(.008, 2).run(1.5, 2)
     assert b.vmid == pytest.approx(a.vmid, abs=.02)

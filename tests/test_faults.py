@@ -12,9 +12,9 @@ LOAD_ON = f"0 0 {READY - 4}m 0 {READY - 3.9}m 1"
 FULL_LOAD = switch("load", 21, f"PWL({LOAD_ON})")
 
 
-def fault(command, v=30, at=READY, stop=5, then=(), load=FULL_LOAD, measures=""):
-    """Runs at v and 1.5 A, gives the fault command at a time in ms, then runs for stop more ms."""
-    script = [*start(v, 1.5), (at, command), *((at + 4, c) for c in then)]
+def fault(commands, v=30, at=READY, stop=5, then=(), load=FULL_LOAD, measures=""):
+    """Runs at v and 1.5 A, gives the fault commands at a time in ms, then runs for stop more ms."""
+    script = [*start(v, 1.5), *((at, c) for c in commands.split()), *((at + 4, c) for c in then)]
     return channel(script, at + stop, load, f"""
 meas tran before avg v(out) from={at - 1}m to={at}m
 meas tran vout_pk max v(out) from={at}m to={at + stop}m
@@ -34,6 +34,12 @@ def test_firmware_forces_wrong_voltage():
     assert r.meas["vout_end"] < .5 and tripped(r)
 
 
+def test_wrong_voltage_with_the_trip_reset_held():
+    """The firmware also holds its trip reset output high."""
+    r = fault("reset_high force=30", v=3.3, at=10, load="Rl lx 0 10")
+    assert 4.0 <= r.meas["vout_pk"] <= 4.63 and r.meas["vout_end"] < .5
+
+
 def test_firmware_freezes_then_load_removed():
     """Full load, and the duty stays as it was when the load goes."""
     t = READY + 1
@@ -44,7 +50,8 @@ def test_firmware_freezes_then_load_removed():
 
 @pytest.mark.parametrize("command", ["gate_high", "sr_high"])
 def test_stuck_drive(command):
-    r = fault(command)
+    """The firmware stops at full load with one drive high."""
+    r = fault("freeze " + command)
     assert r.meas["before"] == pytest.approx(30, abs=.05)
     assert r.meas["ipri_pk"] <= 10 and r.meas["isr_rev"] <= 1 and r.meas["vds_pk"] <= 80
 

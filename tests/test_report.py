@@ -1,3 +1,6 @@
+import subprocess
+import sys
+
 import pytest
 
 import report
@@ -5,6 +8,7 @@ import report
 JUNIT = """<testsuites><testsuite>
 <testcase classname="tests.test_channel" name="test_load_step">
  <properties><property name="dev" value="0.088"/><property name="t_15mv" value="2e-05"/></properties></testcase>
+<testcase classname="tests.test_linear" name="test_load_step"><failure message="x">x</failure></testcase>
 <testcase classname="tests.test_mid_loop" name="test_phase_margin[20-5-max]">
  <properties><property name="phase_margin" value="61.5"/></properties></testcase>
 <testcase classname="tests.test_mid_loop" name="test_phase_margin[28-5-max]">
@@ -21,40 +25,61 @@ def results(tmp_path):
     return report.read(tmp_path / "j.xml")
 
 
-def row(results, test, key, *limit, scale=1):
-    return report.evaluate(report.Row("Case", "what", test, key, *limit, "mV", scale), results)
+def row(results, test, key, *limit, scale=1, cases=1):
+    return report.evaluate(report.Row("Case", "what", test, key, *limit, "mV", scale, cases), results)
 
 
 def test_margin_below_an_upper_limit(results):
-    r = row(results, "test_load_step", "dev", "<=", .1, scale=1e3)
+    r = row(results, "test_channel.test_load_step", "dev", "<=", .1, scale=1e3)
     assert r.passed and r.result == "88" and r.limit == "≤ 100" and r.margin == "12"
 
 
 def test_worst_parameter_is_reported(results):
-    r = row(results, "test_phase_margin", "phase_margin", ">=", 45)
+    r = row(results, "test_mid_loop.test_phase_margin", "phase_margin", ">=", 45, cases=2)
     assert r.passed and r.result == "52" and r.margin == "7"
 
 
 def test_range_limit(results):
-    assert row(results, "test_load_step", "dev", "in", (.08, .12)).passed
-    assert not row(results, "test_load_step", "dev", "in", (.09, .12)).passed
+    assert row(results, "test_channel.test_load_step", "dev", "in", (.08, .12)).passed
+    assert not row(results, "test_channel.test_load_step", "dev", "in", (.09, .12)).passed
 
 
 def test_result_outside_the_limit_fails(results):
-    assert not row(results, "test_load_step", "dev", "<=", .08).passed
+    assert not row(results, "test_channel.test_load_step", "dev", "<=", .08).passed
 
 
 def test_failed_test_fails_whatever_the_value(results):
-    assert not row(results, "test_stuck_drive", "ipri_pk", "<=", 10).passed
+    assert not row(results, "test_faults.test_stuck_drive", "ipri_pk", "<=", 10).passed
 
 
 def test_skipped_or_missing_test_is_not_a_pass(results):
-    for test in ("test_matches_ltspice", "test_that_does_not_exist"):
+    for test in ("test_linear.test_matches_ltspice", "test_linear.test_that_does_not_exist"):
         r = row(results, test, "isc", "<=", 10)
         assert not r.passed and r.result == "not run"
 
 
-def test_every_row_names_a_real_test():
-    text = "".join(p.read_text() for p in (report.ROOT / "tests").glob("test_*.py"))
+def test_same_name_in_two_files_is_kept_apart(results):
+    assert row(results, "test_channel.test_load_step", "dev", "<=", .1).passed
+    assert not row(results, "test_linear.test_load_step", "dev", "<=", .1).passed
+
+
+def test_incomplete_run_is_not_a_pass(results):
+    r = row(results, "test_mid_loop.test_phase_margin", "phase_margin", ">=", 45, cases=38)
+    assert not r.passed and r.result == "not run"
+
+
+def test_every_row_matches_real_tests():
+    out = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "tests"], cwd=report.ROOT, capture_output=True, text=True).stdout
+    names = [line.replace(".py::", ".").removeprefix("tests/") for line in out.splitlines() if "::" in line]
     for r in report.ROWS:
-        assert f"def {r.test.split('[')[0]}(" in text, r.test
+        assert sum(report.matches(r, n) for n in names) == r.cases, r.test
+
+
+def test_crashed_run_does_not_publish_an_older_one(tmp_path, monkeypatch):
+    old = tmp_path / "results.xml"
+    old.write_text(JUNIT)
+    monkeypatch.setattr(report, "JUNIT", old)
+    monkeypatch.setattr(report.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 2))
+    with pytest.raises(SystemExit):
+        report.run_tests()
+    assert not old.exists()

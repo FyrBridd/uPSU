@@ -65,6 +65,16 @@ def test_reset_cannot_hide_a_fault_that_is_still_there():
     assert m["tripped"] > .9
 
 
+def test_stuck_reset_does_not_disable_the_trips():
+    """The firmware drives reset, so it must not be able to hold the trips off."""
+    m = trips("""
+meas tran gate_before avg v(gate_out) from=100u to=200u
+meas tran tripped min v(tripped) from=210u to=400u
+meas tran gate_after max v(gate_out) from=210u to=400u""",
+              out="PWL(0 3.3 200u 3.3 201u 5 300u 5 301u 0)", reset="1")
+    assert m["gate_before"] > .4 and m["tripped"] > .9 and m["gate_after"] < .1
+
+
 def test_peak_current_limit():
     """Each cycle, and not latched."""
     ramp = "PULSE(0 20 1u 4u 10n 1n 5u)"  # 5 A/us

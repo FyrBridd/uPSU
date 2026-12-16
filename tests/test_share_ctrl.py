@@ -65,3 +65,13 @@ def test_bad_reading_changes_nothing():
     p = Pair().step(20)
     before = p.v1, p.v2
     assert p.s.step(float("nan"), 1.0, 12, 12) == before
+
+
+def test_trim_waits_while_both_channels_are_at_their_limit():
+    """An overload pulls the output down. Raising the settings meanwhile would give
+    too much voltage when it ends."""
+    p = Pair(load=.5, v_set=1.0).step(50)
+    before = p.v1, p.v2
+    for _ in range(100):
+        after = p.s.step(1.5, 1.5, 1.0, 0.4, overload=True)
+    assert after == before

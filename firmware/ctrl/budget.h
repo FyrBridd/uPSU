@@ -7,6 +7,7 @@ typedef struct {
     float housekeeping_w; /* power used before any reaches the output */
     float efficiency;     /* flyback efficiency, 0 to 1 */
     float headroom_v;     /* MID above OUT */
+    float min_load_a;     /* the linear stage's own load, also taken from MID */
 } budget_t;
 
 /* Current limit to apply at v_set: i_request, or less if the source is weak.

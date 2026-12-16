@@ -30,10 +30,10 @@ def lib():
     so.ch_step.restype = ChOut
     so.ch_step.argtypes = [C.c_void_p, C.POINTER(ChMeas)]
     so.share_init.argtypes = [C.c_void_p]
-    so.share_step.argtypes = [C.c_void_p, *[C.c_float] * 4, *[C.POINTER(C.c_float)] * 2]
-    so.trip_target.restype = so.trip_update.restype = C.c_float
+    so.share_step.argtypes = [C.c_void_p, *[C.c_float] * 4, C.c_bool, *[C.POINTER(C.c_float)] * 2]
+    so.trip_target.restype = so.trip_update.restype = so.trip_start.restype = C.c_float
     so.trip_allows.restype = C.c_bool
-    so.trip_target.argtypes = so.trip_allows.argtypes = [C.POINTER(TripState), C.c_float]
+    so.trip_target.argtypes = so.trip_allows.argtypes = so.trip_start.argtypes = [C.POINTER(TripState), C.c_float]
     so.trip_update.argtypes = [C.POINTER(TripState), C.c_float, C.c_float]
     return so
 
@@ -43,7 +43,7 @@ def _floats(*names):
 
 
 class Budget(C.Structure):
-    _fields_ = _floats("source_w", "housekeeping_w", "efficiency", "headroom_v")
+    _fields_ = _floats("source_w", "housekeeping_w", "efficiency", "headroom_v", "min_load_a")
 
 
 class FbCfg(C.Structure):
@@ -76,6 +76,9 @@ class Trip:
     def allows(self, v_set):
         return lib().trip_allows(C.byref(self.s), v_set)
 
+    def start(self, v_set):
+        return lib().trip_start(C.byref(self.s), v_set)
+
     def update(self, v_set, v_out):
         return lib().trip_update(C.byref(self.s), v_set, v_out)
 
@@ -84,7 +87,7 @@ CH_OFF, CH_STARTING, CH_ON, CH_FAULT = range(4)
 
 
 class ChMeas(C.Structure):
-    _fields_ = [*_floats("vin", "vmid", "vout", "iout"), ("tripped", C.c_bool)]
+    _fields_ = [*_floats("vin", "vmid", "vout", "iout"), ("tripped", C.c_bool), ("vin_fresh", C.c_bool)]
 
 
 class ChOut(C.Structure):
@@ -106,8 +109,8 @@ class Channel:
     def clear_fault(self):
         lib().ch_clear_fault(self.s)
 
-    def step(self, vin, vmid, vout, iout, tripped):
-        return lib().ch_step(self.s, C.byref(ChMeas(vin, vmid, vout, iout, tripped)))
+    def step(self, vin, vmid, vout, iout, tripped, vin_fresh=True):
+        return lib().ch_step(self.s, C.byref(ChMeas(vin, vmid, vout, iout, tripped, vin_fresh)))
 
 
 class Share:
@@ -115,9 +118,9 @@ class Share:
         self.s = state()
         lib().share_init(self.s)
 
-    def step(self, i1, i2, v_set, v_terminal):
+    def step(self, i1, i2, v_set, v_terminal, overload=False):
         v1, v2 = C.c_float(), C.c_float()
-        lib().share_step(self.s, i1, i2, v_set, v_terminal, C.byref(v1), C.byref(v2))
+        lib().share_step(self.s, i1, i2, v_set, v_terminal, overload, C.byref(v1), C.byref(v2))
         return v1.value, v2.value
 
 
@@ -127,7 +130,7 @@ def state():
 
 
 def budget_current(source_w, housekeeping_w, efficiency, headroom_v, v_set, i_request):
-    b = Budget(source_w, housekeeping_w, efficiency, headroom_v)
+    b = Budget(source_w, housekeeping_w, efficiency, headroom_v, .008)
     return lib().budget_current(C.byref(b), v_set, i_request)
 
 

@@ -8,10 +8,10 @@ CH_ON, CH_FAULT = 2, 3
 READY = 24  # ms: 5 ms for the threshold, then 30 V rises
 
 
-def channel(script, stop_ms, load, measures, vin=20, ilim=3, supply=None, mid0=0, watts=None):
-    """script times are in ms. mid0 starts MID charged, to shorten a run from a weak source."""
+def channel(script, stop_ms, load, measures, vin=20, ilim=3, supply=None, watts=None):
+    """script times are in ms. MID starts empty."""
     return sim.run("channel", "shim", dict(
-        vin=vin, supply=supply or f"Xsrc in 0 source v={vin} ilim={ilim}", watts=watts or vin * ilim, mid0=mid0,
+        vin=vin, supply=supply or f"Xsrc in 0 source v={vin} ilim={ilim}", watts=watts or vin * ilim,
         load=load, stop=f"{stop_ms}m", measures=measures), [f"{t}m:{c}" for t, c in script], timeout_s=3600)
 
 
@@ -29,41 +29,58 @@ def switch(name, ohms, control):
 
 
 @pytest.mark.parametrize("v,i,amps,ready", [
-    (5, 1.5, .144, 85), (5, 3, .327, 50), (9, 3, .657, READY), (15, 3, 1.12, READY), (20, 3, 1.5, READY)])
+    (5, 1.5, .136, 125), (5, 3, .319, 60), (9, 3, .649, 36), (15, 3, 1.11, READY), (20, 3, 1.5, READY)])
 def test_full_voltage_from_every_source(v, i, amps, ready):
     """The load takes 90% of the available current once 30 V is reached. A weak
     source needs longer (ready, ms) to charge MID to 32 V."""
     r = channel(start(30, 1.5), ready + 12, switch("load", 30 / (.9 * amps), f"PWL(0 0 {ready}m 0 {ready}.1m 1)"), f"""
 meas tran before avg v(out) from={ready - 1}m to={ready}m
 meas tran vout avg v(out) from={ready + 10}m to={ready + 12}m
-meas tran vin_min min v(vin) from={ready}m to={ready + 12}m
-meas tran i_load avg i(vout) from={ready + 10}m to={ready + 12}m""", vin=v, ilim=i, mid0=32)
+meas tran vin_min min v(vin)
+meas tran t_on when v(out)=29.9 rise=1
+meas tran i_load avg i(vout) from={ready + 10}m to={ready + 12}m""", vin=v, ilim=i)
     assert r.meas["before"] == pytest.approx(30, abs=.05)
     assert r.meas["vout"] == pytest.approx(30, abs=.05)
     assert r.meas["i_load"] == pytest.approx(.9 * amps, rel=.01)
     assert r.meas["vin_min"] >= 4.5 * v / 5 and not tripped(r)
 
 
+def test_full_voltage_through_a_long_cable():
+    """5 V, 1.5 A through 0.25 Ohm. The input sits near 4.6 V at full power."""
+    r = channel(start(30, 1.5), 140, switch("load", 30 / (.9 * .136), "PWL(0 0 125m 0 125.1m 1)"), """
+meas tran vout avg v(out) from=137m to=140m
+meas tran vin_end avg v(vin) from=137m to=140m
+meas tran vin_min min v(vin)""", vin=5, ilim=1.5, supply="Xsrc s 0 source v=5 ilim=1.6\nRcable s in 0.25")
+    assert r.meas["vin_end"] < 4.75  # 95% of 5 V
+    assert r.meas["vout"] == pytest.approx(30, abs=.05) and r.meas["vin_min"] >= 4.3 and not tripped(r)
+
+
 def test_load_step():
-    """30 V, 0.75 to 1.5 A."""
+    """30 V, 0.75 to 1.5 A, and back 1.5 ms later."""
     t = READY
-    m = channel(start(30, 1.6), t + 3, "Rl lx 0 40\n" + switch("step", 40, f"PWL(0 0 {t}m 0 {t}.001m 1)"), f"""
+    m = channel(start(30, 1.6), t + 3, "Rl lx 0 40\n" + switch("step", 40, f"PWL(0 0 {t}m 0 {t}.001m 1 {t + 1}.5m 1 {t + 1}.501m 0)"), f"""
 meas tran before avg v(out) from={t - 1}m to={t}m
-meas tran low min v(out) from={t}m to={t + 3}m
-meas tran t_back when v(out)='before-0.015' rise=last
-let dev=before-low
+meas tran low min v(out) from={t}m to={t + 1}.5m
+meas tran high max v(out) from={t}m to={t + 1}.5m
+meas tran release_high max v(out) from={t + 1}.5m to={t + 3}m
+let off=abs(vo-before)
+meas tran t_back when off=0.015 fall=last from={t}m to={t + 1}.5m
+let dev=max(before-low,high-before)
+let dev_release=release_high-before
 let t_15mv=t_back-{t}m
 print dev
+print dev_release
 print t_15mv""").meas
     assert m["before"] == pytest.approx(30, abs=.01)
-    assert m["dev"] <= .100 and m["t_15mv"] <= 100e-6
+    assert m["dev"] <= .100 and 0 < m["t_15mv"] <= 100e-6
+    assert m["dev_release"] <= .100
 
 
 def test_fall_time():
     """30 to 0.5 V with no load."""
     t = READY
     r = channel([*start(30, 1.5), (t, "set=0.5/1.5")], t + 160, "Rl lx 0 1meg", f"""
-meas tran t_half when v(out)=0.6 fall=last
+meas tran t_half when v(out)=0.52 fall=1
 meas tran end avg v(out) from={t + 155}m to={t + 160}m
 meas tran vin_pk max v(vin) from={t}m to={t + 160}m
 let t_fall=t_half-{t}m
@@ -92,24 +109,24 @@ meas tran vin_min min v(vin)
 meas tran iin_avg avg i(viin) from=35m to=40m
 meas tran i_load avg i(vout) from=35m to=40m""", vin=5, ilim=1.5).meas
     assert m["vin_min"] >= 4.5 and m["iin_avg"] <= 1.5
-    assert m["i_load"] == pytest.approx(.144, abs=.01)
+    assert m["i_load"] == pytest.approx(.136, abs=.01)
 
 
 def test_low_input_shutdown():
     """The input falls from 5 to 4 V at full available load."""
     t = READY
     r = channel(start(5, 1.5), t + 14, "Rl lx 0 6", f"""
-meas tran t_4v4 when v(vin)=4.4 fall=1
+meas tran t_low when v(vin)=4.2 fall=1
 meas tran gate_after max v(xch.gatep) from={t + 12}m to={t + 14}m""",
                 vin=5, ilim=3, supply=f"Vsrc s 0 PWL(0 5 {t}m 5 {t + 10}m 4)\nRsrc s in 30m")
-    after = r.log["t"] > r.meas["t_4v4"] + 200e-6
+    after = r.log["t"] > r.meas["t_low"] + 200e-6
     assert r.meas["gate_after"] < .1 and np.all(r.log["duty"][after] == 0)
     assert np.any(r.log["duty"][r.log["t"] > t * 1e-3] > 0)  # it was running before
 
 
-def prebias(set_v):
+def prebias(script):
     """12 V behind 10 Ohm is connected before the output turns on. vout reads current out of the channel."""
-    r = channel(start(set_v, 1.5), 25, "Rb lx b 10\nVb b 0 12", """
+    r = channel(script, 25, "Rb lx b 10\nVb b 0 12", """
 meas tran i_off min i(vout) from=3m to=5m
 meas tran i_after min i(vout) from=6m to=25m
 meas tran vout avg v(out) from=20m to=25m""")
@@ -119,13 +136,14 @@ meas tran vout avg v(out) from=20m to=25m""")
 
 def test_prebiased_output():
     """Turning on does not pull the battery down."""
-    r = prebias(15)
+    r = prebias(start(15, 1.5))
     assert r.meas["i_after"] >= -.012 and not tripped(r)
     assert r.meas["vout"] == pytest.approx(15, abs=.05)
 
 
 def test_prebias_above_threshold_refuses_start():
-    r = prebias(5)
+    """Even after a higher setting, which the threshold would otherwise stay at."""
+    r = prebias([(0, "set=24/1.5"), (1, "set=5/1.5"), (1, "on")])
     assert np.all(r.log["duty"] == 0) and r.log["state"][-1] == CH_FAULT
     assert r.meas["i_after"] >= -.020
 

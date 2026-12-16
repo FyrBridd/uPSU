@@ -25,3 +25,5 @@ def pytest_collection_modifyitems(items):
     for item in items:
         if hasattr(item.module, "sim"):
             item.add_marker("sim")
+    # the slowest test goes first, so that it does not run alone at the end
+    items.sort(key=lambda item: item.name != "test_parallel_load_step")

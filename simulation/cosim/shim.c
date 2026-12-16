@@ -56,7 +56,8 @@ enum { VSW, VMID, VOUT, IMON, N_CH };
 #define SAMPLE_BEFORE_OFF 250e-9
 #define VIN_VALID_ON 600e-9   /* in shorter pulses, ringing spoils the VIN reading */
 #define VIN_PLAUSIBLE 3.0     /* a lower reading means that a hardware limit cut the pulse short */
-#define VIN_HOLD 0.95         /* of the source's nominal voltage */
+#define VIN_LOWEST 0.85       /* of the source's nominal voltage; the duty is cut to stay above it */
+#define VIN_LOWEST_V 4.4
 #define CONVERT 100e-9        /* per channel */
 #define DEAD 50e-9
 #define COMPUTE 4.5e-6        /* after the gate; results apply to the next cycle */
@@ -125,13 +126,14 @@ typedef struct shim {
     double vin_nominal;       /* negotiated with the source */
     double v_request, i_request, pass_on_at;
     bool setting_waits, on_waits;
+    bool vin_seen;            /* since the last channel step */
     /* parallel channels; the first one runs the trim */
     share_t share;
     double trim, sum_i, sum_vout;
     int n_sum;
     /* faults */
     double force_v;
-    bool frozen, gate_stuck, sr_stuck, threshold_stopped;
+    bool frozen, gate_stuck, sr_stuck, reset_stuck, threshold_stopped;
     command_t cmd[MAX_COMMANDS];
     int n_cmd, next_cmd;
     FILE *log;
@@ -146,7 +148,7 @@ static void set_output(shim_t *s, unsigned pin, bool high)
 {
     Digital_t value = { high ? ONE : ZERO, STRONG };
     if (s->out[pin] == high) return;
-    if ((pin == GATE && s->gate_stuck) || (pin == SR && s->sr_stuck)) return;
+    if ((pin == GATE && s->gate_stuck) || (pin == SR && s->sr_stuck) || (pin == TRIP_RESET && s->reset_stuck)) return;
     s->out[pin] = high;
     s->info->out_fn(s->info, s->first_out + pin, &value);
 }
@@ -209,7 +211,14 @@ static void run_command(shim_t *s, const char *text, double now)
         s->pass_on_at = rising ? now + THRESHOLD_SETTLE : now;
         s->setting_waits = true;
     }
-    else if (!strcmp(text, "on")) s->on_waits = true;
+    else if (!strcmp(text, "on")) {
+        s->on_waits = true;
+        if (s->ch.state == CH_OFF) { /* wait for the threshold to reach its starting value */
+            trip_start(&s->trip_threshold, (float)s->v_request);
+            s->pass_on_at = now + THRESHOLD_SETTLE;
+            s->setting_waits = true;
+        }
+    }
     else if (!strcmp(text, "off")) { s->on_waits = false; ch_enable(&s->ch, false); }
     else if (!strcmp(text, "clear")) ch_clear_fault(&s->ch);
     else if (!strncmp(text, "source_w=", 9)) { s->budget.source_w = (float)value; s->setting_waits = true; }
@@ -217,6 +226,7 @@ static void run_command(shim_t *s, const char *text, double now)
     else if (!strcmp(text, "freeze")) s->frozen = true;
     else if (!strcmp(text, "gate_high")) { set_output(s, GATE, true); s->gate_stuck = true; }
     else if (!strcmp(text, "sr_high")) { set_output(s, SR, true); s->sr_stuck = true; }
+    else if (!strcmp(text, "reset_high")) { set_output(s, TRIP_RESET, true); s->reset_stuck = true; }
     else if (!strcmp(text, "thr_stop")) s->threshold_stopped = true;
     else if (!strncmp(text, "mid=", 4)) s->mid_target = value;
     else if (!strncmp(text, "loopgain=", 9) && s->lg_count < MAX_LG) {
@@ -273,8 +283,9 @@ static void run_sharing(shim_t *s)
     /* the first channel runs the trim for both */
     if (s->first_out || one->ch.state != CH_ON || two->ch.state != CH_ON || one->n_sum < SHARE_CYCLES) return;
     float v1, v2, v = (float)one->v_request;
-    share_step(&one->share, (float)(one->sum_i / one->n_sum), (float)(two->sum_i / two->n_sum), v,
-               (float)(one->sum_vout / one->n_sum), &v1, &v2);
+    float i1 = (float)(one->sum_i / one->n_sum), i2 = (float)(two->sum_i / two->n_sum);
+    bool overload = i1 > 0.97f * one->ch.i_limit && i2 > 0.97f * two->ch.i_limit;
+    share_step(&one->share, i1, i2, v, (float)(one->sum_vout / one->n_sum), overload, &v1, &v2);
     one->trim = v1 - v;
     two->trim = v2 - v;
     one->setting_waits = two->setting_waits = true;
@@ -290,7 +301,7 @@ static void run_primary(shim_t *s, double vout, double now)
     if (s->setting_waits && now >= s->pass_on_at) {
         float v = (float)s->v_request, available = budget_current(&s->budget, v, 1e3f);
         ch_set(&s->ch, v + (float)s->trim, fminf((float)s->i_request, available), available);
-        fb_limits(&s->fb, available, (float)(VIN_HOLD * s->vin_nominal));
+        fb_limits(&s->fb, available + (float)SINK_A, (float)fmax(VIN_LOWEST * s->vin_nominal, VIN_LOWEST_V));
         s->setting_waits = false;
     }
     if (s->on_waits && !s->setting_waits) {
@@ -307,7 +318,8 @@ static void run_channel(shim_t *s, double vmid, double vout, double iout, double
     if (s->cycles++ % CH_CYCLES) return;
     run_primary(s, vout, now);
     if (s->frozen) return;
-    ch_meas_t m = { (float)s->vin, (float)vmid, (float)vout, (float)iout, s->trip };
+    ch_meas_t m = { (float)s->vin, (float)vmid, (float)vout, (float)iout, s->trip, s->vin_seen };
+    s->vin_seen = false;
     bool was_running = s->ch_out.gate_enable;
     s->ch_out = ch_step(&s->ch, &m);
     if (s->force_v > 0) {
@@ -333,7 +345,7 @@ static void control(shim_t *s, double now)
 
     double vin = adc(s, VSW, VSW_FS) * VSW_TO_VIN;
     bool fresh = s->gate_on_s >= VIN_VALID_ON && vin > VIN_PLAUSIBLE;
-    if (fresh) s->vin = vin;
+    if (fresh) { s->vin = vin; s->vin_seen = true; }
     double vmid = mid_volts(s), vout = adc(s, VOUT, VOUT_FS);
     double iout = adc(s, IMON, IMON_FS) / IMON_OHM_GAIN;
 
@@ -469,7 +481,7 @@ static void set_up_controller(shim_t *s, struct co_info *info, int channel)
     s->info = info;
     s->mid_fs = VMID_FS;
     s->mid_step = MID_SLEW * PERIOD;
-    s->budget = (budget_t){ .housekeeping_w = HOUSEKEEPING_W, .headroom_v = (float)HEADROOM };
+    s->budget = (budget_t){ .housekeeping_w = HOUSEKEEPING_W, .headroom_v = (float)HEADROOM, .min_load_a = (float)SINK_A };
     ch_init(&s->ch, (float)HEADROOM, (float)(CH_CYCLES * PERIOD));
     const fb_cfg_t cfg = {
         .lp_h = 20e-6f, .n_sp = (float)N_SP, .c_f = 342e-6f, .esr_ohm = 0.01f, .t_s = (float)PERIOD,

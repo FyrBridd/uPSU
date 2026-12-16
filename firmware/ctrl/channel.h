@@ -12,6 +12,7 @@ typedef struct {
     float vin, vmid, vout;
     float iout;         /* the minimum-load sink already removed */
     bool  tripped;      /* hardware trip latch */
+    bool  vin_fresh;    /* VIN was measured since the last step; it can only be read during a pulse */
 } ch_meas_t;
 
 typedef struct {

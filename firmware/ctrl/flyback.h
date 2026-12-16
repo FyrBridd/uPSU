@@ -33,8 +33,9 @@ typedef struct {
     float integral, filt1, filt2; /* duty; error after one and two poles, V */
     float ki, kp, kd;             /* duty per V.s, per V, per V/s */
     float last_set;               /* V */
-    float i_max, vin_hold;        /* see fb_limits */
-    float vin_filt, vin_cut;      /* V; duty taken off to hold VIN up */
+    float i_max, vin_min;         /* see fb_limits */
+    float vin_filt, vin_slow;     /* V, over about 2 cycles and 10000 */
+    float vin_cut;                /* duty taken off to hold VIN up */
     uint32_t vin_age;             /* cycles since VIN was measured */
     bool continuous;
     uint32_t cycle;
@@ -43,9 +44,11 @@ typedef struct {
 void     fb_init(fb_t *fb, const fb_cfg_t *cfg);
 void     fb_reset(fb_t *fb, float vmid);
 /* Keeps the demand within what the source can give. i_max is the current that it
- * can supply at MID. The duty is also cut to stop VIN falling below vin_hold; 0
- * turns that off. fb_init sets no limits. */
-void     fb_limits(fb_t *fb, float i_max, float vin_hold);
+ * can supply at MID. The duty is also cut to stop VIN falling suddenly, by more than
+ * 5% of its recent average, or at all below vin_min. A vin_min of 0 turns that off.
+ * The average is used so that a low source, or a long cable, does not cut the power.
+ * fb_init sets no limits. */
+void     fb_limits(fb_t *fb, float i_max, float vin_min);
 fb_out_t fb_step(fb_t *fb, const fb_meas_t *m, float vmid_set, float inject);
 
 #endif

@@ -15,6 +15,8 @@
 #define V_OVER 0.5f          /* no pulses while MID is this far above its target */
 /* input hold: duty per volt, per volt per cycle, and per volt each cycle */
 #define VIN_FILTER 0.5f
+#define VIN_SLOW_FILTER 1e-4f  /* 50 ms */
+#define VIN_HOLD 0.95f         /* of the slow average */
 #define VIN_AGE_MAX 200u     /* cycles */
 #define VIN_KP 0.12f
 #define VIN_KD 2.0f
@@ -31,10 +33,10 @@ void fb_init(fb_t *fb, const fb_cfg_t *cfg)
     *fb = (fb_t){ .cfg = *cfg, .i_max = INFINITY };
 }
 
-void fb_limits(fb_t *fb, float i_max, float vin_hold)
+void fb_limits(fb_t *fb, float i_max, float vin_min)
 {
     fb->i_max = i_max;
-    fb->vin_hold = vin_hold;
+    fb->vin_min = vin_min;
 }
 
 void fb_reset(fb_t *fb, float vmid)
@@ -42,8 +44,8 @@ void fb_reset(fb_t *fb, float vmid)
     fb->last_set = vmid;
     /* feed-forward supplies the operating point, so state starts at zero */
     fb->integral = fb->filt1 = fb->filt2 = 0.0f;
-    fb->vin_filt = fb->vin_cut = 0.0f;
-    fb->vin_age = 0;
+    fb->vin_filt = fb->vin_slow = fb->vin_cut = 0.0f;
+    fb->vin_age = VIN_AGE_MAX + 1u; /* no reading yet */
     fb->continuous = false;
     fb->cycle = 0;
 }
@@ -84,21 +86,24 @@ static void update_gains(fb_t *fb, float vs, float vmid, float iload)
     }
 }
 
-/* Duty to take off so that VIN stays above vin_hold. How fast VIN falls shows how
+/* Duty to take off so that VIN does not fall suddenly. How fast VIN falls shows how
  * far the demand exceeds the source, so acting on it keeps this loop stable. */
 static float hold_vin(fb_t *fb, float vin, bool fresh)
 {
-    fb->vin_age = fresh ? 0 : fb->vin_age + 1;
+    if (fresh) fb->vin_age = 0;
+    else if (fb->vin_age <= VIN_AGE_MAX) fb->vin_age++;
     /* VIN can only be measured during a pulse, so an old reading must not go on
      * stopping them. Try again; if VIN really is low, the next pulse shows it. */
-    if (!(fb->vin_hold > 0.0f) || fb->vin_age > VIN_AGE_MAX) {
+    if (!(fb->vin_min > 0.0f) || fb->vin_age > VIN_AGE_MAX) {
         fb->vin_filt = fb->vin_cut = 0.0f;
         return 0.0f;
     }
     if (!(fb->vin_filt > 0.0f)) fb->vin_filt = vin;
+    if (!(fb->vin_slow > 0.0f)) fb->vin_slow = vin;
     const float change = VIN_FILTER * (vin - fb->vin_filt); /* V per cycle */
     fb->vin_filt += change;
-    const float low = fb->vin_hold - fb->vin_filt;
+    if (fresh) fb->vin_slow += VIN_SLOW_FILTER * (vin - fb->vin_slow);
+    const float low = fmaxf(VIN_HOLD * fb->vin_slow, fb->vin_min) - fb->vin_filt;
     fb->vin_cut = clamp(fb->vin_cut + VIN_KI * low, 0.0f, fb->cfg.duty_max);
     return clamp(fb->vin_cut + VIN_KP * low - VIN_KD * change, 0.0f, fb->cfg.duty_max);
 }

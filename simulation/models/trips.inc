@@ -1,7 +1,7 @@
 * Hardware protection between the controller and the power stage. It needs no
 * firmware. Signals are 0/1 V, referred to com; ipri is 1 V/A, referred to gndp.
 *
-* Latched until reset: MID above 35 V, OUT above 33 V, OUT above thr. These stop
+* Latched until reset rises: MID above 35 V, OUT above 33 V, OUT above thr. These stop
 *   both drives and raise kill, which pulls the regulator's SET pin to com.
 * Each cycle: the gate stops at 9 A, or after 4.6 us. The rectifier stops when its
 *   current reaches zero, or after 4.9 us, and never overlaps the gate.
@@ -34,15 +34,19 @@ Bs c6 0 V=min(max(V(ts)-4.4,0),1)
 Bz c7 0 V=V(ts)>0.2 ? min(max(200*(V(vsw,com)+V(mid,com)+2m)+0.5,0),1) : 0
 Bg8 c8 0 V=V(gate_in,com)
 Bs9 c9 0 V=V(sr_in,com)
-Br10 c10 0 V=V(reset,com)
+* reset acts for about 7 us after its rising edge, so the firmware cannot hold the trips off
+Rrs reset rsl 10k
+Crs rsl com 1n
+Br10 c10 0 V=V(reset,rsl)
 Acmp [c1 c2 c3 c4 c5 c6 c7 c8 c9 c10] [dmid dout dthr dpk dgt dst dzc dg ds dr] cmp
 .model cmp adc_bridge(in_low=0.45 in_high=0.55 rise_delay=1n fall_delay=1n)
 * trip latch
 Aany [dmid dout dthr] dany dor500
-Anr dr ndr dinv
-Aset [dany ndr] dset dand
+* a fault that is present wins over reset
+Anf dany ndany dinv
+Arst [dr ndany] drst dand
 Alow dlow dlo
-Atrip dlow dlow dlow dset dr dtrip ntripx dlatch
+Atrip dlow dlow dlow dany drst dtrip ntripx dlatch
 Anntrip dtrip ntrip dinv
 * peak-current and zero-current latches, cleared when the drive goes low
 Ang dg ndg dinv
