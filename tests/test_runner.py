@@ -31,3 +31,15 @@ def test_only_measured_signals_are_kept():
 def test_run_over_memory_limit_raises():
     with pytest.raises(sim.SimError):
         sim.run("rc", shim=None, memory_mb=20)
+
+
+def test_measurements_are_noted_for_the_report(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(sim, "note", lambda name, value: seen.update({name: value}))
+    sim.run("rc", shim=None)
+    assert seen["vend"] == pytest.approx(1.0, rel=1e-3)
+
+
+def test_note_reaches_the_test_record(request):
+    sim.note("example", 1.5)
+    assert ("example", 1.5) in request.node.user_properties

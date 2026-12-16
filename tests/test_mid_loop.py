@@ -52,8 +52,10 @@ def phase_margin(vin, vout, load, c_scale=1.0):
     assert len(crossings), f"no crossover: {list(zip(f.round(), db.round(1)))}"
     k = crossings[-1]
     x = db[k] / (db[k] - db[k + 1])
-    print(f"crossover {f[k] * (f[k + 1] / f[k]) ** x:.0f} Hz")
-    return 180 + phase[k] + x * (phase[k + 1] - phase[k])
+    sim.note("crossover_hz", f[k] * (f[k + 1] / f[k]) ** x)
+    margin = 180 + phase[k] + x * (phase[k + 1] - phase[k])
+    sim.note("phase_margin", margin)
+    return margin
 
 
 @pytest.mark.parametrize("vin,vout,load", [c for c in CORNERS if not skips_pulses(*c)])
@@ -92,7 +94,6 @@ meas tran peak max vm from=0 to=40m
 meas tran low min vm from=10m to=40m
 meas tran final avg vm from=38m to=40m
 meas tran ipri_pk max v(ipri) from=0 to=40m""").meas
-    print(m)
     assert m["final"] == pytest.approx(32, abs=.1)
     assert m["peak"] <= 32.5 and m["low"] >= 31.5
     assert m["ipri_pk"] <= 9.0

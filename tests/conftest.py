@@ -1,9 +1,20 @@
 import pathlib
 import sys
 
+import pytest
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "simulation"))
 sys.path.insert(0, str(ROOT / "tests"))
+
+
+import sim  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _notes(record_property, monkeypatch):
+    """Measured values go into the JUnit file, which simulation/report.py reads."""
+    monkeypatch.setattr(sim, "note", record_property)
 
 
 def pytest_configure(config):

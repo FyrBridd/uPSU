@@ -30,6 +30,10 @@ FAILURES = ("aborted", "failed!", "timestep too small", "singular matrix",
 NUMBER = r"[-+]?(?:nan|inf|\d[\d.]*(?:e[-+]?\d+)?)"
 
 
+def note(name: str, value: float) -> None:
+    """Keeps a measured value for the results report. The tests replace this."""
+
+
 class SimError(Exception):
     """The simulation did not produce a result that can be trusted."""
 
@@ -126,7 +130,10 @@ def run(circuit: str, shim: str | None, params: dict | None = None,
                                   env={**os.environ, "OMP_NUM_THREADS": "1"})
         except subprocess.TimeoutExpired as e:
             raise SimError(f"{circuit}: no result after {timeout_s} s") from e
-        return _check(circuit, netlist, done.stdout, done.returncode, work)
+        result = _check(circuit, netlist, done.stdout, done.returncode, work)
+        for name, value in result.meas.items():
+            note(name, value)
+        return result
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
