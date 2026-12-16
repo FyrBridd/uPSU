@@ -14,6 +14,7 @@ typedef struct {
     float t_s;        /* switching period */
     float duty_max;
     float t_on_min_s; /* shorter pulses are skipped */
+    float v_lsb;      /* one ADC step, referred to MID */
 } fb_cfg_t;
 
 typedef struct { float vin, vmid, iload; } fb_meas_t;
@@ -28,6 +29,7 @@ typedef struct {
     fb_cfg_t cfg;
     float integral, filt1, filt2; /* duty; error after one and two poles, V */
     float ki, kp, kd;             /* duty per V.s, per V, per V/s */
+    float last_set;               /* V */
     bool continuous;
     uint32_t cycle;
 } fb_t;

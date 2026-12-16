@@ -8,6 +8,7 @@
 #define POLE_HZ 40000.0f
 #define ZERO_Q 1.4f          /* damping of the zero pair that cancels the LC resonance */
 #define I_MIN 0.008f         /* the linear stage always draws this */
+#define I_CHARGE_MAX 4.0f    /* a faster rise is a step, not a ramp */
 #define V_MIN 1.0f           /* keeps the gain formulas finite during start-up */
 #define DEAD_TIME_S 50e-9f
 #define SR_MARGIN 0.97f      /* rectifier turns off this far into its natural conduction time */
@@ -24,7 +25,8 @@ void fb_init(fb_t *fb, const fb_cfg_t *cfg)
 
 void fb_reset(fb_t *fb, float vmid)
 {
-    (void)vmid; /* feed-forward supplies the operating point, so state starts at zero */
+    fb->last_set = vmid;
+    /* feed-forward supplies the operating point, so state starts at zero */
     fb->integral = fb->filt1 = fb->filt2 = 0.0f;
     fb->continuous = false;
     fb->cycle = 0;
@@ -56,6 +58,9 @@ static void update_gains(fb_t *fb, float vs, float vmid, float iload)
         fb->kp = fb->ki / (ZERO_Q * w0);
         fb->kd = fb->ki / (w0 * w0);
     } else {
+        /* one ADC step may move the duty by at most half its value */
+        float quiet = iload / (c * fb->cfg.v_lsb);
+        if (wc > quiet) wc = quiet;
         float duty = sqrtf(k) * vmid / vs;
         fb->ki = wc * duty / vmid;
         fb->kp = fb->ki * r * c / 2.0f;
@@ -71,7 +76,11 @@ fb_out_t fb_step(fb_t *fb, const fb_meas_t *m, float vmid_set, float inject)
     if (!(vs > 0.0f) || !isfinite(vs + m->vmid + m->iload + vmid_set + inject)) return none;
 
     const float target = fmaxf(vmid_set, V_MIN);
-    const float iload = fmaxf(m->iload, I_MIN);
+    /* while MID ramps up, its capacitor takes more current than a light load */
+    float charge = fb->cfg.c_f * (vmid_set - fb->last_set) / t_s;
+    if (!(charge > 0.0f && charge < I_CHARGE_MAX)) charge = 0.0f;
+    fb->last_set = vmid_set;
+    const float iload = fmaxf(m->iload, I_MIN) + charge;
     if (fb->cycle++ % GAIN_UPDATE_CYCLES == 0) update_gains(fb, vs, target, iload);
 
     /* feed-forward uses the target, not measured MID, which would add a loop */

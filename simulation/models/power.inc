@@ -11,7 +11,7 @@ Cin2 vin gndp 15u ic={vin0}
 * primary
 Vpri vin p1 0
 Xt1 p1 drain s1 mid t1
-S1 drain gndp gate gndp swpri
+X1 drain gndp gate gndp fet
 Cdrain drain gndp 300p ic=0
 Dbody gndp drain dfet
 Hpri ipri gndp Vpri 1
@@ -20,7 +20,7 @@ Dcl drain cl dfast
 Dz cl czz dfast
 Vz czz vin 41
 * secondary
-S2 s1 com sr com swsec
+X2 s1 com sr com fet
 Dsr com s1 dfet
 Csr s1 com 200p ic=0
 Rsn s1 sn 68
@@ -35,9 +35,12 @@ Rbleed bl com 47
 * barrier
 Ciso gndp com 100p ic=0
 Riso gndp com 1e9
-.model swpri sw vt=0.5 vh=0.2 ron=10m roff=1e6
-.model swsec sw vt=0.5 vh=0.2 ron=10m roff=1e6
 .model swbleed sw vt=0.5 vh=0.2 ron=0.1 roff=1e8
 .model dfet d is=1e-11 n=1.2 rs=8m
 .model dfast d is=1e-9 n=1 rs=0.1
+.ends
+* MOSFET channel: 1 MOhm to 10 mOhm as the 0/1 V drive rises. The smooth change
+* converges where a hysteresis switch sometimes does not.
+.subckt fet d s g com
+B1 d s I=V(d,s)*exp(-13.8155+18.4207*min(max(V(g,com),0),1))
 .ends

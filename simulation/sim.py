@@ -8,6 +8,7 @@ import math
 import os
 import pathlib
 import re
+import resource
 import shutil
 import subprocess
 import tempfile
@@ -81,18 +82,37 @@ def _table(path: pathlib.Path, delimiter: str | None) -> dict[str, np.ndarray]:
     return {n: data[:, i] for i, n in enumerate(names)}
 
 
+def save_line(netlist: str) -> str:
+    """A save command for the signals named in the control block. Without one,
+    ngspice keeps every node at every step, which is gigabytes for a long run."""
+    control = netlist.lower().partition(".control")[2]
+    names = {f"{kind}({name.strip()})" for kind, args in re.findall(r"\b([vi])\(([^()]*)\)", control)
+             for name in args.split(",")}
+    return "save " + " ".join(sorted(names))
+
+
+def _limit(memory_mb: int):
+    def apply():
+        resource.setrlimit(resource.RLIMIT_AS, (memory_mb << 20, memory_mb << 20))
+        os.nice(10)
+    return apply
+
+
 def run(circuit: str, shim: str | None, params: dict | None = None,
-        script: list[str] | None = None, timeout_s: int = 600) -> Result:
+        script: list[str] | None = None, timeout_s: int = 1800, memory_mb: int = 2048) -> Result:
     """Runs simulation/circuits/<circuit>.cir.
 
     Placeholders written @name@ are filled from params. A shim writes its log
     to shim.csv, and a circuit may write waveforms to waves.txt with wrdata.
+    ngspice runs at low priority and fails if it needs more than memory_mb.
     """
     values = {"models": MODELS, **(params or {})}
     if shim:
         values["shim"] = "./shim.so"  # ngspice may lower-case the path, so keep it short and local
     values.setdefault("script", " ".join(f'"{s}"' for s in script or ["none"]))
     netlist = _fill((CIRCUITS / f"{circuit}.cir").read_text(), values)
+
+    netlist = re.sub(r"^run$", f"{save_line(netlist)}\nrun", netlist, count=1, flags=re.M)
 
     work = pathlib.Path(tempfile.mkdtemp(prefix="sim-"))
     try:
@@ -102,6 +122,7 @@ def run(circuit: str, shim: str | None, params: dict | None = None,
         try:
             done = subprocess.run([NGSPICE, "-b", "circuit.cir"], cwd=work, text=True, timeout=timeout_s,
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, errors="replace",
+                                  preexec_fn=_limit(memory_mb),
                                   env={**os.environ, "OMP_NUM_THREADS": "1"})
         except subprocess.TimeoutExpired as e:
             raise SimError(f"{circuit}: no result after {timeout_s} s") from e

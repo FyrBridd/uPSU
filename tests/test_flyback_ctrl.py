@@ -54,3 +54,29 @@ def test_rectifier_and_gate_fit_in_one_cycle():
 
 def test_bad_measurement_gives_no_pulse():
     assert fb_steady(float("nan"), 32, 1.5).duty == 0
+
+
+def test_one_adc_step_moves_light_load_duty_by_at_most_half():
+    base = fb_steady(9, 14, .008).duty
+    fb = Flyback(14)
+    for _ in range(50):
+        fb.step(9, 14, .008, 14)
+    seen = [fb.step(9, 14 - 40 / 4096, .008, 14).duty_ctrl for _ in range(6)]
+    assert max(seen) <= 1.55 * base
+
+
+def test_rising_setting_allows_for_capacitor_current():
+    """5 V/ms into 342 uF takes 1.71 A, far more than the 8 mA load."""
+    ramping, steady = Flyback(10), Flyback(10)
+    for n in range(1, 200):
+        v = 10 + n * .025
+        duty = ramping.step(20, v, .008, v).duty_ctrl
+    for _ in range(200):
+        want = steady.step(20, v, .008 + 1.71, v).duty_ctrl
+    assert duty == pytest.approx(want, rel=.02)
+
+
+def test_sudden_setting_change_is_not_taken_as_huge_current():
+    jumped, steady = Flyback(5), Flyback(30)
+    jumped.step(20, 5, .008, 5)
+    assert jumped.step(20, 30, .008, 30).duty_ctrl == pytest.approx(steady.step(20, 30, .008, 30).duty_ctrl, rel=.02)

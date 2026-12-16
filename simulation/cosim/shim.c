@@ -1,0 +1,311 @@
+/* Runs the C control core inside ngspice (d_cosim). It stands in for the
+ * microcontroller's hardware: PWM timer, ADC timing, DACs and serial link.
+ *
+ * The netlist sends a list of timed commands as sim_args, "<time>:<command>",
+ * for example "0:mid=32" or "6m:loopgain=2000". When a circuit has two
+ * controllers, they are numbered in netlist order, and commands for the second
+ * start with "ch2.". Each writes one CSV line per switching cycle. */
+#include <math.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "ngspice/cmtypes.h"
+#include "ngspice/cosim.h"
+#include "flyback.h"
+#include "loopgain.h"
+
+/* inputs: the 12-bit converter's result and the trip signal */
+enum { IN_CODE = 0, IN_TRIP = 12, N_IN };
+enum { GATE, SR, STROBE, SEL0, SEL1, BLEED, SENSE_SEL, ENABLE, TRIP_RESET, N_OUT };
+/* converter channels, in conversion order */
+enum { VSW, VMID, VOUT, IMON, N_CH };
+
+#define VSW_FS 60.0
+#define VMID_FS 40.0
+#define VOUT_FS 40.0
+#define IMON_FS 0.5
+#define IMON_OHM_GAIN 0.2     /* 1 kOhm on a 1:5000 monitor, V/A */
+
+#define PERIOD 5e-6
+#define TIMER_STEP 184e-12
+#define LEAD 150e-9           /* frame starts this long before the gate */
+#define QUIET_SAMPLE 50e-9    /* sample point for short pulses, after the frame starts */
+#define SAMPLE_BEFORE_OFF 250e-9
+#define VIN_VALID_ON 600e-9   /* in shorter pulses, ringing spoils the VIN reading */
+#define CONVERT 100e-9        /* per channel */
+#define DEAD 50e-9
+#define COMPUTE 4.5e-6        /* after the gate; results apply to the next cycle */
+
+#define N_SP 1.6667
+#define VSW_TO_VIN ((1 + 0.4 / 20) / N_SP) /* corrects for the drop across T1's leakage */
+#define MID_SLEW 5000.0       /* V/s, for the mid= command */
+
+#define MAX_COMMANDS 40
+#define MAX_EVENTS 20
+#define MAX_LG 12
+
+typedef enum { EV_STROBE_ON, EV_SAMPLE, EV_CONVERTED, EV_GATE_ON, EV_GATE_OFF, EV_SR_ON, EV_SR_OFF, EV_COMPUTE, EV_FRAME } event_t;
+
+typedef struct { double when; char text[48]; } command_t;
+
+typedef struct {
+    /* present outputs, and inputs as raw codes */
+    bool out[N_OUT];
+    unsigned code, result[N_CH];
+    unsigned channel;
+    bool trip;
+    /* frame schedule */
+    struct { double when; event_t what; } ev[MAX_EVENTS];
+    int n_ev, next_ev;
+    double frame;             /* start of this frame */
+    double gate_on_s;         /* pulse in use, for knowing whether VIN is valid */
+    /* control */
+    fb_t fb;
+    fb_out_t drive;
+    double vin, mid_target, mid_set;
+    double mid_lo, mid_fs;    /* MID converter range */
+    /* loop gain: all frequencies are injected together. Each fits a whole number
+     * of periods into the same window, so they do not disturb each other. */
+    lg_t lg[MAX_LG];
+    double lg_freq[MAX_LG];
+    int lg_count, lg_reported;
+    enum { LG_IDLE, LG_WAITING, LG_RUNNING, LG_DONE } lg_state;
+    lg_point_t lg_last;
+    command_t cmd[MAX_COMMANDS];
+    int n_cmd, next_cmd;
+    FILE *log;
+} shim_t;
+
+static int instances; /* ngspice gives an instance no name, so count them */
+
+static void set_output(struct co_info *info, unsigned pin, bool high)
+{
+    shim_t *s = info->handle;
+    Digital_t value = { high ? ONE : ZERO, STRONG };
+    if (s->out[pin] == high) return;
+    s->out[pin] = high;
+    info->out_fn(info, pin, &value);
+}
+
+static void on_input(struct co_info *info, unsigned pin, Digital_t *value)
+{
+    shim_t *s = info->handle;
+    bool high = value->state == ONE;
+    if (pin == IN_TRIP) { s->trip = high; return; }
+    if (high) s->code |= 1u << pin;
+    else s->code &= ~(1u << pin);
+}
+
+static double adc(const shim_t *s, unsigned channel, double full_scale)
+{
+    return (s->result[channel] + 0.5) * full_scale / 4096;
+}
+
+static double mid_volts(const shim_t *s) { return s->mid_lo + adc(s, VMID, s->mid_fs); }
+
+static void select_channel(struct co_info *info, unsigned channel)
+{
+    shim_t *s = info->handle;
+    s->channel = channel;
+    set_output(info, SEL0, channel & 1);
+    set_output(info, SEL1, channel & 2);
+}
+
+/* ---- commands ---- */
+
+static double parse_time(const char *text)
+{
+    char *end;
+    double t = strtod(text, &end);
+    return *end == 'm' ? t * 1e-3 : *end == 'u' ? t * 1e-6 : t;
+}
+
+static void add_command(shim_t *s, const char *text, int channel)
+{
+    const char *colon = strchr(text, ':');
+    if (!colon) return; /* "none" */
+    const char *body = colon + 1;
+    bool second = !strncmp(body, "ch2.", 4);
+    if (second != (channel == 2)) return;
+    if (s->n_cmd == MAX_COMMANDS) { fprintf(stderr, "too many commands: failed!\n"); return; }
+    command_t *c = &s->cmd[s->n_cmd++];
+    c->when = parse_time(text);
+    snprintf(c->text, sizeof c->text, "%s", second ? body + 4 : body);
+}
+
+static void run_command(shim_t *s, const char *text)
+{
+    const char *eq = strchr(text, '=');
+    double value = eq ? atof(eq + 1) : 0;
+    if (!strncmp(text, "mid=", 4)) s->mid_target = value;
+    else if (!strncmp(text, "loopgain=", 9) && s->lg_count < MAX_LG) {
+        s->lg_freq[s->lg_count++] = value;
+        s->lg_state = LG_WAITING;
+    }
+    else fprintf(stderr, "unknown command %s: failed!\n", text);
+}
+
+/* ---- control, once per switching cycle ---- */
+
+static void start_loop_gain(shim_t *s)
+{
+    double lowest = s->lg_freq[0];
+    for (int i = 1; i < s->lg_count; i++) lowest = fmin(lowest, s->lg_freq[i]);
+    uint32_t cycles = (uint32_t)(fmax(4e-3, 2 / lowest) / PERIOD);
+    float amplitude = fminf(0.004f, 0.15f * s->drive.duty_ctrl) / sqrtf((float)s->lg_count);
+    for (int i = 0; i < s->lg_count; i++)
+        lg_start(&s->lg[i], (float)s->lg_freq[i], amplitude, 400, cycles, (float)PERIOD);
+    s->lg_state = LG_RUNNING;
+}
+
+static float loop_gain_signal(shim_t *s)
+{
+    float sum = 0;
+    if (s->lg_state == LG_WAITING) start_loop_gain(s);
+    if (s->lg_state == LG_RUNNING)
+        for (int i = 0; i < s->lg_count; i++) sum += lg_inject(&s->lg[i]);
+    return sum;
+}
+
+/* Records one cycle, then reports one result per cycle once all have finished. */
+static void record_loop_gain(shim_t *s)
+{
+    if (s->lg_state == LG_RUNNING) {
+        for (int i = 0; i < s->lg_count; i++)
+            if (lg_record(&s->lg[i], s->drive.duty_ctrl, s->drive.duty)) s->lg_state = LG_DONE;
+    } else if (s->lg_state == LG_DONE && s->lg_reported < s->lg_count) {
+        s->lg_last = lg_result(&s->lg[s->lg_reported++]);
+    }
+}
+
+static void control(shim_t *s, double now)
+{
+    while (s->next_cmd < s->n_cmd && s->cmd[s->next_cmd].when <= now) run_command(s, s->cmd[s->next_cmd++].text);
+
+    if (s->gate_on_s >= VIN_VALID_ON) s->vin = adc(s, VSW, VSW_FS) * VSW_TO_VIN;
+    double vmid = mid_volts(s), vout = adc(s, VOUT, VOUT_FS);
+    double iout = adc(s, IMON, IMON_FS) / IMON_OHM_GAIN;
+
+    double step = MID_SLEW * PERIOD, error = s->mid_target - s->mid_set;
+    s->mid_set = error > step ? s->mid_set + step : s->mid_target;
+
+    fb_meas_t m = { (float)s->vin, (float)vmid, (float)iout };
+    s->drive = fb_step(&s->fb, &m, (float)s->mid_set, loop_gain_signal(s));
+    record_loop_gain(s);
+
+    fprintf(s->log, "%.9g,%.5g,%.5g,%.5g,%.5g,%.6g,%.6g,%d,%.6g,%.6g,%.6g\n", now, s->vin, vmid, vout, iout,
+            s->drive.duty, s->drive.duty_ctrl, 0, s->lg_last.freq_hz, s->lg_last.gain, s->lg_last.phase_deg);
+}
+
+/* ---- timer ---- */
+
+static double on_timer_grid(double t) { return round(t / TIMER_STEP) * TIMER_STEP; }
+
+static void add_event(shim_t *s, double when, event_t what)
+{
+    int i = s->n_ev++;
+    for (; i > 0 && s->ev[i - 1].when > when; i--) s->ev[i] = s->ev[i - 1];
+    s->ev[i].when = when;
+    s->ev[i].what = what;
+}
+
+static void start_frame(shim_t *s, double start)
+{
+    double gate = start + LEAD, on = on_timer_grid(s->drive.duty * PERIOD), sr = on_timer_grid(s->drive.sr_on_s);
+    s->frame = start;
+    s->gate_on_s = on;
+    /* the last cycle's rectifier turn-off may still be pending */
+    s->n_ev -= s->next_ev;
+    memmove(s->ev, s->ev + s->next_ev, (size_t)s->n_ev * sizeof s->ev[0]);
+    s->next_ev = 0;
+    add_event(s, start, EV_STROBE_ON);
+    double sample = on >= VIN_VALID_ON ? gate + on - SAMPLE_BEFORE_OFF : start + QUIET_SAMPLE;
+    add_event(s, sample, EV_SAMPLE);
+    for (int i = 1; i <= N_CH; i++) add_event(s, sample + i * CONVERT, EV_CONVERTED);
+    if (on > 0) {
+        add_event(s, gate, EV_GATE_ON);
+        add_event(s, gate + on, EV_GATE_OFF);
+        if (sr > 2 * DEAD) {
+            add_event(s, gate + on + DEAD, EV_SR_ON);
+            add_event(s, gate + on + DEAD + sr, EV_SR_OFF);
+        }
+    }
+    add_event(s, gate + COMPUTE, EV_COMPUTE);
+    add_event(s, start + PERIOD, EV_FRAME);
+}
+
+static void run_event(struct co_info *info, event_t what, double now)
+{
+    shim_t *s = info->handle;
+    switch (what) {
+    case EV_STROBE_ON: set_output(info, STROBE, true); break;
+    case EV_SAMPLE: set_output(info, STROBE, false); select_channel(info, 0); break;
+    case EV_CONVERTED:
+        s->result[s->channel] = s->code;
+        if (s->channel + 1 < N_CH) select_channel(info, s->channel + 1);
+        break;
+    case EV_GATE_ON: set_output(info, GATE, true); break;
+    case EV_GATE_OFF: set_output(info, GATE, false); break;
+    case EV_SR_ON: set_output(info, SR, true); break;
+    case EV_SR_OFF: set_output(info, SR, false); break;
+    case EV_COMPUTE: control(s, now); set_output(info, BLEED, mid_volts(s) > s->mid_set + 0.5); break;
+    case EV_FRAME: start_frame(s, s->frame + PERIOD); break;
+    }
+}
+
+/* Runs events up to info->vtime. ngspice needs vtime to be the time of any
+ * output change, so stop after the first event and let it call again. Events
+ * within one timer step go together: ngspice loses the first of two output
+ * changes that it receives separately for the same moment. */
+static void on_step(struct co_info *info)
+{
+    shim_t *s = info->handle;
+    if (s->ev[s->next_ev].when > info->vtime) return;
+    double now = s->ev[s->next_ev].when;
+    info->vtime = now;
+    while (s->ev[s->next_ev].when < now + 1.1 * TIMER_STEP) {
+        event_t what = s->ev[s->next_ev++].what;
+        run_event(info, what, now);
+    }
+}
+
+static void on_exit_sim(struct co_info *info)
+{
+    shim_t *s = info->handle;
+    fclose(s->log);
+    free(s);
+    instances = 0;
+}
+
+void Cosim_setup(struct co_info *info)
+{
+    shim_t *s = calloc(1, sizeof *s);
+    int channel = ++instances;
+    s->mid_fs = VMID_FS;
+    const fb_cfg_t cfg = {
+        .lp_h = 20e-6f, .n_sp = (float)N_SP, .c_f = 342e-6f, .esr_ohm = 0.01f, .t_s = (float)PERIOD,
+        .duty_max = 0.85f, .t_on_min_s = 100e-9f, .v_lsb = (float)(VMID_FS / 4096),
+    };
+    fb_init(&s->fb, &cfg);
+    fb_reset(&s->fb, 0);
+    for (unsigned i = 0; i < info->sim_argc; i++) {
+        const char *arg = info->sim_argv[i];
+        if (!strncmp(arg, "vin0=", 5)) s->vin = atof(arg + 5);
+        else if (!strncmp(arg, "mid0=", 5)) s->mid_target = s->mid_set = atof(arg + 5);
+        else if (!strncmp(arg, "mid_lo=", 7)) s->mid_lo = atof(arg + 7);
+        else if (!strncmp(arg, "mid_fs=", 7)) s->mid_fs = atof(arg + 7);
+        else add_command(s, arg, channel);
+    }
+    s->log = fopen(channel == 1 ? "shim.csv" : "shim2.csv", "w");
+    fprintf(s->log, "t,vin,vmid,vout,iout,duty,duty_ctrl,state,lg_freq,lg_gain,lg_phase\n");
+    info->handle = s;
+    info->in_count = N_IN;
+    info->out_count = N_OUT;
+    info->inout_count = 0;
+    info->step = on_step;
+    info->in_fn = on_input;
+    info->cleanup = on_exit_sim;
+    info->method = Normal;
+    start_frame(s, 1e-6);
+}

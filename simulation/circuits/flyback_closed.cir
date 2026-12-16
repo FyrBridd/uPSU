@@ -1,0 +1,31 @@
+MID regulated by the C control core, into a constant-current load
+.include @models@/options.inc
+.include @models@/source.inc
+.include @models@/t1.inc
+.include @models@/power.inc
+.include @models@/adc.inc
+.include @models@/controller.inc
+.model ctlmodel d_cosim simulation="@shim@" delay=1e-10 sim_args=["vin0=@vin@" "mid0=@mid0@" "mid_lo=@mid_lo@" "mid_fs=@mid_fs@" @script@]
+Xsrc in 0 source v=@vin@ ilim=20
+Viin in vin 0
+Xpow vin 0 mid com gatep sr bleed ipri vsw power vin0=@vin@ mid0=@mid0@ cmid=@cmid@
+* the isolated gate driver
+Egate gatep 0 gate com 1
+Iload lx com @iload@
+Vload mid lm 0
+* a current sink that stops when MID is gone, like the linear stage
+Bsink lm com I=min(max(V(lx2),0),max(V(mid,com)*10,0))
+Ecopy lx2 0 lx com -1
+Rlx lx com 1
+* current monitor: 1:5000 into 1 kOhm
+Bimon imon com V=0.2*i(Vload)
+Vzero zero com 0
+Xctl vsw mid zero imon zero gate sr bleed sense enable reset com controller mid_lo=@mid_lo@ mid_fs=@mid_fs@
+.tran 50n @stop@ uic
+.control
+run
+let vm=v(mid)-v(com)
+@measures@
+quit
+.endc
+.end
