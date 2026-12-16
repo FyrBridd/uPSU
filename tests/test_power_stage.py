@@ -25,3 +25,14 @@ def test_full_load_ripple_and_efficiency():
     m = sim.run("flyback_open", "fixed_duty_shim", dict(vin=20, duty=.490, iload=1.5)).meas
     assert m["ripple_mid"] <= 0.050
     assert m["efficiency"] >= 0.90  # leaves 2% for core and drive loss, which are not modelled
+
+
+@pytest.mark.parametrize("vin,duty,iload", [(9, .690, .72), (20, .490, 1.5), (29.4, .395, 1.5)])
+def test_stress_on_parts(vin, duty, iload):
+    """RMS currents for the windings and capacitors, and heat in the clamp, at full power."""
+    m = sim.run("flyback_open", "fixed_duty_shim", dict(vin=vin, duty=duty, iload=iload)).meas
+    assert m["ipri_rms"] <= 5
+    assert m["isec_rms"] <= 3.5
+    assert m["ipoly_rms"] <= 2.5
+    assert m["icer_rms"] <= 2.5
+    assert m["p_clamp"] <= 1.5  # what a suppressor in an SMC package can lose on a board

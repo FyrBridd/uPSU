@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 
 import sim
@@ -41,5 +42,6 @@ def test_measurements_are_noted_for_the_report(monkeypatch):
 
 
 def test_note_reaches_the_test_record(request):
-    sim.note("example", 1.5)
-    assert ("example", 1.5) in request.node.user_properties
+    sim.note("example", np.float64(1.5))
+    name, value = request.node.user_properties[-1]
+    assert (name, value) == ("example", 1.5) and type(value) is float  # pytest-xdist cannot send NumPy types

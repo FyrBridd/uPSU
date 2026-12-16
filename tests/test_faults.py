@@ -4,6 +4,8 @@ import pytest
 
 from test_channel import READY, channel, start, switch, tripped
 
+pytestmark = pytest.mark.sim
+
 
 # 1.43 A at 30 V, connected once the output is up
 LOAD_ON = f"0 0 {READY - 4}m 0 {READY - 3.9}m 1"

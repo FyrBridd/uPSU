@@ -36,6 +36,19 @@ meas tran pin_avg avg pin from=13m to=15m
 meas tran pout_avg avg pout from=13m to=15m
 let efficiency=pout_avg/pin_avg
 print efficiency
+* stress on parts. Capacitor currents are found from the winding, load and snubber.
+let isec=abs(i(v.xpow.xt1.vsec))
+let ipoly=(v(xpow.cm)-v(com))/10m
+let isn=(v(xpow.s1)-v(xpow.sn))/68
+let icer=isec-ipoly-i(Vload)
+let pcl=i(v.xpow.vz)*(v(xpow.drain)-v(in))
+meas tran ipri_rms rms v(ipri) from=14.9m to=15m
+meas tran isec_rms rms isec from=14.9m to=15m
+meas tran isec_pk max isec from=14.9m to=15m
+meas tran ipoly_rms rms ipoly from=14.9m to=15m
+meas tran icer_rms rms icer from=14.9m to=15m
+meas tran isn_rms rms isn from=14.9m to=15m
+meas tran p_clamp avg pcl from=14.9m to=15m
 quit
 .endc
 .end

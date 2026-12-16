@@ -14,7 +14,7 @@ import sim  # noqa: E402
 @pytest.fixture(autouse=True)
 def _notes(record_property, monkeypatch):
     """Measured values go into the JUnit file, which simulation/report.py reads."""
-    monkeypatch.setattr(sim, "note", record_property)
+    monkeypatch.setattr(sim, "note", lambda name, value: record_property(name, float(value)))
 
 
 def pytest_configure(config):

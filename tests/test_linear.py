@@ -178,4 +178,6 @@ def ours(name):
 @pytest.mark.parametrize("name", ["ls_dev", "dropout", "isc"])
 def test_matches_ltspice(name):
     want = reference(name)
-    assert ours(name) == pytest.approx(want, rel=.10)
+    got = ours(name)
+    sim.note("ratio", got / want)
+    assert got == pytest.approx(want, rel=.10)
