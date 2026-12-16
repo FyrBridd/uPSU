@@ -102,6 +102,7 @@ Remote sense is left out of the first product. Load regulation is specified at t
 | Input voltage at the connector while running | 4.5–29.4 V | P |
 | Full voltage available | From every source in the range | D |
 | When power is short | Available current falls; voltage does not | D |
+| Turn-on time to 30 V, no load | About 10 ms from 60 W, and 90 ms from 7.5 W, because MID's capacitors must charge first | P |
 
 Estimated current from one 30 V channel, other channels off. Assumes 5% input margin, 1.5 W of housekeeping, 2 V headroom, and 82% flyback efficiency at 5 V or 87% at higher voltages.
 
@@ -233,6 +234,8 @@ The LT3081's own current, safe-area and thermal limits add a further layer.
 
 When the set voltage is lowered, the threshold follows only after the output has fallen, to avoid false trips.
 
+**External voltage on the output.** A battery may be connected before the output is turned on. If it is above the trip threshold, the channel refuses to start. A channel that is off draws about 15 mA from a 12 V battery and 27 mA from 30 V.
+
 The current limit has no equivalent. A firmware fault could raise it, up to the LT3081's own limit of about 2 A. Section 11 records this.
 
 ## 4. Approaches considered
@@ -299,6 +302,8 @@ Stage 1 is powered through 4 mm sockets from a bench supply. The USB-C ports, PD
 - The controller measures MID and OUT directly. Only gate pulses and digital data cross the barrier.
 - Loop gains adapt to input voltage, MID and load. The right-half-plane zero ranges from about 8 kHz (5 V in, 5 V 1.5 A out) to about 50 kHz (28 V in, full load) *est.*, so bandwidth is about 2 kHz at 5 V in and may be higher elsewhere.
 - The synchronous rectifier turns off before its current reverses. Energy must never be driven back into the USB input.
+- The controller limits its demand to what the source can give. It caps the duty according to the power budget, and cuts it further to stop the input falling below 95% of its nominal voltage. Without this, recharging MID after a load step can collapse a weak source.
+- The controller reads the input voltage from the transformer winding while the primary switch is on. Pulses shorter than 600 ns are too noisy to read, so at light load it keeps the last value. A reading older than 1 ms must not hold the duty down, because without pulses there would never be a new one.
 - MID follows upward voltage steps before the LT3081's setpoint does, and downward steps after it.
 - A switched bleed discharges MID on downward steps. Otherwise, at no load, MID would take seconds to fall and the LT3081's current limit would be reduced until it did.
 
@@ -351,7 +356,7 @@ Still to design:
 
 ### 5.5 Linear stage
 
-This keeps the sim's arrangement: the LT3081 as the output device, two LTC2057HV amplifiers with diode selection so the lower of the voltage and current loops wins, a dual 16-bit DAC, and a transistor sink to −5 V that holds the LT3081's 5 mA minimum load down to 0 V.
+This keeps the sim's arrangement: the LT3081 as the output device, LTC2057HV amplifiers with diode selection so the lower of the voltage and current loops wins, a dual 16-bit DAC, and a transistor sink to −5 V that holds the LT3081's 5 mA minimum load down to 0 V.
 
 Changes:
 
@@ -371,6 +376,11 @@ Changes:
 | Set the fixed output trip to 33 V and the MID trip to 35 V | The DAC range reaches 33 V, above the sim's 31.3 V trip point |
 | Add a reverse diode across the output | Needed for series use |
 | Add the adjustable output trip: a comparator and latch that stop the gate and pull the LT3081's SET pin to zero | Protects the user's circuit from a firmware fault |
+| Output capacitors: 4.7 µF ceramic at the LT3081, and 27 µF, 30 mΩ polymer at the terminals | Load-step deviation was 113 mV with the first values. Polymer keeps its capacitance at 30 V; ceramic does not |
+| 4.7 nF on SET, a Schottky diode in the voltage loop, and clamps on both loop amplifiers (three transistors and their diodes) | The LT3081 cannot sink current. Without these, a lightly loaded output hunted by ±0.24 V after an overshoot |
+| 1.5 kΩ between the SET pin and everything that pulls it down | A trip with 30 V on the output, from its own capacitors or a battery, would exceed SET's 25 mA and 10 V ratings |
+| A third LTC2057HV amplifies IMON by 12.5 | The current loop compares it with the DAC over most of the DAC's range |
+| Current-loop integrator of 10 nF and 500 Ω, from 10 kΩ | A slower loop charged a 1000 µF load at 0.7 A with a 1.0 A limit |
 
 The LT3081's monitor pin must stay below OUT + 0.4 V. The 1 kΩ load gives 0.3 V at 1.5 A, which is acceptable with the output shorted. Do not increase it.
 
@@ -402,7 +412,7 @@ The channel controller keeps regulating if only the data link fails. It applies 
 3. The PC or the button turns the output on. MID soft-starts to the headroom voltage, then the output ramps.
 4. A hardware trip stops the flyback and latches. Clearing it needs a command from the PC, or a press of the button.
 
-If the input falls below 4.5 V, the channel controller cuts its power first, before the source disconnects.
+If the input falls below 4.5 V, the channel controller cuts its power first, before the source disconnects. It cannot read the input at light load, so the primary controller also measures it directly and disables the gate driver.
 
 ## 6. Simulation
 

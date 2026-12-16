@@ -1,0 +1,91 @@
+# Stage 1 simulation results
+
+One complete 30 V, 1.5 A channel was simulated in ngspice, running the same C control code that the hardware will run. Two channels were also simulated in parallel. This page gives the results and the part values to design the hardware with. The limits come from the [specification](../superpowers/specs/2026-12-15-micro-triple-bench-psu-design.md).
+
+A simulation only shows what its models contain. These do not include layout, magnetic core loss, temperature, or tolerance in every part. The comparison with Analog Devices' own LT3081 model needs LTspice: see [simulation/ltspice](../../simulation/ltspice/README.md).
+
+## Results
+
+Where a test has several cases, the table shows the worst one. `simulation/report.py` writes it.
+
+<!-- table begins -->
+<!-- table ends -->
+
+## Values for the hardware
+
+### Transformer T1
+
+| | Value | From |
+|---|---|---|
+| Turns ratio, primary to secondary | 0.6:1 | Specification |
+| Primary inductance | 20 µH ±10% | Simulated at 20 µH |
+| Saturation | ≥ 10 A, at 100 °C | The 9 A cycle-by-cycle limit, plus its delay |
+| Primary current at full power, from 20 V | 5.9 A peak, 3.4 A RMS | `test_stress_on_parts` |
+| Secondary current, same | 3.8 A peak, 2.0 A RMS | same |
+| Leakage inductance, seen from the primary | ≤ 0.4 µH (2%) | Simulated at 0.4 µH. More leakage heats the clamp in proportion |
+| Capacitance between windings | ≤ 100 pF | Simulated at 100 pF |
+
+### Flyback
+
+| Part | Value | Stress |
+|---|---|---|
+| MID capacitor, polymer or low-ESR electrolytic | 330 µF, 10 mΩ, 50 V. The loop stays stable from −30% to +20% | 1.3 A RMS |
+| MID capacitor, ceramic | 12 µF left at 32 V | 0.4 A RMS |
+| Input capacitors | 100 µF, 30 mΩ, and 15 µF of ceramic left at 29.4 V, all 50 V | |
+| Primary clamp | 42 V suppressor from the drain to the input, through a fast diode | 1.4 W at full power from 20 V |
+| Primary MOSFET | 100 V, 10 mΩ | 63 V from 20 V, 72 V from 29.4 V |
+| Rectifier MOSFET | 150 V, 10 mΩ | 87 V from 20 V, 108 V from 29.4 V |
+| Rectifier snubber | 68 Ω and 680 pF | |
+| MID bleed | 47 Ω, switched | 22 W at 32 V, for a few tens of milliseconds |
+
+The clamp is the hottest small part. Use a package that can lose 1.5 W continuously, and treat lower leakage as the best way to cool it.
+
+### Linear stage
+
+| Part | Value |
+|---|---|
+| Ripple filter | 1 µH with 100 Ω across it; 22 µF ceramic; 47 µF in series with 0.2 Ω |
+| Ballast | 50 mΩ |
+| Output capacitors | 4.7 µF ceramic at the LT3081; 27 µF, 30 mΩ polymer at the terminals |
+| SET pin | 4.7 nF to ground, after 1.5 kΩ from the pin |
+| Voltage loop | 56 kΩ and 10 kΩ divider; 560 pF and 36 kΩ feedback; Schottky diode to SET |
+| Current loop | IMON into 1 kΩ, amplified by 12.5; 10 nF and 500 Ω feedback from 10 kΩ; signal diode to SET |
+| Amplifiers | Three LTC2057HV. The voltage loop has two clamps and the current loop has one |
+
+The full circuit is in [`linear.inc`](../../simulation/models/linear.inc) and, for LTspice, `linear_ref.asc`.
+
+### Hardware trips
+
+| Trip | Level | Acts |
+|---|---|---|
+| MID too high | 35 V | Latches |
+| Output too high, fixed | 33 V | Latches |
+| Output too high, adjustable | 1.1 × setting + 0.5 V, or fixed by the user | Latches |
+| Primary current | 9 A | Each cycle |
+| Primary switch on too long | 4.6 µs | Each cycle |
+| Rectifier on too long, or its current at zero | 4.9 µs | Each cycle |
+
+The latching trips must act within 5 µs, including comparator, filter and latch. The simulation uses a 0.3 µs filter and a 0.5 µs latch. The adjustable threshold needs a 1 ms filter, so that it decays and trips if its signal stops.
+
+## What the simulation changed
+
+These are corrected in the specification.
+
+| Change | Reason |
+|---|---|
+| Output capacitors: 4.7 µF ceramic and 27 µF polymer | The load step missed its limit, 113 mV against 100 mV |
+| 4.7 nF on SET, a Schottky diode, and clamps on the loop amplifiers | The output hunted by ±0.24 V at light load, because the LT3081 cannot sink current |
+| 1.5 kΩ in series with the SET pin | A trip with voltage on the output would have exceeded the pin's ratings |
+| A third amplifier for IMON, and a faster current loop | A 1000 µF load charged at 0.7 A with a 1.0 A limit |
+| The controller holds the input above 95% of nominal | A weak source collapsed while MID recharged after a load step |
+| The primary controller measures the input too | The isolated side can read it only during long enough pulses |
+
+## For the owner to know
+
+- From the weakest source (5 V, 1.5 A) the output takes about 90 ms to reach 30 V, because MID's capacitors charge first. From 60 W it takes about 10 ms.
+- A channel that is turned off draws about 15 mA from a 12 V battery left on its output, and 27 mA from 30 V.
+- Two channels in parallel take up to 100 ms to share evenly after a load change, because the trim moves only 5 mV every 10 ms. Meanwhile one channel can sit at its current limit. The output voltage stays within its limits throughout. A faster trim is a firmware change.
+
+## Not covered
+
+Noise, accuracy, temperature, efficiency including core loss, and the housekeeping supply are measured on the prototype. LTspice can estimate the linear stage's noise: run `linear_noise.asc`.
