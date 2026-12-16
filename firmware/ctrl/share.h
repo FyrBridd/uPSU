@@ -1,3 +1,5 @@
+/* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later */
 /* Shares the load between two channels in parallel. Both channels sense before
  * their ballast, so they droop and share roughly on their own. This slowly trims
  * the settings to remove the droop and balance the currents. */

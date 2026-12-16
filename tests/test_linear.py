@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
 """LT3081 model and the linear stage: filter, voltage loop, current loop."""
 import pathlib
 import re

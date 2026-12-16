@@ -1,4 +1,6 @@
 LT3081 model against its datasheet
+* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+* SPDX-License-Identifier: GPL-3.0-or-later
 .include @models@/lt3081.inc
 * dropout: OUT set to 5 V, 1.5 A load, input falls
 Vin1 in1 0 10

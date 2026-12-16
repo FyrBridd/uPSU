@@ -41,3 +41,17 @@ The control code in `firmware/ctrl` is plain C. The tests compile the same files
 | `simulation` | ngspice models and circuits, and the runner that checks their results |
 | `simulation/ltspice` | Reference circuit for the linear stage, which needs LTspice |
 | `tests` | Tests for the control code and the simulated circuits |
+
+## Licences
+
+You may build, change and sell this design. If you pass on or sell a changed version, you must share your changes under the same licence.
+
+| Part | Licence |
+|---|---|
+| Hardware: schematics, boards, enclosure, and the LTspice circuits | [CERN-OHL-S 2.0](LICENSES/CERN-OHL-S-2.0.txt) |
+| Firmware, ngspice simulation and tests | [GPL 3.0 or later](LICENSES/GPL-3.0-or-later.txt) |
+| Documents | [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt) |
+
+The PC library, when it exists, will use the MIT licence, so that closed programs can control the supply.
+
+Each file names its licence at the top or in `REUSE.toml`. The exception is `25Vout ADP1071-2 Based Rail.asc`, an early study that is not yet licensed.

@@ -1,3 +1,5 @@
+* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+* SPDX-License-Identifier: GPL-3.0-or-later
 * Channel controller: the ADC and the C control core. Pins are analogue and
 * referred to com; gate to reset are 0/1 V. The circuit must define the d_cosim
 * model "ctlmodel". mid_lo and mid_fs narrow the MID converter range, for loop gain

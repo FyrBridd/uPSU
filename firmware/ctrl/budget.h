@@ -1,3 +1,5 @@
+/* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later */
 /* Turns the power available from the USB source into a current limit. */
 #ifndef BUDGET_H
 #define BUDGET_H

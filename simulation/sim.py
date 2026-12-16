@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Runs ngspice circuits and returns checked results.
 
 ngspice exits with status 0 even when a run fails, so every caller must go

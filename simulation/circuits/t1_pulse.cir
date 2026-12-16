@@ -1,4 +1,6 @@
 T1 driven by a 20 V pulse: current ramp, then saturation
+* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+* SPDX-License-Identifier: GPL-3.0-or-later
 .include @models@/t1.inc
 V1 a 0 PULSE(0 20 1u 10n 10n 12.5u 100u)
 Vi a p 0

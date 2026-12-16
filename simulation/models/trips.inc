@@ -1,3 +1,5 @@
+* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+* SPDX-License-Identifier: GPL-3.0-or-later
 * Hardware protection between the controller and the power stage. It needs no
 * firmware. Signals are 0/1 V, referred to com; ipri is 1 V/A, referred to gndp.
 *

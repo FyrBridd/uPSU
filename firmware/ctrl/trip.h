@@ -1,3 +1,5 @@
+/* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later */
 /* Threshold for the adjustable hardware trip on OUT. The primary controller
  * runs this, so a fault in the channel controller cannot move the threshold. */
 #ifndef TRIP_H

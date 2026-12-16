@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Order of events in one channel, against a simple model of the hardware."""
 import pytest
 

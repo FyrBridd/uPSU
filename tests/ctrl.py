@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Builds the C control core and exposes it to Python tests."""
 import ctypes as C
 import functools

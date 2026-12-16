@@ -1,4 +1,6 @@
 Hardware trips, driven by ideal signals
+* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+* SPDX-License-Identifier: GPL-3.0-or-later
 .include @models@/trips.inc
 Vmid mid 0 @mid@
 Vout out 0 @out@

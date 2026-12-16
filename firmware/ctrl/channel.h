@@ -1,3 +1,5 @@
+/* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later */
 /* Start-up, setpoint order, current-limit tracking and faults for one channel.
  * Call ch_step every t_s (50 us). It runs on the isolated controller; the trip
  * threshold and the power budget belong to the primary controller. */

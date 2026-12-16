@@ -1,4 +1,6 @@
 MID regulated by the C control core, into a constant-current load
+* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+* SPDX-License-Identifier: GPL-3.0-or-later
 .include @models@/options.inc
 .include @models@/source.inc
 .include @models@/t1.inc

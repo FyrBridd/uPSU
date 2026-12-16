@@ -1,3 +1,5 @@
+* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+* SPDX-License-Identifier: GPL-3.0-or-later
 * Planar transformer T1. Values in microhenries and amps, except Llk.
 * V(phi) is the primary flux linkage in volt-microseconds, so the core current
 * is phi/Lm until Isat, and then rises through Lsat.

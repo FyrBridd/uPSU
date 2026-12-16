@@ -1,3 +1,5 @@
+/* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later */
 /* Voltage-mode regulator for MID, the flyback output. Call fb_step once per
  * switching cycle. Gains follow the input voltage, MID and the load. */
 #ifndef FLYBACK_H

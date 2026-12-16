@@ -1,3 +1,5 @@
+* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+* SPDX-License-Identifier: GPL-3.0-or-later
 * Four sample-and-holds that share one 12-bit converter, as in a small
 * microcontroller. All four track while strobe is high and hold while it is low.
 * s1 s0 select the channel: 0 to 3 for a to d. strobe, s0 and s1 are 0/1 V.

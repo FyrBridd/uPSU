@@ -1,4 +1,6 @@
 1 ms RC charged for 10 ms
+* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+* SPDX-License-Identifier: GPL-3.0-or-later
 V1 a 0 PULSE(0 1 0 1n 1n 1 2)
 R1 a b 1k
 C1 b 0 1u

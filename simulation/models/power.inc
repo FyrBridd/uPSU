@@ -1,3 +1,5 @@
+* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+* SPDX-License-Identifier: GPL-3.0-or-later
 * Flyback power stage from the input connector to MID. The secondary return is
 * com; the rectifier is in that return, so its gate is referred to com.
 * gate, sr and bleed are 0/1 V drives referred to gndp and com respectively.

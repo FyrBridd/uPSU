@@ -1,4 +1,6 @@
 Flyback at a fixed duty into a resistor
+* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+* SPDX-License-Identifier: GPL-3.0-or-later
 .include @models@/options.inc
 .include @models@/source.inc
 .include @models@/t1.inc

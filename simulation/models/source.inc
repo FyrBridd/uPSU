@@ -1,3 +1,5 @@
+* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+* SPDX-License-Identifier: GPL-3.0-or-later
 * Bench supply or USB port. 30 mOhm up to ilim, then 10 Ohm, so the voltage
 * collapses on overload. The diode stops it absorbing current.
 .subckt source out gnd v=20 ilim=3

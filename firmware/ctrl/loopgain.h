@@ -1,3 +1,5 @@
+/* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later */
 /* Measures loop gain at one frequency by adding a small sine to the duty. */
 #ifndef LOOPGAIN_H
 #define LOOPGAIN_H

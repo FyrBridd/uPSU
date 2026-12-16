@@ -505,9 +505,11 @@ The load-step switch and test connection points are fitted to the prototype only
 | Item | Choice | |
 |---|---|---|
 | PCB tool | KiCad | P |
-| Hardware licence | Open: owner to choose before publication | |
+| Hardware licence | CERN-OHL-S 2.0 | D |
 | Firmware language | C | P |
-| Firmware and software licence | Open: owner to choose before publication | |
+| Firmware, simulation and test licence | GPL 3.0 or later. ST's USB and USB PD libraries are not used, because their licence (SLA0044) restricts reuse | D |
+| PC library licence | MIT | D |
+| Document licence | CC BY-SA 4.0 | D |
 
 ### 9.1 Parts and assembly
 

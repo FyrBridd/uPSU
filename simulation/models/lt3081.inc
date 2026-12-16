@@ -1,3 +1,5 @@
+* SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+* SPDX-License-Identifier: GPL-3.0-or-later
 * LT3081 regulator, DD-Pak, 25 C, fitted to the datasheet. ilim is left open.
 * The output acts as 0.2 Ohm behind an ideal follower, with 0.4 us of delay, and
 * an integrator (4 us) removes the remaining error. Fitted to the load-step curves.

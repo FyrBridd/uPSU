@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
 """One whole channel in normal use: source, flyback, trips, linear stage and C code."""
 import numpy as np
 import pytest

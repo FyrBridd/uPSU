@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 The Micro Triple Bench PSU contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Firmware and drive faults. The hardware trips must protect the load and the supply."""
 import numpy as np
 import pytest
