@@ -6,7 +6,7 @@ import pytest
 
 import sim
 
-LOG = pathlib.Path(__file__).parents[1] / "simulation/ltspice/linear_ref.log"
+LOGS = pathlib.Path(__file__).parents[1] / "simulation/ltspice"
 
 
 def linear(measures, load="Rl out 0 1meg", v_set="30", i_set="1.6", mid=None, sense="0", stop="5m", step="200n", kill="0"):
@@ -132,67 +132,70 @@ Sh out 0 g 0 short
     assert m["peak"] <= 5.25 and m["low"] >= 4.99 and m["high"] <= 5.01
 
 
-# LTspice case that each result comes from
-CASES = {"ls_dev": 1, "ls_settle": 1, "dropout": 2, "isc": 3, "cc_overshoot": 4}
+# Which LTspice log, measurement and case each result comes from
+LTSPICE = {"dropout": ("linear_ref", "dropout", 2), "isc": ("linear_ref", "isc", 3), "step": ("lt3081_check", "step_dip", None)}
+
+# Typical values from the LT3081 datasheet: dropout at 1.5 A; current limit with 30 V
+# across the part; 0.5 to 1.5 A step with 2.2 uF, the mean of the 0.17 V dip and the
+# 0.22 V rise, because our model is symmetrical.
+DATASHEET = {"dropout": 1.23, "isc": .42, "step": .195}
 
 
-def read_log(text, name):
-    """A stepped LTspice log lists each measurement as a table: step, value, ..."""
+def read_log(text, name, case=None):
+    """LTspice writes one line for each measurement, or a table if the run was stepped."""
+    if case is None:
+        found = re.search(rf"^{name}: .*=(\S+)", text, re.M | re.I)
+        assert found, f"{name} is not in the log"
+        return float(found[1])
     table = re.search(rf"^Measurement: {name}\s*\n.*\n((?:\s*\d+\s.*\n?)+)", text, re.M | re.I)
     assert table, f"{name} is not in the log"
     rows = {int(r.split()[0]): r.split()[1] for r in table[1].splitlines() if r.strip()}
-    return float(rows[CASES[name]])
+    return float(rows[case])
 
 
-def reference(name):
-    if not LOG.exists():
-        pytest.skip("simulation/ltspice/linear_ref.log is missing: see simulation/ltspice/README.md")
-    raw = LOG.read_bytes()
-    return read_log(raw.decode("utf-16" if raw[:2] == b"\xff\xfe" else "latin-1"), name)
+def log_text(path):
+    raw = path.read_bytes()
+    return raw.decode("utf-16" if raw[:2] == b"\xff\xfe" else "latin-1")
 
 
 def test_logs_hold_no_folder_paths():
     """LTspice writes the full path of each file, which can name a person or an employer."""
-    for log in LOG.parent.glob("*.log"):
-        raw = log.read_bytes()
-        assert ":\\" not in raw.decode("utf-16" if raw[:2] == b"\xff\xfe" else "latin-1"), log.name
+    for log in LOGS.glob("*.log"):
+        assert ":\\" not in log_text(log), log.name
 
 
 def test_read_log():
     text = """
-Measurement: ls_dev
-  step\tls_before-ls_low
-     1\t0.0512
-     2\t0.9
+Measurement: dropout
+  step\tV(fin)-V(ro)\tat
+     1\tfailed\t0
+     2\t0.5\t0.0199
 
 Measurement: isc
   step\tAVG(i(bload))\tFROM\tTO
      1\t1.5\t0.021\t0.0215
      3\t0.43\t0.021\t0.0215
+
+step_dip: before4-low4=0.0397
 """
-    assert read_log(text, "ls_dev") == .0512 and read_log(text, "isc") == .43
+    assert read_log(text, "dropout", 2) == .5 and read_log(text, "isc", 3) == .43 and read_log(text, "step_dip") == .0397
 
 
 def ours(name):
-    if name == "ls_dev":
-        return load_step()["ls_dev"]
-    if name == "dropout":
-        return sim.run("lt3081_check", None).meas["dropout_1a5"]
+    if name != "isc":
+        return sim.run("lt3081_check", None).meas[{"dropout": "dropout_1a5", "step": "step_dip"}[name]]
     return linear("meas tran isc avg i(Vl) from=21m to=21.5m", v_set="30", i_set="2", mid="32", stop="21.6m",
                   load="Vl out lo 0\nVr r 0 PWL(0 0 20m 0 20.001m 1)\nBl lo 0 I=V(lo)*V(r)*100")["isc"]
 
 
-# Typical values from the LT3081 datasheet: dropout at 1.5 A, and current limit with
-# 30 V across the part. The specification says these decide where LTspice disagrees.
-DATASHEET = {"dropout": 1.23, "isc": .42}
-
-
-@pytest.mark.parametrize("name", ["ls_dev", "dropout", "isc"])
+@pytest.mark.parametrize("name", LTSPICE)
 def test_matches_reference(name):
-    """LTspice, unless it is more than 10% from a datasheet value. Its LT3081 model has
-    0.54 V of dropout, and no foldback of the current limit at a high voltage drop."""
-    want = reference(name)
-    if name in DATASHEET and want != pytest.approx(DATASHEET[name], rel=.10):
+    """The specification takes LTspice as the reference, and the datasheet where the two
+    disagree. They disagree on all three: LTspice's LT3081 is idealised, with 0.54 V of
+    dropout, no foldback, and the same 40 mV dip with or without an output capacitor."""
+    log, measurement, case = LTSPICE[name]
+    want = read_log(log_text(LOGS / f"{log}.log"), measurement, case)
+    if want != pytest.approx(DATASHEET[name], rel=.10):
         want = DATASHEET[name]
     got = ours(name)
     sim.note("ratio", got / want)

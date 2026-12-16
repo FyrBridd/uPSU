@@ -2,7 +2,7 @@
 
 One complete 30 V, 1.5 A channel was simulated in ngspice, running the same C control code that the hardware will run. Two channels were also simulated in parallel. This page gives the results and the part values to design the hardware with. The limits come from the [specification](../superpowers/specs/2026-12-15-micro-triple-bench-psu-design.md).
 
-A simulation only shows what its models contain. These do not include layout, magnetic core loss, temperature, or tolerance in every part. The comparison with Analog Devices' own LT3081 model needs LTspice: see [simulation/ltspice](../../simulation/ltspice/README.md).
+A simulation only shows what its models contain. These do not include layout, magnetic core loss, temperature, or tolerance in every part.
 
 ## Results
 
@@ -10,6 +10,21 @@ Where a test has several cases, the table shows the worst one. `simulation/repor
 
 <!-- table begins -->
 <!-- table ends -->
+
+## How far the LT3081 model can be trusted
+
+The plan was to check our LT3081 model against Analog Devices' own in LTspice. That model turned out to be idealised, so the datasheet decides instead, as the specification says.
+
+| LT3081 alone | Datasheet, typical | Our model | LTspice |
+|---|---|---|---|
+| Dropout at 1.5 A | 1.23 V | 1.23 V | 0.54 V |
+| Current limit with 30 V across it | 0.42 A | 0.42 A | 2.0 A |
+| 0.5 to 1.5 A step, 2.2 µF | 170 mV dip, 220 mV rise | 208 mV | 40 mV |
+| Same, no output capacitor | 280 mV dip, 350 mV rise | 229 mV | 40 mV |
+
+- LTspice gives 38 mV for our own load step, against 77 mV for the linear stage in ngspice. The higher figure is the one to design with. It carries about 25% of uncertainty, because our model is symmetrical and the real part is not.
+- LTspice is too optimistic to confirm that the voltage and current loops are stable. The prototype must do that, so leave room to change the loop parts.
+- LTspice gives 9.8 µV RMS of output noise, 10 Hz to 100 kHz, at 5 V and 1.5 A. The LT3081's own 27 µV may be missing from that. The DAC, its reference and the switching ripple are not included.
 
 ## Values for the hardware
 
@@ -96,4 +111,4 @@ These are corrected in the specification.
 - The phase margins were measured through a finer MID reading (a 4 V range) than the real one (40 V), and with the input and power limits off. With the real range, the test signal at light load is too small to read.
 - Only a step from 0.75 to 1.5 A and back was simulated, not smaller or larger steps.
 
-Noise, accuracy, temperature, efficiency including core loss, and the housekeeping supply are measured on the prototype. LTspice can estimate the linear stage's noise: run `linear_noise.asc`.
+Noise, accuracy, temperature, efficiency including core loss, and the housekeeping supply are measured on the prototype.

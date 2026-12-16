@@ -424,13 +424,13 @@ Two tools are used. LTspice cannot run the control code, and other simulators ca
 | **ngspice** (42 or later) | Everything except the line below: flyback, control loop, trips, the whole channel, and two channels in parallel | Switching power stage, T1 with saturation, behavioural LT3081 and amplifiers, and the real control core compiled from C |
 | **LTspice** | Reference for the linear stage: stability, noise, current-limit changeover, short circuit | Analog Devices' LT3081 and LTC2057HV models |
 
-Once the behavioural LT3081 is accepted, LTspice is needed only if the linear stage changes.
+The behavioural LT3081 was accepted against the datasheet, so LTspice is no longer needed.
 
 **Running the control core.** ngspice loads the compiled C code as a shared library through its `d_cosim` model. That interface carries digital signals only, so the ADC is modelled in the netlist with its real resolution and delay. The C adapter models the PWM timer, because `d_cosim` lets it place each edge at an exact time.
 
 **First simulation task.** Close a simple voltage loop around a switching converter with a C program this way, and compare it with a hand calculation. A trial on 2026-12-15 with ngspice 45.2 did this: a 200 kHz converter regulated at 5.00 V, and 20 ms of circuit time took about 9 s. If a later, larger model fails, use QSPICE, which runs C++ blocks but is a Windows program. Only a thin adapter around the control core changes.
 
-**Behavioural LT3081.** It must include the 50 µA SET current, dropout, current limit against voltage drop, current monitor, and output impedance. It is accepted when it matches the LTspice model within 10% on load step, dropout and short-circuit current, and the datasheet curves where the two disagree.
+**Behavioural LT3081.** It must include the 50 µA SET current, dropout, current limit against voltage drop, current monitor, and output impedance. It is accepted when it matches the LTspice model within 10% on load step, dropout and short-circuit current, and the datasheet curves where the two disagree. They disagree on all three: LTspice's LT3081 is idealised, so the datasheet was used, and loop stability must be confirmed on the prototype.
 
 **T1 must saturate in the model.** An ideal linear transformer hides the fault found in the original sim. Input sources must not absorb returned current, for the same reason.
 

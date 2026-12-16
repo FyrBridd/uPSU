@@ -2,8 +2,10 @@
 
 These schematics use Analog Devices' own LT3081 and LTC2057HV models. The
 ngspice model in `../models/linear.inc` has the same parts and values, and
-`tests/test_linear.py` checks that the two agree within 10%. Where LTspice itself is
-more than 10% from the LT3081's datasheet, the datasheet is used instead.
+`tests/test_linear.py` compares the two, to within 10%. Where LTspice itself is
+more than 10% from the LT3081's datasheet, the datasheet is used instead. That turned
+out to be every case, because LTspice's LT3081 is idealised. These files are kept as
+the evidence.
 
 1. Open `linear_ref.asc` in LTspice and run it. It steps through four cases, so
    it may take several minutes.

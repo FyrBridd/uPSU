@@ -68,9 +68,9 @@ ROWS = [
     Row("Two in parallel", "Output 100 ms later", "test_parallel.test_parallel_load_step", "after", "in", (11.97, 12.03), "V"),
     Row("Two in parallel", "Difference between the currents, 100 ms later", "test_parallel.test_parallel_load_step", "imbalance", "<=", .200, "mA", 1e3),
     Row("Two in parallel", "Output after one channel trips", "test_parallel.test_parallel_one_channel_trips", "vout_end", "<=", .5, "V"),
-    Row("Linear-stage model", "Load-step deviation, ratio to LTspice", "test_linear.test_matches_reference[ls_dev]", "ratio", "in", (.9, 1.1), ""),
-    Row("Linear-stage model", "Dropout, ratio to the datasheet", "test_linear.test_matches_reference[dropout]", "ratio", "in", (.9, 1.1), ""),
-    Row("Linear-stage model", "Short-circuit current at 30 V, ratio to the datasheet", "test_linear.test_matches_reference[isc]", "ratio", "in", (.9, 1.1), ""),
+    Row("LT3081 model", "Load-step dip of the part alone, ratio to the datasheet", "test_linear.test_matches_reference[step]", "ratio", "in", (.9, 1.1), ""),
+    Row("LT3081 model", "Dropout, ratio to the datasheet", "test_linear.test_matches_reference[dropout]", "ratio", "in", (.9, 1.1), ""),
+    Row("LT3081 model", "Short-circuit current at 30 V, ratio to the datasheet", "test_linear.test_matches_reference[isc]", "ratio", "in", (.9, 1.1), ""),
 ]
 
 
