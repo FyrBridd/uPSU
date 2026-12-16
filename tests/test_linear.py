@@ -1,0 +1,147 @@
+"""LT3081 model and the linear stage: filter, voltage loop, current loop."""
+import pathlib
+import re
+
+import pytest
+
+import sim
+
+LOG = pathlib.Path(__file__).parents[1] / "simulation/ltspice/linear_ref.log"
+
+
+def linear(measures, load="Rl out 0 1meg", v_set="30", i_set="1.6", mid=None, sense="0", stop="5m", step="200n"):
+    return sim.run("linear_check", None, dict(
+        measures=measures, load=load, v_set=v_set, i_set=i_set, mid=mid or f"{float(v_set) + 2}",
+        sense=sense, stop=stop, step=step)).meas
+
+
+# Resistive up to 0.75 A. With MID fixed, a constant-current load can hold the
+# output near 0 V at start, because the LT3081 folds back at a high voltage drop.
+STEP = "Rl out 0 40\nIl out 0 PWL(0 0 20m 0 20.001m 0.75)"
+
+
+def load_step():
+    m = linear("""
+meas tran before avg vout from=19m to=20m
+meas tran low min vout from=20m to=21m
+meas tran t_back when vout='before-0.015' rise=last
+let ls_dev=before-low
+let ls_settle=t_back-20m
+print ls_dev
+print ls_settle
+print before""", load=STEP, stop="22m")
+    assert m["before"] == pytest.approx(30, abs=5e-3)
+    return m
+
+
+def test_lt3081_matches_datasheet():
+    m = sim.run("lt3081_check", None).meas
+    assert m["dropout_1a5"] == pytest.approx(1.23, abs=.05)
+    assert m["ilim_2v"] == pytest.approx(1.86, rel=.05)  # DD-Pak curve
+    assert m["ilim_18v"] == pytest.approx(1.28, rel=.10)
+    assert m["ilim_30v"] == pytest.approx(.42, rel=.15)
+    assert m["imon_1a5"] == pytest.approx(300e-6, rel=.01)
+    assert m["reject_10k_db"] == pytest.approx(55, abs=5)  # 1.5 A curve, 2.2 uF
+    assert m["reject_200k_db"] == pytest.approx(18, abs=4)
+    # 0.5 to 1.5 A in 1 us. The real part dips less than it rises when the load is
+    # removed; the model is symmetrical, so it should fall between the two.
+    assert .17 <= m["step_dip"] <= .225  # 2.2 uF
+    assert .20 <= m["bare_dip"] <= .35  # no output capacitor: 0.28 down, 0.35 up
+    assert m["bare_dip_4us"] == pytest.approx(.08, abs=.03)  # recovering, 3 us after the step ends
+
+
+@pytest.mark.parametrize("v_set", [0, 5, 30])
+def test_output_accuracy(v_set):
+    """No load, so the 8 mA sink alone must hold the output at 0 V."""
+    m = linear("meas tran vout avg vout from=19m to=20m", v_set=str(v_set), stop="20m")
+    assert m["vout"] == pytest.approx(v_set, abs=5e-3)
+
+
+def test_output_ripple():
+    """50 mV p-p, 200 kHz triangle on MID at 1.5 A."""
+    m = linear("""
+meas tran filter_out_pp pp v(xlin.fin) from=19.9m to=20m
+meas tran vout_pp pp vout from=19.9m to=20m
+meas tran level avg vout from=19.9m to=20m""", load="Rl out 0 20", stop="20m",
+               mid="PULSE(31.975 32.025 0 2.5u 2.49u 10n 5u)", step="100n")
+    assert m["level"] == pytest.approx(30, abs=5e-3)
+    assert m["filter_out_pp"] <= 5e-3 and m["vout_pp"] <= 1e-3
+
+
+def test_load_step():
+    m = load_step()
+    assert m["ls_dev"] <= .100 and m["ls_settle"] <= 100e-6
+
+
+def test_ballast_droops_when_sensing_before_it():
+    m = linear("meas tran vout avg vout from=19m to=20m", v_set="12", sense="1", load="Il out 0 1.5", stop="20m")
+    assert m["vout"] == pytest.approx(12 - .075, abs=5e-3)
+
+
+@pytest.mark.parametrize("ohms", [.01, 1, 6, 11])
+def test_current_limit_is_stable(ohms):
+    """12 V, 1 A limit: settles without oscillation after a kick, from a short up to almost full voltage.
+    MID sits 2 V above the output, as the channel controller will keep it."""
+    m = linear("""
+meas tran i_settled avg i(Vl) from=35m to=40m
+meas tran i_pp pp i(Vl) from=35m to=40m""", v_set="12", i_set="1.008", load=f"Vl out lo 0\nRl lo 0 {ohms}\nIkick out 0 PULSE(0 0.1 30m 1u 1u 10u)",
+               mid=f"{max(ohms, .05) + 2.5}", stop="40m")
+    assert m["i_settled"] == pytest.approx(1.0, rel=.02) and m["i_pp"] <= .02
+
+
+def test_release_from_current_limit_does_not_overshoot():
+    """Overloaded at 12 V, then the load is removed."""
+    m = linear("""
+meas tran peak max vout from=20m to=40m
+meas tran final avg vout from=39m to=40m""", v_set="12", i_set="1.008",
+               load="Bl out 0 I=V(out)/(time<20m ? 6 : 1000)", stop="40m")
+    assert m["final"] == pytest.approx(12, abs=5e-3) and m["peak"] <= 12.25
+
+
+# LTspice case that each result comes from
+CASES = {"ls_dev": 1, "ls_settle": 1, "dropout": 2, "isc": 3, "cc_overshoot": 4}
+
+
+def read_log(text, name):
+    """A stepped LTspice log lists each measurement as a table: step, value, ..."""
+    table = re.search(rf"^Measurement: {name}\s*\n.*\n((?:\s*\d+\s.*\n?)+)", text, re.M | re.I)
+    assert table, f"{name} is not in the log"
+    rows = {int(r.split()[0]): r.split()[1] for r in table[1].splitlines() if r.strip()}
+    return float(rows[CASES[name]])
+
+
+def reference(name):
+    if not LOG.exists():
+        pytest.skip("simulation/ltspice/linear_ref.log is missing: see simulation/ltspice/README.md")
+    raw = LOG.read_bytes()
+    return read_log(raw.decode("utf-16" if raw[:2] == b"\xff\xfe" else "latin-1"), name)
+
+
+def test_read_log():
+    text = """
+Measurement: ls_dev
+  step\tls_before-ls_low
+     1\t0.0512
+     2\t0.9
+
+Measurement: isc
+  step\tAVG(i(bload))\tFROM\tTO
+     1\t1.5\t0.021\t0.0215
+     3\t0.43\t0.021\t0.0215
+"""
+    assert read_log(text, "ls_dev") == .0512 and read_log(text, "isc") == .43
+
+
+def ours(name):
+    if name == "ls_dev":
+        return load_step()["ls_dev"]
+    if name == "dropout":
+        return sim.run("lt3081_check", None).meas["dropout_1a5"]
+    return linear("meas tran isc avg i(Vl) from=21m to=21.5m", v_set="30", i_set="2", mid="32", stop="21.6m",
+                  load="Vl out lo 0\nVr r 0 PWL(0 0 20m 0 20.001m 1)\nBl lo 0 I=V(lo)*V(r)*100")["isc"]
+
+
+@pytest.mark.parametrize("name", ["ls_dev", "dropout", "isc"])
+def test_matches_ltspice(name):
+    want = reference(name)
+    assert ours(name) == pytest.approx(want, rel=.10)

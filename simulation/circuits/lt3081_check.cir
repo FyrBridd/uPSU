@@ -1,0 +1,69 @@
+LT3081 model against its datasheet
+.include @models@/lt3081.inc
+* dropout: OUT set to 5 V, 1.5 A load, input falls
+Vin1 in1 0 10
+Vset1 set1 0 5
+X1 in1 out1 set1 lim1 mon1 lt3081
+Rm1 mon1 0 1k
+Rl1 out1 0 3.333
+C1 out1 0 10u
+* internal current limit: output held at 0 V
+Vin2 in2 0 2
+Vset2 set2 0 0.3
+X2 in2 out2 set2 lim2 mon2 lt3081
+Rm2 mon2 0 1k
+Vo2 out2 0 0
+* ripple rejection: 1.5 A, 2.2 uF, 3 V headroom
+Vin3 in3 0 DC 8 AC 1
+Vset3 set3 0 5
+X3 in3 out3 set3 lim3 mon3 lt3081
+Rm3 mon3 0 1k
+Rl3 out3 0 3.333
+C3 out3 c3 2.2u
+Rc3 c3 0 5m
+* load step: 0.5 to 1.5 A, 2.2 uF
+Vin4 in4 0 8
+Vset4 set4 0 5
+X4 in4 out4 set4 lim4 mon4 lt3081
+Rm4 mon4 0 1k
+Rl4 out4 0 10
+I4 out4 0 DC 0 PWL(0 0 10u 0 11u 1)
+C4 out4 c4 2.2u
+Rc4 c4 0 5m
+* the same step with no output capacitor
+Vin5 in5 0 8
+Vset5 set5 0 5
+X5 in5 out5 set5 lim5 mon5 lt3081
+Rm5 mon5 0 1k
+Rl5 out5 0 10
+I5 out5 0 DC 0 PWL(0 0 10u 0 11u 1)
+C5 out5 0 10n
+.control
+op
+let imon_1a5=v(mon1)/1k
+print imon_1a5
+dc Vin1 5.5 8 0.002
+meas dc vin_do when v(out1)=4.9 rise=1
+let dropout_1a5=vin_do-4.9
+print dropout_1a5
+dc Vin2 2 36 0.5
+meas dc ilim_2v find i(Vo2) at=2
+meas dc ilim_18v find i(Vo2) at=18
+meas dc ilim_30v find i(Vo2) at=30
+ac dec 20 100 1meg
+let reject=-db(v(out3))
+meas ac reject_10k_db find reject at=10k
+meas ac reject_200k_db find reject at=200k
+tran 20n 60u
+meas tran low min v(out4) from=10u to=60u
+let step_dip=5-low
+print step_dip
+meas tran low5 min v(out5) from=10u to=60u
+meas tran later5 find v(out5) at=14u
+let bare_dip=5-low5
+let bare_dip_4us=5-later5
+print bare_dip
+print bare_dip_4us
+quit
+.endc
+.end
