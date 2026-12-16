@@ -32,7 +32,7 @@ class Design(NamedTuple):
     er: float
     edge_p: float; edge_s: float    # copper to the core's legs
     space: float                    # between turns
-    clear: float                    # board to the core's back
+    clear: float                    # board to the core's back, set by an insulating sheet
     width: float; height: float     # core window
     in_core: float; turn: float     # mean turn: the part inside the core, and all of it
     post: tuple; area: float; al: float    # centre post, area in mm2, ungapped nH per turn squared
@@ -44,7 +44,7 @@ class Design(NamedTuple):
 # throughout, stack-up JLC041622-7628. The mean turn includes 5 mm for the vias that join
 # the layers, at the ends of the board's tongue.
 T1 = Design(np=6, ns=10, outer=.070, inner=.061, prepreg=.435, middle=.5, er=4.41,
-            edge_p=.5, edge_s=1.0, space=.2, clear=.3, width=9.21, height=3.18,
+            edge_p=.5, edge_s=1.0, space=.2, clear=.5, width=9.21, height=3.18,
             in_core=40.6, turn=88.0, post=(6.35, 20.32), area=130.0, al=8750e-9, spacer=.14)
 # As a fraction, or in mm for lengths that do not scale with the part
 TOLERANCE = dict(outer=.15, inner=.15, prepreg=.15, middle=.10, er=.05)
@@ -76,6 +76,13 @@ def bars(lay, np_, ns, width, edge_p, edge_s, space=.2, shift=0.0):
             x = edge + k * (w + space) + (shift if winding == "S" else 0)
             out.append((x, x + w, y, y + copper, 1.0 if winding == "P" else -np_ / ns))
     return out
+
+
+def core_distance(d):
+    """Shortest distance from each winding to the core, at any face."""
+    board = 2 * (d.outer + d.inner + d.prepreg) + d.middle
+    below = d.height + d.spacer - d.clear - board
+    return min(d.edge_p, d.clear), min(d.edge_s, below)
 
 
 def window_inductance(lay, np_, ns, width, height, edge_p, edge_s, space=.2, shift=0.0,
@@ -157,5 +164,6 @@ if __name__ == "__main__":
     print(f"Capacitance    {capacitance(T1) * 1e12:.0f} pF, at most {worst['capacitance'] * 1e12:.0f}")
     print(f"Resistance     {rp * 1e3:.0f} and {rs * 1e3:.0f} mOhm at 20 C; "
           f"{resistance(T1, 90)[0] * 1e3:.0f} and {resistance(T1, 90)[1] * 1e3:.0f} at 90 C")
+    print("To the core    {:.2f} mm primary, {:.2f} mm secondary".format(*core_distance(T1)))
     print(f"Inductance     {inductance(T1, T1.spacer) * 1e6:.1f} uH with {T1.spacer} mm of film")
     print(f"Flux at 10 A   {worst['flux_at_10A']:.2f} T with 22 uH")

@@ -1,0 +1,397 @@
+# μPSU channel board: stage 1 hardware design
+
+Status: draft, waiting for the owner's approval
+Date: 2026-12-16
+
+This is the design of the single-channel prototype board. It follows the [μPSU specification](2026-12-15-upsu-design.md), called "the spec" below, and uses the part values from the [stage 1 simulation results](../../results/stage1-simulation.md).
+
+Decisions marked **D** were made by the owner. Everything else is proposed.
+
+## 1. What this is and why
+
+One 0–30 V, 1.5 A isolated channel on one circuit board, with the planar transformer T1 printed in that same board (D).
+
+The simulation says the channel works. This board finds out whether it does, in the area and with the cooling it will have in the finished instrument. Its channel circuit is meant to be copied three times into the stage 2 board with few changes.
+
+### Goals
+
+- Pass the acceptance tests in section 8 of the spec.
+- Fit the channel circuit, T1 included, inside 50 × 110 mm.
+- Measure what simulation cannot: T1's real values, noise, temperature, IMON accuracy and loop stability.
+- Make two working channels from one order, so that series and parallel use can be tested.
+
+### Non-goals
+
+- USB-C, USB PD, the FTDI chip, relays and the enclosure. These are stage 2.
+- CH3, the 6 V 3 A channel.
+- The lowest cost. This is a prototype with room for measurement.
+
+### What would make this a failure
+
+- A firmware bug, or a board with no firmware, can damage the board or put an unwanted voltage on the output.
+- T1 or a hardware trip cannot be tested before full power is applied.
+- The circuit only works because it uses area, height or airflow that the enclosure will not have.
+
+## 2. Constraints
+
+| Constraint | Value |
+|---|---|
+| Channel area | 50 × 110 mm. Test fixtures, sockets and the controller header sit outside it |
+| Height | 30 mm above the board, 8 mm below |
+| Assembly | JLCPCB (D). Hand fitting only for T1's core, the housekeeping transformer, the plug-in controller and connectors |
+| Input | 4.5–29.4 V |
+| Isolation | 70 V DC working, 500 V DC test. At least 1.5 mm along a surface and 0.4 mm through the board |
+| Protection | Everything in section 3.6 of the spec works with the firmware stopped or wrong |
+| Spending | Nothing is ordered until the owner approves the finished layout and a live quote |
+
+## 3. Approaches considered
+
+The choice was about where T1 goes.
+
+| Approach | Trade-off | Outcome |
+|---|---|---|
+| Separate T1 test board, 4 layers | Cheap to revise, but it adds an order, a connector in a high-current path, and area. Its stack-up is one the channel board can use anyway | Dropped |
+| Separate T1 board, 6 layers | Less copper loss, with the same drawbacks and a higher price | Dropped |
+| Two stacked winding boards | 87–109 pF between windings, which is at or over the limit, and two 1.6 mm boards do not fit the core | Dropped |
+| **T1 printed in the channel board, 4 layers** | Shortest connections, smallest area, one order, and the form stage 2 needs. A change to the windings means a new channel board | **Chosen by the owner** |
+
+This is reasonable because a printed winding is predictable. With JLCPCB's tolerances, leakage is expected to vary by about ±7%, and the inductance is set by a film spacer that can be changed by hand. The bare spare boards still let T1 be measured before any power is applied.
+
+## 4. Circuit
+
+```
+                USB / input side (GNDP)         ║        isolated side (COM)
+                                                ║
+ sockets ─ fuse ─ reverse protection ─ filter ──╫─ T1 ═ rectifier ─ MID 300 µF ─ bleed ─ ripple filter ─ LT3081 ─ ballast ─ OUT
+                    │        primary MOSFET ────╫─┘        ▲                     ▲                        ▲
+                    │          ▲                ║          │                     │                        │
+                    │   driver ◄ AND ◄──────────╫── GATE ◄─┴── channel controller (STM32G474) ─ DAC ─ CV/CC loops
+                    │          ▲  ▲             ║                  ▲        ▲
+                    │   9 A trip  RUN latch     ║                  │        └─ ADC, temperature
+                    │   on-time   ▲   ▲         ║              trip latch ◄─ MID > 35 V, OUT > 33 V, OUT > threshold
+                    │   limit   button │        ║                  ▲
+                    ├─ 10 V rail ─ bridge driver ─╫─ T2 ═ ±9.3 V ═ ±5 V, 3.3 V
+                    └─ primary controller (Nucleo) ◄─ digital isolator ─► serial, threshold, output enable
+```
+
+T2 is the housekeeping transformer. GNDP is the input ground and COM is the channel's own ground.
+
+### 4.1 Input and 10 V rail
+
+| Function | Choice |
+|---|---|
+| Protection | 4 mm sockets, 5 A replaceable fuse, P-channel MOSFET against reversed leads, 33 V suppressor |
+| Input capacitors | 100 µF hybrid (EEHZA1H101P) and 10 µF 50 V ceramics, to leave 15 µF at 29.4 V |
+| Measurement | INA226 and a 10 mΩ resistor, read by the primary controller |
+| 10 V rail | LM51581 as a SEPIC converter, from 4.5–29.4 V. Its 83 V switch is needed: the voltage across it is input plus output |
+| 3.3 V rail, input side | Small linear regulator from 10 V, for the trip logic. It does not depend on the primary controller being fitted |
+
+### 4.2 Getting the gate signal across
+
+The spec asked for an isolated gate driver. This design uses a digital isolator, logic on the input side, and an ordinary driver instead. The reason is the 9 A current trip: the current is measured on the input side, so the trip must act there, without a round trip across the barrier.
+
+One ISO7762F carries every signal. Its outputs go low when the other side has no power.
+
+| Signal | Direction | When low or lost |
+|---|---|---|
+| GATE | Channel to input | MOSFET off |
+| Serial, channel to primary | Channel to input | No data |
+| Serial, primary to channel | Input to channel | No data |
+| TRIP_PWM, the adjustable trip threshold | Input to channel | Threshold falls to zero, so the output turns off |
+| OUTPUT_ENABLE | Input to channel | Trip latch set, so the output turns off |
+| BOOT0 | Input to channel | Normal start. High at power-up starts ST's built-in loader, so firmware can be updated over the serial link |
+
+### 4.3 Flyback
+
+| Part | Choice |
+|---|---|
+| T1 | 6:10 turns, 20 µH. Section 5 |
+| Primary MOSFET | BSC070N10NS5, 100 V, 7 mΩ, with a UCC27517A driver on 10 V |
+| Rectifier | BSC093N15NS5, 150 V, 9.3 mΩ, in the secondary's return, with a UCC27517A driver on the +9.3 V rail |
+| Primary current | 10 mΩ, 3 W, 2512 resistor in the source |
+| Clamp | Two SMCJ20A suppressors in series with an ES1D, from drain to input |
+| Rectifier snubber | 68 Ω and 680 pF |
+| MID capacitors | Three EEHZA1H101P (300 µF, 9.3 mΩ) and ceramics leaving 12 µF at 32 V |
+| Bleed | 47 Ω, switched, pulse rated |
+| Ripple filter | 1 µH (FNR5020S1R0MT) with 100 Ω across it, ceramics leaving 22 µF at 32 V, and 47 µF (EEHZC1H470P) in series with 0.2 Ω |
+
+Changes from the simulated values, and why:
+
+- **Clamp.** With T1's real resistance and worst leakage, the simulated 42 V clamp loses 1.9 W, above the 1.5 W one SMC part can lose. Two 20 V parts clamp at about 48 V and lose 1.65 W between them.
+- **MID capacitors.** 300 µF instead of 330 µF. The loop was simulated stable from 231 to 396 µF, so a −20% part still fits.
+
+**Bleed protection.** The bleed resistor takes 22 W for tens of milliseconds. Firmware that left it on would burn it, so hardware limits each use to 200 ms, with a rest before the next.
+
+### 4.4 Hardware trips
+
+None of these needs firmware.
+
+| Trip | Where | How | Action |
+|---|---|---|---|
+| Primary current over 9 A | Input side | TLV3201 comparator at 90 mV, with about 30 ns of filtering | Ends this pulse |
+| Gate on for more than 4.6 µs | Input side | Resistor, capacitor and logic | Ends this pulse |
+| Blanking | Input side | Ignores the 9 A comparator for the first 150 ns of each pulse | See below |
+| RUN latch | Input side | Flip-flop. The button clears it directly; only the primary controller can set it. It also drives OUTPUT_ENABLE, so clearing it trips the isolated side | Gate off, output off |
+| Gate and rectifier both on | Isolated side | Interlock with at least 100 ns between them, because GATE takes 60–70 ns longer to arrive than the rectifier's drive | Never overlap |
+| Rectifier current reaching zero | Isolated side | TLV3501 across the rectifier, with a clamp at its input | Rectifier off for this cycle |
+| Rectifier on for more than 4.9 µs | Isolated side | Resistor, capacitor and logic | Rectifier off for this cycle |
+| MID over 35 V, OUT over 33 V, OUT over threshold | Isolated side | LM339 | Latches: gate and rectifier off, SET pulled to zero |
+
+- **Blanking.** When the MOSFET turns on, current rises through T1's leakage at up to 78 A/µs. Each nanohenry in the current resistor then adds 78 mV to a 90 mV threshold, which could end good pulses at full load. The simulation has no such inductance. 150 ns of blanking avoids this, and T1's current cannot rise by more than about 0.2 A in that time. The resistor also gets four-wire tracks.
+- **Saturation test jumper.** In normal use the on-time limit stops a single pulse at 6.8 A, so neither the 9 A trip nor saturation could be checked. One jumper raises the trip to 13 A and the on-time limit to 10 µs. The same jumper holds OUTPUT_ENABLE low and lights a warning, so the channel cannot run with it fitted. The test pulse then comes from the primary controller.
+- The trips use their own 2.5 V reference (REF3425), separate from the one the DAC and ADC use. One failed reference cannot both raise the output and hide it.
+- The trip latch clears on the rising edge of reset only, and never while a fault is present.
+- The transistor that pulls the LT3081's SET pin to zero is switched on from MID itself and has to be actively held off. This covers a controller that is blank or in reset.
+- **Losing the isolated supply.** Pulling SET to zero is not enough here. The LT3081's own operating current, up to 5 mA, flows to the output, and the 8 mA sink that normally absorbs it needs −5 V. MID could then hold an open output at several volts for some seconds. A depletion-mode MOSFET (BSP129) with a source resistor, held off by the −5 V rail, therefore loads the output whenever that rail is missing. The output must stay below 1 V. Its current limits itself to about 20 mA, which adds to the drain on a battery left connected to an unpowered channel.
+
+### 4.5 Housekeeping
+
+| Function | Choice |
+|---|---|
+| Drive | 850 kHz Schmitt-trigger oscillator and a flip-flop give 425 kHz at exactly 50%. A UCC27524A drives T2 as a full bridge from 10 V |
+| T2 | Würth 760301105, fitted by hand |
+| Raw rails | About ±9.3 V |
+| On/off | The primary controller can stop the driver. With no controller fitted it runs |
+| ±5 V | LT3032-5. The adjustable LT3032 fits the same pads, with two resistor pairs |
+| 3.3 V | TPS560430X switching regulator from +9.3 V |
+
+Switching housekeeping off and on resets the channel controller, which gives a way out if it hangs. With BOOT0 held high during this, it starts ST's loader reliably. Off, the channel draws less than the spec's 0.1 W.
+
+Estimated input power is 0.85 W per channel. The spec's target was 0.8 W, so this design raises it to 1.0 W. The power budget already assumed 1.5 W with the primary controller included, so available output current does not change.
+
+### 4.6 Linear stage, measurement and control
+
+These follow the simulated circuit in [`linear.inc`](../../../simulation/models/linear.inc), which gives every loop value.
+
+| Function | Choice |
+|---|---|
+| Regulator | LT3081 in TO-263-7 |
+| Loop amplifiers | Three LTC2057HV in SO-8 |
+| DAC | DAC80502, strapped to start at zero |
+| ADC | AD7124-4: OUT, IMON, LT3081 temperature, and board temperature |
+| Reference | REF5025, 3 ppm/°C, shared by DAC and ADC |
+| Dividers | 0.1%, 10 ppm/°C, with firmware correction from the board temperature |
+| Voltage sense | Two matched dividers, before and after the ballast, and a low-voltage analogue switch. After the ballast, it senses at the output socket |
+| Ballast | 50 mΩ, 3 W |
+| Output capacitors | 4.7 µF ceramic at the LT3081, and 22 µF, 40 mΩ, 50 V polymer (MA50V22M6X6) |
+| Minimum load | 8 mA sink to −5 V, with a BCP56 in SOT-223 |
+| Channel controller | STM32G474CBT6, LQFP-48. It reads MID, OUT, IMON and the transformer winding with its own fast ADC for control |
+| Temperature | One sensor beside the LT3081 and one near the MOSFETs and T1 |
+| Unfitted | A current amplifier across the ballast, and a 0–1 nF capacitor across the barrier |
+
+**Output capacitor.** The simulated 27 µF, 30 mΩ part is not in stock in a 50 V surface-mount type.
+
+| Option | Load-step deviation (limit 100 mV) | Other effect |
+|---|---|---|
+| 27 µF, 30 mΩ, as simulated | 77 mV | |
+| **22 µF, 40 mΩ** | 82 mV; 89 mV if 20% low | Output falls faster. Other linear-stage tests still pass |
+| 33 µF, 35 mΩ | 70 mV | 37.7 µF in total, over the 35 µF limit. The fall time would be about 150 ms, at its limit (hand estimate) |
+
+The LT3081 model carries about 25% of uncertainty, so a real 22 µF could miss 100 mV. The 33 µF part uses the same 6.3 mm footprint, and the prototype can settle it.
+
+### 4.7 Primary controller
+
+A NUCLEO-G431KB plugs into a header. It runs from the 10 V rail, so the output keeps running when the PC is unplugged, and its own USB port gives the serial link and programming. It connects the input ground to the PC's ground.
+
+It drives a fan header, the green, amber and red indicator, and reads the on/off button. Turning off also works through the RUN latch if it has hung.
+
+## 5. Transformer T1
+
+| | |
+|---|---|
+| Core | Ferroxcube E32/6/20 with the PLT32/20/3.2 plate, in 3C95 (3C94 also suits) |
+| Windings | Primary: 3 turns on each of layers 1 and 2. Secondary: 5 turns on each of layers 3 and 4 |
+| Track width | 2.60 mm primary, 1.28 mm secondary, 0.2 mm between turns |
+| Distance to the core | 0.5 mm primary, 1.0 mm secondary |
+| Stack-up | JLCPCB JLC041622-7628: 1.6 mm, 4 layers, 2 oz on every layer |
+| Gap | 0.14 mm of polyimide film under every leg (two layers of 0.07 mm tape) |
+| Insulation to the core | A solid 0.5 mm insulating sheet between the board and the E half, and polyimide tape on the plate |
+| Assembly | The E half sits on top, with the plate below. Held with tape, and glued only after measurement |
+
+The ferrite counts as a conductor, so the barrier by way of the core is the primary's distance plus the secondary's: 0.5 + 1.0 = 1.5 mm, as the spec needs. The sheet is what keeps the 0.5 mm above the board, where the core would otherwise settle onto the primary. Below the board there is about 1.0 mm of air to the plate. With every tolerance at its worst that falls to about 0.8 mm, which is why the plate is taped. Between the windings there is 0.5 mm of board.
+
+Calculated with a double Fourier series for the part inside the core, in [`planar.py`](../../../simulation/planar.py):
+
+| | Expected | Worst tolerance | Limit |
+|---|---|---|---|
+| Primary inductance | 20.1 µH | 18.3–22 µH with the film ±10% | 20 µH ±10% |
+| Leakage, seen from the primary | 0.36 µH | 0.40 µH | 0.40 µH |
+| Capacitance between windings | 56 pF | 66 pF | 100 pF |
+| Resistance at 90 °C | 68 mΩ and 231 mΩ | | |
+| Flux density at 10 A | 0.28 T | with 22 µH | 0.32 T at 100 °C |
+
+The worst leakage is exactly at its limit. Missing it does no damage: it only makes the clamp warmer and lowers efficiency.
+
+### 5.1 Efficiency
+
+The flyback was simulated again with these resistances, the worst leakage and the 10 mΩ current resistor. These are trial runs; step 1 of section 7 puts them into the tested models. Gate drive, core loss and part of the switching loss are not in the model. They should add 0.3–0.8 W, and the fuse, reverse protection and input filter another 0.2–0.35 W. Both are hand estimates.
+
+Efficiency is measured from the input socket to MID, with housekeeping power measured separately and subtracted, because the power budget already counts it separately.
+
+| Input, at 30 V 1.5 A out | Simulated | Expected, socket to MID | Target |
+|---|---|---|---|
+| 20 V | 90.3% | 88–89% | ≥ 88% |
+| 28 V | 91.6% | 89.8–90.8% | ≥ 90% |
+
+| Input, at the source's limit | Simulated | The spec assumes |
+|---|---|---|
+| 4.5 V, 0.19 A out | 88.2% | 82% |
+| 9 V, 0.72 A out | 87.5% | 87%. The missing losses take this to about 86%, covered by the 5% input margin |
+
+**20 V should just pass. 28 V could miss by a fraction of a percent.** The only effect would be in stage 2: with all three channels at full load, firmware would trim the total current by about 2%, as the spec already allows. I kept this T1 because the alternative gives up the low capacitance that keeps channels quiet. If the prototype falls short, the largest gains are in this order:
+
+1. Lower leakage, from a thinner board (JLCPCB's 1.2 mm stack-up). Simulated at 28 V, this gives 92.9%, but about 100 pF between windings, which is at its limit.
+2. A higher clamp voltage, with a 150 V MOSFET.
+
+## 6. Board and floor plan
+
+The board is **150 mm wide and 120 mm from front to back**, 4 layers. The 50 × 110 mm channel area is outlined on it, running front to back at one side. Everything beside it is for testing.
+
+This fits the candidate Hammond 1455T1601, which takes a 160 mm wide board and is 160 mm long. About 35 mm remains at the front for a fan. The spec's temperature test needs that. For this test the leads leave through an open end panel.
+
+The channel area:
+
+```
+  back (input)                                                       front (output)
+  ┌──────────────────┬───────────────────────────────┬───────────────────────────────┐ ─┬─
+  │ input capacitors │  digital isolator             │ MID capacitors   control and  │  │
+  │ clamp   9 A trip ├───────────────────────────────┤ rectifier        measurement  │  │
+  │ primary MOSFET   │  T1: core 32 × 20 mm,         │ bleed                         │ 50 mm
+  │ 10 V rail        │  windings 32 × 46 mm          │ ripple filter    LT3081   OUT │  │
+  │ housekeeping     ├───────────────────────────────┤ housekeeping                  │  │
+  │ driver           │  T2, housekeeping transformer │ rails            output caps  │  │
+  └──────────────────┴───────────────────────────────┴───────────────────────────────┘ ─┴─
+  ◄──── 22 mm ──────►◄─────────── 46 mm ────────────►◄──────────── 42 mm ────────────►
+   GNDP only                 the barrier runs                     COM only
+                             through this strip
+```
+
+- **Barrier.** The primary connects at the back end of T1 and the secondary at the front. One straight barrier crosses the board, passing under the isolator, T1 and T2. About 9 mm is left on each side of T1 for the isolator and for T2. T2's body size must be checked against that before layout.
+- **Area, estimated.** Parts need about 3,300 mm². One side has about 4,000 mm² free beside T1, so a single-sided board would be very tight. **Parts go on both sides**: hot, tall and noise-critical parts on top, small passives and logic below. T1's stack-up already requires JLCPCB's standard assembly service, which allows this.
+- **High-current loops.** Input capacitor, T1, MOSFET and current resistor form one tight loop; MID ceramics, T1 and rectifier form the other. No copper from other circuits passes under T1.
+- **Quiet parts.** DAC, reference, ADC and loop amplifiers sit at the far end from the MOSFETs, on their own quiet ground area joined to COM at one point.
+- **2 oz copper** needs at least 0.16 mm between tracks, so no part has a lead pitch below 0.5 mm.
+- **Height.** The core rises 3.7 mm above the board and 4.4 mm below it. Feet are at least 8 mm tall.
+
+**Beside the channel area:** input and output sockets, fuse, primary controller, button, indicator, fan header, load-step switch with terminals for its external resistor, programming header, coaxial output connector for noise, and labelled test points for every rail, trip input and gate.
+
+### 6.1 Heat at full load
+
+| Part | Heat |
+|---|---|
+| LT3081 | 3.0 W |
+| T1 windings | 2.1 W |
+| Clamp | 1.7 W |
+| Housekeeping | 0.9 W |
+| Rectifier snubber | 0.6 W |
+| MOSFETs, gate drive, core | 0.5–1.1 W |
+| Resistors, capacitors, inductor | 0.5 W |
+| **Total** | **About 9.5 W** |
+
+This needs airflow, as the spec already assumes for the enclosure. The LT3081 sits at the front and T1 in the middle, so they do not heat each other. Each gets copper on all layers of its own side, with vias beneath the LT3081. The fan blows along the 110 mm length from the front, so the LT3081 gets the coolest air.
+
+## 7. Order of work
+
+| Step | What | Moves on when |
+|---|---|---|
+| 1. Update the simulation | Put T1's resistances, the current resistor and its inductance, blanking, new clamp, MID and output capacitors into the models. Add a case that removes the isolated rails at full MID. Run the full suite | All section 8 cases marked S in the spec pass |
+| 2. Schematic | KiCad, with each block checked against the simulation and datasheets | Electrical rules clean, reviewed, stock checked again |
+| 3. Layout | KiCad, starting with T1, the barrier and the two high-current loops | Design rules clean, barrier distances checked by rule, 3D fit of the core, reviewed |
+| 4. **Owner approves** | Layout, parts list and JLCPCB's live quote | Approval in writing |
+| 5. Order | Five boards, two of them assembled | |
+| 6. Test | Section 7.1 | |
+
+Board bring-up needs firmware: the simulated C control code, plus drivers for the timer, converters and serial link. It is planned separately while the boards are being made. It does not change the board, except that the pin assignment must be fixed, and checked against ST's tool, before layout.
+
+### 7.1 Test order
+
+Each step must pass before the next. Steps 1–3 need no firmware: jumpers on the test points can set the RUN latch and force each signal.
+
+| Step | Boards | Test |
+|---|---|---|
+| 1. T1 alone | Bare spares, with cores | Inductance, leakage, capacitance and resistance against section 5. Adjust the film if needed |
+| 2. Barrier | Bare spares, then assembled | 500 V DC for 1 minute |
+| 3. Rails and trips | Assembled, T1's primary link open | Every rail from 4.5 to 29.4 V. Each trip by injecting its signal. Output stays below 1 V with the controllers blank, and with MID at 32 V while the isolated rails are removed |
+| 4. Saturation and 9 A trip | Assembled | Saturation: single pulses to 12 A with the test jumper fitted, at room temperature and with the core warmed to 100 °C. Trip: jumper removed, a short burst of pulses fed in at the GATE test point with MID shorted, so the current builds up to 9 A. This replaces the separate pulse fixture |
+| 5. Open loop | Assembled | Fixed short pulses, low power, from a current-limited supply |
+| 6. Closed loop | Assembled | Flyback, then linear stage, measuring phase margin at each corner |
+| 7. Acceptance | Both | Section 8 of the spec |
+
+The T1 primary link is a solder bridge, so the flyback can be disconnected while the rest of the board is tested.
+
+## 8. Cost
+
+JLCPCB prices were read on 2026-12-16. "Quote" means their live quote page; "estimate" is mine.
+
+| Item | Cost | Source |
+|---|---|---|
+| Five bare boards, 120 × 150 mm, this stack-up and 2 oz copper | $132 | Quote |
+| Parts for two boards, with spares | About $275 | Stock prices for the main parts, estimate for the rest |
+| Assembly: two-sided setup $51, stencils $16, fixtures $16, about 75 part types at $1.53, inspection and soldering | About $220 | Their price list, with an estimated part count |
+| Delivery | $25–40 | Quote for bare boards, estimate assembled |
+| UK VAT, 20% | About $130 | Estimate |
+| **Two assembled boards and three bare** | **About $790, or £600 at $1.33 to £1** | |
+| Cores, T2, two Nucleo boards, programmer, sockets, fan, tape | About £90 | Estimate |
+| LCR meter | £90–130 | Needed for step 1 |
+| Insulation tester, 500 V | About £70 | Needed for step 2 |
+| Current-limited supply, 0–30 V 5 A | £0 if borrowed, otherwise about £80 | Needed for step 3 |
+| Enclosure, fan and heater resistors | About £60 | Needed for step 7 |
+| 5½-digit meter and electronic load | Borrow if possible. Not priced | Step 7. Accuracy cannot be confirmed without the meter, so that test may come last |
+
+**In total, about £700 for the boards and £220–340 for tools and the enclosure, without the meter or electronic load.** The three loop amplifiers ($38), LT3081 ($16), DAC ($14) and ADC ($10) make up over half of each board's parts.
+
+The finished layout gives the exact figure. The order waits for the owner's approval of it.
+
+### 8.1 Main parts, stock on 2026-12-16
+
+| Part | JLCPCB number | Stock | Each | If it runs out |
+|---|---|---|---|---|
+| LT3081ER, TO-263-7 | C117395, C670320 | 60 | $15.83 | Buy elsewhere and send, or fit by hand |
+| LTC2057HVIS8 | C679277 | 119 | $12.60 | Same |
+| LT3032EDE-5 | C514419 | 80 | $8.70 | Adjustable LT3032, C117386, 162 in stock |
+| DAC80502DRX | C2861168 | 291 | $13.61 | Second listing, C1880990, 75 in stock |
+| AD7124-4BRUZ | C462194 | 5,700 | $10.06 | |
+| REF5025IDGKR | C544628 | 719 | $2.50 | REF3425, with more drift |
+| STM32G474CBT6 | C5270356, C730123 | 3,900 | $4.64 | |
+| ISO7762FDBQR | C2877506 | 1,560 | $2.42 | ISO7741F and ISO7721F together |
+| LM51581RTER | C5219219 | 2,754 | $2.53 | |
+| BSC093N15NS5 | C454270 | 4,720 | $1.57 | Any 150 V, ≤ 12 mΩ part in the same package |
+| BSC070N10NS5 | C534364 | 25,000 | $0.55 | Any 100 V, ≤ 10 mΩ part in the same package |
+| EEHZA1H101P | C109086 | 4,215 | $0.80 | |
+| EEHZC1H470P | C454346 | 714 | $0.61 | |
+| MA50V22M6X6 | C46550474 | 45,000 | $0.19 | 33 µF, C48971039 |
+
+T2 and the cores come from DigiKey, Mouser or Farnell.
+
+## 9. Left to the builder
+
+- Passive values not given by the simulation, test point positions, connector types, logic families, and the exact trip timing circuits, provided they meet section 4.4.
+- How T1's layers are joined at the ends of the windings, within the 46 mm length.
+- Which small parts go on the underside.
+- The controller's pin assignment.
+
+## 10. Risks
+
+| Risk | Response |
+|---|---|
+| T1's windings are wrong, which would mean new boards | The Fourier calculation agrees with a simpler formula within about 10%, and covers JLCPCB's tolerances. Inductance is adjustable with film. Measured on spare boards before power is applied |
+| Efficiency at 28 V may just miss 90% | Section 5.1 lists the next steps. Missing 90% at 28 V means firmware trims the total by about 2% in stage 2 |
+| The circuit does not fit 50 × 110 mm | Found at layout, before any money is spent. The larger Hammond case is the fallback |
+| The LT3081 is less stable than its model | Loop parts are 0603 or larger, with spare pads, so they can be changed by hand |
+| Switching noise reaches the output through T1 and T2 | Measured. The unfitted barrier capacitor and a place for a common-mode choke at the output allow changes |
+| Two-sided assembly hides parts under the core or near its plate | No parts or test points within 2 mm of the core's outline on either side |
+| A main part sells out before ordering | Alternatives above, and stock is checked again at steps 2 and 4 |
+
+## 11. Changes to the spec
+
+| Section | Change |
+|---|---|
+| 3.6 | With the isolated supply lost, the output stays below 1 V. A channel with no power draws up to about 45 mA from a 30 V battery |
+| 5, 5.1, 5.3 | T1 is printed in the channel board. Its core, turns and expected values are now fixed |
+| 5.2 | MID capacitance is 300 µF. The efficiency measurement excludes housekeeping |
+| 5.4 | Housekeeping power target is 1.0 W, from 0.8 W |
+| 5.5 | Output polymer capacitor is 22 µF, 40 mΩ |
+| 5.6 | GATE crosses through a digital isolator, with logic and an ordinary driver on the input side |
+| 7, 8.1 | T1 and the channel board are one step. The separate pulse fixture is dropped |
+| 9.1 | Parts go on both sides, using JLCPCB's standard service |
+| 10, 11 | T1's layout is no longer open, and its risk row is updated |

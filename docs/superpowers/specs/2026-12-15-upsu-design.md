@@ -1,6 +1,6 @@
 # μPSU: technical specification and stage 1 design
 
-Status: approved 2026-12-15
+Status: approved 2026-12-15. Changes for the [channel board design](2026-12-16-channel-board-design.md) are waiting for approval with it
 Date: 2026-12-15
 
 ## 1. What this is and why
@@ -218,7 +218,7 @@ Each of these must work with the firmware stopped or wrong (P):
 - Trip reset acts once, when its signal rises, and never while a fault is present. Firmware that holds reset on cannot disable the trips.
 - Fixed overvoltage trip on the channel output, at 33 V.
 - Adjustable overvoltage trip on the channel output, described below.
-- Outputs off when the isolated controller is unpowered, in reset or unprogrammed.
+- Outputs off when the isolated controller is unpowered, in reset or unprogrammed. Off means below 1 V, also while MID is still charged.
 
 The LT3081's own current, safe-area and thermal limits add a further layer.
 
@@ -235,7 +235,7 @@ The LT3081's own current, safe-area and thermal limits add a further layer.
 
 When the set voltage is lowered, the threshold follows only after the output has fallen, to avoid false trips. When the output is turned on, the threshold starts at the value for the present setting, whatever is already on the output.
 
-**External voltage on the output.** A battery may be connected before the output is turned on. If it is above the trip threshold, the channel refuses to start. A channel that is off draws about 15 mA from a 12 V battery and 27 mA from 30 V.
+**External voltage on the output.** A battery may be connected before the output is turned on. If it is above the trip threshold, the channel refuses to start. A channel that is off draws about 15 mA from a 12 V battery and 27 mA from 30 V. With no power at all it draws up to about 45 mA from 30 V, because a fail-safe load is then connected.
 
 The current limit has no equivalent. A firmware fault could raise it, up to the LT3081's own limit of about 2 A. Section 11 records this.
 
@@ -257,8 +257,8 @@ If the fallback is ever used, it should be the ADP1071-**1**. The -2 in the orig
 ```
 4 mm sockets ─ fuse ─ filter ───┬─ flyback primary ═╗ planar ╔═ sync rectifier ─ MID ─ filter ─ LT3081 ─ ballast ─ OUT
                                 │   ▲ gate, trips   ║  T1    ║        ▲                 ▲
-                                │   └── isolated ◄──╫────────╫── channel controller ─ DAC/ADC,
-                                │       gate driver ║        ║   (isolated MCU)      CV/CC loops
+                                │   └── digital  ◄──╫────────╫── channel controller ─ DAC/ADC,
+                                │       isolator    ║        ║   (isolated MCU)      CV/CC loops
                                 └─ 10 V rail ─ driver ═ T2 ═ housekeeping ±5 V, 3.3 V ─┘
              primary controller ◄── isolated serial link ──► channel controller
 ```
@@ -275,7 +275,7 @@ Stage 1 is powered through 4 mm sockets from a bench supply. The USB-C ports, PD
 | Primary controller | Serial link to the PC, power budget, enables, button and indicator | Input, isolated link |
 | Housekeeping supply | Powers the isolated side before the flyback starts | Primary 10 V rail |
 | Flyback power stage | Makes MID | Gate pulses from the channel controller |
-| Planar transformer board (T1) | Energy storage and isolation | None; plugs on |
+| Planar transformer (T1) | Energy storage and isolation | None; its windings are part of the channel board |
 | Hardware trips | Stop the flyback without firmware | Local references, and the trip threshold from the primary controller |
 | Linear stage | LT3081 with analogue voltage and current loops | MID, DAC, ±5 V |
 | Channel controller | Regulates MID, runs DAC and ADC, reports | Housekeeping supply |
@@ -291,7 +291,7 @@ Stage 1 is powered through 4 mm sockets from a bench supply. The USB-C ports, PD
 | Switching frequency | 200 kHz starting point; may be raised after the transformer is characterised |
 | Duty range, continuous conduction | 3% (29.4 V in, 1.6 V MID) to 81% (4.5 V in, 32 V MID) |
 | Shortest on-time at 200 kHz | About 160 ns in continuous conduction, and about 60 ns at light load. Pulse skipping or a lower frequency is allowed there if the ripple limits are still met |
-| Efficiency target | ≥ 88% at 20 V in, 30 V 1.5 A out, measured from the input connector to MID |
+| Efficiency target | ≥ 88% at 20 V in, 30 V 1.5 A out, measured from the input connector to MID, without housekeeping power |
 | MID ripple | ≤ 50 mV p-p at full load |
 | Ripple at the LT3081 input, after the filter | ≤ 5 mV p-p at the switching frequency |
 | MID droop, 0.75 to 1.5 A step | ≤ 0.25 V |
@@ -310,7 +310,7 @@ Stage 1 is powered through 4 mm sockets from a bench supply. The USB-C ports, PD
 
 The modulation method is left to the builder. Suggested start: duty-cycle control with input voltage feed-forward, using the primary comparator only as a trip. The alternative is valley current control from a secondary-side shunt.
 
-**Capacitors.** A 2 kHz loop and 0.25 V droop on a 0.75 A step need about 240 µF on MID. Use 330 µF nominal, rated 50 V. The sim's 35 V parts are too close to 32 V. Input capacitors must also be rated 50 V.
+**Capacitors.** A 2 kHz loop and 0.25 V droop on a 0.75 A step need about 240 µF on MID. Use 300 µF nominal, rated 50 V; the loop was simulated stable from 231 to 396 µF. The sim's 35 V parts are too close to 32 V. Input capacitors must also be rated 50 V.
 
 **Ripple filter.** The LT3081 rejects only about 20 dB at 200 kHz, and 10 to 15 dB near 400 kHz. MID ripple of 50 mV would therefore leave about 5 mV p-p and 1.4 mV RMS on the output, which fails section 3.1. A small damped filter between MID and the LT3081, about 1 µH and 22 µF, removes a further 30 dB *est.* The flyback loop senses MID before the filter.
 
@@ -318,7 +318,7 @@ The modulation method is left to the builder. Suggested start: duty-cycle contro
 
 ### 5.3 Planar transformer (T1)
 
-T1 is a separate PCB that plugs or solders onto the main board, so windings can change without remaking the main board.
+T1's windings are printed in the channel board (D). Changing them means a new channel board, so they are calculated beforehand and measured on bare spare boards first.
 
 | Parameter | Value |
 |---|---|
@@ -332,7 +332,7 @@ T1 is a separate PCB that plugs or solders onto the main board, so windings can 
 | Isolation | 70 V DC working, 500 V DC test, ≥ 1.5 mm creepage at the surface and ≥ 0.4 mm through the board |
 | Height | ≤ 12 mm |
 
-Starting points *est.*: an E32-size planar core (about 130 mm²) with 6:10 turns gives 0.23 T at 9 A. An E22-size core (about 78 mm²) with 9:15 turns gives 0.26 T and takes less board area. The builder chooses after checking core data and winding loss. The 750318962 in the sim is a forward-converter part and is not suitable.
+The core is an E32/6/20 with a PLT32/20/3.2 plate, and the windings have 6:10 turns on four layers. Calculated values are 0.36 µH of leakage, at most 0.40 µH, and 56 pF between windings. See the [channel board design](2026-12-16-channel-board-design.md). The 750318962 in the sim is a forward-converter part and is not suitable.
 
 Low interwinding capacitance and low leakage pull against each other. Where they conflict, meet the capacitance target first, because it sets the noise coupled between channels.
 
@@ -351,7 +351,7 @@ Still to design:
 
 | Parameter | Value |
 |---|---|
-| Power drawn from USB, one channel enabled | ≤ 0.8 W, excluding the primary controller |
+| Power drawn from USB, one channel enabled | ≤ 1.0 W, excluding the primary controller |
 | Power drawn, channel disabled | ≤ 0.1 W |
 | Start-up | Isolated rails valid before the flyback can be enabled |
 
@@ -377,7 +377,7 @@ Changes:
 | Set the fixed output trip to 33 V and the MID trip to 35 V | The DAC range reaches 33 V, above the sim's 31.3 V trip point |
 | Add a reverse diode across the output | Needed for series use |
 | Add the adjustable output trip: a comparator and latch that stop the gate and pull the LT3081's SET pin to zero | Protects the user's circuit from a firmware fault |
-| Output capacitors: 4.7 µF ceramic at the LT3081, and 27 µF, 30 mΩ polymer at the terminals | Load-step deviation was 113 mV with the first values. Polymer keeps its capacitance at 30 V; ceramic does not |
+| Output capacitors: 4.7 µF ceramic at the LT3081, and 22 µF, 40 mΩ polymer at the terminals | Load-step deviation was 113 mV with the first values. Polymer keeps its capacitance at 30 V; ceramic does not |
 | 4.7 nF on SET, a Schottky diode in the voltage loop, and clamps on both loop amplifiers (three transistors and their diodes) | The LT3081 cannot sink current. Without these, a lightly loaded output hunted by ±0.24 V after an overshoot |
 | 1.5 kΩ between the SET pin and everything that pulls it down | A trip with 30 V on the output, from its own capacitors or a battery, would exceed SET's 25 mA and 10 V ratings |
 | A third LTC2057HV amplifies IMON by 12.5 | The current loop compares it with the DAC over most of the DAC's range |
@@ -395,7 +395,7 @@ Measurement uses an ADC with at least 16 noise-free bits for voltage and current
 | Primary controller, stage 1 | A plug-in development board on a header, to reduce prototype risk. Its own USB port gives the serial link | P |
 | USB data, stage 2 | FTDI FT230X or similar, with the same serial commands as stage 1 | D for FTDI |
 | PD sink controller, stage 2 | HUSB238A (6,000 in stock at JLCPCB) or AP33772S (under 30). Both use I²C and support 28 V | P |
-| Gate signal | Isolated gate driver with undervoltage lockout, output low by default | P |
+| Gate signal | Digital isolator, low by default, then trip logic and an ordinary gate driver on the input side. The primary current trip can then act without crossing the barrier | P |
 | Data link | Digital isolator carrying a serial link with checksums | P |
 
 FTDI's FT233HP combines both jobs: one USB-C port for data and power, and a second for power only. It is limited to 20 V, 5 A (100 W), while all three channels at full load need about 136 W, and it is not in JLCPCB's catalogue. Separate chips are therefore proposed. If 100 W were enough, the FT233HP would be the simpler choice.
@@ -441,8 +441,8 @@ BetterSPICE was considered. It is convenient for exploring circuits, but it does
 | Step | Output | Moves on when |
 |---|---|---|
 | 1. Simulate | Linear stage in LTspice; flyback, control core and whole channel in ngspice | All section 8 cases marked S pass |
-| 2. Build T1 | Transformer PCB, measured on its own | Section 5.3 values met or the spec revised |
-| 3. Build the channel board | Schematic, layout, two boards assembled by JLCPCB | Rails and every hardware trip verified with the flyback disabled |
+| 2. Design the channel board, with T1 in it | Schematic, layout, quote | Owner approves the order |
+| 3. Build | Five boards, two assembled by JLCPCB. T1 is measured on the bare spares first | Section 5.3 values met, then rails and every hardware trip verified with the flyback disabled |
 | 4. Bring up | Open loop at low power from a current-limited supply, then closed loop | Stable over the corner points |
 | 5. Characterise | Measured results against section 8, including both boards in series and parallel, and one board in the candidate enclosure | Published with the design files |
 
@@ -485,9 +485,9 @@ Available now: a basic multimeter and access to an oscilloscope. Simulation (ste
 
 | Need | Plan | Needed from |
 |---|---|---|
-| Inductance, leakage and capacitance of T1 | Buy an LCR meter that measures at 100 kHz | Step 2 |
-| Saturation of T1 | Build a pulse fixture: a MOSFET, a capacitor bank and a current shunt, read on the scope | Step 2 |
-| Barrier test | Buy an insulation tester with a 500 V DC range | Step 2 |
+| Inductance, leakage and capacitance of T1 | Buy an LCR meter that measures at 100 kHz | Step 3 |
+| Saturation of T1 | Use the channel board's own MOSFET, with a test jumper, read on the scope | Step 3 |
+| Barrier test | Buy an insulation tester with a 500 V DC range | Step 3 |
 | Safe first power-up, and 28 V input | Buy or borrow a 0–30 V, 5 A supply with current limit | Step 3 |
 | Programming | A low-cost ST development board with a built-in debugger | Step 3 |
 | Steady loads | Power resistors to start; a small electronic load is a worthwhile purchase | Step 4 |
@@ -518,12 +518,12 @@ Boards are assembled by JLCPCB where possible (D). How parts are chosen (P):
 1. Use JLCPCB's Basic parts, then Preferred Extended, then Extended. Passives, small transistors and logic should nearly all be Basic.
 2. The main ICs are all Extended. At about $3 per Extended type on JLCPCB's economic service, 25 types would add about $77 per order. The standard service charges about $1.50 for every type, Basic or not.
 3. Check stock again just before ordering, and name an alternative for each main IC.
-4. Aim for parts on one side, which keeps the cheaper service available.
+4. Use JLCPCB's standard service, with parts on both sides where needed. T1's stack-up is not available with the cheaper economic service.
 
 | Part | JLCPCB stock on 2026-12-15 | Note |
 |---|---|---|
 | STM32G474 | Thousands | |
-| Isolated gate driver (UCC21520) and digital isolator (ISO7741) | Tens of thousands | |
+| Digital isolator (ISO7762F) | 1,560 | |
 | LT3081 in DD-Pak | 65 | Enough for prototypes |
 | LTC2057HV in SO-8 | 123 | Enough for prototypes |
 | AD7124-4 | 118 | Enough for prototypes |
@@ -531,20 +531,20 @@ Boards are assembled by JLCPCB where possible (D). How parts are chosen (P):
 | FT230X | 835 | About $10 each. CH340E at about $0.70 is an alternative |
 | 760301105 | Not listed | Fit by hand |
 
-T1's cores and the output sockets are also fitted by hand. T1's winding board can be made by JLCPCB.
+T1's cores and the output sockets are also fitted by hand.
 
 Suggested repository layout: `hardware/`, `simulation/`, `firmware/`, `docs/`.
 
 ## 10. Left to the builder
 
-Part choices not named here, modulation method, loop tuning, transformer core and winding layout, snubber type, board stack-up, command names, and how the hardware trips are implemented, provided they meet section 3.6.
+Part choices not named here, modulation method, loop tuning, command names, and how the hardware trips are implemented, provided they meet section 3.6.
 
 ## 11. Known risks
 
 | Risk | Response |
 |---|---|
 | The flyback cannot stay stable and efficient from 5 V to 28 V | Simulated first. The ADP1071-1 fallback uses the same power stage |
-| Planar transformer misses its capacitance or leakage target | Separate board allows cheap revisions. A wound transformer can be fitted for comparison |
+| Planar transformer misses its capacitance or leakage target | Calculated with JLCPCB's tolerances, then measured on bare spares before power is applied. The inductance can be adjusted with film |
 | Laptop ports behave differently from their advertisement | 5% margin, gradual load increase, test on several laptops |
 | LT3081 simulation model may misbehave at higher input voltages, as one user has reported | Check it against datasheet curves before relying on it |
 | IMON drifts too much, or is poor below 100 mA | Measured in stage 1, with a fallback footprint on the board |

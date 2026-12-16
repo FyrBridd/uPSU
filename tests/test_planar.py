@@ -40,3 +40,10 @@ def test_t1_meets_its_limits_at_the_worst_tolerances():
     assert worst["leakage"] <= .4e-6
     assert worst["capacitance"] <= 100e-12
     assert worst["flux_at_10A"] <= .32        # least saturation at 100 C for 3C95 and 3C94
+
+
+def test_t1_barrier_by_way_of_the_core():
+    # Ferrite conducts, so the barrier is the primary's distance to it plus the secondary's.
+    # Above the board a solid sheet holds the distance; the rest is air.
+    primary, secondary = planar.core_distance(planar.T1)
+    assert primary + secondary >= 1.5
