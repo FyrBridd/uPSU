@@ -21,7 +21,7 @@ Ro1 co1 com 5m
 Rball ro out 50m
 Co2 out co2 27u
 Ro2 co2 com 30m
-Cset set com 22n
+Cset set com 4.7n
 Rimon imon com 1k
 Drev com out drev
 * minimum load: 8 mA sink to -5 V
@@ -32,13 +32,19 @@ Skill set com kill com swkill
 Bsense sns com V=V(sense_sel,com)>0.5 ? V(ro,com) : V(out,com)
 Rv1 sns vfb 56k
 Rv2 vfb com 10k
-Xv dac_v vfb vsel n5 vo ltc2057hv
+Rdac dac_v vref 10k
+Xv vref vfb vsel n5 vo ltc2057hv
 Cv vo cv 560p
 Rvz cv vfb 36k
-Dv set vo dsig
+Dv set vo dsk
 Qv kv bv vo qclamp
 Dqv kv vfb dsig
 Rbv bv set 100k
+* The LT3081 cannot sink current, so OUT may stay above its setting for a while.
+* This stops the amplifier pulling SET far below OUT meanwhile, which made OUT hunt.
+Qvl kvl bvl out qclamp
+Dqvl kvl vref dsig
+Rbvl bvl vo 100k
 * current loop: IMON x 12.5, then an integrator
 Xa imon gfb vsel n5 ig ltc2057hv
 Ra1 ig gfb 11.5k
@@ -52,6 +58,8 @@ Qi ki bi io qclamp
 Dqi ki ifb dsig
 Rbi bi set 100k
 .model dsig d is=2.5n n=1.75 rs=0.6 cjo=4p tt=4n
+* Schottky, so that vo sits close enough to SET for the second clamp to stay off
+.model dsk d is=200n n=1.05 rs=1 cjo=10p
 .model drev d is=1u n=1.2 rs=30m
 * stops an idle amplifier's output from drifting far above SET. The diode in its
 * collector stops it conducting backwards when SET is below the DAC voltage.

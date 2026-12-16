@@ -98,6 +98,20 @@ meas tran final avg vout from=39m to=40m""", v_set="12", i_set="1.008",
     assert m["final"] == pytest.approx(12, abs=5e-3) and m["peak"] <= 12.25
 
 
+@pytest.mark.parametrize("ohms", ["1k", "1meg"])
+def test_light_load_does_not_hunt(ohms):
+    """The LT3081 cannot sink current, so after an overshoot OUT drifts down slowly. The
+    voltage loop must not wind up meanwhile. Here a short is removed at 1 ms."""
+    m = linear("""
+meas tran peak max vout from=1m to=12m
+meas tran high max vout from=3.5m to=12m
+meas tran low min vout from=3.5m to=12m""", v_set="5", i_set="1.508", stop="12m", load=f"""Rl out 0 {ohms}
+Vg g 0 PULSE(0 1 0.5m 1u 1u 0.5m)
+Sh out 0 g 0 short
+.model short sw vt=0.5 vh=0.1 ron=0.1 roff=1e9""")
+    assert m["peak"] <= 5.25 and m["low"] >= 4.99 and m["high"] <= 5.01
+
+
 # LTspice case that each result comes from
 CASES = {"ls_dev": 1, "ls_settle": 1, "dropout": 2, "isc": 3, "cc_overshoot": 4}
 
