@@ -20,7 +20,9 @@ Dcl drain cl dfast
 Dz cl czz dfast
 Vz czz vin 41
 * secondary
-X2 s1 com sr com fet
+X2 s1 srs sr com fet
+* reads the rectifier's channel current; positive is the wrong way
+Vsr srs com 0
 Dsr com s1 dfet
 Csr s1 com 200p ic=0
 Rsn s1 sn 68

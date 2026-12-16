@@ -9,7 +9,12 @@
  * By default only MID is regulated. The argument "channel" adds the DACs and the
  * rest of the channel controller, and a small part of the primary controller:
  * it applies the power budget, sets the trip threshold, and passes settings on.
- * Commands are then set=<V>/<A>, on, off, clear and source_w=<W>. */
+ * Commands are then set=<V>/<A>, on, off, clear and source_w=<W>.
+ *
+ * Fault commands: force=<V> makes the channel firmware drive the DAC and MID to
+ * a voltage and ignore trips, until the next set or clear. freeze stops the
+ * channel firmware for good. gate_high and sr_high hold a drive pin high.
+ * thr_stop stops the threshold signal. */
 #include <math.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -110,6 +115,9 @@ typedef struct {
     double vin_nominal;       /* negotiated with the source */
     double v_request, i_request, pass_on_at;
     bool setting_waits, on_waits;
+    /* faults */
+    double force_v;
+    bool frozen, gate_stuck, sr_stuck, threshold_stopped;
     command_t cmd[MAX_COMMANDS];
     int n_cmd, next_cmd;
     FILE *log;
@@ -122,6 +130,7 @@ static void set_output(struct co_info *info, unsigned pin, bool high)
     shim_t *s = info->handle;
     Digital_t value = { high ? ONE : ZERO, STRONG };
     if (s->out[pin] == high) return;
+    if ((pin == GATE && s->gate_stuck) || (pin == SR && s->sr_stuck)) return;
     s->out[pin] = high;
     info->out_fn(info, pin, &value);
 }
@@ -172,10 +181,12 @@ static void add_command(shim_t *s, const char *text, int channel)
     snprintf(c->text, sizeof c->text, "%s", second ? body + 4 : body);
 }
 
-static void run_command(shim_t *s, const char *text, double now)
+static void run_command(struct co_info *info, const char *text, double now)
 {
+    shim_t *s = info->handle;
     const char *eq = strchr(text, '='), *slash = strchr(text, '/');
     double value = eq ? atof(eq + 1) : 0;
+    if (!strncmp(text, "set=", 4) || !strcmp(text, "clear")) s->force_v = 0;
     if (!strncmp(text, "set=", 4) && slash) {
         bool rising = value > s->ch.v_set;
         s->v_request = value;
@@ -187,6 +198,11 @@ static void run_command(shim_t *s, const char *text, double now)
     else if (!strcmp(text, "off")) { s->on_waits = false; ch_enable(&s->ch, false); }
     else if (!strcmp(text, "clear")) ch_clear_fault(&s->ch);
     else if (!strncmp(text, "source_w=", 9)) { s->budget.source_w = (float)value; s->setting_waits = true; }
+    else if (!strncmp(text, "force=", 6)) s->force_v = value;
+    else if (!strcmp(text, "freeze")) s->frozen = true;
+    else if (!strcmp(text, "gate_high")) { set_output(info, GATE, true); s->gate_stuck = true; }
+    else if (!strcmp(text, "sr_high")) { set_output(info, SR, true); s->sr_stuck = true; }
+    else if (!strcmp(text, "thr_stop")) s->threshold_stopped = true;
     else if (!strncmp(text, "mid=", 4)) s->mid_target = value;
     else if (!strncmp(text, "loopgain=", 9) && s->lg_count < MAX_LG) {
         s->lg_freq[s->lg_count++] = value;
@@ -235,7 +251,8 @@ static void record_loop_gain(shim_t *s)
 
 static void run_primary(shim_t *s, double vout, double now)
 {
-    s->dac_wanted[DAC_THR] = dac_code(trip_update(&s->trip_threshold, (float)s->v_request, (float)vout), DAC_THR_FS);
+    trip_update(&s->trip_threshold, (float)s->v_request, (float)vout);
+    s->dac_wanted[DAC_THR] = s->threshold_stopped ? 0 : dac_code(s->trip_threshold.v_now, DAC_THR_FS);
     if (s->setting_waits && now >= s->pass_on_at) {
         float v = (float)s->v_request, available = budget_current(&s->budget, v, 1e3f);
         ch_set(&s->ch, v, fminf((float)s->i_request, available), available);
@@ -252,9 +269,16 @@ static void run_channel(shim_t *s, double vmid, double vout, double iout, double
 {
     if (s->cycles++ % CH_CYCLES) return;
     run_primary(s, vout, now);
+    if (s->frozen) return;
     ch_meas_t m = { (float)s->vin, (float)vmid, (float)vout, (float)iout, s->trip };
     bool was_running = s->ch_out.gate_enable;
     s->ch_out = ch_step(&s->ch, &m);
+    if (s->force_v > 0) {
+        s->ch_out.gate_enable = true;
+        s->ch_out.bleed = false;
+        s->ch_out.dac_v = (float)s->force_v;
+        s->ch_out.vmid_set = (float)fmin(s->force_v + HEADROOM, s->mid_set + MID_SLEW * PERIOD * CH_CYCLES);
+    }
     s->dac_wanted[DAC_V] = dac_code(s->ch_out.dac_v, DAC_V_FS);
     s->dac_wanted[DAC_I] = dac_code(s->ch_out.dac_i, DAC_I_FS);
     s->mid_target = s->ch_out.vmid_set;
@@ -265,10 +289,11 @@ static void run_channel(shim_t *s, double vmid, double vout, double iout, double
     s->mid_step = fmax(s->mid_target - s->mid_set, 0) / CH_CYCLES;
 }
 
-static void control(shim_t *s, double now)
+static void control(struct co_info *info, double now)
 {
+    shim_t *s = info->handle;
     while (s->next_cmd < s->n_cmd && s->cmd[s->next_cmd].when <= now)
-        run_command(s, s->cmd[s->next_cmd++].text, now);
+        run_command(info, s->cmd[s->next_cmd++].text, now);
 
     double vin = adc(s, VSW, VSW_FS) * VSW_TO_VIN;
     if (s->gate_on_s >= VIN_VALID_ON && vin > VIN_PLAUSIBLE) s->vin = vin;
@@ -283,7 +308,8 @@ static void control(shim_t *s, double now)
     s->mid_set = error > s->mid_step ? s->mid_set + s->mid_step : s->mid_target;
 
     fb_meas_t m = { (float)s->vin, (float)vmid, (float)iout };
-    if (s->channel_mode && !s->ch_out.gate_enable) s->drive = (fb_out_t){ 0 };
+    if (s->frozen) { /* the timer repeats the last pulse */ }
+    else if (s->channel_mode && !s->ch_out.gate_enable) s->drive = (fb_out_t){ 0 };
     else s->drive = fb_step(&s->fb, &m, (float)s->mid_set, loop_gain_signal(s));
     record_loop_gain(s);
 
@@ -347,7 +373,7 @@ static void update_dac(struct co_info *info, double now)
 static void compute(struct co_info *info, double now)
 {
     shim_t *s = info->handle;
-    control(s, now);
+    control(info, now);
     if (!s->channel_mode) { set_output(info, BLEED, mid_volts(s) > s->mid_set + 0.5); return; }
     set_output(info, BLEED, s->ch_out.bleed);
     set_output(info, ENABLE, s->ch_out.gate_enable);
