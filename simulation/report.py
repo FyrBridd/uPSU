@@ -1,7 +1,7 @@
 """Runs all the tests and writes the table in docs/results/stage1-simulation.md.
 
     .venv/bin/python simulation/report.py              run everything, about an hour and a half
-    .venv/bin/python simulation/report.py FILE.xml     use an earlier run (pytest --junitxml)
+    .venv/bin/python simulation/report.py FILE.xml...  use earlier runs (pytest --junitxml); later files win
 """
 import pathlib
 import subprocess
@@ -68,9 +68,9 @@ ROWS = [
     Row("Two in parallel", "Output 100 ms later", "test_parallel.test_parallel_load_step", "after", "in", (11.97, 12.03), "V"),
     Row("Two in parallel", "Difference between the currents, 100 ms later", "test_parallel.test_parallel_load_step", "imbalance", "<=", .200, "mA", 1e3),
     Row("Two in parallel", "Output after one channel trips", "test_parallel.test_parallel_one_channel_trips", "vout_end", "<=", .5, "V"),
-    Row("Match with LTspice", "Load-step deviation, ratio", "test_linear.test_matches_ltspice[ls_dev]", "ratio", "in", (.9, 1.1), ""),
-    Row("Match with LTspice", "Dropout, ratio", "test_linear.test_matches_ltspice[dropout]", "ratio", "in", (.9, 1.1), ""),
-    Row("Match with LTspice", "Short-circuit current, ratio", "test_linear.test_matches_ltspice[isc]", "ratio", "in", (.9, 1.1), ""),
+    Row("Linear-stage model", "Load-step deviation, ratio to LTspice", "test_linear.test_matches_reference[ls_dev]", "ratio", "in", (.9, 1.1), ""),
+    Row("Linear-stage model", "Dropout, ratio to the datasheet", "test_linear.test_matches_reference[dropout]", "ratio", "in", (.9, 1.1), ""),
+    Row("Linear-stage model", "Short-circuit current at 30 V, ratio to the datasheet", "test_linear.test_matches_reference[isc]", "ratio", "in", (.9, 1.1), ""),
 ]
 
 
@@ -128,8 +128,9 @@ def run_tests() -> pathlib.Path:
 
 
 def main() -> int:
-    junit = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else run_tests()
-    results = read(junit)
+    results = {}
+    for path in sys.argv[1:] or [run_tests()]:
+        results |= read(pathlib.Path(path))
     count = {s: sum(status == s for status, _ in results.values()) for s in ("passed", "failed", "skipped")}
     text, everything = table(results)
     summary = f"{count['passed']} tests passed, {count['failed']} failed, {count['skipped']} skipped."

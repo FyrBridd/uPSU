@@ -151,6 +151,13 @@ def reference(name):
     return read_log(raw.decode("utf-16" if raw[:2] == b"\xff\xfe" else "latin-1"), name)
 
 
+def test_logs_hold_no_folder_paths():
+    """LTspice writes the full path of each file, which can name a person or an employer."""
+    for log in LOG.parent.glob("*.log"):
+        raw = log.read_bytes()
+        assert ":\\" not in raw.decode("utf-16" if raw[:2] == b"\xff\xfe" else "latin-1"), log.name
+
+
 def test_read_log():
     text = """
 Measurement: ls_dev
@@ -175,9 +182,18 @@ def ours(name):
                   load="Vl out lo 0\nVr r 0 PWL(0 0 20m 0 20.001m 1)\nBl lo 0 I=V(lo)*V(r)*100")["isc"]
 
 
+# Typical values from the LT3081 datasheet: dropout at 1.5 A, and current limit with
+# 30 V across the part. The specification says these decide where LTspice disagrees.
+DATASHEET = {"dropout": 1.23, "isc": .42}
+
+
 @pytest.mark.parametrize("name", ["ls_dev", "dropout", "isc"])
-def test_matches_ltspice(name):
+def test_matches_reference(name):
+    """LTspice, unless it is more than 10% from a datasheet value. Its LT3081 model has
+    0.54 V of dropout, and no foldback of the current limit at a high voltage drop."""
     want = reference(name)
+    if name in DATASHEET and want != pytest.approx(DATASHEET[name], rel=.10):
+        want = DATASHEET[name]
     got = ours(name)
     sim.note("ratio", got / want)
     assert got == pytest.approx(want, rel=.10)

@@ -1,14 +1,20 @@
 # LTspice reference for the linear stage
 
-These two schematics use Analog Devices' own LT3081 and LTC2057HV models. The
+These schematics use Analog Devices' own LT3081 and LTC2057HV models. The
 ngspice model in `../models/linear.inc` has the same parts and values, and
-`tests/test_linear.py` checks that the two agree within 10%.
+`tests/test_linear.py` checks that the two agree within 10%. Where LTspice itself is
+more than 10% from the LT3081's datasheet, the datasheet is used instead.
 
 1. Open `linear_ref.asc` in LTspice and run it. It steps through four cases, so
    it may take several minutes.
 2. Open the log (Ctrl+L) and save it here as `linear_ref.log`.
 3. Do the same with `linear_noise.asc`, and save its log as `linear_noise.log`.
-4. Run `.venv/bin/pytest tests/test_linear.py`.
+4. Run `lt3081_check.asc` too, and save `lt3081_check.log`. It tests the LT3081 alone,
+   at the datasheet's conditions, to show how far its LTspice model can be trusted.
+5. Remove the folder paths from each log. They can contain your name.
+6. Run `.venv/bin/pytest tests/test_linear.py`.
+
+`linear_noise.asc` is slow to find its operating point. It took 8 minutes here.
 
 | Case | Conditions | Result to read |
 |---|---|---|

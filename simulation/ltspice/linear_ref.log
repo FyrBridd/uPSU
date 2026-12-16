@@ -1,0 +1,111 @@
+LTspice 26.1.1 for Windows
+Circuit: linear_ref.net
+Start Time: Wed Dec 16 16:04:25 2026
+Options:plotwinsize=0
+
+.step case=1
+solver = Normal
+Maximum thread count: 16
+tnom = 27
+temp = 27
+method = trap
+Early termination of direct N-R iteration.
+Direct Newton iteration failed to find operating point.
+Starting Gmin stepping
+Gmin stepping failed to find operating point. Use".option gminsteps=0" to skip all Gmin stepping.
+Starting source stepping with srcstepmethod=0
+Source stepping succeeded in finding the operating point.
+
+Changing Tseed to 5e-11
+Changing Tseed to 5e-13
+
+.step case=2
+Direct Newton iteration failed to find operating point.
+Starting Gmin stepping
+Gmin stepping succeeded in finding the operating point.
+
+
+.step case=3
+Direct Newton iteration failed to find operating point.
+Starting Gmin stepping
+Gmin stepping succeeded in finding the operating point.
+
+
+.step case=4
+Direct Newton iteration failed to find operating point.
+Starting Gmin stepping
+Gmin stepping succeeded in finding the operating point.
+
+Total elapsed time: 10.699 seconds.
+Total iterations: 97786
+
+Files loaded:
+linear_ref.net
+standard.dio
+standard.bjt
+LT3081.sub
+LTC2057.sub
+
+
+Measurement: ls_before
+  step	AVG(V(out))	FROM	TO
+     1	30.0000038147	0.019	0.02
+     2	4.9602518281	0.019	0.02
+     3	30.0332848286	0.019	0.02
+     4	12.00503299	0.019	0.02
+
+Measurement: ls_low
+  step	MIN(V(out))	FROM	TO
+     1	29.9617977142	0.02	0.021
+     2	4.88801240921	0.02	0.021
+     3	0.019929997623	0.02	0.021
+     4	6.59617062006	0.02	0.021
+
+Measurement: ls_dev
+  step	ls_before-ls_low
+     1	0.0382061004835
+     2	0.0722394188901
+     3	30.0133548309
+     4	5.40886236992
+
+Measurement: ls_back
+  step	V(out)=ls_before-15m
+     1	0.0200211514757
+     2	0.000427142626351
+     3	0.0195393133592
+     4	0.019757504429
+
+Measurement: ls_settle
+  step	ls_back-20m
+     1	2.11514756845e-05
+     2	-0.0195728573736
+     3	-0.000460686640792
+     4	-0.000242495570997
+
+Measurement: dropout
+  step	V(fin)-V(ro)	at
+     1	failed	0
+     2	0.535762883389	0.0199347366749
+     3	25.6135126328	0.0200009204279
+     4	failed	0
+
+Measurement: isc
+  step	AVG(I(Bload))	FROM	TO
+     1	1.5	0.021	0.0215
+     2	1.46679246426	0.021	0.0215
+     3	1.99299991131	0.021	0.0215
+     4	1.05817674994	0.021	0.0215
+
+Measurement: cc_peak
+  step	MAX(I(Bload))	FROM	TO
+     1	1.5	0.02	0.022
+     2	1.46707117558	0.02	0.022
+     3	527.907470703	0.02	0.022
+     4	1.98801374435	0.02	0.022
+
+Measurement: cc_overshoot
+  step	cc_peak-1
+     1	0.5
+     2	0.467071175575
+     3	526.907470703
+     4	0.988013744354

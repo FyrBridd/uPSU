@@ -15,7 +15,7 @@ JUNIT = """<testsuites><testsuite>
  <properties><property name="phase_margin" value="52.0"/></properties></testcase>
 <testcase classname="tests.test_faults" name="test_stuck_drive[gate_high]">
  <properties><property name="ipri_pk" value="8.4"/></properties><failure message="x">x</failure></testcase>
-<testcase classname="tests.test_linear" name="test_matches_ltspice[isc]"><skipped message="no log"/></testcase>
+<testcase classname="tests.test_linear" name="test_matches_reference[isc]"><skipped message="no log"/></testcase>
 </testsuite></testsuites>"""
 
 
@@ -53,7 +53,7 @@ def test_failed_test_fails_whatever_the_value(results):
 
 
 def test_skipped_or_missing_test_is_not_a_pass(results):
-    for test in ("test_linear.test_matches_ltspice", "test_linear.test_that_does_not_exist"):
+    for test in ("test_linear.test_matches_reference", "test_linear.test_that_does_not_exist"):
         r = row(results, test, "isc", "<=", 10)
         assert not r.passed and r.result == "not run"
 
