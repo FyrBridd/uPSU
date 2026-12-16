@@ -11,18 +11,20 @@ from typing import NamedTuple
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RESULTS = ROOT / "docs" / "results" / "stage1-simulation.md"
+JUNIT = ROOT / "build" / "results.xml"
 BEGIN, END = "<!-- table begins -->", "<!-- table ends -->"
 
 
 class Row(NamedTuple):
     case: str
     what: str
-    test: str           # every parameter of the test counts, unless one is named in [brackets]
+    test: str           # file.test; every parameter counts, unless one is named in [brackets]
     key: str
     op: str             # "<=", ">=" or "in"
     limit: float | tuple
     unit: str
     scale: float = 1    # from the measured unit to the one shown
+    cases: int = 1      # parameters that must have run
 
 
 class Outcome(NamedTuple):
@@ -32,49 +34,54 @@ class Outcome(NamedTuple):
     margin: str
 
 
-SOURCES = [("5-1.5-0.144-85", "5 V, 1.5 A", .144), ("5-3-0.327-50", "5 V, 3 A", .327), ("9-3-0.657-24", "9 V, 3 A", .657),
-           ("15-3-1.12-24", "15 V, 3 A", 1.12), ("20-3-1.5-24", "20 V, 3 A", 1.5)]
+SOURCES = [("5-1.5-0.136-125", "5 V, 1.5 A", .136), ("5-3-0.319-60", "5 V, 3 A", .319), ("9-3-0.649-36", "9 V, 3 A", .649),
+           ("15-3-1.11-24", "15 V, 3 A", 1.11), ("20-3-1.5-24", "20 V, 3 A", 1.5)]
 ROWS = [
-    *(Row("Full voltage", f"{name} source: output at {.9 * amps:.2f} A", f"test_full_voltage_from_every_source[{p}]", "vout", "in", (29.95, 30.05), "V")
+    *(Row("Full voltage", f"{name} source: output at {.9 * amps:.2f} A", f"test_channel.test_full_voltage_from_every_source[{p}]", "vout", "in", (29.95, 30.05), "V")
       for p, name, amps in SOURCES),
-    Row("Full voltage", "Lowest input, from 5 V, 1.5 A", "test_full_voltage_from_every_source[5-1.5-0.144-85]", "vin_min", ">=", 4.5, "V"),
-    Row("Corner stability", "Phase margin, worst of all corners", "test_phase_margin", "phase_margin", ">=", 45, "°"),
-    Row("Corner stability", "Phase margin, MID capacitance −30% to +20%", "test_phase_margin_with_capacitor_tolerance", "phase_margin", ">=", 45, "°"),
-    Row("Corner stability", "MID ripple where pulses are skipped", "test_pulse_skipping_regulates", "ripple", "<=", .050, "mV", 1e3),
-    Row("Load step", "Deviation, 0.75 to 1.5 A", "test_load_step", "dev", "<=", .100, "mV", 1e3),
-    Row("Load step", "Time to within 15 mV", "test_load_step", "t_15mv", "<=", 100e-6, "µs", 1e6),
-    Row("Output shorted at 30 V", "Settled current, 1.0 A limit", "test_short_circuit", "i_settled", "in", (.95, 1.05), "A"),
-    Row("Output shorted at 30 V", "Output after the short is removed", "test_short_circuit", "vout_after", "in", (29.95, 30.05), "V"),
-    Row("Output shorted at 30 V", "Highest MID", "test_short_circuit", "vmid_pk", "<=", 35, "V"),
-    Row("30 V to 0.5 V, no load", "Fall time", "test_fall_time", "t_fall", "<=", .150, "ms", 1e3),
-    Row("30 V to 0.5 V, no load", "Highest input, from 20 V", "test_fall_time", "vin_pk", "<=", 20.5, "V"),
-    Row("Source overload at 5 V", "Lowest input", "test_source_overload", "vin_min", ">=", 4.5, "V"),
-    Row("Source overload at 5 V", "Input current", "test_source_overload", "iin_avg", "<=", 1.5, "A"),
-    Row("Wrong voltage", "Highest output, 3.3 V set and 4.13 V trip", "test_firmware_forces_wrong_voltage", "vout_pk", "<=", 4.63, "V"),
-    Row("Wrong voltage", "Output afterwards", "test_firmware_forces_wrong_voltage", "vout_end", "<=", .5, "V"),
-    Row("Firmware halted", "Highest MID when the load is removed", "test_firmware_freezes_then_load_removed", "vmid_pk", "<=", 36, "V"),
-    Row("Firmware halted", "Highest output when the load is removed", "test_firmware_freezes_then_load_removed", "vout_pk", "<=", 33.5, "V"),
-    Row("Firmware halted", "Primary current, gate or rectifier stuck on", "test_stuck_drive", "ipri_pk", "<=", 10, "A"),
-    Row("Firmware halted", "Primary MOSFET voltage, same", "test_stuck_drive", "vds_pk", "<=", 80, "V"),
-    Row("Firmware halted", "Reverse rectifier current, same", "test_stuck_drive", "isr_rev", "<=", 1, "A"),
-    Row("Two in parallel", "Deviation, 1.5 to 3 A", "test_parallel_load_step", "deviation", "<=", .200, "mV", 1e3),
-    Row("Two in parallel", "Output 100 ms later", "test_parallel_load_step", "after", "in", (11.97, 12.03), "V"),
-    Row("Two in parallel", "Difference between the currents, 100 ms later", "test_parallel_load_step", "imbalance", "<=", .200, "mA", 1e3),
-    Row("Two in parallel", "Output after one channel trips", "test_parallel_one_channel_trips", "vout_end", "<=", .5, "V"),
-    Row("Match with LTspice", "Load-step deviation, ratio", "test_matches_ltspice[ls_dev]", "ratio", "in", (.9, 1.1), ""),
-    Row("Match with LTspice", "Dropout, ratio", "test_matches_ltspice[dropout]", "ratio", "in", (.9, 1.1), ""),
-    Row("Match with LTspice", "Short-circuit current, ratio", "test_matches_ltspice[isc]", "ratio", "in", (.9, 1.1), ""),
+    Row("Full voltage", "Lowest input, from 5 V, 1.5 A", "test_channel.test_full_voltage_from_every_source[5-1.5-0.136-125]", "vin_min", ">=", 4.5, "V"),
+    Row("Full voltage", "From 5 V, 1.5 A through 0.25 Ω of cable: output at 0.12 A", "test_channel.test_full_voltage_through_a_long_cable", "vout", "in", (29.95, 30.05), "V"),
+    Row("Full voltage", "Time to reach 30 V, from 5 V, 1.5 A", "test_channel.test_full_voltage_from_every_source[5-1.5-0.136-125]", "t_on", "<=", .125, "ms", 1e3),
+    Row("Full voltage", "Time to reach 30 V, from 20 V, 3 A", "test_channel.test_full_voltage_from_every_source[20-3-1.5-24]", "t_on", "<=", .024, "ms", 1e3),
+    Row("Corner stability", "Phase margin, worst of all corners", "test_mid_loop.test_phase_margin", "phase_margin", ">=", 45, "°", cases=38),
+    Row("Corner stability", "Phase margin, MID capacitance −30% to +20%", "test_mid_loop.test_phase_margin_with_capacitor_tolerance", "phase_margin", ">=", 45, "°", cases=2),
+    Row("Corner stability", "MID ripple where pulses are skipped", "test_mid_loop.test_pulse_skipping_regulates", "ripple", "<=", .050, "mV", 1e3, 2),
+    Row("Load step", "Deviation, 0.75 to 1.5 A", "test_channel.test_load_step", "dev", "<=", .100, "mV", 1e3),
+    Row("Load step", "Time to within 15 mV", "test_channel.test_load_step", "t_15mv", "<=", 100e-6, "µs", 1e6),
+    Row("Load step", "Overshoot, 1.5 to 0.75 A", "test_channel.test_load_step", "dev_release", "<=", .100, "mV", 1e3),
+    Row("Output shorted at 30 V", "Settled current, 1.0 A limit", "test_channel.test_short_circuit", "i_settled", "in", (.95, 1.05), "A"),
+    Row("Output shorted at 30 V", "Output after the short is removed", "test_channel.test_short_circuit", "vout_after", "in", (29.95, 30.05), "V"),
+    Row("Output shorted at 30 V", "Highest MID", "test_channel.test_short_circuit", "vmid_pk", "<=", 35, "V"),
+    Row("30 V to 0.5 V, no load", "Fall time", "test_channel.test_fall_time", "t_fall", "<=", .150, "ms", 1e3),
+    Row("30 V to 0.5 V, no load", "Highest input, from 20 V", "test_channel.test_fall_time", "vin_pk", "<=", 20.5, "V"),
+    Row("Source overload at 5 V", "Lowest input", "test_channel.test_source_overload", "vin_min", ">=", 4.5, "V"),
+    Row("Source overload at 5 V", "Input current", "test_channel.test_source_overload", "iin_avg", "<=", 1.5, "A"),
+    Row("Wrong voltage", "Highest output, 3.3 V set and 4.13 V trip", "test_faults.test_firmware_forces_wrong_voltage", "vout_pk", "<=", 4.63, "V"),
+    Row("Wrong voltage", "Output afterwards", "test_faults.test_firmware_forces_wrong_voltage", "vout_end", "<=", .5, "V"),
+    Row("Wrong voltage", "Highest output, with the trip reset also held", "test_faults.test_wrong_voltage_with_the_trip_reset_held", "vout_pk", "<=", 4.63, "V"),
+    Row("Firmware halted", "Highest MID when the load is removed", "test_faults.test_firmware_freezes_then_load_removed", "vmid_pk", "<=", 36, "V"),
+    Row("Firmware halted", "Highest output when the load is removed", "test_faults.test_firmware_freezes_then_load_removed", "vout_pk", "<=", 33.5, "V"),
+    Row("Firmware halted", "Primary current, gate or rectifier stuck on", "test_faults.test_stuck_drive", "ipri_pk", "<=", 10, "A", cases=2),
+    Row("Firmware halted", "Primary MOSFET voltage, same", "test_faults.test_stuck_drive", "vds_pk", "<=", 80, "V", cases=2),
+    Row("Firmware halted", "Reverse rectifier current, same", "test_faults.test_stuck_drive", "isr_rev", "<=", 1, "A", cases=2),
+    Row("Two in parallel", "Deviation, 1.5 to 3 A", "test_parallel.test_parallel_load_step", "deviation", "<=", .200, "mV", 1e3),
+    Row("Two in parallel", "Output 100 ms later", "test_parallel.test_parallel_load_step", "after", "in", (11.97, 12.03), "V"),
+    Row("Two in parallel", "Difference between the currents, 100 ms later", "test_parallel.test_parallel_load_step", "imbalance", "<=", .200, "mA", 1e3),
+    Row("Two in parallel", "Output after one channel trips", "test_parallel.test_parallel_one_channel_trips", "vout_end", "<=", .5, "V"),
+    Row("Match with LTspice", "Load-step deviation, ratio", "test_linear.test_matches_ltspice[ls_dev]", "ratio", "in", (.9, 1.1), ""),
+    Row("Match with LTspice", "Dropout, ratio", "test_linear.test_matches_ltspice[dropout]", "ratio", "in", (.9, 1.1), ""),
+    Row("Match with LTspice", "Short-circuit current, ratio", "test_linear.test_matches_ltspice[isc]", "ratio", "in", (.9, 1.1), ""),
 ]
 
 
 def read(path: pathlib.Path) -> dict[str, tuple[str, dict[str, float]]]:
-    """Test name to (passed, failed or skipped; measured values)."""
+    """file.test name to (passed, failed or skipped; measured values)."""
     results = {}
     for case in ET.parse(path).getroot().iter("testcase"):
         bad = case.find("failure") is not None or case.find("error") is not None
         status = "failed" if bad else "skipped" if case.find("skipped") is not None else "passed"
         values = {p.get("name"): float(p.get("value")) for p in case.iter("property")}
-        results[case.get("name")] = (status, values)
+        results[case.get("classname").split(".")[-1] + "." + case.get("name")] = (status, values)
     return results
 
 
@@ -82,17 +89,21 @@ def _number(x: float) -> str:
     return f"{x:.3g}" if abs(x) < 10 else f"{x:.4g}" if abs(x) < 100 else f"{x:.0f}"
 
 
+def matches(row: Row, name: str) -> bool:
+    return name == row.test or name.split("[")[0] == row.test
+
+
 def evaluate(row: Row, results: dict) -> Outcome:
     low, high = {"<=": (None, row.limit), ">=": (row.limit, None), "in": row.limit}[row.op]
     show = lambda x: _number(x * row.scale)
     limit = f"{show(low)} to {show(high)}" if row.op == "in" else f"≤ {show(high)}" if low is None else f"≥ {show(low)}"
-    chosen = [r for name, r in results.items() if name == row.test or name.split("[")[0] == row.test]
+    chosen = [r for name, r in results.items() if matches(row, name)]
     values = [v[row.key] for status, v in chosen if row.key in v]
-    if not values or any(status == "skipped" for status, _ in chosen):
+    if not values or len(chosen) != row.cases or any(status == "skipped" for status, _ in chosen):
         return Outcome(False, "not run", limit, "")
     margins = [min(v - low if low is not None else float("inf"), high - v if high is not None else float("inf")) for v in values]
     margin, value = min(zip(margins, values))
-    passed = margin >= 0 and all(status == "passed" for status, _ in chosen)
+    passed = margin >= 0 and len(values) == row.cases and all(status == "passed" for status, _ in chosen)
     return Outcome(passed, show(value), limit, show(margin))
 
 
@@ -108,10 +119,16 @@ def table(results: dict) -> tuple[str, bool]:
     return "\n".join(lines), everything
 
 
+def run_tests() -> pathlib.Path:
+    JUNIT.unlink(missing_ok=True)  # so that a crashed run cannot publish an older one
+    done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-n", "4", "--dist", "worksteal", "--junitxml", str(JUNIT), "tests"], cwd=ROOT)
+    if done.returncode > 1:  # 1 means that some tests failed, which the table shows
+        sys.exit("The test run did not finish. The results page is unchanged.")
+    return JUNIT
+
+
 def main() -> int:
-    junit = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "build" / "results.xml"
-    if len(sys.argv) == 1:
-        subprocess.run(["make", "test", f"PYTEST=.venv/bin/pytest -q --junitxml {junit}"], cwd=ROOT)
+    junit = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else run_tests()
     results = read(junit)
     count = {s: sum(status == s for status, _ in results.values()) for s in ("passed", "failed", "skipped")}
     text, everything = table(results)
