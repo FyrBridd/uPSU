@@ -1,4 +1,4 @@
-# Micro triple bench PSU: technical specification and stage 1 design
+# μPSU: technical specification and stage 1 design
 
 Status: approved 2026-12-15
 Date: 2026-12-15

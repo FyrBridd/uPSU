@@ -1,6 +1,6 @@
 # Stage 1 simulation results
 
-One complete 30 V, 1.5 A channel was simulated in ngspice, running the same C control code that the hardware will run. Two channels were also simulated in parallel. This page gives the results and the part values to design the hardware with. The limits come from the [specification](../superpowers/specs/2026-12-15-micro-triple-bench-psu-design.md).
+One complete 30 V, 1.5 A channel was simulated in ngspice, running the same C control code that the hardware will run. Two channels were also simulated in parallel. This page gives the results and the part values to design the hardware with. The limits come from the [specification](../superpowers/specs/2026-12-15-upsu-design.md).
 
 A simulation only shows what its models contain. These do not include layout, magnetic core loss, temperature, or tolerance in every part.
 

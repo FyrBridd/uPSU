@@ -1,6 +1,6 @@
-# Micro triple bench PSU
+# μPSU
 
-An open source bench power supply with three isolated outputs, powered from USB-C and controlled from a PC, in roughly the footprint of a mid-range PicoScope.
+An open source, micro-sized triple bench power supply with three isolated outputs, powered from USB-C and controlled from a PC, in roughly the footprint of a mid-range PicoScope.
 
 - Channels 1 and 2: 0–30 V at up to 1.5 A each
 - Channel 3: 0–6 V at up to 3 A
@@ -17,7 +17,7 @@ The idea started from Analog Devices' [CN0508](https://www.analog.com/cn0508).
 
 | Read this | For |
 |---|---|
-| [Specification](docs/superpowers/specs/2026-12-15-micro-triple-bench-psu-design.md) | What it should do, the design, and the reasons |
+| [Specification](docs/superpowers/specs/2026-12-15-upsu-design.md) | What it should do, the design, and the reasons |
 | [Simulation results](docs/results/stage1-simulation.md) | What the simulation shows, and part values for the hardware |
 
 ## Running the simulations

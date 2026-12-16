@@ -8,7 +8,7 @@
 
 **Tech Stack:** C11 (gcc), ngspice 45.2, Python 3 with numpy, pytest and pytest-xdist, LTspice (owner's machine, Tasks 5 and 6 only).
 
-**Spec:** `docs/superpowers/specs/2026-12-15-micro-triple-bench-psu-design.md`
+**Spec:** `docs/superpowers/specs/2026-12-15-upsu-design.md`
 
 **What this plan covers:** step 1 of spec section 7. Steps 2 to 5 (transformer, board, bring-up, measurement) each get their own plan afterwards, because their values come from these results. The housekeeping supply is designed with the board; here its rails are ideal sources.
 
