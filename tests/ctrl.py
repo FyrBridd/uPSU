@@ -29,6 +29,8 @@ def lib():
     so.ch_clear_fault.argtypes = [C.c_void_p]
     so.ch_step.restype = ChOut
     so.ch_step.argtypes = [C.c_void_p, C.POINTER(ChMeas)]
+    so.share_init.argtypes = [C.c_void_p]
+    so.share_step.argtypes = [C.c_void_p, *[C.c_float] * 4, *[C.POINTER(C.c_float)] * 2]
     so.trip_target.restype = so.trip_update.restype = C.c_float
     so.trip_allows.restype = C.c_bool
     so.trip_target.argtypes = so.trip_allows.argtypes = [C.POINTER(TripState), C.c_float]
@@ -49,7 +51,7 @@ class FbCfg(C.Structure):
 
 
 class FbMeas(C.Structure):
-    _fields_ = _floats("vin", "vmid", "iload")
+    _fields_ = [*_floats("vin", "vmid", "iload"), ("vin_fresh", C.c_bool)]
 
 
 class FbOut(C.Structure):
@@ -108,6 +110,17 @@ class Channel:
         return lib().ch_step(self.s, C.byref(ChMeas(vin, vmid, vout, iout, tripped)))
 
 
+class Share:
+    def __init__(self):
+        self.s = state()
+        lib().share_init(self.s)
+
+    def step(self, i1, i2, v_set, v_terminal):
+        v1, v2 = C.c_float(), C.c_float()
+        lib().share_step(self.s, i1, i2, v_set, v_terminal, C.byref(v1), C.byref(v2))
+        return v1.value, v2.value
+
+
 def state():
     """Storage for any of the core's state structures."""
     return C.create_string_buffer(4096)
@@ -132,5 +145,5 @@ class Flyback:
         lib().fb_limits(self.s, i_max, vin_hold)
         return self
 
-    def step(self, vin, vmid, iload, vmid_set, inject=0.0):
-        return lib().fb_step(self.s, C.byref(FbMeas(vin, vmid, iload)), vmid_set, inject)
+    def step(self, vin, vmid, iload, vmid_set, inject=0.0, vin_fresh=True):
+        return lib().fb_step(self.s, C.byref(FbMeas(vin, vmid, iload, vin_fresh)), vmid_set, inject)

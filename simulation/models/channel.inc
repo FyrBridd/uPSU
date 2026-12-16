@@ -1,12 +1,13 @@
 * One complete channel. gndp and com are the isolated input and output grounds.
 * The circuit must define the d_cosim model "chmodel", with "channel" among its
-* sim_args. Probe points inside: mid, ipri, kill, gatep, dac_v, dac_i, thr.
-.subckt channel vin gndp out com vin0=20 mid0=0
+* sim_args. vos is an error in the voltage setting. Probe points inside: mid, ipri, kill, gatep, dac_v, dac_i, thr.
+.subckt channel vin gndp out com vin0=20 mid0=0 vos=0
 Xpow vin gndp mid com gatep srs bleed ipri vsw power vin0={vin0} mid0={mid0}
 * the isolated gate driver
 Egate gatep gndp gates com 1
 Xtrip mid out com ipri gndp vsw thr gate sr reset gates srs kill tripped trips
-Xlin mid out com dac_v dac_i sense kill imon linear
+Vos dac_vx dac_v {vos/6.6}
+Xlin mid out com dac_vx dac_i sense kill imon linear
 Xctl vsw mid out imon tripped gate sr bleed sense enable reset dac_v dac_i thr com chcontroller
 .ends
 * The ADC, the DACs and both C control cores. Control pins are 0/1 V.

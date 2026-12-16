@@ -1,0 +1,34 @@
+Two channels in parallel. Channel 2 reads 20 mV low and has 50 mOhm of lead.
+.include @models@/options.inc
+.include @models@/source.inc
+.include @models@/t1.inc
+.include @models@/power.inc
+.include @models@/adc.inc
+.include @models@/dac.inc
+.include @models@/lt3081.inc
+.include @models@/ltc2057.inc
+.include @models@/linear.inc
+.include @models@/trips.inc
+* channel.inc without its controller: one instance of the C code runs both channels,
+* because ngspice does not keep two instances in step with each other
+@channel@
+@controller@
+.model chmodel d_cosim simulation="@shim@" delay=1e-10 sim_args=["channel" "share" "vin0=20" "source_w=60" @script@]
+Xsrc in 0 source v=20 ilim=6
+Viin in vin 0
+* housekeeping, 1.5 W each
+Bhk vin 0 I=3/max(V(vin),3)
+Xch1 vin 0 out1 0 channel vin0=20 mid0=0
+Xch2 vin 0 out2 0 channel vin0=20 mid0=0 vos=20m
+Vout1 out1 term 0
+Vout2 out2 lead 0
+Rlead lead term 50m
+Vout term lx 0
+@load@
+.tran 50n @stop@ uic
+.control
+run
+@measures@
+quit
+.endc
+.end

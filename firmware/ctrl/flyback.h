@@ -17,7 +17,10 @@ typedef struct {
     float v_lsb;      /* one ADC step, referred to MID */
 } fb_cfg_t;
 
-typedef struct { float vin, vmid, iload; } fb_meas_t;
+typedef struct {
+    float vin, vmid, iload;
+    bool  vin_fresh; /* VIN was measured in this cycle; otherwise it is the last reading */
+} fb_meas_t;
 
 typedef struct {
     float duty_ctrl; /* the regulator's output, before any test signal */
@@ -32,6 +35,7 @@ typedef struct {
     float last_set;               /* V */
     float i_max, vin_hold;        /* see fb_limits */
     float vin_filt, vin_cut;      /* V; duty taken off to hold VIN up */
+    uint32_t vin_age;             /* cycles since VIN was measured */
     bool continuous;
     uint32_t cycle;
 } fb_t;

@@ -15,6 +15,7 @@
 #define V_OVER 0.5f          /* no pulses while MID is this far above its target */
 /* input hold: duty per volt, per volt per cycle, and per volt each cycle */
 #define VIN_FILTER 0.5f
+#define VIN_AGE_MAX 200u     /* cycles */
 #define VIN_KP 0.12f
 #define VIN_KD 2.0f
 #define VIN_KI 0.0013f
@@ -42,6 +43,7 @@ void fb_reset(fb_t *fb, float vmid)
     /* feed-forward supplies the operating point, so state starts at zero */
     fb->integral = fb->filt1 = fb->filt2 = 0.0f;
     fb->vin_filt = fb->vin_cut = 0.0f;
+    fb->vin_age = 0;
     fb->continuous = false;
     fb->cycle = 0;
 }
@@ -84,9 +86,15 @@ static void update_gains(fb_t *fb, float vs, float vmid, float iload)
 
 /* Duty to take off so that VIN stays above vin_hold. How fast VIN falls shows how
  * far the demand exceeds the source, so acting on it keeps this loop stable. */
-static float hold_vin(fb_t *fb, float vin)
+static float hold_vin(fb_t *fb, float vin, bool fresh)
 {
-    if (!(fb->vin_hold > 0.0f)) return 0.0f;
+    fb->vin_age = fresh ? 0 : fb->vin_age + 1;
+    /* VIN can only be measured during a pulse, so an old reading must not go on
+     * stopping them. Try again; if VIN really is low, the next pulse shows it. */
+    if (!(fb->vin_hold > 0.0f) || fb->vin_age > VIN_AGE_MAX) {
+        fb->vin_filt = fb->vin_cut = 0.0f;
+        return 0.0f;
+    }
     if (!(fb->vin_filt > 0.0f)) fb->vin_filt = vin;
     const float change = VIN_FILTER * (vin - fb->vin_filt); /* V per cycle */
     fb->vin_filt += change;
@@ -115,7 +123,7 @@ fb_out_t fb_step(fb_t *fb, const fb_meas_t *m, float vmid_set, float inject)
     const float d_dcm = sqrtf(conduction_k(fb, target, iload)) * target / vs;
     const float feed = fminf(d_ccm, d_dcm);
     const float d_most = fminf(d_ccm, sqrtf(conduction_k(fb, target, fb->i_max)) * target / vs);
-    const float cut = hold_vin(fb, m->vin);
+    const float cut = hold_vin(fb, m->vin, m->vin_fresh);
 
     const float wp = TWO_PI * POLE_HZ, a = wp * t_s / (1.0f + wp * t_s);
     const float error = vmid_set - m->vmid;

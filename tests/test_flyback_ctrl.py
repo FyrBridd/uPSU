@@ -146,6 +146,21 @@ def test_source_limit_holds_the_input_up_under_overload(v, limit, iload):
     assert max(seen) - min(seen) <= .01 * v and seen[-1] == pytest.approx(.94 * v, rel=.01)
 
 
+def test_one_bad_input_reading_does_not_stop_the_converter():
+    """VIN can only be read during a pulse. If a false low reading stopped the pulses,
+    nothing would ever correct it."""
+    fb = Flyback(12).limits(1.5, 19)
+    for _ in range(100):
+        before = fb.step(20, 12, 1, 12).duty
+    vin, fresh, duties = 5, True, []
+    for _ in range(600):
+        duties.append(fb.step(vin, 12, 1, 12, vin_fresh=fresh).duty)
+        fresh = duties[-1] * T >= 600e-9
+        if fresh:
+            vin = 20
+    assert duties[0] < before and duties[-1] == pytest.approx(before, rel=.05)
+
+
 def test_input_hold_has_no_effect_on_a_strong_source():
     a = WeakSource(20, 99, 32, hold=0).run(.008, 2).run(1.5, 2)
     b = WeakSource(20, 99, 32, hold=18.8).run(.008, 2).run(1.5, 2)

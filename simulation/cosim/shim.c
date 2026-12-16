@@ -2,14 +2,19 @@
  * microcontroller's hardware: PWM timer, ADC timing, DACs and serial link.
  *
  * The netlist sends a list of timed commands as sim_args, "<time>:<command>",
- * for example "0:mid=32" or "6m:loopgain=2000". When a circuit has two
- * controllers, they are numbered in netlist order, and commands for the second
- * start with "ch2.". Each writes one CSV line per switching cycle.
+ * for example "0:mid=32" or "6m:loopgain=2000". Each controller writes one CSV
+ * line per switching cycle.
  *
  * By default only MID is regulated. The argument "channel" adds the DACs and the
  * rest of the channel controller, and a small part of the primary controller:
  * it applies the power budget, sets the trip threshold, and passes settings on.
  * Commands are then set=<V>/<A>, on, off, clear and source_w=<W>.
+ *
+ * With the argument "share", one instance runs two channels in parallel. It has
+ * two sets of pins, the second after the first, and commands for the second
+ * channel start with "ch2.". Both sense before their ballast, trim their settings
+ * to share the load, and turn off together. (With one instance for each channel,
+ * ngspice lets one run ahead of the other, and readings arrive in the wrong order.)
  *
  * Fault commands: force=<V> makes the channel firmware drive the DAC and MID to
  * a voltage and ignore trips, until the next set or clear. freeze stops the
@@ -26,6 +31,7 @@
 #include "channel.h"
 #include "flyback.h"
 #include "loopgain.h"
+#include "share.h"
 #include "trip.h"
 
 /* inputs: the 12-bit converter's result and the trip signal */
@@ -66,6 +72,7 @@ enum { VSW, VMID, VOUT, IMON, N_CH };
 #define HEADROOM 2.0
 #define THRESHOLD_SETTLE 5e-3 /* threshold filter, before a higher setting is passed on */
 #define HOUSEKEEPING_W 1.5
+#define SHARE_CYCLES 2000     /* 10 ms */
 
 #define N_SP 1.6667
 #define VSW_TO_VIN ((1 + 0.4 / 20) / N_SP) /* corrects for the drop across T1's leakage */
@@ -79,7 +86,10 @@ typedef enum { EV_STROBE_ON, EV_SAMPLE, EV_CONVERTED, EV_GATE_ON, EV_GATE_OFF, E
 
 typedef struct { double when; char text[48]; } command_t;
 
-typedef struct {
+typedef struct shim {
+    struct co_info *info;
+    unsigned first_out;       /* this controller's first output pin */
+    struct shim *other;       /* the second channel in parallel, if any */
     /* present outputs, and inputs as raw codes */
     bool out[N_OUT];
     unsigned code, result[N_CH];
@@ -115,6 +125,10 @@ typedef struct {
     double vin_nominal;       /* negotiated with the source */
     double v_request, i_request, pass_on_at;
     bool setting_waits, on_waits;
+    /* parallel channels; the first one runs the trim */
+    share_t share;
+    double trim, sum_i, sum_vout;
+    int n_sum;
     /* faults */
     double force_v;
     bool frozen, gate_stuck, sr_stuck, threshold_stopped;
@@ -123,21 +137,24 @@ typedef struct {
     FILE *log;
 } shim_t;
 
-static int instances; /* ngspice gives an instance no name, so count them */
+typedef struct {
+    int n;
+    shim_t ctl[2];
+} world_t;
 
-static void set_output(struct co_info *info, unsigned pin, bool high)
+static void set_output(shim_t *s, unsigned pin, bool high)
 {
-    shim_t *s = info->handle;
     Digital_t value = { high ? ONE : ZERO, STRONG };
     if (s->out[pin] == high) return;
     if ((pin == GATE && s->gate_stuck) || (pin == SR && s->sr_stuck)) return;
     s->out[pin] = high;
-    info->out_fn(info, pin, &value);
+    s->info->out_fn(s->info, s->first_out + pin, &value);
 }
 
 static void on_input(struct co_info *info, unsigned pin, Digital_t *value)
 {
-    shim_t *s = info->handle;
+    shim_t *s = &((world_t *)info->handle)->ctl[pin / N_IN];
+    pin %= N_IN;
     bool high = value->state == ONE;
     if (pin == IN_TRIP) { s->trip = high; return; }
     if (high) s->code |= 1u << pin;
@@ -151,12 +168,11 @@ static double adc(const shim_t *s, unsigned channel, double full_scale)
 
 static double mid_volts(const shim_t *s) { return s->mid_lo + adc(s, VMID, s->mid_fs); }
 
-static void select_channel(struct co_info *info, unsigned channel)
+static void select_channel(shim_t *s, unsigned channel)
 {
-    shim_t *s = info->handle;
     s->channel = channel;
-    set_output(info, SEL0, channel & 1);
-    set_output(info, SEL1, channel & 2);
+    set_output(s, SEL0, channel & 1);
+    set_output(s, SEL1, channel & 2);
 }
 
 /* ---- commands ---- */
@@ -181,9 +197,8 @@ static void add_command(shim_t *s, const char *text, int channel)
     snprintf(c->text, sizeof c->text, "%s", second ? body + 4 : body);
 }
 
-static void run_command(struct co_info *info, const char *text, double now)
+static void run_command(shim_t *s, const char *text, double now)
 {
-    shim_t *s = info->handle;
     const char *eq = strchr(text, '='), *slash = strchr(text, '/');
     double value = eq ? atof(eq + 1) : 0;
     if (!strncmp(text, "set=", 4) || !strcmp(text, "clear")) s->force_v = 0;
@@ -200,8 +215,8 @@ static void run_command(struct co_info *info, const char *text, double now)
     else if (!strncmp(text, "source_w=", 9)) { s->budget.source_w = (float)value; s->setting_waits = true; }
     else if (!strncmp(text, "force=", 6)) s->force_v = value;
     else if (!strcmp(text, "freeze")) s->frozen = true;
-    else if (!strcmp(text, "gate_high")) { set_output(info, GATE, true); s->gate_stuck = true; }
-    else if (!strcmp(text, "sr_high")) { set_output(info, SR, true); s->sr_stuck = true; }
+    else if (!strcmp(text, "gate_high")) { set_output(s, GATE, true); s->gate_stuck = true; }
+    else if (!strcmp(text, "sr_high")) { set_output(s, SR, true); s->sr_stuck = true; }
     else if (!strcmp(text, "thr_stop")) s->threshold_stopped = true;
     else if (!strncmp(text, "mid=", 4)) s->mid_target = value;
     else if (!strncmp(text, "loopgain=", 9) && s->lg_count < MAX_LG) {
@@ -249,13 +264,32 @@ static void record_loop_gain(shim_t *s)
     }
 }
 
+/* The link between two parallel channels, through the primary controller. */
+static void run_sharing(shim_t *s)
+{
+    shim_t *one = s, *two = s->other;
+    if (!two) return;
+    if (two->ch.state == CH_FAULT && s->ch.state != CH_FAULT) ch_enable(&s->ch, false);
+    /* the first channel runs the trim for both */
+    if (s->first_out || one->ch.state != CH_ON || two->ch.state != CH_ON || one->n_sum < SHARE_CYCLES) return;
+    float v1, v2, v = (float)one->v_request;
+    share_step(&one->share, (float)(one->sum_i / one->n_sum), (float)(two->sum_i / two->n_sum), v,
+               (float)(one->sum_vout / one->n_sum), &v1, &v2);
+    one->trim = v1 - v;
+    two->trim = v2 - v;
+    one->setting_waits = two->setting_waits = true;
+    one->sum_i = one->sum_vout = two->sum_i = two->sum_vout = 0;
+    one->n_sum = two->n_sum = 0;
+}
+
 static void run_primary(shim_t *s, double vout, double now)
 {
+    run_sharing(s);
     trip_update(&s->trip_threshold, (float)s->v_request, (float)vout);
     s->dac_wanted[DAC_THR] = s->threshold_stopped ? 0 : dac_code(s->trip_threshold.v_now, DAC_THR_FS);
     if (s->setting_waits && now >= s->pass_on_at) {
         float v = (float)s->v_request, available = budget_current(&s->budget, v, 1e3f);
-        ch_set(&s->ch, v, fminf((float)s->i_request, available), available);
+        ch_set(&s->ch, v + (float)s->trim, fminf((float)s->i_request, available), available);
         fb_limits(&s->fb, available, (float)(VIN_HOLD * s->vin_nominal));
         s->setting_waits = false;
     }
@@ -267,6 +301,9 @@ static void run_primary(shim_t *s, double vout, double now)
 
 static void run_channel(shim_t *s, double vmid, double vout, double iout, double now)
 {
+    s->sum_i += iout;
+    s->sum_vout += vout;
+    s->n_sum++;
     if (s->cycles++ % CH_CYCLES) return;
     run_primary(s, vout, now);
     if (s->frozen) return;
@@ -289,14 +326,14 @@ static void run_channel(shim_t *s, double vmid, double vout, double iout, double
     s->mid_step = fmax(s->mid_target - s->mid_set, 0) / CH_CYCLES;
 }
 
-static void control(struct co_info *info, double now)
+static void control(shim_t *s, double now)
 {
-    shim_t *s = info->handle;
     while (s->next_cmd < s->n_cmd && s->cmd[s->next_cmd].when <= now)
-        run_command(info, s->cmd[s->next_cmd++].text, now);
+        run_command(s, s->cmd[s->next_cmd++].text, now);
 
     double vin = adc(s, VSW, VSW_FS) * VSW_TO_VIN;
-    if (s->gate_on_s >= VIN_VALID_ON && vin > VIN_PLAUSIBLE) s->vin = vin;
+    bool fresh = s->gate_on_s >= VIN_VALID_ON && vin > VIN_PLAUSIBLE;
+    if (fresh) s->vin = vin;
     double vmid = mid_volts(s), vout = adc(s, VOUT, VOUT_FS);
     double iout = adc(s, IMON, IMON_FS) / IMON_OHM_GAIN;
 
@@ -307,7 +344,7 @@ static void control(struct co_info *info, double now)
     double error = s->mid_target - s->mid_set;
     s->mid_set = error > s->mid_step ? s->mid_set + s->mid_step : s->mid_target;
 
-    fb_meas_t m = { (float)s->vin, (float)vmid, (float)iout };
+    fb_meas_t m = { (float)s->vin, (float)vmid, (float)iout, fresh };
     if (s->frozen) { /* the timer repeats the last pulse */ }
     else if (s->channel_mode && !s->ch_out.gate_enable) s->drive = (fb_out_t){ 0 };
     else s->drive = fb_step(&s->fb, &m, (float)s->mid_set, loop_gain_signal(s));
@@ -356,48 +393,46 @@ static void start_frame(shim_t *s, double start)
 }
 
 /* Puts the next changed DAC code on the bus and schedules its latch pulse. */
-static void update_dac(struct co_info *info, double now)
+static void update_dac(shim_t *s, double now)
 {
-    shim_t *s = info->handle;
     for (unsigned i = 0; i < N_DAC; i++) {
         if (s->dac_wanted[i] == s->dac_code[i]) continue;
         s->dac_code[i] = s->dac_wanted[i];
         s->dac_channel = i;
-        for (unsigned bit = 0; bit < 16; bit++) set_output(info, DAC_BIT0 + bit, s->dac_code[i] >> bit & 1);
+        for (unsigned bit = 0; bit < 16; bit++) set_output(s, DAC_BIT0 + bit, s->dac_code[i] >> bit & 1);
         add_event(s, now + LATCH_AFTER, EV_LATCH_ON);
         add_event(s, now + LATCH_AFTER + LATCH_LENGTH, EV_LATCH_OFF);
         return;
     }
 }
 
-static void compute(struct co_info *info, double now)
+static void compute(shim_t *s, double now)
 {
-    shim_t *s = info->handle;
-    control(info, now);
-    if (!s->channel_mode) { set_output(info, BLEED, mid_volts(s) > s->mid_set + 0.5); return; }
-    set_output(info, BLEED, s->ch_out.bleed);
-    set_output(info, ENABLE, s->ch_out.gate_enable);
-    set_output(info, TRIP_RESET, s->ch_out.trip_reset);
-    update_dac(info, now);
+    control(s, now);
+    if (!s->channel_mode) { set_output(s, BLEED, mid_volts(s) > s->mid_set + 0.5); return; }
+    set_output(s, BLEED, s->ch_out.bleed);
+    set_output(s, SENSE_SEL, s->other != NULL);
+    set_output(s, ENABLE, s->ch_out.gate_enable);
+    set_output(s, TRIP_RESET, s->ch_out.trip_reset);
+    update_dac(s, now);
 }
 
-static void run_event(struct co_info *info, event_t what, double now)
+static void run_event(shim_t *s, event_t what, double now)
 {
-    shim_t *s = info->handle;
     switch (what) {
-    case EV_STROBE_ON: set_output(info, STROBE, true); break;
-    case EV_SAMPLE: set_output(info, STROBE, false); select_channel(info, 0); break;
+    case EV_STROBE_ON: set_output(s, STROBE, true); break;
+    case EV_SAMPLE: set_output(s, STROBE, false); select_channel(s, 0); break;
     case EV_CONVERTED:
         s->result[s->channel] = s->code;
-        if (s->channel + 1 < N_CH) select_channel(info, s->channel + 1);
+        if (s->channel + 1 < N_CH) select_channel(s, s->channel + 1);
         break;
-    case EV_GATE_ON: set_output(info, GATE, true); break;
-    case EV_GATE_OFF: set_output(info, GATE, false); break;
-    case EV_SR_ON: set_output(info, SR, true); break;
-    case EV_SR_OFF: set_output(info, SR, false); break;
-    case EV_COMPUTE: compute(info, now); break;
-    case EV_LATCH_ON: set_output(info, LATCH0 + s->dac_channel, true); break;
-    case EV_LATCH_OFF: set_output(info, LATCH0 + s->dac_channel, false); break;
+    case EV_GATE_ON: set_output(s, GATE, true); break;
+    case EV_GATE_OFF: set_output(s, GATE, false); break;
+    case EV_SR_ON: set_output(s, SR, true); break;
+    case EV_SR_OFF: set_output(s, SR, false); break;
+    case EV_COMPUTE: compute(s, now); break;
+    case EV_LATCH_ON: set_output(s, LATCH0 + s->dac_channel, true); break;
+    case EV_LATCH_OFF: set_output(s, LATCH0 + s->dac_channel, false); break;
     case EV_FRAME: start_frame(s, s->frame + PERIOD); break;
     }
 }
@@ -408,28 +443,30 @@ static void run_event(struct co_info *info, event_t what, double now)
  * changes that it receives separately for the same moment. */
 static void on_step(struct co_info *info)
 {
-    shim_t *s = info->handle;
-    if (s->ev[s->next_ev].when > info->vtime) return;
-    double now = s->ev[s->next_ev].when;
+    world_t *w = info->handle;
+    double now = INFINITY;
+    for (int i = 0; i < w->n; i++) now = fmin(now, w->ctl[i].ev[w->ctl[i].next_ev].when);
+    if (now > info->vtime) return;
     info->vtime = now;
-    while (s->ev[s->next_ev].when < now + 1.1 * TIMER_STEP) {
-        event_t what = s->ev[s->next_ev++].what;
-        run_event(info, what, now);
+    for (int i = 0; i < w->n; i++) {
+        shim_t *s = &w->ctl[i];
+        while (s->ev[s->next_ev].when < now + 1.1 * TIMER_STEP) {
+            event_t what = s->ev[s->next_ev++].what;
+            run_event(s, what, now);
+        }
     }
 }
 
 static void on_exit_sim(struct co_info *info)
 {
-    shim_t *s = info->handle;
-    fclose(s->log);
-    free(s);
-    instances = 0;
+    world_t *w = info->handle;
+    for (int i = 0; i < w->n; i++) fclose(w->ctl[i].log);
+    free(w);
 }
 
-void Cosim_setup(struct co_info *info)
+static void set_up_controller(shim_t *s, struct co_info *info, int channel)
 {
-    shim_t *s = calloc(1, sizeof *s);
-    int channel = ++instances;
+    s->info = info;
     s->mid_fs = VMID_FS;
     s->mid_step = MID_SLEW * PERIOD;
     s->budget = (budget_t){ .housekeeping_w = HOUSEKEEPING_W, .headroom_v = (float)HEADROOM };
@@ -453,13 +490,29 @@ void Cosim_setup(struct co_info *info)
     s->budget.efficiency = s->vin < 8 ? 0.82f : 0.87f;
     s->log = fopen(channel == 1 ? "shim.csv" : "shim2.csv", "w");
     fprintf(s->log, "t,vin,vmid,vout,iout,duty,duty_ctrl,state,lg_freq,lg_gain,lg_phase,mid_set,dac_v,dac_i,thr\n");
-    info->handle = s;
-    info->in_count = N_IN;
-    info->out_count = s->channel_mode ? N_OUT : N_OUT_MID;
+    /* the second channel switches half a period later, which also halves the input ripple */
+    start_frame(s, 1e-6 + (channel - 1) * PERIOD / 2);
+}
+
+void Cosim_setup(struct co_info *info)
+{
+    world_t *w = calloc(1, sizeof *w);
+    w->n = 1;
+    for (unsigned i = 0; i < info->sim_argc; i++)
+        if (!strcmp(info->sim_argv[i], "share")) w->n = 2;
+    for (int i = 0; i < w->n; i++) set_up_controller(&w->ctl[i], info, i + 1);
+    const unsigned outputs = w->ctl[0].channel_mode ? N_OUT : N_OUT_MID;
+    if (w->n == 2) {
+        w->ctl[1].first_out = outputs;
+        w->ctl[0].other = &w->ctl[1];
+        w->ctl[1].other = &w->ctl[0];
+    }
+    info->handle = w;
+    info->in_count = (unsigned)w->n * N_IN;
+    info->out_count = (unsigned)w->n * outputs;
     info->inout_count = 0;
     info->step = on_step;
     info->in_fn = on_input;
     info->cleanup = on_exit_sim;
     info->method = Normal;
-    start_frame(s, 1e-6);
 }
