@@ -83,3 +83,8 @@ def test_crashed_run_does_not_publish_an_older_one(tmp_path, monkeypatch):
     with pytest.raises(SystemExit):
         report.run_tests()
     assert not old.exists()
+
+
+def test_later_run_replaces_whole_test_files():
+    old = {"test_a.x": ("failed", {}), "test_a.renamed": ("failed", {}), "test_b.y": ("passed", {})}
+    assert report.merge([old, {"test_a.x": ("passed", {})}]) == {"test_a.x": ("passed", {}), "test_b.y": ("passed", {})}

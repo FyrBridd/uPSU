@@ -248,7 +248,10 @@ static void start_loop_gain(shim_t *s)
     double lowest = s->lg_freq[0];
     for (int i = 1; i < s->lg_count; i++) lowest = fmin(lowest, s->lg_freq[i]);
     uint32_t cycles = (uint32_t)(fmax(4e-3, 2 / lowest) / PERIOD);
-    float amplitude = fminf(0.004f, 0.15f * s->drive.duty_ctrl) / sqrtf((float)s->lg_count);
+    /* In discontinuous conduction MID responds less to the duty, so the signal must
+     * be larger to stand clear of the MID converter's noise. */
+    float most = s->fb.continuous ? 0.004f : 0.03f;
+    float amplitude = fminf(most, 0.15f * s->drive.duty_ctrl) / sqrtf((float)s->lg_count);
     for (int i = 0; i < s->lg_count; i++)
         lg_start(&s->lg[i], (float)s->lg_freq[i], amplitude, 400, cycles, (float)PERIOD);
     s->lg_state = LG_RUNNING;

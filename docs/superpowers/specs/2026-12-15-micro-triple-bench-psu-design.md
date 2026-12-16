@@ -102,7 +102,7 @@ Remote sense is left out of the first product. Load regulation is specified at t
 | Input voltage at the connector while running | 4.5–29.4 V | P |
 | Full voltage available | From every source in the range | D |
 | When power is short | Available current falls; voltage does not | D |
-| Turn-on time to 30 V, no load | About 10 ms from 60 W, and 90 ms from 7.5 W, because MID's capacitors must charge first | P |
+| Turn-on time to 30 V, no load | About 15 ms from 60 W, and 105 ms from 7.5 W, because MID's capacitors must charge first | P |
 
 Estimated current from one 30 V channel, other channels off. Assumes 5% input margin, 1.5 W of housekeeping, 2 V headroom, the linear stage's own 8 mA, and 82% flyback efficiency at 5 V or 87% at higher voltages.
 

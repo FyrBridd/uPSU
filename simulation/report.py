@@ -1,7 +1,7 @@
 """Runs all the tests and writes the table in docs/results/stage1-simulation.md.
 
-    .venv/bin/python simulation/report.py              run everything, about an hour and a half
-    .venv/bin/python simulation/report.py FILE.xml...  use earlier runs (pytest --junitxml); later files win
+    .venv/bin/python simulation/report.py              run everything, about two hours
+    .venv/bin/python simulation/report.py FILE.xml...  use earlier runs (pytest --junitxml); a later file replaces the test files it contains
 """
 import pathlib
 import subprocess
@@ -85,6 +85,15 @@ def read(path: pathlib.Path) -> dict[str, tuple[str, dict[str, float]]]:
     return results
 
 
+def merge(runs: list[dict]) -> dict:
+    """A later run replaces everything from the test files that it contains."""
+    results = {}
+    for run in runs:
+        files = {name.split(".")[0] for name in run}
+        results = {name: r for name, r in results.items() if name.split(".")[0] not in files} | run
+    return results
+
+
 def _number(x: float) -> str:
     return f"{x:.3g}" if abs(x) < 10 else f"{x:.4g}" if abs(x) < 100 else f"{x:.0f}"
 
@@ -128,9 +137,7 @@ def run_tests() -> pathlib.Path:
 
 
 def main() -> int:
-    results = {}
-    for path in sys.argv[1:] or [run_tests()]:
-        results |= read(pathlib.Path(path))
+    results = merge([read(pathlib.Path(path)) for path in sys.argv[1:] or [run_tests()]])
     count = {s: sum(status == s for status, _ in results.values()) for s in ("passed", "failed", "skipped")}
     text, everything = table(results)
     summary = f"{count['passed']} tests passed, {count['failed']} failed, {count['skipped']} skipped."

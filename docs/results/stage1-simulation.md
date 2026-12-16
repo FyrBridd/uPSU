@@ -9,6 +9,49 @@ A simulation only shows what its models contain. These do not include layout, ma
 Where a test has several cases, the table shows the worst one. `simulation/report.py` writes it.
 
 <!-- table begins -->
+
+210 tests passed, 0 failed, 0 skipped.
+
+| Test | Measured | Limit | Result | Margin | |
+|---|---|---|---|---|---|
+| Full voltage | 5 V, 1.5 A source: output at 0.12 A | 29.95 to 30.05 V | 29.99 V | 0.0406 V | Pass |
+| Full voltage | 5 V, 3 A source: output at 0.29 A | 29.95 to 30.05 V | 29.99 V | 0.0428 V | Pass |
+| Full voltage | 9 V, 3 A source: output at 0.58 A | 29.95 to 30.05 V | 29.99 V | 0.0435 V | Pass |
+| Full voltage | 15 V, 3 A source: output at 1.00 A | 29.95 to 30.05 V | 29.99 V | 0.0445 V | Pass |
+| Full voltage | 20 V, 3 A source: output at 1.35 A | 29.95 to 30.05 V | 29.99 V | 0.0436 V | Pass |
+| Full voltage | Lowest input, from 5 V, 1.5 A | ≥ 4.5 V | 4.58 V | 0.084 V | Pass |
+| Full voltage | From 5 V, 1.5 A through 0.25 Ω of cable: output at 0.12 A | 29.95 to 30.05 V | 29.99 V | 0.0398 V | Pass |
+| Full voltage | Time to reach 30 V, from 5 V, 1.5 A | ≤ 125 ms | 105 ms | 19.59 ms | Pass |
+| Full voltage | Time to reach 30 V, from 20 V, 3 A | ≤ 24 ms | 14.66 ms | 9.34 ms | Pass |
+| Corner stability | Phase margin, worst of all corners | ≥ 45° | 68.75° | 23.75° | Pass |
+| Corner stability | Phase margin, MID capacitance −30% to +20% | ≥ 45° | 72.45° | 27.45° | Pass |
+| Corner stability | MID ripple where pulses are skipped | ≤ 50 mV | 10.72 mV | 39.28 mV | Pass |
+| Load step | Deviation, 0.75 to 1.5 A | ≤ 100 mV | 77.29 mV | 22.71 mV | Pass |
+| Load step | Time to within 15 mV | ≤ 100 µs | 14.85 µs | 85.15 µs | Pass |
+| Load step | Overshoot, 1.5 to 0.75 A | ≤ 100 mV | 72.03 mV | 27.97 mV | Pass |
+| Output shorted at 30 V | Settled current, 1.0 A limit | 0.95 to 1.05 A | 0.999 A | 0.0495 A | Pass |
+| Output shorted at 30 V | Output after the short is removed | 29.95 to 30.05 V | 29.99 V | 0.0411 V | Pass |
+| Output shorted at 30 V | Highest MID | ≤ 35 V | 32.09 V | 2.91 V | Pass |
+| 30 V to 0.5 V, no load | Fall time | ≤ 150 ms | 126 ms | 24.34 ms | Pass |
+| 30 V to 0.5 V, no load | Highest input, from 20 V | ≤ 20.5 V | 19.95 V | 0.549 V | Pass |
+| Source overload at 5 V | Lowest input | ≥ 4.5 V | 4.91 V | 0.406 V | Pass |
+| Source overload at 5 V | Input current | ≤ 1.5 A | 0.466 A | 1.03 A | Pass |
+| Wrong voltage | Highest output, 3.3 V set and 4.13 V trip | ≤ 4.63 V | 4.14 V | 0.487 V | Pass |
+| Wrong voltage | Output afterwards | ≤ 0.5 V | -0.0104 V | 0.51 V | Pass |
+| Wrong voltage | Highest output, with the trip reset also held | ≤ 4.63 V | 4.14 V | 0.488 V | Pass |
+| Firmware halted | Highest MID when the load is removed | ≤ 36 V | 35.05 V | 0.947 V | Pass |
+| Firmware halted | Highest output when the load is removed | ≤ 33.5 V | 30.13 V | 3.37 V | Pass |
+| Firmware halted | Primary current, gate or rectifier stuck on | ≤ 10 A | 8.59 A | 1.41 A | Pass |
+| Firmware halted | Primary MOSFET voltage, same | ≤ 80 V | 63.48 V | 16.52 V | Pass |
+| Firmware halted | Reverse rectifier current, same | ≤ 1 A | 8.94e-05 A | 1 A | Pass |
+| Two in parallel | Deviation, 1.5 to 3 A | ≤ 200 mV | 93.89 mV | 106 mV | Pass |
+| Two in parallel | Output 100 ms later | 11.97 to 12.03 V | 11.98 V | 0.0138 V | Pass |
+| Two in parallel | Difference between the currents, 100 ms later | ≤ 200 mA | 13.62 mA | 186 mA | Pass |
+| Two in parallel | Output after one channel trips | ≤ 0.5 V | -0.112 V | 0.612 V | Pass |
+| LT3081 model | Load-step dip of the part alone, ratio to the datasheet | 0.9 to 1.1 | 1.06 | 0.0358 | Pass |
+| LT3081 model | Dropout, ratio to the datasheet | 0.9 to 1.1 | 1 | 0.0997 | Pass |
+| LT3081 model | Short-circuit current at 30 V, ratio to the datasheet | 0.9 to 1.1 | 0.993 | 0.0927 | Pass |
+
 <!-- table ends -->
 
 ## How far the LT3081 model can be trusted
@@ -80,7 +123,7 @@ The full circuit is in [`linear.inc`](../../simulation/models/linear.inc) and, f
 | Primary switch on too long | 4.6 µs | Each cycle |
 | Rectifier on too long, or its current at zero | 4.9 µs | Each cycle |
 
-The latching trips must act within 5 µs, including comparator, filter and latch. Reset is a rising edge that acts for about 7 µs, and a fault that is present overrides it. The simulation uses a 0.3 µs filter and a 0.5 µs latch. The adjustable threshold needs a 1 ms filter, so that it decays and trips if its signal stops.
+The latching trips must act within 5 µs, including comparator, filter and latch. Reset is a rising edge that acts for about 7 µs, and a fault that is present overrides it. The simulation uses a 0.3 µs filter and a 0.5 µs latch, and acts in 0.8 µs. The adjustable threshold needs a 1 ms filter, so that it decays and trips if its signal stops.
 
 ## What the simulation changed
 
@@ -101,14 +144,15 @@ These are corrected in the specification.
 
 ## For the owner to know
 
-- From the weakest source (5 V, 1.5 A) the output takes about 90 ms to reach 30 V, because MID's capacitors charge first. From 60 W it takes about 10 ms.
+- From the weakest source (5 V, 1.5 A) the output takes about 105 ms to reach 30 V, because MID's capacitors charge first. From 60 W it takes about 15 ms.
 - A channel that is turned off draws about 15 mA from a 12 V battery left on its output, and 27 mA from 30 V.
 - Two channels in parallel take up to 100 ms to share evenly after a load change, because the trim moves only 5 mV every 10 ms. Meanwhile one channel can sit at its current limit. The output voltage stays within its limits throughout. A faster trim is a firmware change.
 
 ## Not covered
 
 - The primary controller's own input measurement, and its control of the gate driver, are not simulated.
-- The phase margins were measured through a finer MID reading (a 4 V range) than the real one (40 V), and with the input and power limits off. With the real range, the test signal at light load is too small to read.
+- The phase margins were measured through a finer MID reading (a 4 V range) than the real one (40 V), and with the input and power limits off. With the real range, the test signal at light load is too small to read. On the prototype, use a larger test signal in discontinuous conduction: too small a signal gave wrong figures here at first, and repeated runs now agree within about 2°.
+- At 4.5 V in, 24 V out and 8 mA, the MID loop crosses over at about 140 Hz, where nearby outputs cross at 600 to 900 Hz. It is stable, but slower. The cause is not known, so check it on the prototype.
 - Only a step from 0.75 to 1.5 A and back was simulated, not smaller or larger steps.
 
 Noise, accuracy, temperature, efficiency including core loss, and the housekeeping supply are measured on the prototype.

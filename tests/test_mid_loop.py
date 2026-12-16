@@ -40,6 +40,8 @@ def phase_margin(vin, vout, load, c_scale=1.0):
     freqs = [150, 300, 500, 900, 1600] if load == "min" else [250, 500, 1000, 1500, 2000, 3000, 5000]
     if (vin, vout, load) == (4.5, 30, "max"):  # losses flatten the gain here, so it crosses lower
         freqs = [60, 120] + freqs
+    if (vin, vout, load) == (4.5, 24, "min"):  # the converter's own gain is lower here
+        freqs = [75] + freqs
     script = [f"0:mid={mid}"] + [f"6m:loopgain={f}" for f in freqs]
     ms = 6 + 2.5 + max(4, 2e3 / freqs[0])
     r = closed(vin, mid, script, iload=i, stop=f"{ms:.1f}m", cmid=f"{330 * c_scale:.0f}u", mid_lo=mid - 2, mid_fs=4)
@@ -48,6 +50,8 @@ def phase_margin(vin, vout, load, c_scale=1.0):
     assert len(f) == len(freqs), "loop gain measurement did not finish"
     db, phase = 20 * np.log10(g), np.unwrap(p, period=360)
     phase -= 360 * round((phase[0] + 90) / 360)
+    # the gain falls with frequency; if a reading rises, it was lost in the converter's noise
+    assert np.all(np.diff(db) < 1.5), f"unreliable loop gain: {list(zip(f.round(), db.round(1)))}"
     crossings = np.flatnonzero((db[:-1] > 0) & (db[1:] <= 0))
     assert len(crossings), f"no crossover: {list(zip(f.round(), db.round(1)))}"
     k = crossings[-1]

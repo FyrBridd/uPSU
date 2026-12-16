@@ -28,7 +28,7 @@ You need Linux, Python 3.11 or later, GCC, and ngspice 45.2 or later.
 sudo apt install ngspice gcc make python3-venv
 make setup
 make test-unit   # control code only, a few seconds
-make test        # everything, about an hour and a half
+make test        # everything, about two hours
 ```
 
 The control code in `firmware/ctrl` is plain C. The tests compile the same files into ngspice, so the simulated converter runs the code that the hardware will run.
