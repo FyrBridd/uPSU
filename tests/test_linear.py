@@ -9,10 +9,10 @@ import sim
 LOG = pathlib.Path(__file__).parents[1] / "simulation/ltspice/linear_ref.log"
 
 
-def linear(measures, load="Rl out 0 1meg", v_set="30", i_set="1.6", mid=None, sense="0", stop="5m", step="200n"):
+def linear(measures, load="Rl out 0 1meg", v_set="30", i_set="1.6", mid=None, sense="0", stop="5m", step="200n", kill="0"):
     return sim.run("linear_check", None, dict(
         measures=measures, load=load, v_set=v_set, i_set=i_set, mid=mid or f"{float(v_set) + 2}",
-        sense=sense, stop=stop, step=step)).meas
+        sense=sense, stop=stop, step=step, kill=kill)).meas
 
 
 # Resistive up to 0.75 A. With MID fixed, a constant-current load can hold the
@@ -103,6 +103,19 @@ meas tran peak max vout from=20m to=40m
 meas tran final avg vout from=39m to=40m""", v_set="12", i_set="1.008",
                load="Bl out 0 I=V(out)/(time<20m ? 6 : 1000)", stop="40m")
     assert m["final"] == pytest.approx(12, abs=5e-3) and m["peak"] <= 12.25
+
+
+@pytest.mark.parametrize("kill", ["0", "1"])
+def test_external_voltage_does_not_overstress_the_set_pin(kill):
+    """30 V held on the output with the channel off, as with a battery. The LT3081
+    allows 25 mA in SET, and 10 V between SET and OUT."""
+    m = linear("""
+meas tran i_battery find i(Vb) at=5m
+meas tran v_set find v(xlin.spin) at=5m""", v_set="0", i_set="0.008", mid="0.01", kill=kill, load="Vb b 0 30\nRb b out 0.1")
+    diode_and_resistor = 30 - m["v_set"]
+    assert diode_and_resistor <= 10
+    assert (diode_and_resistor - .6) / 400 <= .025
+    assert -m["i_battery"] <= .030  # 8 mA sink, 15 mA through SET, 3 mA clamp, divider
 
 
 @pytest.mark.parametrize("ohms", ["1k", "1meg"])

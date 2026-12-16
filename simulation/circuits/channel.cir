@@ -1,0 +1,29 @@
+One complete channel with a scripted setting and a given load
+.include @models@/options.inc
+.include @models@/source.inc
+.include @models@/t1.inc
+.include @models@/power.inc
+.include @models@/adc.inc
+.include @models@/dac.inc
+.include @models@/lt3081.inc
+.include @models@/ltc2057.inc
+.include @models@/linear.inc
+.include @models@/trips.inc
+.include @models@/channel.inc
+.model chmodel d_cosim simulation="@shim@" delay=1e-10 sim_args=["channel" "vin0=@vin@" "source_w=@watts@" @script@]
+@supply@
+Viin in vin 0
+* housekeeping, 1.5 W
+Bhk vin 0 I=1.5/max(V(vin),3)
+Xch vin 0 out 0 channel vin0=@vin@ mid0=@mid0@
+Vout out lx 0
+@load@
+.tran 50n @stop@ uic
+.control
+run
+let vo=v(out)
+let vm=v(xch.mid)
+@measures@
+quit
+.endc
+.end

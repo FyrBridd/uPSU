@@ -6,7 +6,7 @@ Vmid mid 0 @mid@
 Vdacv dac_v 0 {@v_set@/6.6}
 Vdaci dac_i 0 {@i_set@*2.5}
 Vsel sense_sel 0 @sense@
-Vkill kill 0 0
+Vkill kill 0 @kill@
 Xlin mid out 0 dac_v dac_i sense_sel kill imon linear
 @load@
 .tran @step@ @stop@ 0 @step@

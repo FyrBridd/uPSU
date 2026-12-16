@@ -4,7 +4,12 @@
  * The netlist sends a list of timed commands as sim_args, "<time>:<command>",
  * for example "0:mid=32" or "6m:loopgain=2000". When a circuit has two
  * controllers, they are numbered in netlist order, and commands for the second
- * start with "ch2.". Each writes one CSV line per switching cycle. */
+ * start with "ch2.". Each writes one CSV line per switching cycle.
+ *
+ * By default only MID is regulated. The argument "channel" adds the DACs and the
+ * rest of the channel controller, and a small part of the primary controller:
+ * it applies the power budget, sets the trip threshold, and passes settings on.
+ * Commands are then set=<V>/<A>, on, off, clear and source_w=<W>. */
 #include <math.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -12,12 +17,17 @@
 #include <string.h>
 #include "ngspice/cmtypes.h"
 #include "ngspice/cosim.h"
+#include "budget.h"
+#include "channel.h"
 #include "flyback.h"
 #include "loopgain.h"
+#include "trip.h"
 
 /* inputs: the 12-bit converter's result and the trip signal */
 enum { IN_CODE = 0, IN_TRIP = 12, N_IN };
-enum { GATE, SR, STROBE, SEL0, SEL1, BLEED, SENSE_SEL, ENABLE, TRIP_RESET, N_OUT };
+enum { GATE, SR, STROBE, SEL0, SEL1, BLEED, SENSE_SEL, ENABLE, TRIP_RESET, N_OUT_MID,
+    LATCH0 = N_OUT_MID, DAC_BIT0 = LATCH0 + 3, N_OUT = DAC_BIT0 + 16 };
+enum { DAC_V, DAC_I, DAC_THR, N_DAC };
 /* converter channels, in conversion order */
 enum { VSW, VMID, VOUT, IMON, N_CH };
 
@@ -26,6 +36,7 @@ enum { VSW, VMID, VOUT, IMON, N_CH };
 #define VOUT_FS 40.0
 #define IMON_FS 0.5
 #define IMON_OHM_GAIN 0.2     /* 1 kOhm on a 1:5000 monitor, V/A */
+#define SINK_A 0.008          /* the minimum load also flows through the monitor */
 
 #define PERIOD 5e-6
 #define TIMER_STEP 184e-12
@@ -33,9 +44,23 @@ enum { VSW, VMID, VOUT, IMON, N_CH };
 #define QUIET_SAMPLE 50e-9    /* sample point for short pulses, after the frame starts */
 #define SAMPLE_BEFORE_OFF 250e-9
 #define VIN_VALID_ON 600e-9   /* in shorter pulses, ringing spoils the VIN reading */
+#define VIN_PLAUSIBLE 3.0     /* a lower reading means that a hardware limit cut the pulse short */
+#define VIN_HOLD 0.95         /* of the source's nominal voltage */
 #define CONVERT 100e-9        /* per channel */
 #define DEAD 50e-9
 #define COMPUTE 4.5e-6        /* after the gate; results apply to the next cycle */
+
+/* DAC full scales: output volts, amps, threshold volts */
+#define DAC_V_FS 33.0
+#define DAC_I_FS 2.0
+#define DAC_THR_FS 34.0
+#define LATCH_AFTER 20e-9     /* one DAC is updated per cycle, after the compute step */
+#define LATCH_LENGTH 60e-9
+
+#define CH_CYCLES 10          /* the channel sequencer runs every 50 us */
+#define HEADROOM 2.0
+#define THRESHOLD_SETTLE 5e-3 /* threshold filter, before a higher setting is passed on */
+#define HOUSEKEEPING_W 1.5
 
 #define N_SP 1.6667
 #define VSW_TO_VIN ((1 + 0.4 / 20) / N_SP) /* corrects for the drop across T1's leakage */
@@ -45,7 +70,7 @@ enum { VSW, VMID, VOUT, IMON, N_CH };
 #define MAX_EVENTS 20
 #define MAX_LG 12
 
-typedef enum { EV_STROBE_ON, EV_SAMPLE, EV_CONVERTED, EV_GATE_ON, EV_GATE_OFF, EV_SR_ON, EV_SR_OFF, EV_COMPUTE, EV_FRAME } event_t;
+typedef enum { EV_STROBE_ON, EV_SAMPLE, EV_CONVERTED, EV_GATE_ON, EV_GATE_OFF, EV_SR_ON, EV_SR_OFF, EV_COMPUTE, EV_LATCH_ON, EV_LATCH_OFF, EV_FRAME } event_t;
 
 typedef struct { double when; char text[48]; } command_t;
 
@@ -72,6 +97,19 @@ typedef struct {
     int lg_count, lg_reported;
     enum { LG_IDLE, LG_WAITING, LG_RUNNING, LG_DONE } lg_state;
     lg_point_t lg_last;
+    /* channel mode */
+    bool channel_mode;
+    ch_t ch;
+    ch_out_t ch_out;
+    double mid_step;          /* MID setting's change per cycle while it rises */
+    int cycles;
+    unsigned dac_wanted[N_DAC], dac_code[N_DAC], dac_channel;
+    /* primary controller */
+    trip_t trip_threshold;
+    budget_t budget;
+    double vin_nominal;       /* negotiated with the source */
+    double v_request, i_request, pass_on_at;
+    bool setting_waits, on_waits;
     command_t cmd[MAX_COMMANDS];
     int n_cmd, next_cmd;
     FILE *log;
@@ -134,11 +172,22 @@ static void add_command(shim_t *s, const char *text, int channel)
     snprintf(c->text, sizeof c->text, "%s", second ? body + 4 : body);
 }
 
-static void run_command(shim_t *s, const char *text)
+static void run_command(shim_t *s, const char *text, double now)
 {
-    const char *eq = strchr(text, '=');
+    const char *eq = strchr(text, '='), *slash = strchr(text, '/');
     double value = eq ? atof(eq + 1) : 0;
-    if (!strncmp(text, "mid=", 4)) s->mid_target = value;
+    if (!strncmp(text, "set=", 4) && slash) {
+        bool rising = value > s->ch.v_set;
+        s->v_request = value;
+        s->i_request = atof(slash + 1);
+        s->pass_on_at = rising ? now + THRESHOLD_SETTLE : now;
+        s->setting_waits = true;
+    }
+    else if (!strcmp(text, "on")) s->on_waits = true;
+    else if (!strcmp(text, "off")) { s->on_waits = false; ch_enable(&s->ch, false); }
+    else if (!strcmp(text, "clear")) ch_clear_fault(&s->ch);
+    else if (!strncmp(text, "source_w=", 9)) { s->budget.source_w = (float)value; s->setting_waits = true; }
+    else if (!strncmp(text, "mid=", 4)) s->mid_target = value;
     else if (!strncmp(text, "loopgain=", 9) && s->lg_count < MAX_LG) {
         s->lg_freq[s->lg_count++] = value;
         s->lg_state = LG_WAITING;
@@ -147,6 +196,11 @@ static void run_command(shim_t *s, const char *text)
 }
 
 /* ---- control, once per switching cycle ---- */
+
+static unsigned dac_code(double value, double full_scale)
+{
+    return (unsigned)lround(fmin(fmax(value / full_scale, 0), 1) * 65535);
+}
 
 static void start_loop_gain(shim_t *s)
 {
@@ -179,23 +233,63 @@ static void record_loop_gain(shim_t *s)
     }
 }
 
+static void run_primary(shim_t *s, double vout, double now)
+{
+    s->dac_wanted[DAC_THR] = dac_code(trip_update(&s->trip_threshold, (float)s->v_request, (float)vout), DAC_THR_FS);
+    if (s->setting_waits && now >= s->pass_on_at) {
+        float v = (float)s->v_request, available = budget_current(&s->budget, v, 1e3f);
+        ch_set(&s->ch, v, fminf((float)s->i_request, available), available);
+        fb_limits(&s->fb, available, (float)(VIN_HOLD * s->vin_nominal));
+        s->setting_waits = false;
+    }
+    if (s->on_waits && !s->setting_waits) {
+        ch_enable(&s->ch, true);
+        s->on_waits = false;
+    }
+}
+
+static void run_channel(shim_t *s, double vmid, double vout, double iout, double now)
+{
+    if (s->cycles++ % CH_CYCLES) return;
+    run_primary(s, vout, now);
+    ch_meas_t m = { (float)s->vin, (float)vmid, (float)vout, (float)iout, s->trip };
+    bool was_running = s->ch_out.gate_enable;
+    s->ch_out = ch_step(&s->ch, &m);
+    s->dac_wanted[DAC_V] = dac_code(s->ch_out.dac_v, DAC_V_FS);
+    s->dac_wanted[DAC_I] = dac_code(s->ch_out.dac_i, DAC_I_FS);
+    s->mid_target = s->ch_out.vmid_set;
+    if (s->ch_out.gate_enable && !was_running) {
+        s->mid_set = fmin(vmid, s->mid_target);
+        fb_reset(&s->fb, (float)vmid);
+    }
+    s->mid_step = fmax(s->mid_target - s->mid_set, 0) / CH_CYCLES;
+}
+
 static void control(shim_t *s, double now)
 {
-    while (s->next_cmd < s->n_cmd && s->cmd[s->next_cmd].when <= now) run_command(s, s->cmd[s->next_cmd++].text);
+    while (s->next_cmd < s->n_cmd && s->cmd[s->next_cmd].when <= now)
+        run_command(s, s->cmd[s->next_cmd++].text, now);
 
-    if (s->gate_on_s >= VIN_VALID_ON) s->vin = adc(s, VSW, VSW_FS) * VSW_TO_VIN;
+    double vin = adc(s, VSW, VSW_FS) * VSW_TO_VIN;
+    if (s->gate_on_s >= VIN_VALID_ON && vin > VIN_PLAUSIBLE) s->vin = vin;
     double vmid = mid_volts(s), vout = adc(s, VOUT, VOUT_FS);
     double iout = adc(s, IMON, IMON_FS) / IMON_OHM_GAIN;
 
-    double step = MID_SLEW * PERIOD, error = s->mid_target - s->mid_set;
-    s->mid_set = error > step ? s->mid_set + step : s->mid_target;
+    if (s->channel_mode) {
+        iout = fmax(iout - SINK_A, 0);
+        run_channel(s, vmid, vout, iout, now);
+    }
+    double error = s->mid_target - s->mid_set;
+    s->mid_set = error > s->mid_step ? s->mid_set + s->mid_step : s->mid_target;
 
     fb_meas_t m = { (float)s->vin, (float)vmid, (float)iout };
-    s->drive = fb_step(&s->fb, &m, (float)s->mid_set, loop_gain_signal(s));
+    if (s->channel_mode && !s->ch_out.gate_enable) s->drive = (fb_out_t){ 0 };
+    else s->drive = fb_step(&s->fb, &m, (float)s->mid_set, loop_gain_signal(s));
     record_loop_gain(s);
 
-    fprintf(s->log, "%.9g,%.5g,%.5g,%.5g,%.5g,%.6g,%.6g,%d,%.6g,%.6g,%.6g\n", now, s->vin, vmid, vout, iout,
-            s->drive.duty, s->drive.duty_ctrl, 0, s->lg_last.freq_hz, s->lg_last.gain, s->lg_last.phase_deg);
+    fprintf(s->log, "%.9g,%.5g,%.5g,%.5g,%.5g,%.6g,%.6g,%d,%.6g,%.6g,%.6g,%.6g,%.6g,%.6g,%.6g\n", now, s->vin, vmid, vout, iout,
+            s->drive.duty, s->drive.duty_ctrl, s->ch_out.state, s->lg_last.freq_hz, s->lg_last.gain, s->lg_last.phase_deg,
+            s->mid_set, s->ch_out.dac_v, s->ch_out.dac_i, s->trip_threshold.v_now);
 }
 
 /* ---- timer ---- */
@@ -235,6 +329,32 @@ static void start_frame(shim_t *s, double start)
     add_event(s, start + PERIOD, EV_FRAME);
 }
 
+/* Puts the next changed DAC code on the bus and schedules its latch pulse. */
+static void update_dac(struct co_info *info, double now)
+{
+    shim_t *s = info->handle;
+    for (unsigned i = 0; i < N_DAC; i++) {
+        if (s->dac_wanted[i] == s->dac_code[i]) continue;
+        s->dac_code[i] = s->dac_wanted[i];
+        s->dac_channel = i;
+        for (unsigned bit = 0; bit < 16; bit++) set_output(info, DAC_BIT0 + bit, s->dac_code[i] >> bit & 1);
+        add_event(s, now + LATCH_AFTER, EV_LATCH_ON);
+        add_event(s, now + LATCH_AFTER + LATCH_LENGTH, EV_LATCH_OFF);
+        return;
+    }
+}
+
+static void compute(struct co_info *info, double now)
+{
+    shim_t *s = info->handle;
+    control(s, now);
+    if (!s->channel_mode) { set_output(info, BLEED, mid_volts(s) > s->mid_set + 0.5); return; }
+    set_output(info, BLEED, s->ch_out.bleed);
+    set_output(info, ENABLE, s->ch_out.gate_enable);
+    set_output(info, TRIP_RESET, s->ch_out.trip_reset);
+    update_dac(info, now);
+}
+
 static void run_event(struct co_info *info, event_t what, double now)
 {
     shim_t *s = info->handle;
@@ -249,7 +369,9 @@ static void run_event(struct co_info *info, event_t what, double now)
     case EV_GATE_OFF: set_output(info, GATE, false); break;
     case EV_SR_ON: set_output(info, SR, true); break;
     case EV_SR_OFF: set_output(info, SR, false); break;
-    case EV_COMPUTE: control(s, now); set_output(info, BLEED, mid_volts(s) > s->mid_set + 0.5); break;
+    case EV_COMPUTE: compute(info, now); break;
+    case EV_LATCH_ON: set_output(info, LATCH0 + s->dac_channel, true); break;
+    case EV_LATCH_OFF: set_output(info, LATCH0 + s->dac_channel, false); break;
     case EV_FRAME: start_frame(s, s->frame + PERIOD); break;
     }
 }
@@ -283,6 +405,9 @@ void Cosim_setup(struct co_info *info)
     shim_t *s = calloc(1, sizeof *s);
     int channel = ++instances;
     s->mid_fs = VMID_FS;
+    s->mid_step = MID_SLEW * PERIOD;
+    s->budget = (budget_t){ .housekeeping_w = HOUSEKEEPING_W, .headroom_v = (float)HEADROOM };
+    ch_init(&s->ch, (float)HEADROOM, (float)(CH_CYCLES * PERIOD));
     const fb_cfg_t cfg = {
         .lp_h = 20e-6f, .n_sp = (float)N_SP, .c_f = 342e-6f, .esr_ohm = 0.01f, .t_s = (float)PERIOD,
         .duty_max = 0.85f, .t_on_min_s = 100e-9f, .v_lsb = (float)(VMID_FS / 4096),
@@ -291,17 +416,20 @@ void Cosim_setup(struct co_info *info)
     fb_reset(&s->fb, 0);
     for (unsigned i = 0; i < info->sim_argc; i++) {
         const char *arg = info->sim_argv[i];
-        if (!strncmp(arg, "vin0=", 5)) s->vin = atof(arg + 5);
+        if (!strncmp(arg, "vin0=", 5)) s->vin = s->vin_nominal = atof(arg + 5);
         else if (!strncmp(arg, "mid0=", 5)) s->mid_target = s->mid_set = atof(arg + 5);
         else if (!strncmp(arg, "mid_lo=", 7)) s->mid_lo = atof(arg + 7);
         else if (!strncmp(arg, "mid_fs=", 7)) s->mid_fs = atof(arg + 7);
+        else if (!strncmp(arg, "source_w=", 9)) s->budget.source_w = (float)atof(arg + 9);
+        else if (!strcmp(arg, "channel")) s->channel_mode = true;
         else add_command(s, arg, channel);
     }
+    s->budget.efficiency = s->vin < 8 ? 0.82f : 0.87f;
     s->log = fopen(channel == 1 ? "shim.csv" : "shim2.csv", "w");
-    fprintf(s->log, "t,vin,vmid,vout,iout,duty,duty_ctrl,state,lg_freq,lg_gain,lg_phase\n");
+    fprintf(s->log, "t,vin,vmid,vout,iout,duty,duty_ctrl,state,lg_freq,lg_gain,lg_phase,mid_set,dac_v,dac_i,thr\n");
     info->handle = s;
     info->in_count = N_IN;
-    info->out_count = N_OUT;
+    info->out_count = s->channel_mode ? N_OUT : N_OUT_MID;
     info->inout_count = 0;
     info->step = on_step;
     info->in_fn = on_input;

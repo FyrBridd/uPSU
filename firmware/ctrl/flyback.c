@@ -11,6 +11,13 @@
 #define I_CHARGE_MAX 4.0f    /* a faster rise is a step, not a ramp */
 #define V_MIN 1.0f           /* keeps the gain formulas finite during start-up */
 #define DEAD_TIME_S 50e-9f
+#define POWER_MARGIN 1.1f    /* duty allowed beyond that for i_max */
+#define V_OVER 0.5f          /* no pulses while MID is this far above its target */
+/* input hold: duty per volt, per volt per cycle, and per volt each cycle */
+#define VIN_FILTER 0.5f
+#define VIN_KP 0.12f
+#define VIN_KD 2.0f
+#define VIN_KI 0.0013f
 #define SR_MARGIN 0.97f      /* rectifier turns off this far into its natural conduction time */
 
 static float clamp(float x, float lo, float hi)
@@ -20,7 +27,13 @@ static float clamp(float x, float lo, float hi)
 
 void fb_init(fb_t *fb, const fb_cfg_t *cfg)
 {
-    *fb = (fb_t){ .cfg = *cfg };
+    *fb = (fb_t){ .cfg = *cfg, .i_max = INFINITY };
+}
+
+void fb_limits(fb_t *fb, float i_max, float vin_hold)
+{
+    fb->i_max = i_max;
+    fb->vin_hold = vin_hold;
 }
 
 void fb_reset(fb_t *fb, float vmid)
@@ -28,6 +41,7 @@ void fb_reset(fb_t *fb, float vmid)
     fb->last_set = vmid;
     /* feed-forward supplies the operating point, so state starts at zero */
     fb->integral = fb->filt1 = fb->filt2 = 0.0f;
+    fb->vin_filt = fb->vin_cut = 0.0f;
     fb->continuous = false;
     fb->cycle = 0;
 }
@@ -68,6 +82,19 @@ static void update_gains(fb_t *fb, float vs, float vmid, float iload)
     }
 }
 
+/* Duty to take off so that VIN stays above vin_hold. How fast VIN falls shows how
+ * far the demand exceeds the source, so acting on it keeps this loop stable. */
+static float hold_vin(fb_t *fb, float vin)
+{
+    if (!(fb->vin_hold > 0.0f)) return 0.0f;
+    if (!(fb->vin_filt > 0.0f)) fb->vin_filt = vin;
+    const float change = VIN_FILTER * (vin - fb->vin_filt); /* V per cycle */
+    fb->vin_filt += change;
+    const float low = fb->vin_hold - fb->vin_filt;
+    fb->vin_cut = clamp(fb->vin_cut + VIN_KI * low, 0.0f, fb->cfg.duty_max);
+    return clamp(fb->vin_cut + VIN_KP * low - VIN_KD * change, 0.0f, fb->cfg.duty_max);
+}
+
 fb_out_t fb_step(fb_t *fb, const fb_meas_t *m, float vmid_set, float inject)
 {
     const fb_out_t none = { 0.0f, 0.0f, 0.0f };
@@ -87,20 +114,26 @@ fb_out_t fb_step(fb_t *fb, const fb_meas_t *m, float vmid_set, float inject)
     const float d_ccm = target / (target + vs);
     const float d_dcm = sqrtf(conduction_k(fb, target, iload)) * target / vs;
     const float feed = fminf(d_ccm, d_dcm);
+    const float d_most = fminf(d_ccm, sqrtf(conduction_k(fb, target, fb->i_max)) * target / vs);
+    const float cut = hold_vin(fb, m->vin);
 
     const float wp = TWO_PI * POLE_HZ, a = wp * t_s / (1.0f + wp * t_s);
     const float error = vmid_set - m->vmid;
     fb->filt1 += a * (error - fb->filt1);
     fb->filt2 += a * (fb->filt1 - fb->filt2);
 
+    if (error < -V_OVER) return none; /* wait for MID to fall, without winding up */
+
     const float shaped = fb->kp * fb->filt2 + fb->kd * wp * (fb->filt1 - fb->filt2);
     const float wanted = feed + fb->integral + shaped;
+    const float most = fminf(duty_max, POWER_MARGIN * d_most + fmaxf(fb->integral, 0.0f));
     /* hold the integral while the duty is limited and the error pushes further */
-    if (!((wanted >= duty_max && fb->filt2 > 0.0f) || (wanted <= 0.0f && fb->filt2 < 0.0f)))
+    const bool at_top = (wanted >= most || cut > 0.0f) && fb->filt2 > 0.0f;
+    if (!at_top && !(wanted <= 0.0f && fb->filt2 < 0.0f))
         fb->integral = clamp(fb->integral + fb->ki * t_s * fb->filt2, -feed, duty_max - feed);
 
     fb_out_t out;
-    out.duty_ctrl = clamp(feed + fb->integral + shaped, 0.0f, duty_max);
+    out.duty_ctrl = clamp(fminf(feed + fb->integral + shaped, most) - cut, 0.0f, duty_max);
     out.duty = clamp(out.duty_ctrl + inject, 0.0f, duty_max);
     if (out.duty * t_s < fb->cfg.t_on_min_s) out.duty = 0.0f;
 

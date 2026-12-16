@@ -13,6 +13,7 @@ def lib():
     so.budget_current.argtypes = [C.POINTER(Budget), C.c_float, C.c_float]
     so.fb_init.argtypes = [C.c_void_p, C.POINTER(FbCfg)]
     so.fb_reset.argtypes = [C.c_void_p, C.c_float]
+    so.fb_limits.argtypes = [C.c_void_p, C.c_float, C.c_float]
     so.fb_step.restype = FbOut
     so.fb_step.argtypes = [C.c_void_p, C.POINTER(FbMeas), C.c_float, C.c_float]
     so.lg_start.argtypes = [C.c_void_p, C.c_float, C.c_float, C.c_uint32, C.c_uint32, C.c_float]
@@ -22,6 +23,12 @@ def lib():
     so.lg_record.argtypes = [C.c_void_p, C.c_float, C.c_float]
     so.lg_result.restype = LgPoint
     so.lg_result.argtypes = [C.c_void_p]
+    so.ch_init.argtypes = [C.c_void_p, C.c_float, C.c_float]
+    so.ch_set.argtypes = [C.c_void_p, C.c_float, C.c_float, C.c_float]
+    so.ch_enable.argtypes = [C.c_void_p, C.c_bool]
+    so.ch_clear_fault.argtypes = [C.c_void_p]
+    so.ch_step.restype = ChOut
+    so.ch_step.argtypes = [C.c_void_p, C.POINTER(ChMeas)]
     so.trip_target.restype = so.trip_update.restype = C.c_float
     so.trip_allows.restype = C.c_bool
     so.trip_target.argtypes = so.trip_allows.argtypes = [C.POINTER(TripState), C.c_float]
@@ -71,6 +78,36 @@ class Trip:
         return lib().trip_update(C.byref(self.s), v_set, v_out)
 
 
+CH_OFF, CH_STARTING, CH_ON, CH_FAULT = range(4)
+
+
+class ChMeas(C.Structure):
+    _fields_ = [*_floats("vin", "vmid", "vout", "iout"), ("tripped", C.c_bool)]
+
+
+class ChOut(C.Structure):
+    _fields_ = [*_floats("vmid_set", "dac_v", "dac_i"), ("gate_enable", C.c_bool), ("bleed", C.c_bool),
+                ("trip_reset", C.c_bool), ("state", C.c_int)]
+
+
+class Channel:
+    def __init__(self):
+        self.s = state()
+        lib().ch_init(self.s, 2.0, 50e-6)
+
+    def set(self, v_set, i_limit, i_available):
+        lib().ch_set(self.s, v_set, i_limit, i_available)
+
+    def enable(self, on):
+        lib().ch_enable(self.s, on)
+
+    def clear_fault(self):
+        lib().ch_clear_fault(self.s)
+
+    def step(self, vin, vmid, vout, iout, tripped):
+        return lib().ch_step(self.s, C.byref(ChMeas(vin, vmid, vout, iout, tripped)))
+
+
 def state():
     """Storage for any of the core's state structures."""
     return C.create_string_buffer(4096)
@@ -90,6 +127,10 @@ class Flyback:
         c = FbCfg(**{**DEFAULT_FB, **cfg})
         lib().fb_init(self.s, C.byref(c))
         lib().fb_reset(self.s, vmid)
+
+    def limits(self, i_max, vin_hold):
+        lib().fb_limits(self.s, i_max, vin_hold)
+        return self
 
     def step(self, vin, vmid, iload, vmid_set, inject=0.0):
         return lib().fb_step(self.s, C.byref(FbMeas(vin, vmid, iload)), vmid_set, inject)

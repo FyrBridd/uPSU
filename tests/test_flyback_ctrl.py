@@ -80,3 +80,73 @@ def test_sudden_setting_change_is_not_taken_as_huge_current():
     jumped, steady = Flyback(5), Flyback(30)
     jumped.step(20, 5, .008, 5)
     assert jumped.step(20, 30, .008, 30).duty_ctrl == pytest.approx(steady.step(20, 30, .008, 30).duty_ctrl, rel=.02)
+
+
+def test_mid_above_target_does_not_wind_up():
+    """For example, the output is turned on again while MID is still charged."""
+    used, fresh = Flyback(17), Flyback(17)
+    for _ in range(2000):
+        used.step(20, 25, .5, 17)
+    for _ in range(40):
+        got, want = used.step(20, 17, .5, 17).duty_ctrl, fresh.step(20, 17, .5, 17).duty_ctrl
+    assert got == pytest.approx(want, rel=.05)
+
+
+def test_large_error_at_light_load_asks_for_no_more_than_the_source_gives():
+    """MID is 1.8 V low with almost no load. Without the limit, the duty reaches 85%."""
+    fb = Flyback(19.5).limits(.5, 0)
+    for _ in range(50):
+        fb.step(20, 19.5, .008, 19.5)
+    duty = max(fb.step(20, 17.7, .008, 19.5).duty for _ in range(50))
+    full = fb_steady(20, 19.5, .5).duty
+    assert .8 * full <= duty <= 1.2 * full
+
+
+class WeakSource:
+    """Averaged converter on a source that gives no more than its current limit."""
+
+    def __init__(self, v, limit, vmid, hold):
+        self.fb = Flyback(vmid).limits(100, hold)
+        self.v, self.limit, self.vin, self.set = v, limit, v, vmid
+        self.il, self.vmid, self.low = 0.0, vmid, v
+
+    def run(self, iload, ms):
+        l2, sub = 55.6e-6, 10
+        for n in range(round(ms * 1e-3 / T)):
+            noise = .009 * ((n * 7) % 3 - 1)  # one ADC step
+            d = self.fb.step(self.vin + noise, self.vmid, iload, self.set).duty
+            for k in range(sub):  # losses take the place of 0.3 Ohm on the secondary
+                on = k < d * sub
+                part = min(max(d * sub - k, 0), 1)
+                rise = part * self.vin * 1.6667 - (1 - part) * self.vmid - .3 * self.il
+                self.il = max(self.il + rise * T / sub / l2, 0)
+                i_in = part * self.il * 1.6667
+                source = (self.v - self.vin) / .03
+                if source > self.limit:
+                    source = self.limit
+                self.vin = max(self.vin + (max(source, 0) - i_in) * T / sub / 115e-6, .1)
+                self.vmid += ((1 - part) * self.il - iload) * T / sub / 342e-6
+            self.low = min(self.low, self.vin)
+        return self
+
+
+@pytest.mark.parametrize("v,limit,iload", [(5, 3, .295), (9, 3, .59), (20, 3, 1.35)])
+def test_load_step_does_not_collapse_a_weak_source(v, limit, iload):
+    """The load needs 90% of what the source can give, but recharging MID would take more."""
+    s = WeakSource(v, limit, 32, hold=.94 * v).run(.008, 3).run(iload, 20)
+    assert s.low >= .90 * v
+    assert s.vmid == pytest.approx(32, abs=.15)
+
+
+@pytest.mark.parametrize("v,limit,iload", [(5, 1.5, .295), (9, 3, 1.2), (20, 3, 2.4)])
+def test_source_limit_holds_the_input_up_under_overload(v, limit, iload):
+    s = WeakSource(v, limit, 32, hold=.94 * v).run(.008, 3).run(iload, 4)
+    assert s.low >= .90 * v and s.vmid > 20  # still delivering power
+    seen = [s.run(iload, .05).vin for _ in range(40)]
+    assert max(seen) - min(seen) <= .01 * v and seen[-1] == pytest.approx(.94 * v, rel=.01)
+
+
+def test_input_hold_has_no_effect_on_a_strong_source():
+    a = WeakSource(20, 99, 32, hold=0).run(.008, 2).run(1.5, 2)
+    b = WeakSource(20, 99, 32, hold=18.8).run(.008, 2).run(1.5, 2)
+    assert b.vmid == pytest.approx(a.vmid, abs=.02)

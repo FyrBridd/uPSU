@@ -15,7 +15,10 @@ Vn5 com n5 5
 Bsel vsel com V=max(V(mid,com)-0.3,4.7)
 * regulator, with a 4.7 uF ceramic at its pins (2.5 uF left at 30 V) and 27 uF of
 * polymer at the terminals; polymer keeps its value under bias
-Xreg fin ro set nclim imon lt3081
+Xreg fin ro spin nclim imon lt3081
+* protects the SET pin (25 mA, and 10 V to OUT) when OUT is held up from outside, or
+* by its own capacitors, while a trip or an amplifier pulls set down
+Rspin spin set 1.5k
 Co1 ro co1 2.5u
 Ro1 co1 com 5m
 Rball ro out 50m
