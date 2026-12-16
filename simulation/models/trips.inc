@@ -1,0 +1,75 @@
+* Hardware protection between the controller and the power stage. It needs no
+* firmware. Signals are 0/1 V, referred to com; ipri is 1 V/A, referred to gndp.
+*
+* Latched until reset: MID above 35 V, OUT above 33 V, OUT above thr. These stop
+*   both drives and raise kill, which pulls the regulator's SET pin to com.
+* Each cycle: the gate stops at 9 A, or after 4.6 us. The rectifier stops when its
+*   current reaches zero, or after 4.9 us, and never overlaps the gate.
+.subckt trips mid out com ipri gndp vsw thr gate_in sr_in reset gate_out sr_out kill tripped
+* the threshold arrives as PWM and is filtered, so it decays if the signal stops
+Rth thr thf 10k
+Cth thf com 100n
+* latched comparators, each with a 0.3 us input filter; they switch at 0.5 V
+Bc1 r1 0 V=min(max(V(mid,com)-34.5,0),1)
+Bc2 r2 0 V=min(max(V(out,com)-32.5,0),1)
+Bc3 r3 0 V=min(max(5*V(out,thf)+0.5,0),1)
+Rc1 r1 c1 1k
+Cc1 c1 0 300p
+Rc2 r2 c2 1k
+Cc2 c2 0 300p
+Rc3 r3 c3 1k
+Cc3 c3 0 300p
+* peak current, with a 30 ns filter
+Bip r4 0 V=min(max(V(ipri,gndp)-8.5,0),1)
+Rip r4 c4 1k
+Cip c4 0 30p
+* timers: 1 V/us while the drive is high
+Btg 0 tg I=V(gate_in,com)>0.5 ? (V(tg)<9 ? 1m : 0) : -0.1*V(tg)
+Ctg tg 0 1n
+Bts 0 ts I=V(sr_in,com)>0.5 ? (V(ts)<9 ? 1m : 0) : -0.1*V(ts)
+Cts ts 0 1n
+Bg c5 0 V=min(max(V(tg)-4.1,0),1)
+Bs c6 0 V=min(max(V(ts)-4.4,0),1)
+* rectifier current at zero: its drain (winding end) rises to -2 mV, 0.2 us after turn-on
+Bz c7 0 V=V(ts)>0.2 ? min(max(200*(V(vsw,com)+V(mid,com)+2m)+0.5,0),1) : 0
+Bg8 c8 0 V=V(gate_in,com)
+Bs9 c9 0 V=V(sr_in,com)
+Br10 c10 0 V=V(reset,com)
+Acmp [c1 c2 c3 c4 c5 c6 c7 c8 c9 c10] [dmid dout dthr dpk dgt dst dzc dg ds dr] cmp
+.model cmp adc_bridge(in_low=0.45 in_high=0.55 rise_delay=1n fall_delay=1n)
+* trip latch
+Aany [dmid dout dthr] dany dor500
+Anr dr ndr dinv
+Aset [dany ndr] dset dand
+Alow dlow dlo
+Atrip dlow dlow dlow dset dr dtrip ntripx dlatch
+Anntrip dtrip ntrip dinv
+* peak-current and zero-current latches, cleared when the drive goes low
+Ang dg ndg dinv
+Aps [dpk dg] dps dand
+Apk dlow dlow dlow dps ndg dpkl npkx dlatch
+Annpk dpkl npk dinv
+Ans ds nds dinv
+Azs [dzc ds] dzs dand
+Azc dlow dlow dlow dzs nds dzcl nzcx dlatch
+Annzc dzcl nzc dinv
+Angt dgt ngt dinv
+Anst dst nst dinv
+* outputs: the gate is delayed 30 ns so that the rectifier is always off first
+Ag [dg ntrip npk ngt] dgo dgate
+Ango dgo ngo dinv
+As [ds ntrip nzc nst ndg ngo] dso dsync
+Aout [dgo dso dtrip] [ago aso atr] dac
+Eg gate_out com ago 0 1
+Es sr_out com aso 0 1
+Ek kill com atr 0 1
+Et tripped com atr 0 1
+.model dor500 d_or(rise_delay=500n fall_delay=500n)
+.model dand d_and(rise_delay=2n fall_delay=2n)
+.model dgate d_and(rise_delay=30n fall_delay=30n)
+.model dsync d_and(rise_delay=30n fall_delay=2n)
+.model dinv d_inverter(rise_delay=2n fall_delay=2n)
+.model dlatch d_srlatch(sr_delay=2n enable_delay=2n set_delay=2n reset_delay=2n ic=0 rise_delay=2n fall_delay=2n)
+.model dlo d_pulldown(load=0)
+.model dac dac_bridge(out_low=0 out_high=1 t_rise=10n t_fall=10n)
+.ends

@@ -1,0 +1,18 @@
+Hardware trips, driven by ideal signals
+.include @models@/trips.inc
+Vmid mid 0 @mid@
+Vout out 0 @out@
+Vthr thr 0 @thr@
+Vipri ipri 0 @ipri@
+Vvsw vsw 0 @vsw@
+Vgate gate_in 0 @gate@
+Vsr sr_in 0 @sr@
+Vreset reset 0 @reset@
+Xt mid out 0 ipri 0 vsw thr gate_in sr_in reset gate_out sr_out kill tripped trips
+.tran 20n @stop@ 0 100n
+.control
+run
+@measures@
+quit
+.endc
+.end
