@@ -89,6 +89,13 @@ meas tran i_pp pp i(Vl) from=35m to=40m""", v_set="12", i_set="1.008", load=f"Vl
     assert m["i_settled"] == pytest.approx(1.0, rel=.02) and m["i_pp"] <= .02
 
 
+def test_current_limit_holds_while_charging_a_capacitor():
+    """1000 uF rising at about 1 V/ms. The loop must keep up with the moving output."""
+    m = linear("meas tran i_charge avg i(Vl) from=3m to=5m", v_set="24", i_set="1.008", stop="5m",
+               mid="PWL(0 3.5 20m 23.5)", load="Vl out lo 0\nCl lo c 1000u ic=0\nRc c 0 50m")
+    assert m["i_charge"] == pytest.approx(1.0, rel=.10)
+
+
 def test_release_from_current_limit_does_not_overshoot():
     """Overloaded at 12 V, then the load is removed."""
     m = linear("""

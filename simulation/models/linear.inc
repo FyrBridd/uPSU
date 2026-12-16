@@ -51,8 +51,8 @@ Ra1 ig gfb 11.5k
 Ra2 gfb com 1k
 Ri1 ig ifb 10k
 Xi dac_i ifb vsel n5 io ltc2057hv
-Ci io ci 100n
-Riz ci ifb 200
+Ci io ci 10n
+Riz ci ifb 500
 Di set io dsig
 Qi ki bi io qclamp
 Dqi ki ifb dsig
