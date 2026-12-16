@@ -22,6 +22,10 @@ def lib():
     so.lg_record.argtypes = [C.c_void_p, C.c_float, C.c_float]
     so.lg_result.restype = LgPoint
     so.lg_result.argtypes = [C.c_void_p]
+    so.trip_target.restype = so.trip_update.restype = C.c_float
+    so.trip_allows.restype = C.c_bool
+    so.trip_target.argtypes = so.trip_allows.argtypes = [C.POINTER(TripState), C.c_float]
+    so.trip_update.argtypes = [C.POINTER(TripState), C.c_float, C.c_float]
     return so
 
 
@@ -47,6 +51,24 @@ class FbOut(C.Structure):
 
 class LgPoint(C.Structure):
     _fields_ = _floats("freq_hz", "gain", "phase_deg")
+
+
+class TripState(C.Structure):
+    _fields_ = [("fixed", C.c_bool), ("v_fixed", C.c_float), ("v_now", C.c_float)]
+
+
+class Trip:
+    def __init__(self, fixed=None):
+        self.s = TripState(fixed is not None, fixed or 0, 0)
+
+    def target(self, v_set):
+        return lib().trip_target(C.byref(self.s), v_set)
+
+    def allows(self, v_set):
+        return lib().trip_allows(C.byref(self.s), v_set)
+
+    def update(self, v_set, v_out):
+        return lib().trip_update(C.byref(self.s), v_set, v_out)
 
 
 def state():
