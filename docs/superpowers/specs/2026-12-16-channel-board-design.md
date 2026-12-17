@@ -137,7 +137,7 @@ None of these needs firmware.
 | Rectifier on for more than 4.9 µs | Isolated side | Resistor, capacitor and logic | Rectifier off for this cycle |
 | MID over 35 V, OUT over 33 V, OUT over threshold | Isolated side | LM339 | Latches: gate and rectifier off, SET pulled to zero |
 
-- **Blanking.** When the MOSFET turns on, current rises through T1's leakage at up to 78 A/µs. Each nanohenry in the current resistor then adds 78 mV to a 90 mV threshold, which could end good pulses at full load. The simulation has no such inductance. 150 ns of blanking avoids this, and T1's current cannot rise by more than about 0.2 A in that time. The resistor also gets four-wire tracks.
+- **Blanking.** When the MOSFET turns on, current rises through T1's leakage at up to 78 A/µs. Each nanohenry in the current resistor then adds 78 mV to a 90 mV threshold, which could end good pulses at full load. The models now include it (1 nH, with this blanking). 150 ns of blanking avoids this, and T1's current cannot rise by more than about 0.2 A in that time. The resistor also gets four-wire tracks.
 - **Saturation test jumper.** In normal use the on-time limit stops a single pulse at 6.8 A, so neither the 9 A trip nor saturation could be checked. One jumper raises the trip to 13 A and the on-time limit to 10 µs. The same jumper holds OUTPUT_ENABLE low and lights a warning, so the channel cannot run with it fitted. The test pulse then comes from the primary controller.
 - The trips use their own 2.5 V reference (REF3425), separate from the one the DAC and ADC use. One failed reference cannot both raise the output and hide it.
 - The trip latch clears on the rising edge of reset only, and never while a fault is present.

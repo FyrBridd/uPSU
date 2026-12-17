@@ -103,7 +103,7 @@ The plan was to check our LT3081 model against Analog Devices' own in LTspice. T
 | Rectifier snubber | 68 Ω and 680 pF | |
 | MID bleed | 47 Ω, switched | 22 W at 32 V, for a few tens of milliseconds |
 
-The clamp is the hottest small part. Each suppressor loses about 0.8 W, so it needs a package that can lose that continuously. Lower leakage is the best way to cool it.
+The clamp is the hottest small part. Each suppressor loses up to about 0.8 W, so it needs a package that can lose that continuously. Lower leakage is the best way to cool it.
 
 ### Linear stage
 
@@ -133,6 +133,16 @@ The full circuit is in [`linear.inc`](../../simulation/models/linear.inc) and, f
 
 The latching trips must act within 5 µs, including comparator, filter and latch. Reset is a rising edge that acts for about 7 µs, and a fault that is present overrides it. The simulation uses a 0.3 µs filter and a 0.5 µs latch, and acts in 0.8 µs. The adjustable threshold needs a 1 ms filter, so that it decays and trips if its signal stops.
 
+## What fell compared with the first results
+
+These margins fell by more than a third.
+
+- Primary MOSFET voltage with a drive stuck on: from 16.5 V to 10.4 V of margin, because the clamp rose from 42 V to 48 V.
+- Phase margin over the MID capacitor's tolerance: from 27.5° to 18.2°. The tested range also changed, from −30% to +20% to −23% to +32%.
+- Efficiency passes by only 0.2 to 0.3 points, at 20 V and at 28 V.
+
+The fall time improved, from 126 ms to 104 ms. The output capacitor is smaller (22 µF, not 27 µF), so it has less charge to lose.
+
 ## What the simulation changed
 
 The first ten changes are corrected in the specification. The last two come from the channel board.
@@ -149,7 +159,7 @@ The first ten changes are corrected in the specification. The last two come from
 | The trip reset acts only on its rising edge, and not while a fault is present | Faulty firmware could hold reset on and disable every latching trip |
 | The trip threshold starts again from the present setting at turn-on | After a higher setting, it could let the output turn on into a battery it should refuse |
 | The power budget includes the linear stage's own 8 mA | The smallest sources were slightly overdrawn. Available currents fall by 8 mA |
-| Firmware: the flyback's duty allows for the secondary winding's 231 mΩ, the current limit allows three times that loss, and the integral is bounded by the limit alone | With the real winding, MID stuck below its target at low voltage and full current. The 1.5 A short-circuit case covers it |
+| Firmware: the controller now allows for the secondary winding's 231 mΩ, and can correct for more | With that resistance, the flyback stayed below its target voltage at low output voltage and full current, for example into a short. The direct test is `test_full_current_into_a_low_mid_reaches_its_target`. The 1.5 A short-circuit case is the kind of event that would have shown it |
 | A fail-safe load on the output when the isolated supplies are lost | Without it, MID held an open output at 8.5 V. With it, the output stays below 0.32 V |
 
 ## For the owner to know
