@@ -5,9 +5,10 @@
 *
 * Latched until reset rises: MID above 35 V, OUT above 33 V, OUT above thr. These stop
 *   both drives and raise kill, which pulls the regulator's SET pin to com.
-* Each cycle: the gate stops at 9 A, or after 4.6 us. The rectifier stops when its
+* Each cycle: the gate stops at 9 A, or after 4.6 us. The 9 A is ignored for the first tblank
+*   of the gate, because the current resistor's inductance adds a spike at turn-on. The rectifier stops when its
 *   current reaches zero, or after 4.9 us, and never overlaps the gate.
-.subckt trips mid out com ipri gndp vsw thr gate_in sr_in reset gate_out sr_out kill tripped
+.subckt trips mid out com ipri gndp vsw thr gate_in sr_in reset gate_out sr_out kill tripped tblank=150n
 * the threshold arrives as PWM and is filtered, so it decays if the signal stops
 Rth thr thf 10k
 Cth thf com 100n
@@ -21,8 +22,8 @@ Rc2 r2 c2 1k
 Cc2 c2 0 300p
 Rc3 r3 c3 1k
 Cc3 c3 0 300p
-* peak current, with a 30 ns filter
-Bip r4 0 V=min(max(V(ipri,gndp)-8.5,0),1)
+* peak current, with a 30 ns filter; blanked until tg (1 V/us) passes tblank and the 30 ns gate delay
+Bip r4 0 V=V(tg)>(tblank+30n)*1meg ? min(max(V(ipri,gndp)-8.5,0),1) : 0
 Rip r4 c4 1k
 Cip c4 0 30p
 * timers: 1 V/us while the drive is high

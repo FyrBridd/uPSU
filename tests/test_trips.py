@@ -77,17 +77,39 @@ meas tran gate_after max v(gate_out) from=210u to=400u""",
     assert m["gate_before"] > .4 and m["tripped"] > .9 and m["gate_after"] < .1
 
 
-def test_peak_current_limit():
-    """Each cycle, and not latched."""
-    ramp = "PULSE(0 20 1u 4u 10n 1n 5u)"  # 5 A/us
-    m = trips("""
+# the width of the last gate pulse
+WIDTH = """
 meas tran t_on when v(gate_out)=0.5 rise=20
 meas tran t_off when v(gate_out)=0.5 fall=20
 meas tran pulses avg v(gate_out) from=100u to=200u
 meas tran tripped max v(tripped) from=0 to=400u
 let width=t_off-t_on
-print width""", gate="PULSE(0 1 1u 10n 10n 4u 5u)", ipri=ramp)
+print width"""
+
+
+def test_peak_current_limit():
+    """Each cycle, and not latched."""
+    ramp = "PULSE(0 20 1u 4u 10n 1n 5u)"  # 5 A/us
+    m = trips(WIDTH, gate="PULSE(0 1 1u 10n 10n 4u 5u)", ipri=ramp)
     assert 8.5 <= m["width"] * 5e6 <= 9.5 and m["pulses"] > .3 and m["tripped"] < .1
+
+
+def test_turn_on_spike_does_not_end_the_pulse():
+    """The current resistor's inductance adds up to 8 A for the first 100 ns."""
+    m = trips(WIDTH, gate="PULSE(0 1 1u 10n 10n 2.5u 5u)", ipri="PULSE(0 12 1.03u 5n 5n 100n 5u)")
+    assert m["width"] == pytest.approx(2.5e-6, abs=.05e-6)
+
+
+def test_current_already_high_at_turn_on_is_still_stopped():
+    m = trips(WIDTH, gate="PULSE(0 1 1u 10n 10n 2.5u 5u)", ipri="12")
+    assert 150e-9 <= m["width"] <= 300e-9
+
+
+def test_turn_off_spikes_do_not_end_the_next_pulse():
+    """After the gate falls the current resistor rings: +220 A, then -640 A, for 11 ns."""
+    spikes = "PWL(0 0 3.53u 0 3.531u 220 3.536u 220 3.537u -640 3.542u -640 3.543u 0 5u 0 r=0)"  # every 5 us
+    m = trips(WIDTH, gate="PULSE(0 1 1u 10n 10n 2.5u 5u)", ipri=spikes)
+    assert m["width"] == pytest.approx(2.5e-6, abs=.05e-6) and m["pulses"] > .3 and m["tripped"] < .1
 
 
 def test_stuck_gate_gives_one_short_pulse():
