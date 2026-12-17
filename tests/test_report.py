@@ -70,6 +70,16 @@ def test_incomplete_run_is_not_a_pass(results):
     assert not r.passed and r.result == "not run"
 
 
+def test_parameter_chosen_by_brackets_ignores_the_others(results):
+    assert row(results, "test_mid_loop.test_phase_margin[28-5-max]", "phase_margin", ">=", 50).result == "52"
+    assert row(results, "test_mid_loop.test_phase_margin[20-5-max]", "phase_margin", ">=", 50).result == "61.5"
+
+
+def test_fraction_shown_as_percent(results):
+    r = row(results, "test_channel.test_load_step", "dev", "<=", .1, scale=100)
+    assert r.result == "8.8" and r.limit == "≤ 10"
+
+
 def test_every_row_matches_real_tests():
     out = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "tests"], cwd=report.ROOT, capture_output=True, text=True).stdout
     names = [line.replace(".py::", ".").removeprefix("tests/") for line in out.splitlines() if "::" in line]

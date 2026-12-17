@@ -91,15 +91,16 @@ print t_fall""")
     assert r.meas["vin_pk"] <= 20.5 and not tripped(r)
 
 
-def test_short_circuit():
-    """10 mOhm across a 30 V output for 20 ms, then removed. 1.0 A limit."""
+@pytest.mark.parametrize("amps", [1.0, 1.5])
+def test_short_circuit(amps):
+    """10 mOhm across a 30 V output for 20 ms, then removed."""
     t = READY
-    r = channel(start(30, 1.0), t + 60, "Rl lx 0 1k\n" + switch("short", .01, f"PWL(0 0 {t}m 0 {t}.001m 1 {t + 20}m 1 {t + 20}.001m 0)"), f"""
+    r = channel(start(30, amps), t + 60, "Rl lx 0 1k\n" + switch("short", .01, f"PWL(0 0 {t}m 0 {t}.001m 1 {t + 20}m 1 {t + 20}.001m 0)"), f"""
 meas tran i_settled avg i(vout) from={t + 15}m to={t + 19}m
 meas tran vout_after avg v(out) from={t + 55}m to={t + 60}m
 meas tran vout_pk max v(out) from={t + 20}m to={t + 60}m
 meas tran vmid_pk max v(xch.mid)""")
-    assert r.meas["i_settled"] == pytest.approx(1.0, rel=.05)
+    assert r.meas["i_settled"] == pytest.approx(amps, rel=.05)
     assert r.meas["vout_after"] == pytest.approx(30, abs=.05) and r.meas["vout_pk"] <= 30.3
     assert r.meas["vmid_pk"] < 35 and not tripped(r)
 
