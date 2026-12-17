@@ -40,7 +40,7 @@ let efficiency=pout_avg/pin_avg
 print efficiency
 * stress on parts. Capacitor currents are found from the winding, load and snubber.
 let isec=abs(i(v.xpow.xt1.vsec))
-let ipoly=(v(xpow.cm)-v(com))/10m
+let ipoly=(v(xpow.cm)-v(com))/9.3m
 let isn=(v(xpow.s1)-v(xpow.sn))/68
 let icer=isec-ipoly-i(Vload)
 let pcl=i(v.xpow.vz)*(v(xpow.drain)-v(in))

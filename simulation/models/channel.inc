@@ -5,7 +5,7 @@
 * sim_args. vos is an error in the voltage setting. Probe points inside: mid, ipri, kill, gatep, dac_v, dac_i, thr.
 .subckt channel vin gndp out com vin0=20 mid0=0 vos=0
 Xpow vin gndp mid com gatep srs bleed ipri vsw power vin0={vin0} mid0={mid0}
-* the isolated gate driver
+* the gate signal crosses the digital isolator
 Egate gatep gndp gates com 1
 Xtrip mid out com ipri gndp vsw thr gate sr reset gates srs kill tripped trips
 Vos dac_vx dac_v {vos/6.6}

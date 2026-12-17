@@ -11,7 +11,7 @@ MID regulated by the C control core, into a constant-current load
 Xsrc in 0 source v=@vin@ ilim=20
 Viin in vin 0
 Xpow vin 0 mid com gatep sr bleed ipri vsw power vin0=@vin@ mid0=@mid0@ cmid=@cmid@
-* the isolated gate driver
+* the gate signal crosses the digital isolator
 Egate gatep 0 gate com 1
 Iload lx com @iload@
 Vload mid lm 0

@@ -32,7 +32,7 @@ def skips_pulses(vin, vout, load):
 def closed(vin, mid0, script, iload="0.008", stop="10m", measures="", **params):
     return sim.run("flyback_closed", "shim", {
         "vin": vin, "mid0": mid0, "iload": iload, "stop": stop, "measures": measures,
-        "cmid": "330u", "mid_lo": 0, "mid_fs": 40, **params}, script)
+        "cmid": "300u", "mid_lo": 0, "mid_fs": 40, **params}, script)
 
 
 def phase_margin(vin, vout, load, c_scale=1.0):
@@ -46,7 +46,7 @@ def phase_margin(vin, vout, load, c_scale=1.0):
         freqs = [75] + freqs
     script = [f"0:mid={mid}"] + [f"6m:loopgain={f}" for f in freqs]
     ms = 6 + 2.5 + max(4, 2e3 / freqs[0])
-    r = closed(vin, mid, script, iload=i, stop=f"{ms:.1f}m", cmid=f"{330 * c_scale:.0f}u", mid_lo=mid - 2, mid_fs=4)
+    r = closed(vin, mid, script, iload=i, stop=f"{ms:.1f}m", cmid=f"{300 * c_scale:.0f}u", mid_lo=mid - 2, mid_fs=4)
     done = np.flatnonzero(np.diff(r.log["lg_freq"], prepend=0))
     f, g, p = (r.log[k][done] for k in ("lg_freq", "lg_gain", "lg_phase"))
     assert len(f) == len(freqs), "loop gain measurement did not finish"
@@ -79,7 +79,7 @@ meas tran ripple pp vm from=10m to=20m""").meas
     assert m["ripple"] <= .050
 
 
-@pytest.mark.parametrize("c_scale", [.7, 1.2])
+@pytest.mark.parametrize("c_scale", [.77, 1.32])
 def test_phase_margin_with_capacitor_tolerance(c_scale):
     """28 V in, 5 V out, full load: the lowest result in the paper check."""
     assert phase_margin(28, 5, "max", c_scale) >= 45

@@ -3,9 +3,10 @@
 * Flyback power stage from the input connector to MID. The secondary return is
 * com; the rectifier is in that return, so its gate is referred to com.
 * gate, sr and bleed are 0/1 V drives referred to gndp and com respectively.
-* ipri: primary current, 1 V/A to gndp. vsw: secondary winding voltage, to com;
+* ipri: primary current, 1 V/A to gndp, read across the current resistor and its
+* inductance. vsw: secondary winding voltage, to com;
 * it equals 1.667 x VIN while the primary switch is on.
-.subckt power vin gndp mid com gate sr bleed ipri vsw vin0=20 mid0=0 cmid=330u
+.subckt power vin gndp mid com gate sr bleed ipri vsw vin0=20 mid0=0 cmid=300u rsh=10m lsh=1n
 * input capacitors
 Cin1 vin ci 100u ic={vin0}
 Rin1 ci gndp 30m
@@ -13,14 +14,21 @@ Cin2 vin gndp 15u ic={vin0}
 * primary
 Vpri vin p1 0
 Xt1 p1 drain s1 mid t1
-X1 drain gndp gate gndp fet
-Cdrain drain gndp 300p ic=0
-Dbody gndp drain dfet
-Hpri ipri gndp Vpri 1
-* primary clamp: 42 V transient suppressor from the drain to VIN
+* the current resistor rsh and its inductance lsh are in the source path, so they
+* carry the discharge of the drain capacitance too
+X1 drain sh gate gndp fet
+Cdrain drain sh 300p ic=0
+Dbody sh drain dfet
+Rsh sh shl {rsh}
+Lsh shl gndp {lsh}
+* damps the ring of lsh with the drain capacitance, which is not otherwise resolved
+* (Q about 180). It acts only above about 8 MHz, so the reading below that is unchanged.
+Rdsh shl gndp 50m
+Bipri ipri gndp V=V(sh,gndp)/{rsh}
+* primary clamp: 48 V clamp (a 47 V suppressor and two diodes) from the drain to VIN
 Dcl drain cl dfast
 Dz cl czz dfast
-Vz czz vin 41
+Vz czz vin 47
 * secondary
 X2 s1 srs sr com fet
 * reads the rectifier's channel current; positive is the wrong way
@@ -32,7 +40,7 @@ Csn sn com 680p ic=0
 Evsw vsw com s1 mid 1
 * MID capacitors and the switched bleed
 Cmid mid cm {cmid} ic={mid0}
-Rmid cm com 10m
+Rmid cm com 9.3m
 Ccer mid com 12u ic={mid0}
 S3 mid bl bleed com swbleed
 Rbleed bl com 47
