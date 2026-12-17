@@ -3,8 +3,10 @@
 """The parts library: symbols and footprints against the pin tables read from the datasheets."""
 import csv
 import functools
+import math
 import pathlib
 import re
+import sys
 
 import pytest
 
@@ -27,17 +29,12 @@ NON_POLAR = {"Device:L"}
 # The datasheet names these pins NC but lets them connect: LT3032-5 pins 2 and 8 take the adjustable part's divider.
 NC_MAY_CONNECT = {("upsu:LT3032-5", "2"), ("upsu:LT3032-5", "8")}
 
-# The net of the biggest pad: the tab or exposed pad, where a wrong guess scraps a board.
-BIG_PAD = {
-    "LT3081ER#PBF": "OUT",
-    "LT3032EDE-5#TRPBF": "GND",
-    "LT3032EDE#PBF": "GND",
-    "LM51581RTER": "AGND",
-    "BSC093N15NS5": "D",
-    "BSC070N10NS5": "D",
-    "BSP129H6327": "D",
-    "BCP56,115": "C",
-}
+# Pad numbers that are not 1, 2, 3...: the pad at the top left, and why numbering is not checked round the part.
+FIRST_PAD = {"upsu:NUCLEO-32": "CN4-1"}
+NOT_ROUND = {"upsu:NUCLEO-32": "two sockets numbered CN3-n and CN4-n, each from the USB end"}
+
+# Rows of pinouts.csv for a tab or exposed pad that the datasheet names but does not number.
+UNNUMBERED = ("TAB", "EP")
 
 
 def _rows(name: str) -> list[dict]:
@@ -59,6 +56,11 @@ def pinouts() -> dict[str, dict[str, str]]:
         assert row["datasheet"] and row["page"], f"{row['mpn']} pin {row['pin']} has no datasheet page"
         pins[row["pin"]] = row["name"]
     return table
+
+
+def numbered(mpn: str) -> dict[str, str]:
+    """The pins of a part that the datasheet numbers."""
+    return {k: v for k, v in pinouts()[mpn].items() if k not in UNNUMBERED}
 
 
 def _symbol(ref: str) -> list:
@@ -111,35 +113,42 @@ def _pads(ref: str) -> list[dict]:
 
 
 def _plain(name: str) -> str:
-    """A pin name without KiCad's overbar and subscript markup, in capitals."""
-    return re.sub(r"[~_^]\{([^}]*)\}", r"\1", name).replace("−", "-").replace(" ", "").upper()
+    """A pin name in capitals, without subscript and superscript markup. Overbars (~{...}) stay: they are meaning."""
+    return re.sub(r"[_^]\{([^}]*)\}", r"\1", name).replace("−", "-").replace(" ", "").upper()
 
 
-# Where KiCad's own symbol names a pin differently from the datasheet: (MPN, pin) to KiCad's name.
+# Where KiCad's own symbol names a pin otherwise than the datasheet: (symbol, pin) to (datasheet name, KiCad's name).
+# Each entry is one pin read against the datasheet; anything not listed must match exactly.
 KICAD_NAMES = {
-    ("INA226AIDGSR", "9"): "Vin-",
-    ("INA226AIDGSR", "10"): "Vin+",
+    ("Sensor_Energy:INA226", "3"): ("Alert", "~{Alert}"),
+    ("Sensor_Energy:INA226", "9"): ("IN-", "Vin-"),
+    ("Sensor_Energy:INA226", "10"): ("IN+", "Vin+"),
+    ("MCU_ST_STM32G4:STM32G474CBTx", "3"): ("PC14-OSC32_IN", "PC14"),
+    ("MCU_ST_STM32G4:STM32G474CBTx", "4"): ("PC15-OSC32_OUT", "PC15"),
+    ("MCU_ST_STM32G4:STM32G474CBTx", "5"): ("PF0-OSC_IN", "PF0"),
+    ("MCU_ST_STM32G4:STM32G474CBTx", "6"): ("PF1-OSC_OUT", "PF1"),
+    ("MCU_ST_STM32G4:STM32G474CBTx", "7"): ("PG10-NRST", "PG10"),
+    ("MCU_ST_STM32G4:STM32G474CBTx", "45"): ("PB8-BOOT0", "PB8"),
+    ("Comparator:TLV3501AIDBV", "1"): ("-IN", "-"),
+    ("Comparator:TLV3501AIDBV", "3"): ("+IN", "+"),
+    ("Comparator:TLV3501AIDBV", "5"): ("OUT", ""),
+    ("Comparator:LM339", "1"): ("1OUT", ""),
+    ("Comparator:LM339", "2"): ("2OUT", ""),
+    ("Comparator:LM339", "3"): ("VCC", "V+"),
+    ("Comparator:LM339", "4"): ("2IN-", "-"),
+    ("Comparator:LM339", "5"): ("2IN+", "+"),
+    ("Comparator:LM339", "6"): ("1IN-", "-"),
+    ("Comparator:LM339", "7"): ("1IN+", "+"),
+    ("Comparator:LM339", "8"): ("3IN-", "-"),
+    ("Comparator:LM339", "9"): ("3IN+", "+"),
+    ("Comparator:LM339", "10"): ("4IN-", "-"),
+    ("Comparator:LM339", "11"): ("4IN+", "+"),
+    ("Comparator:LM339", "12"): ("GND", "V-"),
+    ("Comparator:LM339", "13"): ("4OUT", ""),
+    ("Comparator:LM339", "14"): ("3OUT", ""),
+    ("Device:C_Polarized", "1"): ("+", ""),
+    ("Device:C_Polarized", "2"): ("-", ""),
 }
-
-
-def _same(kicad_name: str, datasheet: str, number: str) -> bool:
-    """KiCad's own symbols shorten names; these are the shortenings allowed."""
-    k, d = _plain(kicad_name), _plain(datasheet)
-    if k == d:
-        return True
-    if d.startswith(k + "-"):  # STM32: PC14 for PC14-OSC32_IN
-        return True
-    if k in ("+", "-") and "IN" in d and d.replace("IN", "").lstrip("0123456789").startswith(k):
-        return True  # comparators: + for IN+, +IN and 1IN+
-    if k == "" and d.endswith("OUT"):
-        return True
-    if k == "" and d == {"1": "+", "2": "-"}.get(number):
-        return True  # polarised capacitor: pin 1 is +
-    if k == "V+" and d in ("VCC", "VDD", "V+"):
-        return True
-    if k == "V-" and d in ("GND", "V-", "VSS"):
-        return True
-    return False
 
 
 def _keyed(rows) -> list:
@@ -179,7 +188,10 @@ def test_every_own_symbol_and_main_part_has_a_pin_table():
 
 @pytest.mark.parametrize("row", _keyed(_with_pins()))
 def test_symbol_pins_are_the_datasheet_pins(row):
-    pins, table = _pins(row["symbol"]), pinouts()[row["mpn"]]
+    pins, table = _pins(row["symbol"]), dict(numbered(row["mpn"]))
+    for pad in _big(row) if row["key"] not in NO_FOOTPRINT_YET else []:
+        if pad["number"] not in table:
+            table[pad["number"]] = _tab(row["mpn"])
     assert sorted(pins) == sorted(table), f"{row['symbol']} pin numbers differ from the datasheet"
     own = row["symbol"].startswith("upsu:")
     for number, pin in pins.items():
@@ -187,23 +199,40 @@ def test_symbol_pins_are_the_datasheet_pins(row):
         if own:
             assert _plain(pin["name"]) == _plain(name), f"pin {number}: {pin['name']} where the datasheet has {name}"
         else:
-            if (row["mpn"], number) in KICAD_NAMES:
-                assert pin["name"] == KICAD_NAMES[row["mpn"], number]
+            listed = KICAD_NAMES.get((row["symbol"], number))
+            if listed is None:
+                assert _plain(pin["name"]) == _plain(name), f"KiCad's pin {number} is {pin['name']}, the datasheet's is {name}"
             else:
-                assert _same(pin["name"], name, number), f"KiCad's pin {number} is {pin['name']}, the datasheet's is {name}"
+                assert _plain(pin["name"]) != _plain(name), f"KICAD_NAMES lists pin {number}, which matches; remove it"
+                assert (_plain(name), pin["name"]) == (_plain(listed[0]), listed[1]), \
+                    f"pin {number} is {name} in the datasheet and {pin['name']} in KiCad, not {listed} as listed"
     channels = {}
     for number, pin in pins.items():
-        digit = re.match(r"\d", table[number])  # LM339: 1OUT, 1IN- and 1IN+ belong in one unit
+        digit = re.match(r"\d", table[number] or "")  # LM339: 1OUT, 1IN- and 1IN+ belong in one unit
         if digit and pin["unit"]:
             channels.setdefault(pin["unit"], set()).add(digit[0])
     if len({p["unit"] for p in pins.values()} - {0}) > 1:
         assert all(len(c) == 1 for c in channels.values()), f"a unit mixes channels: {channels}"
 
 
-@pytest.mark.parametrize("row", _keyed(r for r in parts() if r["symbol"].startswith("upsu:")))
-def test_own_symbols_have_meaningful_pin_types(row):
+@pytest.mark.parametrize("row", _keyed(parts()))
+def test_no_hidden_power_pins(row):
+    """KiCad joins a hidden power pin to the global net of its name, whatever the sheet draws."""
     for number, pin in _pins(row["symbol"]).items():
         assert not (pin["hidden"] and pin["type"].startswith("power")), f"pin {number} is a hidden power pin"
+
+
+def test_a_hidden_power_pin_is_found(tmp_path, monkeypatch):
+    lib = tmp_path / "upsu.kicad_sym"
+    lib.write_text('(kicad_symbol_lib (version 20251024) (generator "test") (symbol "X" (symbol "X_1_1" '
+                   '(pin power_in line (at 0 0 0) (length 2.54) (hide yes) (name "VCC") (number "1")))))')
+    monkeypatch.setattr(sys.modules[__name__], "OWN", lib)
+    assert _pins("upsu:X")["1"] == {"name": "VCC", "type": "power_in", "hidden": True, "unit": 1}
+
+
+@pytest.mark.parametrize("row", _keyed(r for r in parts() if r["symbol"].startswith("upsu:")))
+def test_own_nc_pins_are_no_connect(row):
+    for number, pin in _pins(row["symbol"]).items():
         if _plain(pin["name"]) in ("NC", "DNC") and (row["symbol"], number) not in NC_MAY_CONNECT:
             assert pin["type"] == "no_connect", f"pin {number} is {pin['name']} but {pin['type']}"
 
@@ -243,11 +272,119 @@ def test_no_lead_pitch_below_half_a_millimetre(row):
     assert _pitch(_pads(row["footprint"])) >= PITCH - 1e-6
 
 
-@pytest.mark.parametrize("mpn", BIG_PAD)
-def test_biggest_pad_net(mpn):
-    row = next(r for r in parts() if r["mpn"] == mpn)
-    big = max(_pads(row["footprint"]), key=lambda p: p["w"] * p["h"])
-    assert pinouts()[mpn][big["number"]] == BIG_PAD[mpn]
+def _big(row) -> list[dict]:
+    """Tabs and exposed pads: pads more than twice the median area of the part's pads, on parts with more than two."""
+    pads = _pads(row["footprint"])
+    if len({p["number"] for p in pads}) <= 2:
+        return []
+    areas = sorted(p["w"] * p["h"] for p in pads)
+    middle = areas[len(areas) // 2]
+    return [p for p in pads if p["w"] * p["h"] > 2 * middle]
+
+
+def _tab(mpn: str) -> str | None:
+    """The net the datasheet gives a tab or exposed pad that it does not number."""
+    names = {v for k, v in pinouts().get(mpn, {}).items() if k in UNNUMBERED}
+    assert len(names) <= 1, f"{mpn}: more than one net for its tab"
+    return names.pop() if names else None
+
+
+def _net(row, number: str) -> str:
+    table = numbered(row["mpn"]) if row["mpn"] in pinouts() else {}
+    return table.get(number) or _tab(row["mpn"]) or _pins(row["symbol"])[number]["name"]
+
+
+def _fitted():
+    return _keyed(r for r in parts() if r["key"] not in NO_FOOTPRINT_YET)
+
+
+@pytest.mark.parametrize("row", _fitted())
+def test_tabs_and_exposed_pads_carry_the_datasheet_net(row):
+    big = _big(row)
+    tab = _tab(row["mpn"])
+    if tab:
+        assert big, f"the datasheet gives a tab or exposed pad ({tab}) that {row['footprint']} lacks"
+    for pad in big:
+        listed = numbered(row["mpn"]).get(pad["number"])
+        assert listed or tab, f"pad {pad['number']} is a tab or exposed pad the datasheet does not name"
+        if listed and tab:
+            assert listed == tab, f"pad {pad['number']} is {listed}, but the datasheet's tab is {tab}"
+        assert _plain(_pins(row["symbol"])[pad["number"]]["name"]) == _plain(listed or tab)
+
+
+def _touch(a, b) -> bool:
+    return abs(a["x"] - b["x"]) <= (a["w"] + b["w"]) / 2 + 1e-3 and abs(a["y"] - b["y"]) <= (a["h"] + b["h"]) / 2 + 1e-3
+
+
+@pytest.mark.parametrize("row", _fitted())
+def test_copper_that_touches_is_one_net(row):
+    """DE14's necks to the exposed pads, TDSON-8's drain fingers."""
+    pads = _pads(row["footprint"])
+    for i, a in enumerate(pads):
+        for b in pads[i + 1:]:
+            if a["number"] != b["number"] and _touch(a, b):
+                assert _plain(_net(row, a["number"])) == _plain(_net(row, b["number"])), \
+                    f"pads {a['number']} and {b['number']} touch but are different nets"
+
+
+@pytest.mark.parametrize("row", _fitted())
+def test_pad_one_is_top_left(row):
+    pads = _pads(row["footprint"])
+    first = [p for p in pads if p["number"] == FIRST_PAD.get(row["footprint"], "1")]
+    assert first, f"{row['footprint']} has no pad {FIRST_PAD.get(row['footprint'], '1')}"
+    one = min(first, key=lambda p: (p["x"], p["y"]))
+    left = min(p["x"] for p in pads)
+    assert one["x"] <= left + 1e-3, f"pad 1 is not in the leftmost column"
+    assert one["y"] <= min(p["y"] for p in pads if p["x"] <= left + 1e-3) + 1e-3, "pad 1 is not at the top of its column"
+
+
+def _round(pads: list[dict]) -> list[tuple[int, float]]:
+    """Each numbered lead, outermost pad of its number and no tabs, with its angle round the part (counter-clockwise, y up)."""
+    big = {id(p) for p in pads if p["w"] * p["h"] > 2 * sorted(q["w"] * q["h"] for q in pads)[len(pads) // 2]}
+    cx = (min(p["x"] for p in pads) + max(p["x"] for p in pads)) / 2
+    cy = (min(p["y"] for p in pads) + max(p["y"] for p in pads)) / 2
+    leads = {}
+    for p in pads:
+        if id(p) in big:
+            continue
+        d = math.hypot(p["x"] - cx, p["y"] - cy)
+        if p["number"] not in leads or d > leads[p["number"]][0]:
+            leads[p["number"]] = (d, math.degrees(math.atan2(cy - p["y"], p["x"] - cx)))
+    return sorted((int(k), a) for k, (_, a) in leads.items())
+
+
+@pytest.mark.parametrize("row", _keyed(r for r in parts() if r["key"] not in NO_FOOTPRINT_YET
+                                       and r["footprint"] not in NOT_ROUND))
+def test_pads_are_numbered_counter_clockwise(row):
+    """Seen from the top, as KiCad draws a footprint. A mirrored or renumbered land pattern turns the other way."""
+    leads = _round(_pads(row["footprint"]))
+    if len(leads) < 3:
+        return
+    turned = 0.0
+    for (_, a), (_, b) in zip(leads, leads[1:]):
+        step = (b - a) % 360
+        assert 0 < step < 180, f"pads {leads} do not run counter-clockwise"
+        turned += step
+    assert turned < 360
+
+
+def test_counter_clockwise_finds_a_mirrored_part():
+    pads = [{"number": str(n), "x": x, "y": y, "w": 1.0, "h": 0.5}
+            for n, x, y in ((1, -2, -1), (2, -2, 1), (3, 2, 1), (4, 2, -1))]
+    angles = [a for _, a in _round(pads)]
+    assert all(0 < (b - a) % 360 < 180 for a, b in zip(angles, angles[1:]))
+    for p in pads:
+        p["x"] = -p["x"]
+    angles = [a for _, a in _round(pads)]
+    assert not all(0 < (b - a) % 360 < 180 for a, b in zip(angles, angles[1:]))
+
+
+@pytest.mark.parametrize("row", _keyed(r for r in parts() if r["max_w"]))
+def test_power_rating_says_its_condition(row):
+    """max_w is the datasheet's figure on a minimal or standard footprint, or else the copper it needs, or the design's limit."""
+    condition = r"(on a minimal footprint|on the standard footprint|on \d+(\.\d+)? cm² of \w+ copper|by design section [\d.]+)"
+    assert re.search(rf"(^|[ ;,]){re.escape(row['max_w'])} W {condition}", row["description"]), \
+        f"{row['key']}: the description does not say on what {row['max_w']} W holds"
 
 
 def test_pitch_finds_the_finest_row():

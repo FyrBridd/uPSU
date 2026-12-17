@@ -5,24 +5,24 @@ lt3032_5,LT3032EDE-5#TRPBF,C514419,upsu:LT3032-5,upsu:DFN-14-2EP_4x3mm_P0.5mm_LT
 lt3032,LT3032EDE#PBF,C117386,upsu:LT3032,upsu:DFN-14-2EP_4x3mm_P0.5mm_LTC_DE14,"Dual low-noise LDO, adjustable",20,,,0.8
 dac80502,DAC80502DRXT,C2861168,Analog_DAC:DAC80502,Package_SON:Texas_DRX_WSON-10_2.5x2.5mm_P0.5mm,Dual 16-bit DAC with 2.5 V reference,6,,C1880990 DAC80502DRXR,0.8
 ad7124_4,AD7124-4BRUZ-RL7,C462194,upsu:AD7124-4,Package_SO:TSSOP-24_4.4x7.8mm_P0.65mm,"24-bit sigma-delta ADC, 4 differential inputs",3.96,,,1.2
-ref5025,REF5025IDGKR,C544628,Reference_Voltage:REF5025IDGK,Package_SO:VSSOP-8_3x3mm_P0.65mm,"2.5 V reference",18,,"C187836 REF3425IDBVR (key ref3425), with more drift",1.1
+ref5025,REF5025IDGKR,C544628,Reference_Voltage:REF5025IDGK,Package_SO:VSSOP-8_3x3mm_P0.65mm,2.5 V reference,18,,"C187836 REF3425IDBVR (key ref3425), with more drift",1.1
 ref3425,REF3425IDBVR,C187836,upsu:REF3425,Package_TO_SOT_SMD:SOT-23-6,"2.5 V reference, the alternative to REF5025",13,,,1.45
 stm32g474,STM32G474CBT6,C730123,MCU_ST_STM32G4:STM32G474CBTx,Package_QFP:LQFP-48_7x7mm_P0.5mm,"Microcontroller, Cortex-M4 with HRTIM",4,,C5270356 STM32G474CBT6TR,1.6
 iso7762f,ISO7762FDBQR,C2877506,Isolator:ISO7762FDBQ,Package_SO:SSOP-16_3.9x4.9mm_P0.635mm,"Six-channel digital isolator, 4 one way and 2 back, low when unpowered",6,,ISO7741F and ISO7721F together,1.75
-lm51581,LM51581RTER,C5219219,upsu:LM51581,Package_DFN_QFN:WQFN-16-1EP_3x3mm_P0.5mm_EP1.68x1.68mm,"Flyback and boost controller with 85 V switch, exposed pad is AGND",85,,,0.8
-bsc093n15ns5,BSC093N15NS5,C454270,upsu:BSC093N15NS5,upsu:TDSON-8_Infineon,"N-channel MOSFET, 150 V, 9.3 mOhm",150,2.5,"Any 150 V, at most 12 mOhm part in the same package",1.1
-bsc070n10ns5,BSC070N10NS5,C534364,upsu:BSC070N10NS5,upsu:TDSON-8_Infineon,"N-channel MOSFET, 100 V, 7 mOhm",100,2.5,"Any 100 V, at most 10 mOhm part in the same package",1.2
+lm51581,LM51581RTER,C5219219,upsu:LM51581,Package_DFN_QFN:WQFN-16-1EP_3x3mm_P0.5mm_EP1.68x1.68mm,"Flyback and boost controller with 85 V switch, exposed pad is AGND",65,,,0.8
+bsc093n15ns5,BSC093N15NS5,C454270,upsu:BSC093N15NS5,upsu:TDSON-8_Infineon,"N-channel MOSFET, 150 V, 9.3 mOhm; 2.5 W on 6 cm² of drain copper",150,2.5,"Any 150 V, at most 12 mOhm part in the same package",1.1
+bsc070n10ns5,BSC070N10NS5,C534364,upsu:BSC070N10NS5,upsu:TDSON-8_Infineon,"N-channel MOSFET, 100 V, 7 mOhm; 2.5 W on 6 cm² of drain copper",100,2.5,"Any 100 V, at most 10 mOhm part in the same package",1.2
 eehza1h101p,EEHZA1H101P,C109086,Device:C_Polarized,Capacitor_SMD:CP_Elec_10x10.5,"100 uF 50 V polymer hybrid capacitor, 28 mOhm",50,,,10.5
 eehzc1h470p,EEHZC1H470P,C454346,Device:C_Polarized,Capacitor_SMD:CP_Elec_8x10.5,47 uF 50 V polymer hybrid capacitor,50,,,10.5
-ma50v22m6x6,MA50V22M6X6,C46550474,Device:C_Polarized,Capacitor_SMD:CP_Elec_6.3x5.9,"22 uF 50 V solid polymer capacitor, 40 mOhm",50,,"C48971039 MA50V33M6X8, 33 uF, 7.7 mm tall",6.5
+ma50v22m6x6,MA50V22M6X6,C46550474,Device:C_Polarized,Capacitor_SMD:CP_Elec_6.3x5.9,"22 uF 50 V solid polymer capacitor, 40 mOhm; polarity mark to be confirmed on a sample",50,,"C48971039 MA50V33M6X8, 33 uF, 7.7 mm tall",6.5
 ucc27517a,UCC27517ADBVR,C2653784,upsu:UCC27517A,Package_TO_SOT_SMD:SOT-23-5,Single 4 A low-side gate driver,20,,,1.45
 ucc27524a,UCC27524ADR,C185857,Driver_FET:UCC27524D,upsu:SOIC-8_TI_D,Dual 5 A low-side gate driver,20,,,1.75
 tlv3201,TLV3201AIDBVR,C105188,upsu:TLV3201,Package_TO_SOT_SMD:SOT-23-5,40 ns push-pull comparator,7,,,1.45
 tlv3501,TLV3501AIDBVR,C193413,Comparator:TLV3501AIDBV,Package_TO_SOT_SMD:SOT-23-6,4.5 ns push-pull comparator with shutdown,5.5,,,1.45
 lm339,LM339DR,C7948,Comparator:LM339,upsu:SOIC-14_TI_D,Quad open-collector comparator,36,,"C74559 LM339ADR, the A grade with lower offset",1.75
-bsp129,BSP129H6327,C79340,upsu:BSP129,upsu:SOT-223_Infineon,"Depletion-mode N-channel MOSFET, 240 V",240,1.8,,1.7
-bcp56,"BCP56,115",C22239,Transistor_BJT:BCP56,upsu:SOT-223_Nexperia,"NPN transistor, 80 V, 1 A",80,0.65,,1.8
-smcj20a,SMCJ20A,C224043,Device:D_Zener,upsu:D_SMC_Littelfuse,"TVS diode, 20 V stand-off, 1500 W",20,1.67,,2.62
+bsp129,BSP129H6327,C79340,upsu:BSP129,upsu:SOT-223_Infineon,"Depletion-mode N-channel MOSFET, 240 V; 1.09 W on a minimal footprint",240,1.09,,1.7
+bcp56,"BCP56,115",C22239,Transistor_BJT:BCP56,upsu:SOT-223_Nexperia,"NPN transistor, 80 V, 1 A; 0.65 W on the standard footprint",80,0.65,,1.8
+smcj20a,SMCJ20A,C224043,Device:D_Zener,upsu:D_SMC_Littelfuse,"TVS diode, 20 V stand-off, 1500 W pulse; 1.5 W by design section 4.3",20,1.5,,2.62
 es1d,ES1D-E3/61T,C82648,Device:D,upsu:D_SMA_Vishay,"Fast rectifier, 200 V, 1 A",200,,,2.29
 ina226,INA226AIDGSR,C49851,Sensor_Energy:INA226,Package_SO:MSOP-10_3x3mm_P0.5mm,"Current and voltage monitor, I2C; supply 6 V, bus and inputs 40 V",6,,,1.1
 tps560430x,TPS560430XDBVR,C524782,upsu:TPS560430X,Package_TO_SOT_SMD:SOT-23-6,"Buck converter, 36 V, 0.6 A, 1.1 MHz, adjustable",38,,,1.45
