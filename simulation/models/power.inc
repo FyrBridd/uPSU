@@ -17,13 +17,12 @@ Xt1 p1 drain s1 mid t1
 * the current resistor rsh and its inductance lsh are in the source path, so they
 * carry the discharge of the drain capacitance too
 X1 drain sh gate gndp fet
-Cdrain drain sh 300p ic=0
+* 1 ohm in series with Cdrain: the loss in the MOSFET's output capacitance, which damps its ring
+Cdrain drain cd 300p ic=0
+Rcd cd sh 1
 Dbody sh drain dfet
 Rsh sh shl {rsh}
 Lsh shl gndp {lsh}
-* damps the ring of lsh with the drain capacitance, which is not otherwise resolved
-* (Q about 180). It acts only above about 8 MHz, so the reading below that is unchanged.
-Rdsh shl gndp 50m
 Bipri ipri gndp V=V(sh,gndp)/{rsh}
 * primary clamp: 48 V clamp (a 47 V suppressor and two diodes) from the drain to VIN
 Dcl drain cl dfast

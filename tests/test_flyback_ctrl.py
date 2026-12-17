@@ -68,13 +68,13 @@ def test_one_adc_step_moves_light_load_duty_by_at_most_half():
 
 
 def test_rising_setting_allows_for_capacitor_current():
-    """5 V/ms into 312 uF takes 1.71 A, far more than the 8 mA load."""
+    """5 V/ms into 312 uF takes 1.56 A, far more than the 8 mA load."""
     ramping, steady = Flyback(10), Flyback(10)
     for n in range(1, 200):
         v = 10 + n * .025
         duty = ramping.step(20, v, .008, v).duty_ctrl
     for _ in range(200):
-        want = steady.step(20, v, .008 + 1.71, v).duty_ctrl
+        want = steady.step(20, v, .008 + 1.56, v).duty_ctrl
     assert duty == pytest.approx(want, rel=.02)
 
 
@@ -199,6 +199,19 @@ def test_current_limit_does_not_hold_back_a_shorted_output(v, r_sec):
     all that a 20 V, 60 W source can give at 30 V. The primary side adds to the loss."""
     s = WeakSource(v, 99, 2, lowest=0, r_sec=r_sec, r_pri=.108, i_max=1.508).run(1.5, 40)
     assert s.vmid == pytest.approx(2, abs=.02)
+
+
+def test_current_limit_does_not_freeze_the_integral():
+    """Far more primary loss than the real one. The limit allows for some of it; what
+    it does not allow for must still move the integral, so MID reaches its target."""
+    s = WeakSource(4.5, 99, 2, lowest=0, r_sec=.32, r_pri=.25, i_max=1.508).run(1.5, 40)
+    assert s.vmid == pytest.approx(2, abs=.02)
+
+
+@pytest.mark.parametrize("bad", [float("nan"), -1.0, 0.0])
+def test_bad_current_limit_gives_no_more_duty_than_a_limit_of_zero(bad):
+    fb = Flyback(20).limits(bad, 0)
+    assert all(fb.step(20, 20, 1.5, 32).duty == 0 for _ in range(50))
 
 
 def test_unmodelled_loss_cannot_hold_the_duty_at_its_limit():

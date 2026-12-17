@@ -22,7 +22,7 @@ meas tran before avg v(out) from={at - 1}m to={at}m
 meas tran vout_pk max v(out) from={at}m to={at + stop}m
 meas tran vout_end avg v(out) from={at + stop - .5}m to={at + stop}m
 meas tran vmid_pk max v(xch.mid) from={at}m to={at + stop}m
-meas tran ipri_pk max v(xch.ipri) from={at}m to={at + stop}m
+meas tran ipri_pk max i(v.xch.xpow.vpri) from={at}m to={at + stop}m
 meas tran isr_rev max i(v.xch.xpow.vsr) from={at}m to={at + stop}m
 meas tran vds_pk max v(xch.xpow.drain) from={at}m to={at + stop}m
 {measures}""")
