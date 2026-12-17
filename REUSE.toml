@@ -8,6 +8,12 @@ SPDX-License-Identifier = "CC-BY-SA-4.0"
 
 [[annotations]]
 path = ["25Vout ADP1071-2 Based Rail.asc", "simulation/ltspice/*.asc", "simulation/ltspice/*.log", "hardware/**/*.kicad_*",
-        "hardware/**/*.csv", "hardware/**/sym-lib-table", "hardware/**/fp-lib-table"]
+        "hardware/**/*.csv", "hardware/**/sym-lib-table", "hardware/**/fp-lib-table", "hardware/channel/pins.md"]
 SPDX-FileCopyrightText = "2026 The μPSU contributors"
 SPDX-License-Identifier = "CERN-OHL-S-2.0"
+
+# ST's pin data, copied unchanged from github.com/STMicroelectronics/STM32_open_pin_data
+[[annotations]]
+path = ["hardware/channel/st/*.xml"]
+SPDX-FileCopyrightText = "2026 STMicroelectronics"
+SPDX-License-Identifier = "BSD-3-Clause"
