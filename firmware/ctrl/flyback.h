@@ -13,6 +13,7 @@ typedef struct {
     float n_sp;       /* T1 turns, secondary over primary */
     float c_f;        /* MID capacitance */
     float esr_ohm;    /* MID capacitor resistance */
+    float r_sec_ohm;  /* secondary winding, rectifier and wiring */
     float t_s;        /* switching period */
     float duty_max;
     float t_on_min_s; /* shorter pulses are skipped */

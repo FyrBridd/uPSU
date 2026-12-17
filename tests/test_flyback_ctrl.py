@@ -68,7 +68,7 @@ def test_one_adc_step_moves_light_load_duty_by_at_most_half():
 
 
 def test_rising_setting_allows_for_capacitor_current():
-    """5 V/ms into 342 uF takes 1.71 A, far more than the 8 mA load."""
+    """5 V/ms into 312 uF takes 1.71 A, far more than the 8 mA load."""
     ramping, steady = Flyback(10), Flyback(10)
     for n in range(1, 200):
         v = 10 + n * .025
@@ -107,9 +107,9 @@ def test_large_error_at_light_load_asks_for_no_more_than_the_source_gives():
 class WeakSource:
     """Averaged converter on a source that gives no more than its current limit."""
 
-    def __init__(self, v, limit, vmid, lowest=None, ohms=.03):
+    def __init__(self, v, limit, vmid, lowest=None, ohms=.03, r_sec=.3, r_pri=0):
         self.fb = Flyback(vmid).limits(100, .85 * v if lowest is None else lowest)
-        self.ohms = ohms
+        self.ohms, self.r_sec, self.r_pri = ohms, r_sec, r_pri
         self.v, self.limit, self.vin, self.set = v, limit, v, vmid
         self.il, self.vmid, self.low = 0.0, vmid, v
 
@@ -118,17 +118,17 @@ class WeakSource:
         for n in range(round(ms * 1e-3 / T)):
             noise = .009 * ((n * 7) % 3 - 1)  # one ADC step
             d = self.fb.step(self.vin + noise, self.vmid, iload, self.set).duty
-            for k in range(sub):  # losses take the place of 0.3 Ohm on the secondary
+            for k in range(sub):  # the secondary winding, rectifier and wiring have a resistance
                 on = k < d * sub
                 part = min(max(d * sub - k, 0), 1)
-                rise = part * self.vin * 1.6667 - (1 - part) * self.vmid - .3 * self.il
+                rise = part * (self.vin - self.r_pri * 1.6667 * self.il) * 1.6667 - (1 - part) * self.vmid - self.r_sec * self.il
                 self.il = max(self.il + rise * T / sub / l2, 0)
                 i_in = part * self.il * 1.6667
                 source = (self.v - self.vin) / self.ohms
                 if source > self.limit:
                     source = self.limit
                 self.vin = max(self.vin + (max(source, 0) - i_in) * T / sub / 115e-6, .1)
-                self.vmid += ((1 - part) * self.il - iload) * T / sub / 342e-6
+                self.vmid += ((1 - part) * self.il - iload) * T / sub / 312e-6
             self.low = min(self.low, self.vin)
         return self
 
@@ -180,6 +180,24 @@ def test_one_bad_input_reading_does_not_stop_the_converter():
         if fresh:
             vin = 20
     assert duties[0] < before and duties[-1] == pytest.approx(before, rel=.05)
+
+
+@pytest.mark.parametrize("r_sec", [.18, .32])
+@pytest.mark.parametrize("v", [4.5, 9, 20, 28])
+def test_full_current_into_a_low_mid_reaches_its_target(v, r_sec):
+    """Constant current into a shorted output: MID is 2 V and the load 1.5 A. The winding
+    drops about 0.4 V, which feed-forward must allow for, or the duty stays at its limit
+    and the integral never moves. The controller assumes 0.25 Ohm."""
+    s = WeakSource(v, 99, 2, lowest=0, r_sec=r_sec).run(1.5, 40)
+    assert s.vmid == pytest.approx(2, abs=.02)
+
+
+def test_unmodelled_loss_cannot_hold_the_duty_at_its_limit():
+    """The primary side, which the controller does not know about, takes about a fifth of
+    a 4.5 V input at full current (more than the real one does). With no current limit set, the duty must still be free to rise."""
+    s = WeakSource(4.5, 99, 2, lowest=0, r_sec=.25, r_pri=.25)
+    s.fb = Flyback(2)
+    assert s.run(1.5, 40).vmid == pytest.approx(2, abs=.02)
 
 
 def test_input_hold_has_no_effect_on_a_strong_source():

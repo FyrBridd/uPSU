@@ -489,7 +489,7 @@ static void set_up_controller(shim_t *s, struct co_info *info, int channel)
     s->budget = (budget_t){ .housekeeping_w = HOUSEKEEPING_W, .headroom_v = (float)HEADROOM, .min_load_a = (float)SINK_A };
     ch_init(&s->ch, (float)HEADROOM, (float)(CH_CYCLES * PERIOD));
     const fb_cfg_t cfg = {
-        .lp_h = 20e-6f, .n_sp = (float)N_SP, .c_f = 312e-6f, .esr_ohm = 0.01f, .t_s = (float)PERIOD,
+        .lp_h = 20e-6f, .n_sp = (float)N_SP, .c_f = 312e-6f, .esr_ohm = 0.01f, .r_sec_ohm = 0.25f, .t_s = (float)PERIOD,
         .duty_max = 0.85f, .t_on_min_s = 100e-9f, .v_lsb = (float)(VMID_FS / 4096),
     };
     fb_init(&s->fb, &cfg);

@@ -99,7 +99,7 @@ def test_soft_start():
 meas tran peak max vm from=0 to=40m
 meas tran low min vm from=10m to=40m
 meas tran final avg vm from=38m to=40m
-meas tran ipri_pk max v(ipri) from=0 to=40m""").meas
+meas tran ipri_pk max i(v.xpow.vpri) from=0 to=40m""").meas
     assert m["final"] == pytest.approx(32, abs=.1)
     assert m["peak"] <= 32.5 and m["low"] >= 31.5
     assert m["ipri_pk"] <= 9.0

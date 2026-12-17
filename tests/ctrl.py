@@ -49,7 +49,7 @@ class Budget(C.Structure):
 
 
 class FbCfg(C.Structure):
-    _fields_ = _floats("lp_h", "n_sp", "c_f", "esr_ohm", "t_s", "duty_max", "t_on_min_s", "v_lsb")
+    _fields_ = _floats("lp_h", "n_sp", "c_f", "esr_ohm", "r_sec_ohm", "t_s", "duty_max", "t_on_min_s", "v_lsb")
 
 
 class FbMeas(C.Structure):
@@ -136,7 +136,7 @@ def budget_current(source_w, housekeeping_w, efficiency, headroom_v, v_set, i_re
     return lib().budget_current(C.byref(b), v_set, i_request)
 
 
-DEFAULT_FB = dict(lp_h=20e-6, n_sp=1.6667, c_f=342e-6, esr_ohm=0.01, t_s=5e-6, duty_max=0.85, t_on_min_s=100e-9, v_lsb=40 / 4096)
+DEFAULT_FB = dict(lp_h=20e-6, n_sp=1.6667, c_f=312e-6, esr_ohm=0.01, r_sec_ohm=0.25, t_s=5e-6, duty_max=0.85, t_on_min_s=100e-9, v_lsb=40 / 4096)
 
 
 class Flyback:

@@ -32,7 +32,7 @@ meas tran vds_pri_pk max v(xpow.drain) from=14.9m to=15m
 meas tran vds_sec_pk max vsec from=14.9m to=15m
 meas tran iin_min min iin from=14.9m to=15m
 meas tran ripple_mid pp vm from=14.98m to=15m
-meas tran ipri_pk max v(ipri) from=14.9m to=15m
+meas tran ipri_pk max i(v.xpow.vpri) from=14.9m to=15m
 meas tran vsw_pk max v(vsw) from=14.9m to=15m
 meas tran pin_avg avg pin from=13m to=15m
 meas tran pout_avg avg pout from=13m to=15m
@@ -44,7 +44,7 @@ let ipoly=(v(xpow.cm)-v(com))/9.3m
 let isn=(v(xpow.s1)-v(xpow.sn))/68
 let icer=isec-ipoly-i(Vload)
 let pcl=i(v.xpow.vz)*(v(xpow.drain)-v(in))
-meas tran ipri_rms rms v(ipri) from=14.9m to=15m
+meas tran ipri_rms rms i(v.xpow.vpri) from=14.9m to=15m
 meas tran isec_rms rms isec from=14.9m to=15m
 meas tran isec_pk max isec from=14.9m to=15m
 meas tran ipoly_rms rms ipoly from=14.9m to=15m
