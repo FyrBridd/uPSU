@@ -14,6 +14,7 @@ from typing import NamedTuple
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RESULTS = ROOT / "docs" / "results" / "stage1-simulation.md"
 JUNIT = ROOT / "build" / "results.xml"
+SELECT = "not kicad"    # the schematic's tests are run by make test-hardware
 BEGIN, END = "<!-- table begins -->", "<!-- table ends -->"
 
 
@@ -137,7 +138,7 @@ def table(results: dict) -> tuple[str, bool]:
 
 def run_tests() -> pathlib.Path:
     JUNIT.unlink(missing_ok=True)  # so that a crashed run cannot publish an older one
-    done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-n", "4", "--dist", "worksteal", "--junitxml", str(JUNIT), "tests"], cwd=ROOT)
+    done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-n", "4", "--dist", "worksteal", "--junitxml", str(JUNIT), "-m", SELECT, "tests"], cwd=ROOT)
     if done.returncode > 1:  # 1 means that some tests failed, which the table shows
         sys.exit("The test run did not finish. The results page is unchanged.")
     return JUNIT

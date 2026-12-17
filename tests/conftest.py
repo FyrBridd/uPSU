@@ -8,6 +8,7 @@ import pytest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "simulation"))
 sys.path.insert(0, str(ROOT / "tests"))
+sys.path.insert(0, str(ROOT / "hardware" / "tools"))
 
 
 import sim  # noqa: E402
@@ -21,11 +22,14 @@ def _notes(record_property, monkeypatch):
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "sim: runs ngspice")
+    config.addinivalue_line("markers", "kicad: runs KiCad, natively or in Docker; only make test-hardware runs these")
 
 
 def pytest_collection_modifyitems(items):
     for item in items:
         if hasattr(item.module, "sim"):
             item.add_marker("sim")
+        if any(hasattr(item.module, name) for name in ("kicad", "sheet", "netlist")):
+            item.add_marker("kicad")
     # the slowest test goes first, so that it does not run alone at the end
     items.sort(key=lambda item: item.name != "test_parallel_load_step")

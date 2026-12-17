@@ -81,7 +81,8 @@ def test_fraction_shown_as_percent(results):
 
 
 def test_every_row_matches_real_tests():
-    out = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "tests"], cwd=report.ROOT, capture_output=True, text=True).stdout
+    out = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-m", report.SELECT, "tests"], cwd=report.ROOT,
+                         capture_output=True, text=True).stdout
     names = [line.replace(".py::", ".").removeprefix("tests/") for line in out.splitlines() if "::" in line]
     for r in report.ROWS:
         assert sum(report.matches(r, n) for n in names) == r.cases, r.test

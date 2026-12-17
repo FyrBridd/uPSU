@@ -27,20 +27,24 @@ You need Linux, Python 3.11 or later, GCC, and ngspice 45.2 or later.
 ```
 sudo apt install ngspice gcc make python3-venv
 make setup
-make test-unit   # control code only, a few seconds
-make test        # everything, about two hours
+make test-unit      # control code only, a few seconds
+make test           # control code and simulations, about two hours
+make test-hardware  # the schematic's checks, which need KiCad
 ```
 
 The control code in `firmware/ctrl` is plain C. The tests compile the same files into ngspice, so the simulated converter runs the code that the hardware will run.
 
 `make test` runs four simulations at once at low priority. Change `JOBS` in the `Makefile` if your computer has fewer cores.
 
+`make test` and `make test-unit` leave out the schematic's checks. `make test-hardware` runs them. It uses KiCad 10 if it is installed, and otherwise the `kicad/kicad:10.0` Docker image.
+
 | Folder | Contents |
 |---|---|
 | `firmware/ctrl` | Control code: regulator, sequencing, power budget, trip threshold, current sharing |
 | `simulation` | ngspice models and circuits, and the runner that checks their results |
 | `simulation/ltspice` | Reference circuit for the linear stage, which needs LTspice |
-| `tests` | Tests for the control code and the simulated circuits |
+| `hardware/tools` | Python that draws KiCad sheets and reads their netlists for the tests |
+| `tests` | Tests for the control code, the simulated circuits and the schematic |
 
 ## Licences
 
