@@ -28,4 +28,6 @@ the evidence.
 The log lists every measurement for every case. Only the pairs above mean
 anything, and some of the others report a failure, which is expected.
 
-If a part value changes in `linear.inc`, change it here too.
+If a part value changes in `linear.inc`, change it here too. The output capacitor
+there is now 22 µF with 40 mΩ, but these schematics still have the earlier 27 µF
+part with 30 mΩ. The fail-safe load is not in them.

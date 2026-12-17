@@ -1,0 +1,23 @@
+Linear stage with MID charged and the isolated rails lost at 1 ms
+* SPDX-FileCopyrightText: 2026 The μPSU contributors
+* SPDX-License-Identifier: GPL-3.0-or-later
+.include @models@/lt3081.inc
+.include @models@/ltc2057.inc
+.include @models@/linear.inc
+* MID is charged and has no source
+Cmid mid 0 300u
+.ic v(mid)=32
+Vdacv dac_v 0 0
+Vdaci dac_i 0 4
+Vsel sense_sel 0 0
+* kill is raised 10 us after the rails go
+Vkill kill 0 PWL(0 0 1.01m 0 1.0101m 5)
+Xlin mid out 0 dac_v dac_i sense_sel kill imon linear t_lost=1m iq=@iq@ failsafe=@failsafe@
+.tran 1u 1 0 50u
+.control
+run
+let vout=v(out)
+meas tran vout_pk max vout from=1m to=1
+quit
+.endc
+.end

@@ -1,9 +1,10 @@
 * SPDX-FileCopyrightText: 2026 The μPSU contributors
 * SPDX-License-Identifier: GPL-3.0-or-later
 * LT3081 regulator, DD-Pak, 25 C, fitted to the datasheet. ilim is left open.
+* iq is the current that always flows to the output.
 * The output acts as 0.2 Ohm behind an ideal follower, with 0.4 us of delay, and
 * an integrator (4 us) removes the remaining error. Fitted to the load-step curves.
-.subckt lt3081 in out set ilim imon
+.subckt lt3081 in out set ilim imon iq=1.1m
 * 50 uA reference, which needs some headroom
 Bset in set I=50u*min(max((V(in,set)-0.8)/0.2,0),1)
 * diodes with 400 Ohm clamp SET to OUT
@@ -22,7 +23,7 @@ Rdem dm d 1k
 Cdem d 0 0.4n
 * output current: demand, internal limit (against voltage drop), dropout, quiescent
 Bmax lim 0 V=pwl(V(in,out), 0,1.86, 4,1.86, 6,1.83, 12,1.68, 18,1.28, 22,1.0, 24,0.72, 28,0.41, 36,0.44)
-Bout in m I=max(min(min(V(d),V(lim)),(V(in,out)-1.208)/0.0147),1.1m*min(max(V(in,out),0),1))
+Bout in m I=max(min(min(V(d),V(lim)),(V(in,out)-1.208)/0.0147),{iq}*min(max(V(in,out),0),1))
 Vm m out 0
 * feedthrough: sets the ripple rejection
 Cft in out 0.4u

@@ -202,3 +202,11 @@ def test_matches_reference(name):
     got = ours(name)
     sim.note("ratio", got / want)
     assert got == pytest.approx(want, rel=.10)
+
+
+@pytest.mark.parametrize("failsafe,ok", [(1, True), (0, False)])
+def test_output_stays_off_when_the_isolated_rails_are_lost(failsafe, ok):
+    """MID holds 32 V in 300 uF and nothing is connected to the output. The LT3081 passes its
+    worst-case 5 mA. Without the fail-safe load the output would rise, so the test checks that too."""
+    m = sim.run("rails_lost", None, dict(failsafe=failsafe, iq="5m")).meas
+    assert (m["vout_pk"] < 1.0) == ok

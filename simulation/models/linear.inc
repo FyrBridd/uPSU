@@ -4,7 +4,10 @@
 * dac_v: 1/6.6 of the output voltage. dac_i: 2.5 V/A, including the 8 mA sink.
 * sense_sel: 0 senses after the ballast, 1 before it. kill: pulls SET to com.
 * imon: 0.2 V/A.
-.subckt linear mid out com dac_v dac_i sense_sel kill imon
+* At t_lost the 8 mA sink and the amplifiers' supplies go, and the fail-safe load
+* (failsafe=1) connects. iq is the regulator's quiescent current to the output.
+* vt is the threshold of the fail-safe MOSFET.
+.subckt linear mid out com dac_v dac_i sense_sel kill imon t_lost=1e9 iq=1.1m failsafe=1 vt=-1.4
 * ripple filter, damped
 Lf mid fin 1u
 Rlf mid fin 100
@@ -12,25 +15,34 @@ Cf1 fin cf1 22u
 Rf1 cf1 com 3m
 Cf2 fin cf2 47u
 Rf2 cf2 com 0.2
+* the isolated supplies: lost is 1, then 0 from t_lost. A source with breakpoints
+* is used, because time in a B source would force small steps.
+Vlost lost com PWL(0 1 {t_lost} 1 {t_lost+1u} 0)
 * amplifier supplies: MID or 5 V, whichever is higher; -5 V
-Vn5 com n5 5
-Bsel vsel com V=max(V(mid,com)-0.3,4.7)
-* regulator, with a 4.7 uF ceramic at its pins (2.5 uF left at 30 V) and 27 uF of
+Vn5 com n5 PWL(0 5 {t_lost} 5 {t_lost+1u} 0)
+Bsel vsel com V=max(V(mid,com)-0.3,4.7)*V(lost,com)
+* regulator, with a 4.7 uF ceramic at its pins (2.5 uF left at 30 V) and 22 uF of
 * polymer at the terminals; polymer keeps its value under bias
-Xreg fin ro spin nclim imon lt3081
+Xreg fin ro spin nclim imon lt3081 iq={iq}
 * protects the SET pin (25 mA, and 10 V to OUT) when OUT is held up from outside, or
 * by its own capacitors, while a trip or an amplifier pulls set down
 Rspin spin set 1.5k
 Co1 ro co1 2.5u
 Ro1 co1 com 5m
 Rball ro out 50m
-Co2 out co2 27u
-Ro2 co2 com 30m
+Co2 out co2 22u
+Ro2 co2 com 40m
 Cset set com 4.7n
 Rimon imon com 1k
 Drev com out drev
 * minimum load: 8 mA sink to -5 V
-Bsink out com I=8m*min(max(V(out,com)+3,0),1)
+Bsink out com I=8m*min(max(V(out,com)+3,0),1)*V(lost,com)
+* fail-safe load: BSP129 depletion MOSFET, gate on -5 V, 56 Ohm in the source. It
+* conducts only when -5 V is lost. Square law, 6 Ohm at zero gate voltage whatever
+* the threshold vt; vov is smoothed so that it draws nothing below the threshold.
+Bov ov 0 V=0.5*(V(n5,fs)-vt+sqrt((V(n5,fs)-vt)**2+4e-4))
+Bfs out fs I={failsafe}/(12*abs(vt))*V(ov)**2*tanh(2*V(out,fs)/V(ov))
+Rfs fs com 56
 * kill transistor
 Skill set com kill com swkill
 * voltage loop
