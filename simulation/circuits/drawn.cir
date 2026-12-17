@@ -1,0 +1,13 @@
+A drawn sheet, driven by ideal sources
+* SPDX-FileCopyrightText: 2026 The μPSU contributors
+* SPDX-License-Identifier: GPL-3.0-or-later
+.include @lib@
+@subckt@
+@circuit@
+.tran @step@ @stop@
+.control
+run
+@measures@
+quit
+.endc
+.end

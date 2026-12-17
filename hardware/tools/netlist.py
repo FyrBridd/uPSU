@@ -45,6 +45,7 @@ class Part(NamedTuple):
     footprint: str
     dnp: bool
     pins: dict[str, str]     # pin number to net
+    symbol: str = ""         # library:name, such as Device:R
 
 
 class Netlist:
@@ -70,8 +71,9 @@ class Netlist:
                 self._numbers.setdefault(ref, {}).setdefault(name, set()).add(number)
             fields = {f.get("name"): f.text or "" for f in comp.iter("field")}
             dnp = any(p.get("name") == "dnp" for p in comp.findall("property"))
+            symbol = f"{source.get('lib')}:{source.get('part')}"
             self.parts[ref] = Part(ref, comp.findtext("value", ""), fields.get("MPN", ""), fields.get("LCSC", ""),
-                                   comp.findtext("footprint", ""), dnp, pins.get(ref, {}))
+                                   comp.findtext("footprint", ""), dnp, pins.get(ref, {}), symbol)
 
     def _net(self, name: str) -> str:
         found = sorted(full for full in self._names if _short(full) == name)
@@ -82,6 +84,14 @@ class Netlist:
         if name in self._names:     # a whole path
             return self._names[name]
         raise KeyError(f"no net {name}")
+
+    def name(self, net: str) -> str:
+        """The net's name as Part.pins gives it."""
+        return self._net(net)
+
+    def numbers(self, part: Part) -> set[str]:
+        """Every pin number of the part's symbol, including those of units that are not placed."""
+        return {n for numbers in self._numbers.get(part.ref, {}).values() for n in numbers}
 
     def one(self, mpn: str) -> Part:
         """The one fitted part whose MPN starts with mpn."""
