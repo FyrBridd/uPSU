@@ -2,11 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Reads a sheet's netlist, as KiCad exports it, for the tests.
 
-KiCad names a net by its sheet path, such as "/channel/linear/SET". Here a net
-is called by its last part, "SET", when no other net has that name; otherwise
-by the whole path. A sheet read alone and the same sheet under the root
-therefore give the same names. Asking for a short name that two nets share
-raises KeyError naming both.
+KiCad names a net by its sheet path, such as "/channel/linear/SET", and a
+global one by its bare name. Here a net is called by its last part, "SET", when
+no other net has that name; otherwise by the whole path. A sheet read alone and
+the same sheet under the root therefore give the same names. A name is first
+taken as such a short name: one that several nets share, global or not, raises
+KeyError naming them all. Each reference must appear once.
 """
 import pathlib
 import re
@@ -62,6 +63,8 @@ class Netlist:
         self.parts: dict[str, Part] = {}
         for comp in root.iter("comp"):
             ref = comp.get("ref")
+            if ref in self.parts:
+                raise ValueError(f"{ref} is used more than once; a sheet used twice repeats its references")
             source = comp.find("libsource")
             for number, name in symbols.get((source.get("lib"), source.get("part")), {}).items():
                 self._numbers.setdefault(ref, {}).setdefault(name, set()).add(number)
@@ -71,13 +74,13 @@ class Netlist:
                                    comp.findtext("footprint", ""), dnp, pins.get(ref, {}))
 
     def _net(self, name: str) -> str:
-        if name in self._nets:
-            return name
-        if name in self._names:
-            return self._names[name]
-        found = sorted(full for full, short in self._names.items() if _short(full) == name)
+        found = sorted(full for full in self._names if _short(full) == name)
         if len(found) > 1:
             raise KeyError(f"{name} is ambiguous: {', '.join(found)}")
+        if found:
+            return self._names[found[0]]
+        if name in self._names:     # a whole path
+            return self._names[name]
         raise KeyError(f"no net {name}")
 
     def one(self, mpn: str) -> Part:
@@ -115,6 +118,7 @@ class Netlist:
 def read(sheet: pathlib.Path) -> Netlist:
     """The netlist of a sheet and everything below it."""
     sheet = pathlib.Path(sheet).resolve()
+    kicad.sheets(sheet)
     with tempfile.TemporaryDirectory() as out:
         path = pathlib.Path(out) / "net.xml"
         kicad.cli("sch", "export", "netlist", "--format", "kicadxml", "-o", path, sheet.name, cwd=sheet.parent, mount=(out,))

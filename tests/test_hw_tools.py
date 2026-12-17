@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The tools that draw a KiCad sheet and read it back, checked against KiCad itself."""
 import itertools
+import xml.etree.ElementTree as ET
 
 import pytest
 
@@ -15,6 +16,22 @@ pytestmark = pytest.mark.xdist_group("hw_tools")
 
 PARTS = """key,mpn,lcsc,symbol,footprint,description,max_v,max_w,alternative,height_mm
 r10k,RC0603FR-0710KL,C98220,Device:R,Resistor_SMD:R_0603_1608Metric,"10 kΩ, 1%, 0603",75,0.1,,0.55
+nofp,X,C1,Device:R,Resistor_SMD:R_No_Such_Footprint,a footprint KiCad does not have,75,0.1,,0.55
+"""
+
+# a symbol of our own, as Task 7's hardware/lib/upsu.kicad_sym will hold them; width is changed in one test
+OWN = """(kicad_symbol_lib (version 20251024) (generator "test")
+ (symbol "X2" (pin_names (offset 0)) (exclude_from_sim no) (in_bom yes) (on_board yes)
+  (property "Reference" "X" (at 2.54 0 0) (effects (font (size 1.27 1.27))))
+  (property "Value" "X2" (at 2.54 -2.54 0) (effects (font (size 1.27 1.27))))
+  (property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+  (property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+  (property "Description" "Two pins" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+  (symbol "X2_0_1" (rectangle (start -WIDTH 2.54) (end WIDTH -2.54) (stroke (width 0.254) (type default)) (fill (type none))))
+  (symbol "X2_1_1"
+   (pin passive line (at 0 5.08 270) (length 2.54) (name "A" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27)))))
+   (pin passive line (at 0 -5.08 90) (length 2.54) (name "B" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27))))))
+  (embedded_fonts no)))
 """
 
 
@@ -53,8 +70,10 @@ def drawn(parts, tmp_path_factory):
     folder = tmp_path_factory.mktemp("hierarchy")
     a, b = divider(folder, "a"), divider(folder, "b", first=101)
 
-    def root(name, files):
+    def root(name, files, tap=None):
         s = sheet.Sheet(name)
+        if tap:  # a TAP on the root itself, besides the children's
+            getattr(s, tap)("TAP", s.part("Device:R", "R9", "1k", (50.8, 101.6))["1"])
         for i, file in enumerate(files):
             pins = s.child(file, (101.6 + 50.8 * i, 50.8), (25.4, 12.7), ["VIN", "COM"])
             s.wire(pins["VIN"], (pins["VIN"][0] - 7.62, pins["VIN"][1]))
@@ -64,9 +83,10 @@ def drawn(parts, tmp_path_factory):
         s.save(folder / f"{name}.kicad_sch")
         return folder / f"{name}.kicad_sch"
 
-    paths = dict(a=a, one=root("one", ["a.kicad_sch"]), both=root("both", ["a.kicad_sch", "b.kicad_sch"]),
-                 twice=root("twice", ["a.kicad_sch"] * 2))
-    return {name: (path, netlist.read(path)) for name, path in paths.items()}
+    paths = dict(a=a, one=root("one", ["a.kicad_sch"]), both=root("both", ["a.kicad_sch", "b.kicad_sch"], tap="power"),
+                 local=root("local", ["a.kicad_sch"], tap="local"), twice=root("twice", ["a.kicad_sch"] * 2))
+    # twice repeats R1 to R3, which Netlist refuses; its test reads it itself
+    return {name: (path, None if name == "twice" else netlist.read(path)) for name, path in paths.items()}
 
 
 def test_drawn_divider_reads_back(drawn):
@@ -86,16 +106,49 @@ def test_names_and_references_are_the_same_alone_and_under_the_root(drawn):
 
 
 def test_same_local_name_on_two_sheets_is_refused(drawn):
-    with pytest.raises(KeyError, match="/a/TAP.*/b/TAP"):
-        drawn["both"][1].net("TAP")
-    assert drawn["both"][1].value("/a/TAP", "COM") == 4.7e3
+    """Also when one of them is the root's own local net or a global one."""
+    both, local = drawn["both"][1], drawn["local"][1]
+    with pytest.raises(KeyError, match="/a/TAP, /b/TAP, TAP"):
+        both.net("TAP")
+    assert both.value("/a/TAP", "COM") == 4.7e3 and both.parts["R9"].pins["1"] == "TAP"
+    with pytest.raises(KeyError, match="/TAP, /a/TAP"):
+        local.net("TAP")
+    assert local.net("/TAP") == {("R9", "1")}
 
 
-def test_a_child_used_twice_has_its_own_nets(drawn):
-    nl = drawn["twice"][1]
-    assert nl.net("/a1/TAP") and nl.net("/a2/TAP")
-    with pytest.raises(KeyError, match="/a1/TAP.*/a2/TAP"):
-        nl.net("TAP")
+def test_a_child_used_twice_has_its_own_nets_but_repeats_its_references(drawn):
+    path = drawn["twice"][0]
+    with pytest.raises(ValueError, match="R1"):
+        netlist.read(path)
+    kicad.cli("sch", "export", "netlist", "--format", "kicadxml", "-o", "twice.xml", path.name, cwd=path.parent)
+    names = {net.get("name") for net in ET.parse(path.parent / "twice.xml").iter("net")}
+    assert {"/a1/TAP", "/a2/TAP"} <= names
+
+
+def test_a_reference_used_twice_on_one_sheet_is_refused():
+    s = sheet.Sheet("Twice")
+    s.part("Comparator:LM339", "U1", "LM339", (50.8, 50.8), unit=1)
+    s.part("Comparator:LM339", "U1", "LM339", (76.2, 50.8), unit=2)
+    with pytest.raises(ValueError, match="U1"):
+        s.part("Comparator:LM339", "U1", "LM339", (101.6, 50.8), unit=2)
+
+
+def test_a_missing_sheet_is_refused(parts, tmp_path):
+    s = sheet.Sheet("Root")
+    s.child("missing.kicad_sch", (50.8, 50.8), (25.4, 12.7), [])
+    with pytest.raises(FileNotFoundError, match="missing.kicad_sch"):
+        s.save(tmp_path / "root.kicad_sch")
+    assert not (tmp_path / "root.kicad_sch").exists()
+    leaf = divider(tmp_path, "leaf")
+    for name, child in (("mid", "leaf"), ("root", "mid")):
+        s = sheet.Sheet(name)
+        s.child(f"{child}.kicad_sch", (50.8, 50.8), (25.4, 12.7), ["VIN", "COM"])
+        s.save(tmp_path / f"{name}.kicad_sch")
+    leaf.unlink()
+    with pytest.raises(FileNotFoundError, match="leaf.kicad_sch"):
+        netlist.read(tmp_path / "root.kicad_sch")
+    with pytest.raises(FileNotFoundError, match="leaf.kicad_sch"):
+        kicad.erc(tmp_path / "root.kicad_sch")
 
 
 def test_saved_file_is_current_and_repeatable(drawn, tmp_path):
@@ -123,6 +176,25 @@ def test_pins_are_where_kicad_puts_them(tmp_path):
     for p in placed:
         assert {n: nl.parts[p.ref].pins[n] for n in p.pins} == {n: f"{p.ref}_{n}" for n in p.pins}
     assert nl.on(nl.parts["Q5"], "B") == "Q5_1"
+
+
+def test_erc_checks_symbols_and_footprints_against_their_libraries(parts, tmp_path, monkeypatch):
+    """KiCad's libraries, and our own through a project table beside the sheet, as Task 7 will set it up."""
+    (tmp_path / "upsu.kicad_sym").write_text(OWN.replace("WIDTH", "1.016"))
+    (tmp_path / "sym-lib-table").write_text('(sym_lib_table (version 7) (lib (name "upsu") (type "KiCad") '
+                                            '(uri "${KIPRJMOD}/upsu.kicad_sym") (options "") (descr "")))\n')
+    monkeypatch.setattr(sheet, "LIB", tmp_path)
+    s = sheet.Sheet("Libraries")
+    s.part("Device:R", "R1", "10k", (50.8, 50.8), part="r10k")
+    s.part("upsu:X2", "X1", "X2", (76.2, 50.8), part="r10k")
+    s.part("Device:R", "R2", "10k", (101.6, 50.8), part="nofp")
+    s.save(tmp_path / "libs.kicad_sch")
+    found = kicad.erc(tmp_path / "libs.kicad_sch")
+    assert [v.type for v in found if v.type.startswith("lib_symbol")] == []
+    assert [v.where.split(": ")[1].split()[1] for v in found if v.type == "footprint_link_issues"] == ["R2"]
+    (tmp_path / "upsu.kicad_sym").write_text(OWN.replace("WIDTH", "2.032"))
+    found = kicad.erc(tmp_path / "libs.kicad_sch")
+    assert [(v.type, "X1" in v.where) for v in found if v.type.startswith("lib_symbol")] == [("lib_symbol_mismatch", True)]
 
 
 def test_erc_reports_an_unconnected_pin(tmp_path):

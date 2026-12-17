@@ -83,17 +83,12 @@ def _get(node: list, key: str):
 
 
 @functools.cache
-def _library(lib: str) -> str:
-    return (LIB / "upsu.kicad_sym" if lib == "upsu" else kicad.symbols(lib)).read_text()
-
-
-@functools.cache
-def _symbol(lib: str, name: str) -> list:
-    """A library symbol with what it inherits filled in, as KiCad embeds it in a sheet."""
-    text = _library(lib)
+def _symbol(lib: pathlib.Path, name: str) -> list:
+    """A symbol from the library file, with what it inherits filled in, as KiCad embeds it in a sheet."""
+    text = lib.read_text()
     m = re.search(r'\(symbol\s+"' + re.escape(name) + r'"[\s)]', text)
     if not m:
-        raise KeyError(f"no symbol {name} in {lib}")
+        raise KeyError(f"no symbol {name} in {lib.name}")
     node = _parse(text, m.start())
     parent = _get(node, "extends")
     if parent is None:
@@ -192,8 +187,10 @@ class Sheet:
         if rot % 90 or mirror not in (None, "x", "y"):
             raise ValueError(f"{ref}: rot must be a multiple of 90 and mirror None, 'x' or 'y'")
         (x, y), = _on_grid(at)
+        if ("symbol", ref, unit) in (key for key, _ in self._items):
+            raise ValueError(f"{ref} unit {unit} is already on this sheet")
         library, name = lib.split(":")
-        symbol = _symbol(library, name)
+        symbol = _symbol(LIB / "upsu.kicad_sym" if library == "upsu" else kicad.symbols(library), name)
         self._symbols[lib] = ["symbol", Q(lib), *symbol[2:]]
         units = max(int(s[1].rsplit("_", 2)[1]) for s in symbol if _is(s, "symbol"))
         if not 1 <= unit <= max(units, 1):
@@ -300,8 +297,11 @@ class Sheet:
         self._add(("note", text, tuple(at)), ["text", Q(text), ["exclude_from_sim", "no"], ["at", *at, 0], _effects("left", size=size), ["uuid", None]])
 
     def save(self, path: pathlib.Path):
-        """Writes the sheet and has KiCad upgrade it to its current format."""
+        """Writes the sheet and has KiCad upgrade it to its current format. Its child sheets must be saved first."""
         path = pathlib.Path(path).resolve()
+        for file, *_ in self._children:
+            if not (path.parent / file).exists():
+                raise FileNotFoundError(f"{path.name} names {file}, which is not in {path.parent}")
         space = uuid.uuid5(uuid.NAMESPACE_URL, f"upsu:{path.name}")
         seen: dict = {}
 
