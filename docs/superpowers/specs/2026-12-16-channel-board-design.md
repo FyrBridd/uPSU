@@ -224,19 +224,19 @@ The worst leakage is exactly at its limit. Missing it does no damage: it only ma
 
 ### 5.1 Efficiency
 
-The flyback was simulated again with these resistances, the worst leakage and the 10 mΩ current resistor. These are trial runs; step 1 of section 7 puts them into the tested models. Gate drive, core loss and part of the switching loss are not in the model. They should add 0.3–0.8 W, and the fuse, reverse protection and input filter another 0.2–0.35 W. Both are hand estimates.
+The flyback was simulated again with these resistances, the worst leakage and the 10 mΩ current resistor. These figures are now in the tested models (step 1 of section 7). Gate drive, core loss and part of the switching loss are not in the model. They should add 0.3–0.8 W, and the fuse, reverse protection and input filter another 0.2–0.35 W. Both are hand estimates.
 
 Efficiency is measured from the input socket to MID, with housekeeping power measured separately and subtracted, because the power budget already counts it separately.
 
 | Input, at 30 V 1.5 A out | Simulated | Expected, socket to MID | Target |
 |---|---|---|---|
-| 20 V | 90.3% | 88–89% | ≥ 88% |
-| 28 V | 91.6% | 89.8–90.8% | ≥ 90% |
+| 20 V | 90.2% | 88–89% | ≥ 88% |
+| 28 V | 91.8% | 89.8–90.8% | ≥ 90% |
 
 | Input, at the source's limit | Simulated | The spec assumes |
 |---|---|---|
 | 4.5 V, 0.19 A out | 88.2% | 82% |
-| 9 V, 0.72 A out | 87.5% | 87%. The missing losses take this to about 86%, covered by the 5% input margin |
+| 9 V, 0.72 A out | 87.8% | 87%. The missing losses take this to about 86%, covered by the 5% input margin |
 
 **20 V should just pass. 28 V could miss by a fraction of a percent.** The only effect would be in stage 2: with all three channels at full load, firmware would trim the total current by about 2%, as the spec already allows. I kept this T1 because the alternative gives up the low capacitance that keeps channels quiet. If the prototype falls short, the largest gains are in this order:
 

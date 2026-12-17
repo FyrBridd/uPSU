@@ -1,6 +1,6 @@
 # Stage 1 simulation results
 
-One complete 30 V, 1.5 A channel was simulated in ngspice, running the same C control code that the hardware will run. Two channels were also simulated in parallel. This page gives the results and the part values to design the hardware with. The limits come from the [specification](../superpowers/specs/2026-12-15-upsu-design.md).
+One complete 30 V, 1.5 A channel was simulated in ngspice, with the values of the [channel board](../superpowers/specs/2026-12-16-channel-board-design.md), running the same C control code that the hardware will run. Two channels were also simulated in parallel. This page gives the results and the part values to design the hardware with. The limits come from the [specification](../superpowers/specs/2026-12-15-upsu-design.md).
 
 A simulation only shows what its models contain. These do not include layout, magnetic core loss, temperature, or tolerance in every part.
 
@@ -10,7 +10,7 @@ Where a test has several cases, the table shows the worst one. `simulation/repor
 
 <!-- table begins -->
 
-210 tests passed, 0 failed, 0 skipped.
+254 tests passed, 0 failed, 0 skipped.
 
 | Test | Measured | Limit | Result | Margin | |
 |---|---|---|---|---|---|
@@ -18,33 +18,38 @@ Where a test has several cases, the table shows the worst one. `simulation/repor
 | Full voltage | 5 V, 3 A source: output at 0.29 A | 29.95 to 30.05 V | 29.99 V | 0.0428 V | Pass |
 | Full voltage | 9 V, 3 A source: output at 0.58 A | 29.95 to 30.05 V | 29.99 V | 0.0435 V | Pass |
 | Full voltage | 15 V, 3 A source: output at 1.00 A | 29.95 to 30.05 V | 29.99 V | 0.0445 V | Pass |
-| Full voltage | 20 V, 3 A source: output at 1.35 A | 29.95 to 30.05 V | 29.99 V | 0.0436 V | Pass |
-| Full voltage | Lowest input, from 5 V, 1.5 A | ≥ 4.5 V | 4.58 V | 0.084 V | Pass |
+| Full voltage | 20 V, 3 A source: output at 1.35 A | 29.95 to 30.05 V | 29.99 V | 0.0435 V | Pass |
+| Full voltage | Lowest input, from 5 V, 1.5 A | ≥ 4.5 V | 4.71 V | 0.212 V | Pass |
 | Full voltage | From 5 V, 1.5 A through 0.25 Ω of cable: output at 0.12 A | 29.95 to 30.05 V | 29.99 V | 0.0398 V | Pass |
-| Full voltage | Time to reach 30 V, from 5 V, 1.5 A | ≤ 125 ms | 105 ms | 19.59 ms | Pass |
-| Full voltage | Time to reach 30 V, from 20 V, 3 A | ≤ 24 ms | 14.66 ms | 9.34 ms | Pass |
-| Corner stability | Phase margin, worst of all corners | ≥ 45° | 68.75° | 23.75° | Pass |
-| Corner stability | Phase margin, MID capacitance −30% to +20% | ≥ 45° | 72.45° | 27.45° | Pass |
-| Corner stability | MID ripple where pulses are skipped | ≤ 50 mV | 10.72 mV | 39.28 mV | Pass |
-| Load step | Deviation, 0.75 to 1.5 A | ≤ 100 mV | 77.29 mV | 22.71 mV | Pass |
-| Load step | Time to within 15 mV | ≤ 100 µs | 14.85 µs | 85.15 µs | Pass |
-| Load step | Overshoot, 1.5 to 0.75 A | ≤ 100 mV | 72.03 mV | 27.97 mV | Pass |
+| Full voltage | Time to reach 30 V, from 5 V, 1.5 A | ≤ 125 ms | 105 ms | 19.64 ms | Pass |
+| Full voltage | Time to reach 30 V, from 20 V, 3 A | ≤ 24 ms | 14.5 ms | 9.5 ms | Pass |
+| Corner stability | Phase margin, worst of all corners | ≥ 45° | 62.51° | 17.51° | Pass |
+| Corner stability | Phase margin, MID capacitance −23% to +32% | ≥ 45° | 63.18° | 18.18° | Pass |
+| Corner stability | MID ripple where pulses are skipped | ≤ 50 mV | 12.82 mV | 37.18 mV | Pass |
+| Load step | Deviation, 0.75 to 1.5 A | ≤ 100 mV | 81.81 mV | 18.19 mV | Pass |
+| Load step | Time to within 15 mV | ≤ 100 µs | 13.7 µs | 86.3 µs | Pass |
+| Load step | Overshoot, 1.5 to 0.75 A | ≤ 100 mV | 75.79 mV | 24.21 mV | Pass |
 | Output shorted at 30 V | Settled current, 1.0 A limit | 0.95 to 1.05 A | 0.999 A | 0.0495 A | Pass |
-| Output shorted at 30 V | Output after the short is removed | 29.95 to 30.05 V | 29.99 V | 0.0411 V | Pass |
-| Output shorted at 30 V | Highest MID | ≤ 35 V | 32.09 V | 2.91 V | Pass |
-| 30 V to 0.5 V, no load | Fall time | ≤ 150 ms | 126 ms | 24.34 ms | Pass |
+| Output shorted at 30 V | Settled current, 1.5 A limit | 1.43 to 1.57 A | 1.5 A | 0.074 A | Pass |
+| Output shorted at 30 V | Output after the short is removed | 29.95 to 30.05 V | 29.99 V | 0.041 V | Pass |
+| Output shorted at 30 V | Highest MID | ≤ 35 V | 32.11 V | 2.89 V | Pass |
+| 30 V to 0.5 V, no load | Fall time | ≤ 150 ms | 104 ms | 45.62 ms | Pass |
 | 30 V to 0.5 V, no load | Highest input, from 20 V | ≤ 20.5 V | 19.95 V | 0.549 V | Pass |
-| Source overload at 5 V | Lowest input | ≥ 4.5 V | 4.91 V | 0.406 V | Pass |
-| Source overload at 5 V | Input current | ≤ 1.5 A | 0.466 A | 1.03 A | Pass |
-| Wrong voltage | Highest output, 3.3 V set and 4.13 V trip | ≤ 4.63 V | 4.14 V | 0.487 V | Pass |
-| Wrong voltage | Output afterwards | ≤ 0.5 V | -0.0104 V | 0.51 V | Pass |
-| Wrong voltage | Highest output, with the trip reset also held | ≤ 4.63 V | 4.14 V | 0.488 V | Pass |
-| Firmware halted | Highest MID when the load is removed | ≤ 36 V | 35.05 V | 0.947 V | Pass |
-| Firmware halted | Highest output when the load is removed | ≤ 33.5 V | 30.13 V | 3.37 V | Pass |
-| Firmware halted | Primary current, gate or rectifier stuck on | ≤ 10 A | 8.59 A | 1.41 A | Pass |
-| Firmware halted | Primary MOSFET voltage, same | ≤ 80 V | 63.48 V | 16.52 V | Pass |
-| Firmware halted | Reverse rectifier current, same | ≤ 1 A | 8.94e-05 A | 1 A | Pass |
-| Two in parallel | Deviation, 1.5 to 3 A | ≤ 200 mV | 93.89 mV | 106 mV | Pass |
+| Source overload at 5 V | Lowest input | ≥ 4.5 V | 4.91 V | 0.41 V | Pass |
+| Source overload at 5 V | Input current | ≤ 1.5 A | 0.471 A | 1.03 A | Pass |
+| Efficiency, 30 V at 1.5 A | From 20 V, input to MID | ≥ 90 % | 90.22 % | 0.216 % | Pass |
+| Efficiency, 30 V at 1.5 A | From 28 V, input to MID | ≥ 91.5 % | 91.79 % | 0.29 % | Pass |
+| Primary clamp | Heat at full power, worst of 9 V, 20 V and 29.4 V in | ≤ 1.8 W | 1.65 W | 0.148 W | Pass |
+| Isolated rails lost | Highest output, MID at 32 V and nothing connected | ≤ 1 V | 0.317 V | 0.683 V | Pass |
+| Wrong voltage | Highest output, 3.3 V set and 4.13 V trip | ≤ 4.63 V | 4.15 V | 0.484 V | Pass |
+| Wrong voltage | Output afterwards | ≤ 0.5 V | -0.0264 V | 0.526 V | Pass |
+| Wrong voltage | Highest output, with the trip reset also held | ≤ 4.63 V | 4.15 V | 0.483 V | Pass |
+| Firmware halted | Highest MID when the load is removed | ≤ 36 V | 35.05 V | 0.946 V | Pass |
+| Firmware halted | Highest output when the load is removed | ≤ 33.5 V | 30.14 V | 3.36 V | Pass |
+| Firmware halted | Primary current, gate or rectifier stuck on | ≤ 10 A | 8.51 A | 1.49 A | Pass |
+| Firmware halted | Primary MOSFET voltage, same | ≤ 80 V | 69.58 V | 10.42 V | Pass |
+| Firmware halted | Reverse rectifier current, same | ≤ 1 A | 8.77e-05 A | 1 A | Pass |
+| Two in parallel | Deviation, 1.5 to 3 A | ≤ 200 mV | 98.21 mV | 102 mV | Pass |
 | Two in parallel | Output 100 ms later | 11.97 to 12.03 V | 11.98 V | 0.0138 V | Pass |
 | Two in parallel | Difference between the currents, 100 ms later | ≤ 200 mA | 13.62 mA | 186 mA | Pass |
 | Two in parallel | Output after one channel trips | ≤ 0.5 V | -0.112 V | 0.612 V | Pass |
@@ -78,8 +83,9 @@ The plan was to check our LT3081 model against Analog Devices' own in LTspice. T
 | Turns ratio, primary to secondary | 0.6:1 | Specification |
 | Primary inductance | 20 µH ±10% | Simulated at 20 µH |
 | Saturation | ≥ 10 A, at 100 °C | The 9 A cycle-by-cycle limit, plus its delay |
-| Primary current at full power, from 20 V | 5.9 A peak, 3.4 A RMS | `test_stress_on_parts` |
-| Secondary current, same | 3.8 A peak, 2.0 A RMS | same |
+| Winding resistance | 68 mΩ primary, 231 mΩ secondary | The printed transformer's values |
+| Primary current at full power, from 20 V | 6.4 A peak, 3.8 A RMS | `test_stress_on_parts` |
+| Secondary current, same | 4.1 A peak, 2.2 A RMS | same |
 | Leakage inductance, seen from the primary | ≤ 0.4 µH (2%) | Simulated at 0.4 µH. More leakage heats the clamp in proportion |
 | Capacitance between windings | ≤ 100 pF | Simulated at 100 pF |
 
@@ -87,16 +93,17 @@ The plan was to check our LT3081 model against Analog Devices' own in LTspice. T
 
 | Part | Value | Stress |
 |---|---|---|
-| MID capacitor, polymer or low-ESR electrolytic | 330 µF, 10 mΩ, 50 V. The loop stays stable from −30% to +20% | 1.3 A RMS |
+| MID capacitor, polymer or low-ESR electrolytic | 300 µF, 9.3 mΩ, 50 V. The loop stays stable from 231 to 396 µF (−23% to +32%) | 1.5 A RMS |
 | MID capacitor, ceramic | 12 µF left at 32 V | 0.4 A RMS |
 | Input capacitors | 100 µF, 30 mΩ, and 15 µF of ceramic left at 29.4 V, all 50 V | |
-| Primary clamp | 42 V suppressor from the drain to the input, through a fast diode | 1.4 W at full power from 20 V |
-| Primary MOSFET | 100 V, 10 mΩ | 63 V from 20 V, 72 V from 29.4 V |
+| Primary clamp | Two 20 V suppressors in series, with a fast diode, from the drain to the input. It clamps at about 48 V | 1.65 W in all, at full power from 20 V |
+| Current resistor | 10 mΩ with 1 nH, in the primary's source | |
+| Primary MOSFET | 100 V, 10 mΩ | 69 V from 20 V, 79 V from 29.4 V |
 | Rectifier MOSFET | 150 V, 10 mΩ | 87 V from 20 V, 108 V from 29.4 V |
 | Rectifier snubber | 68 Ω and 680 pF | |
 | MID bleed | 47 Ω, switched | 22 W at 32 V, for a few tens of milliseconds |
 
-The clamp is the hottest small part. Use a package that can lose 1.5 W continuously, and treat lower leakage as the best way to cool it.
+The clamp is the hottest small part. Each suppressor loses about 0.8 W, so it needs a package that can lose that continuously. Lower leakage is the best way to cool it.
 
 ### Linear stage
 
@@ -104,11 +111,12 @@ The clamp is the hottest small part. Use a package that can lose 1.5 W continuou
 |---|---|
 | Ripple filter | 1 µH with 100 Ω across it; ceramic with 22 µF left at 32 V; 47 µF, also at 32 V, in series with 0.2 Ω |
 | Ballast | 50 mΩ |
-| Output capacitors | 4.7 µF ceramic at the LT3081, taken as 2.5 µF at 30 V; 27 µF, 30 mΩ polymer at the terminals |
+| Output capacitors | 4.7 µF ceramic at the LT3081, taken as 2.5 µF at 30 V; 22 µF, 40 mΩ polymer at the terminals |
 | SET pin | 4.7 nF to ground, after 1.5 kΩ from the pin |
 | Voltage loop | 56 kΩ and 10 kΩ divider; 560 pF and 36 kΩ feedback; Schottky diode to SET |
 | Current loop | IMON into 1 kΩ, amplified by 12.5; 10 nF and 500 Ω feedback from 10 kΩ; signal diode to SET |
 | Amplifiers | Three LTC2057HV. The voltage loop has two clamps and the current loop has one |
+| Fail-safe load | A depletion MOSFET with 56 Ω in its source, held off by the −5 V rail. It loads the output only when that rail is lost, and then takes 11 to 24 mA, over the MOSFET's threshold range |
 
 The full circuit is in [`linear.inc`](../../simulation/models/linear.inc) and, for LTspice, `linear_ref.asc`.
 
@@ -119,7 +127,7 @@ The full circuit is in [`linear.inc`](../../simulation/models/linear.inc) and, f
 | MID too high | 35 V | Latches |
 | Output too high, fixed | 33 V | Latches |
 | Output too high, adjustable | 1.1 × setting + 0.5 V, or fixed by the user | Latches |
-| Primary current | 9 A | Each cycle |
+| Primary current | 9 A, ignored for the first 150 ns of each pulse | Each cycle |
 | Primary switch on too long | 4.6 µs | Each cycle |
 | Rectifier on too long, or its current at zero | 4.9 µs | Each cycle |
 
@@ -127,11 +135,11 @@ The latching trips must act within 5 µs, including comparator, filter and latch
 
 ## What the simulation changed
 
-These are corrected in the specification.
+The first ten changes are corrected in the specification. The last two come from the channel board.
 
 | Change | Reason |
 |---|---|
-| Output capacitors: 4.7 µF ceramic and 27 µF polymer | The load step missed its limit, 113 mV against 100 mV |
+| Output capacitors: 4.7 µF ceramic and a polymer one (22 µF, 40 mΩ on the channel board, which gives 82 mV) | The load step missed its limit, 113 mV against 100 mV |
 | 4.7 nF on SET, a Schottky diode, and clamps on the loop amplifiers | The output hunted by ±0.24 V at light load, because the LT3081 cannot sink current |
 | 1.5 kΩ in series with the SET pin | A trip with voltage on the output would have exceeded the pin's ratings |
 | A third amplifier for IMON, and a faster current loop | A 1000 µF load charged at 0.7 A with a 1.0 A limit |
@@ -141,11 +149,14 @@ These are corrected in the specification.
 | The trip reset acts only on its rising edge, and not while a fault is present | Faulty firmware could hold reset on and disable every latching trip |
 | The trip threshold starts again from the present setting at turn-on | After a higher setting, it could let the output turn on into a battery it should refuse |
 | The power budget includes the linear stage's own 8 mA | The smallest sources were slightly overdrawn. Available currents fall by 8 mA |
+| Firmware: the flyback's duty allows for the secondary winding's 231 mΩ, the current limit allows three times that loss, and the integral is bounded by the limit alone | With the real winding, MID stuck below its target at low voltage and full current. The 1.5 A short-circuit case covers it |
+| A fail-safe load on the output when the isolated supplies are lost | Without it, MID held an open output at 8.5 V. With it, the output stays below 0.32 V |
 
 ## For the owner to know
 
 - From the weakest source (5 V, 1.5 A) the output takes about 105 ms to reach 30 V, because MID's capacitors charge first. From 60 W it takes about 15 ms.
 - A channel that is turned off draws about 15 mA from a 12 V battery left on its output, and 27 mA from 30 V.
+- If the isolated supplies are lost with MID at 32 V, the output stays below 0.32 V (limit 1 V). The fail-safe load then takes 11 to 24 mA, which a battery on the output must supply. With the supplies present it takes under 100 µA.
 - Two channels in parallel take up to 100 ms to share evenly after a load change, because the trim moves only 5 mV every 10 ms. Meanwhile one channel can sit at its current limit. The output voltage stays within its limits throughout. A faster trim is a firmware change.
 
 ## Not covered
