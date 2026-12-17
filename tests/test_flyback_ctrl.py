@@ -107,8 +107,8 @@ def test_large_error_at_light_load_asks_for_no_more_than_the_source_gives():
 class WeakSource:
     """Averaged converter on a source that gives no more than its current limit."""
 
-    def __init__(self, v, limit, vmid, lowest=None, ohms=.03, r_sec=.3, r_pri=0):
-        self.fb = Flyback(vmid).limits(100, .85 * v if lowest is None else lowest)
+    def __init__(self, v, limit, vmid, lowest=None, ohms=.03, r_sec=.3, r_pri=0, i_max=100):
+        self.fb = Flyback(vmid).limits(i_max, .85 * v if lowest is None else lowest)
         self.ohms, self.r_sec, self.r_pri = ohms, r_sec, r_pri
         self.v, self.limit, self.vin, self.set = v, limit, v, vmid
         self.il, self.vmid, self.low = 0.0, vmid, v
@@ -189,6 +189,15 @@ def test_full_current_into_a_low_mid_reaches_its_target(v, r_sec):
     drops about 0.4 V, which feed-forward must allow for, or the duty stays at its limit
     and the integral never moves. The controller assumes 0.25 Ohm."""
     s = WeakSource(v, 99, 2, lowest=0, r_sec=r_sec).run(1.5, 40)
+    assert s.vmid == pytest.approx(2, abs=.02)
+
+
+@pytest.mark.parametrize("r_sec", [.18, .32])
+@pytest.mark.parametrize("v", [4.5, 9, 20, 28])
+def test_current_limit_does_not_hold_back_a_shorted_output(v, r_sec):
+    """The same, with the limit the channel sets: just above the load current, which is
+    all that a 20 V, 60 W source can give at 30 V. The primary side adds to the loss."""
+    s = WeakSource(v, 99, 2, lowest=0, r_sec=r_sec, r_pri=.108, i_max=1.508).run(1.5, 40)
     assert s.vmid == pytest.approx(2, abs=.02)
 
 

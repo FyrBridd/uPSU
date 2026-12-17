@@ -14,6 +14,7 @@
 #define V_MIN 1.0f           /* keeps the gain formulas finite during start-up */
 #define DEAD_TIME_S 50e-9f
 #define POWER_MARGIN 1.1f    /* duty allowed beyond that for i_max */
+#define LIMIT_LOSS 1.6f      /* the limit allows for this much more loss than the feed-forward: the primary side adds to it */
 #define V_OVER 0.5f          /* no pulses while MID is this far above its target */
 /* input hold: duty per volt, per volt per cycle, and per volt each cycle */
 #define VIN_FILTER 0.5f
@@ -62,9 +63,9 @@ static float conduction_k(const fb_t *fb, float vmid, float iload)
 /* Duty in continuous conduction. The secondary current while the rectifier conducts
  * averages iload/(1-d), and its resistance takes that much from the target. One
  * evaluation of d without the loss is accurate enough to find the current. */
-static float duty_ccm(const fb_t *fb, float vs, float target, float iload)
+static float duty_ccm(float r_ohm, float vs, float target, float iload)
 {
-    const float lost = fb->cfg.r_sec_ohm * iload / (vs / (target + vs));
+    const float lost = r_ohm * iload / (vs / (target + vs));
     const float v = target + lost;
     return v / (v + vs);
 }
@@ -136,13 +137,13 @@ fb_out_t fb_step(fb_t *fb, const fb_meas_t *m, float vmid_set, float inject)
     if (fb->cycle++ % GAIN_UPDATE_CYCLES == 0) update_gains(fb, vs, target, iload);
 
     /* feed-forward uses the target, not measured MID, which would add a loop */
-    const float d_ccm = duty_ccm(fb, vs, target, iload);
+    const float d_ccm = duty_ccm(fb->cfg.r_sec_ohm, vs, target, iload);
     const float d_dcm = sqrtf(conduction_k(fb, target, iload)) * target / vs;
     const float feed = fminf(d_ccm, d_dcm);
     /* without a current limit, only duty_max limits the duty; a margin around the
      * feed-forward would let the proportional term hold the integral for good */
     const float d_most = isfinite(fb->i_max)
-        ? fminf(duty_ccm(fb, vs, target, fb->i_max), sqrtf(conduction_k(fb, target, fb->i_max)) * target / vs)
+        ? fminf(duty_ccm(LIMIT_LOSS * fb->cfg.r_sec_ohm, vs, target, fb->i_max), sqrtf(conduction_k(fb, target, fb->i_max)) * target / vs)
         : duty_max / POWER_MARGIN;
     const float cut = hold_vin(fb, m->vin, m->vin_fresh);
 
