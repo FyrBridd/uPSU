@@ -1,6 +1,6 @@
 # μPSU: technical specification and stage 1 design
 
-Status: approved 2026-12-15. Changes for the [channel board design](2026-12-16-channel-board-design.md) are waiting for approval with it
+Status: approved 2026-12-15. Changes for the [channel board design](2026-12-16-channel-board-design.md) approved 2026-12-17
 Date: 2026-12-15
 
 ## 1. What this is and why

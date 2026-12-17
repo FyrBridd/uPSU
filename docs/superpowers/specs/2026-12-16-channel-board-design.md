@@ -1,6 +1,6 @@
 # μPSU channel board: stage 1 hardware design
 
-Status: draft, waiting for the owner's approval
+Status: approved by the owner on 2026-12-17
 Date: 2026-12-16
 
 This is the design of the single-channel prototype board. It follows the [μPSU specification](2026-12-15-upsu-design.md), called "the spec" below, and uses the part values from the [stage 1 simulation results](../../results/stage1-simulation.md).
