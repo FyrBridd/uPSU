@@ -188,8 +188,9 @@ def models(tmp_path, monkeypatch):
 
 def test_model_is_the_longest_prefix_of_the_mpn_with_pins_in_number_order(models):
     nets = {f"N{n}": [("U1", n), ("U2", n)] for n in "12345"}
-    nets["N3"] = [("U1", "3")]       # an unconnected pin keeps a node of its own
+    nets["unconnected-(U1-Pad3)"] = [("U1", "3")]       # an unconnected pin keeps a node of its own
     nets["unconnected-(U2-Pad3)"] = [("U2", "3")]
+    del nets["N3"]
     parts = [("U1", "x", "upsu:CMP", "cmp123", FIVE, False), ("U2", "x", "upsu:CMP", "CMP9-Q", FIVE, False)]
     text = spice.subckt(netlist.Netlist(xml(parts, nets)), "x", ["N1"])
     found = elements(text)
@@ -205,7 +206,17 @@ def test_parameters_go_to_their_part(models):
     text = spice.subckt(netlist.Netlist(xml([("U1", "x", "upsu:CMP", "CMP", FIVE, False)], nets)), "x", list(nets), {"U1": "vos=3m"})
     assert elements(text)["X_U1"][-2:] == ["CMP", "vos=3m"]
     with pytest.raises(KeyError, match="U9"):
-        spice.subckt(netlist.Netlist(xml([("U1", "x", "upsu:CMP", "CMP", FIVE, False)], nets)), "x", [], {"U9": "vos=3m"})
+        spice.subckt(netlist.Netlist(xml([("U1", "x", "upsu:CMP", "CMP", FIVE, False)], nets)), "x", list(nets), {"U9": "vos=3m"})
+
+
+def test_a_misspelt_parameter_raises(models):
+    """ngspice would ignore it without a word, and run at the model's own value."""
+    nets = {f"N{n}": [("U1", n)] for n in "12345"}
+    nl = netlist.Netlist(xml([("U1", "x", "upsu:CMP", "CMP", FIVE, False)], nets))
+    with pytest.raises(KeyError, match="voss"):
+        spice.subckt(nl, "x", list(nets), {"U1": "voss=50m"})
+    with pytest.raises(ValueError, match="U1"):
+        spice.subckt(nl, "x", list(nets), {"U1": "vos 50m"})
 
 
 def test_a_model_with_other_pins_or_a_pin_off_the_sheet_raises(models):
@@ -237,6 +248,14 @@ def test_passives_come_from_their_values(models):
     ("RN1", "10k", "Device:R_Pack04", {str(n): "R" for n in range(1, 9)}),
     ("R1", "10k 1%", "Device:R", TWO),                  # a value that cannot be read
     ("C1", "100n", "Device:R", TWO),                    # reference and symbol disagree
+    # a unit of another kind
+    ("L1", "600R", "Device:L", TWO),                    # a bead's value on an inductor
+    ("L2", "1uF", "Device:L_Small", TWO),
+    ("R1", "100nF", "Device:R", TWO),
+    ("R2", "1mH", "Device:R", TWO),
+    ("C1", "10uH", "Device:C", TWO),
+    ("C2", "4R7", "Device:C", TWO),
+    ("C3", "10ohm", "Device:C_Small", TWO),
 ])
 def test_parts_that_are_not_plain_passives_need_a_model(models, ref, value, symbol, pins):
     nl = netlist.Netlist(xml([(ref, value, symbol, "", pins, False)], {f"N{n}": [(ref, n)] for n in pins}))
@@ -255,3 +274,34 @@ def test_only_test_points_without_an_mpn_are_left_out(models):
                 spice.subckt(nl, "x", ["A"])
         else:
             assert elements(spice.subckt(nl, "x", ["A"])) == {}
+
+
+def test_a_plain_passive_whose_mpn_has_a_model_raises(models):
+    """Its model would otherwise go unused."""
+    nl = netlist.Netlist(xml([("R1", "1k", "Device:R", "CMP-R", TWO, False)], {"A": [("R1", "1")], "B": [("R1", "2")]}))
+    with pytest.raises(ValueError, match="R1.*CMP"):
+        spice.subckt(nl, "x", ["A", "B"])
+
+
+def test_value_refuses_a_unit_of_another_kind():
+    parts = [("R1", "100nF", "Device:R", "", TWO, False), ("C1", "100nF", "Device:C", "", TWO, False)]
+    nl = netlist.Netlist(xml(parts, {"A": [("R1", "1")], "B": [("R1", "2"), ("C1", "1")], "C": [("C1", "2")]}))
+    assert nl.value("B", "C") == pytest.approx(1e-7)
+    with pytest.raises(ValueError, match="100nF"):
+        nl.value("A", "B")
+
+
+def test_a_named_net_with_one_pin_raises(models):
+    """That is what a misspelt label looks like."""
+    nl = netlist.Netlist(xml([("R1", "1k", "Device:R", "", TWO, False)], {"A": [("R1", "1")], "TYPO": [("R1", "2")]}))
+    with pytest.raises(ValueError, match="TYPO.*R1 pin 2"):
+        spice.subckt(nl, "x", ["A"])
+    assert "R_R1" in elements(spice.subckt(nl, "x", ["A", "TYPO"]))
+
+
+def test_a_net_left_with_one_pin_by_a_test_point_or_an_unfitted_part_runs(models):
+    parts = [("R1", "1k", "Device:R", "", TWO, False), ("TP1", "SIG", "Connector:TestPoint", "", {"1": "1"}, False),
+             ("R2", "1k", "Device:R", "", TWO, False), ("R3", "1k", "Device:R", "", TWO, True)]
+    nets = {"A": [("R1", "1"), ("R2", "1"), ("R3", "2")], "SIG": [("R1", "2"), ("TP1", "1")], "SIG2": [("R2", "2"), ("R3", "1")]}
+    found = elements(spice.subckt(netlist.Netlist(xml(parts, nets)), "x", ["A"]))
+    assert sorted(pins[0] for name, pins in found.items() if name.startswith("Ropen")) == [found["R_R1"][1], found["R_R2"][1]]

@@ -18,15 +18,25 @@ from typing import NamedTuple
 import kicad
 
 PREFIX = {"p": -12, "n": -9, "u": -6, "µ": -6, "m": -3, "k": 3, "K": 3, "M": 6, "G": 9}
-_VALUE = re.compile(r"(\d+(?:\.\d+)?)([pnuµmkKMG]?)(?:F|H|Ω|R|ohm)?|(\d+)([pnuµmkKMGR])(\d+)(?:F|H|Ω)?")
+_VALUE = re.compile(r"(\d+(?:\.\d+)?)([pnuµmkKMG]?)(F|H|Ω|R|ohm)?|(\d+)([pnuµmkKMGR])(\d+)(F|H|Ω)?")
+_UNIT = {"F": "F", "H": "H", "Ω": "Ω", "R": "Ω", "ohm": "Ω"}
+# KiCad's own symbols of plain passives, and the letter each has
+PASSIVES = {f"Device:{name}": name[0] for name in (
+    "R", "R_Small", "R_US", "R_Small_US", "C", "C_Small", "C_Polarized", "C_Polarized_Small", "C_Polarized_US",
+    "C_Polarized_Small_US", "L", "L_Small")}
+UNITS = {"R": "Ω", "C": "F", "L": "H"}
 
 
-def si(value: str) -> float:
-    """"4k7", "100n", "0R01", "10m", "2.2uH" and so on, in ohms, farads or henries."""
+def si(value: str, unit: str = "") -> float:
+    """"4k7", "100n", "0R01", "10m", "2.2uH" and so on, in ohms, farads or henries.
+    unit: "Ω", "F" or "H". A value that names another unit, or two, raises ValueError."""
     m = _VALUE.fullmatch(value.strip())
     if not m:
         raise ValueError(f"not a value: {value!r}")
-    whole, prefix, fraction = (m[1], m[2], "") if m[1] else (m[3], m[4], m[5])
+    whole, prefix, fraction = (m[1], m[2], "") if m[1] else (m[4], m[5], m[6])
+    own = {_UNIT[u] for u in (m[3], m[7], "R" if m[5] == "R" else None) if u}
+    if len(own) > 1 or (unit and own - {unit}):
+        raise ValueError(f"{value!r} is not a value in {unit or 'one unit'}")
     number = f"{whole}.{fraction}" if fraction else whole
     return float(f"{number}e{PREFIX.get(prefix, 0)}")
 
@@ -46,6 +56,17 @@ class Part(NamedTuple):
     dnp: bool
     pins: dict[str, str]     # pin number to net
     symbol: str = ""         # library:name, such as Device:R
+
+
+def kind(part: Part) -> str:
+    """R, C or L for a plain resistor, capacitor or inductor: one with a symbol in PASSIVES or, if it has no symbol,
+    that reference letter. "" for any other part, or if its symbol and reference letter disagree."""
+    letter = part.ref.rstrip("0123456789")
+    by_ref = letter if letter in ("R", "C", "L") else ""
+    if part.symbol and part.symbol not in PASSIVES:
+        return ""
+    found = PASSIVES.get(part.symbol, by_ref)
+    return found if by_ref in ("", found) else ""
 
 
 class Netlist:
@@ -122,7 +143,7 @@ class Netlist:
         found = self.between(a, b)
         if len(found) != 1:
             raise LookupError(f"{len(found)} parts between {a} and {b}: {[p.ref for p in found]}")
-        return si(found[0].value)
+        return si(found[0].value, UNITS.get(kind(found[0]), ""))
 
 
 def read(sheet: pathlib.Path) -> Netlist:

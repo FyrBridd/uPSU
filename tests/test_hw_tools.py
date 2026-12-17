@@ -219,6 +219,11 @@ def test_values():
     assert [si(v) for v in ("10", "1M", "22µF", "0.1", "50mΩ", "2R2")] == [10, 1e6, 22e-6, .1, .05, 2.2]
     with pytest.raises(ValueError):
         si("10k 1%")
+    # a unit, given, must be the value's own if it has one
+    assert [si("100nF", "F"), si("4R7", "Ω"), si("10u", "H"), si("2.2uH", "H"), si("50mΩ", "Ω")] == [1e-7, 4.7, 1e-5, 2.2e-6, .05]
+    for value, unit in (("100nF", "Ω"), ("4R7", "F"), ("10uH", "F"), ("1ohm", "H"), ("120R", "H"), ("2R2F", "")):
+        with pytest.raises(ValueError, match=value):
+            si(value, unit)
 
 
 def test_off_grid_and_unknown_pins_are_refused():
