@@ -1,0 +1,21 @@
+Fail-safe load with the isolated rails present, output raised from 0 to 33 V
+* SPDX-FileCopyrightText: 2026 The μPSU contributors
+* SPDX-License-Identifier: GPL-3.0-or-later
+.include @models@/lt3081.inc
+.include @models@/ltc2057.inc
+.include @models@/linear.inc
+Vmid mid 0 35
+Vdacv dac_v 0 0
+Vdaci dac_i 0 4
+Vsel sense_sel 0 0
+Vkill kill 0 5
+Xlin mid out 0 dac_v dac_i sense_sel kill imon linear vt=@vt@
+Vout out 0 PWL(0 0 1 33)
+.tran 1m 1
+.control
+run
+let ifs=v(xlin.fs)/56
+meas tran ifs_max max ifs
+quit
+.endc
+.end

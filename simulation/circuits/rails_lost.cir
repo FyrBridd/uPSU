@@ -10,14 +10,17 @@ Cmid mid 0 300u
 Vdacv dac_v 0 0
 Vdaci dac_i 0 4
 Vsel sense_sel 0 0
-* kill is raised 10 us after the rails go
-Vkill kill 0 PWL(0 0 1.01m 0 1.0101m 5)
-Xlin mid out 0 dac_v dac_i sense_sel kill imon linear t_lost=1m iq=@iq@ failsafe=@failsafe@
+* kill is raised 10 us after the rails go; with kill=0 it never is
+Vkill kill 0 PWL(0 0 1.01m 0 1.0101m @kill@)
+Xlin mid out 0 dac_v dac_i sense_sel kill imon linear t_lost=1m iq=@iq@ failsafe=@failsafe@ vt=@vt@
 .tran 1u 1 0 50u
 .control
 run
 let vout=v(out)
 meas tran vout_pk max vout from=1m to=1
+meas tran set_pk max v(xlin.set) from=1m to=1
+meas tran vout_10us max vout from=1m to=1.01m
+meas tran set_10us max v(xlin.set) from=1m to=1.01m
 quit
 .endc
 .end

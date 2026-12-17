@@ -6,7 +6,10 @@
 * imon: 0.2 V/A.
 * At t_lost the 8 mA sink and the amplifiers' supplies go, and the fail-safe load
 * (failsafe=1) connects. iq is the regulator's quiescent current to the output.
-* vt is the threshold of the fail-safe MOSFET.
+* vt is the threshold of the fail-safe MOSFET, and must be negative. Its current
+* limit is about 11 to 24 mA over vt = -1.0 to -2.1 V (15.8 mA at -1.4 V).
+* From t_lost the amplifiers' outputs are open, because an unpowered amplifier
+* cannot be relied on to hold SET.
 .subckt linear mid out com dac_v dac_i sense_sel kill imon t_lost=1e9 iq=1.1m failsafe=1 vt=-1.4
 * ripple filter, damped
 Lf mid fin 1u
@@ -50,7 +53,8 @@ Bsense sns com V=V(sense_sel,com)>0.5 ? V(ro,com) : V(out,com)
 Rv1 sns vfb 56k
 Rv2 vfb com 10k
 Rdac dac_v vref 10k
-Xv vref vfb vsel n5 vo ltc2057hv
+Xv vref vfb vsel n5 voa ltc2057hv
+Sv voa vo lost com swlost
 Cv vo cv 560p
 Rvz cv vfb 36k
 Dv set vo dsk
@@ -63,11 +67,13 @@ Qvl kvl bvl out qclamp
 Dqvl kvl vref dsig
 Rbvl bvl vo 100k
 * current loop: IMON x 12.5, then an integrator
-Xa imon gfb vsel n5 ig ltc2057hv
+Xa imon gfb vsel n5 iga ltc2057hv
+Sa iga ig lost com swlost
 Ra1 ig gfb 11.5k
 Ra2 gfb com 1k
 Ri1 ig ifb 10k
-Xi dac_i ifb vsel n5 io ltc2057hv
+Xi dac_i ifb vsel n5 ioa ltc2057hv
+Si ioa io lost com swlost
 Ci io ci 10n
 Riz ci ifb 500
 Di set io dsig
@@ -81,5 +87,6 @@ Rbi bi set 100k
 * stops an idle amplifier's output from drifting far above SET. The diode in its
 * collector stops it conducting backwards when SET is below the DAC voltage.
 .model qclamp pnp is=2e-14 bf=250 br=5
+.model swlost sw vt=0.5 vh=0.1 ron=1m roff=1e12
 .model swkill sw vt=0.5 vh=0.1 ron=5 roff=1e9
 .ends

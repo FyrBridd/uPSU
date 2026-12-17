@@ -204,9 +204,31 @@ def test_matches_reference(name):
     assert got == pytest.approx(want, rel=.10)
 
 
+def rails_lost(**kw):
+    return sim.run("rails_lost", None, {"failsafe": 1, "iq": "5m", "vt": -1.4, "kill": 5, **kw}).meas
+
+
 @pytest.mark.parametrize("failsafe,ok", [(1, True), (0, False)])
 def test_output_stays_off_when_the_isolated_rails_are_lost(failsafe, ok):
     """MID holds 32 V in 300 uF and nothing is connected to the output. The LT3081 passes its
     worst-case 5 mA. Without the fail-safe load the output would rise, so the test checks that too."""
-    m = sim.run("rails_lost", None, dict(failsafe=failsafe, iq="5m")).meas
+    m = rails_lost(failsafe=failsafe)
     assert (m["vout_pk"] < 1.0) == ok
+    assert m["set_pk"] < .3  # the kill transistor holds SET; the dead amplifiers are open
+
+
+@pytest.mark.parametrize("vt", [-2.1, -1.4, -1.0])
+def test_fail_safe_load_over_the_threshold_range(vt):
+    assert rails_lost(vt=vt)["vout_pk"] < 1.0
+
+
+def test_kill_transistor_is_what_holds_set_when_the_rails_are_lost():
+    """The dead amplifiers are open, so the LT3081's 50 uA reference raises SET unless kill holds it."""
+    m = rails_lost(kill=0)
+    assert m["set_pk"] > 10 and m["vout_pk"] > 1.0
+
+
+@pytest.mark.parametrize("vt", [-2.1, -1.4, -1.0])
+def test_fail_safe_load_draws_nothing_with_the_rails_present(vt):
+    m = sim.run("failsafe_leak", None, dict(vt=vt)).meas
+    assert m["ifs_max"] <= 100e-6
