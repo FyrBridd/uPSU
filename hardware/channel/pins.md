@@ -32,10 +32,28 @@ As delivered, SB2 and SB3 join A4 to D4 (PB7, with PA5) and A5 to D5 (PA15, with
 
 A red and green indicator that mixes amber would need one pin fewer, and SB4 could then stay closed.
 
+## Resistors to the safe level
+
+Every signal whose `safe` is `low` or `high` gets a resistor to that level, on the side that receives it:
+
+- **At most 100 kΩ** where no pull inside a controller opposes the level, which holds for every row but `SDA` and `SCL` (the test checks this against AN2606 and the datasheets). Input leakage is at most 150 nA (DS12288 Rev 6, p. 128), 15 mV across 100 kΩ.
+- **At most 4.7 kΩ** where an internal pull opposes it. Those pulls are 25–55 kΩ (DS12288 p. 128). A 4.7 kΩ pull-down against 25 kΩ to 3.6 V gives 0.57 V, below 0.8 V and 0.3 VDD. A 4.7 kΩ pull-up against 25 kΩ to ground gives 0.84 VDD, 2.53 V at VDD = 3.0 V, above 2.0 V and 0.7 VDD. This applies to the INA226's I²C pull-ups: while the Nucleo's loader runs, PA5 pulls `SDA` down and PA6 pulls `SCL` down through SB2 and SB3.
+
+## Pins that take at most 3.6 V
+
+These pins are TT_a, not 5 V tolerant (DS12288 Rev 6 and DS12589 Rev 6, Table 12). Their nets stay within 0 to 3.3 V, or are clamped:
+
+- Channel: `VSW` (PA0; it also swings below zero), `MID` (PA1), `RX` (PA3), `BOARD_TEMP` (PA4), `REG_TEMP` (PA5), `THR` (PB0), `OUT` (PB1), `VREF` (PB2), `LOAD_STEP` (PB10), `TRIPPED` (PB11; the LM339's open-collector output is pulled up to 3.3 V, not 5 V), `GATE_CMD` (PB12), `RECT_CMD` (PB13), `IMON` (PB15). The spares PA6, PA7 and PB14 are TT_a too.
+- Primary: `TRIP_PWM_P` (PA0), `BUTTON_N` (PA1), `TEST_FITTED` (PA4), `FAN_TEMP` (PA7), `HK_OFF` (PB0), and `SDA` and `SCL`, which reach PA5 and PA6 through SB2 and SB3. A2 and A7 are unused.
+
 ## For the sheets and firmware
 
-- Every signal whose `safe` is `low` or `high` gets a resistor of at most 100 kΩ to that level.
-- PB4 and PB6, on both controllers, get a 5.1 kΩ pull-down from reset while PA10 or PA9 is high (USB Type-C dead-battery support). Firmware sets `UCPD1_DBDIS` first. On the primary, `RUN` (PB4) must therefore come from a push-pull output. On the channel, the spare PA10 gets a pull-down so that `SPI_MISO` (PB4) is never loaded.
+- **Dead-battery pull-downs.** PB6 gets a 5.1 kΩ pull-down while PA9 is high, and PB4 while PA10 is high, on both controllers, from reset until firmware sets `UCPD1_DBDIS` (DS12288 Table 12 note 6). Firmware sets it first. On the primary, `RUN` (PB4) must therefore come from a push-pull output. On the channel, the spare PA10 gets a pull-down so that `SPI_MISO` (PB4) is never loaded; `SENSE_SEL` on PA9 switches the pull-down onto `BLEED_CMD` (PB6), which is its safe level anyway.
+- **`ADC_RDY_N`** is the AD7124's DOUT/RDY, the same chip pin that drives `SPI_MISO`. It reaches PC13 through a 1 kΩ resistor, so the netlist keeps the two names and a PC13 wrongly set as an output cannot fight DOUT. RDY shows only while `ADC_CS_N` is low. The AD7124 takes any frame on the shared clock while its CS is low, so firmware raises `ADC_CS_N` before every DAC write.
+- **`IMON`** reaches PB15 through a series resistor of at least 10 kΩ, with the ADC's hold capacitor at the pin, so that neither the loader's pull-down nor the ADC's sampling loads the current loop's feedback node (Rimon is 1 kΩ in `simulation/models/linear.inc`). The pull-down exists only while the loader runs. At its worst, 25 kΩ, it and 10 kΩ load Rimon with 35 kΩ: IMON reads 2.8% low and the current loop allows 2.9% more current, 1.543 A for a 1.5 A setting. In normal running PB15 is an analog input with no pull.
+- **`SENSE_SEL`** rests low: 0 senses after the ballast, the normal setting (`linear.inc`). While the loader runs it drives PA9 high, so the voltage loop senses before the ballast and the output sits lower by the ballast's drop. This is harmless.
+- **`REG_TEMP` and `BOARD_TEMP`** go both to the AD7124 and to these STM32 pins.
+- **Rails.** The check of its rails at start-up uses dividers on spare AD7124 inputs and the `VREF` reading on PB2. No pin is assigned for it.
 - If LD2 joins D13 to PB8-BOOT0 (UM2397 section 6.6.1), `LED_GREEN`'s pull-down keeps the Nucleo out of its own loader. Firmware drives PB3 and leaves PB8 an input.
 - Primary firmware sets PA5 and PA6 as floating inputs (UM2397 Table 9).
 - The channel's PF0, PF1, PC14 and PC15 are kept free for crystals.

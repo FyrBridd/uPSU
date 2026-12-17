@@ -1,15 +1,15 @@
 board,pin,signal,function,safe,loader
 channel,PB12,GATE_CMD,HRTIM1_CHC1,low,listens SPI2_NSS with pull-down
-channel,PB13,RECT_CMD,HRTIM1_CHC2,low,listens SPI2_SCK with pull-down
+channel,PB13,RECT_CMD,HRTIM1_CHC2,low,listens SPI2_SCK with pull-down or none (AN2606 prints n pull-down)
 channel,PA0,VSW,ADC1_IN1,any,none
 channel,PA1,MID,ADC2_IN2,any,none
 channel,PB1,OUT,ADC3_IN1,any,none
-channel,PB15,IMON,ADC4_IN5,any,listens SPI2_MOSI with pull-down
+channel,PB15,IMON,ADC4_IN5,any,listens SPI2_MOSI with pull-down or none (AN2606 prints npull-down)
 channel,PB0,THR,ADC1_IN15,any,none
 channel,PB2,VREF,ADC2_IN12,any,none
 channel,PA5,REG_TEMP,ADC2_IN13,any,listens SPI1_SCK with pull-down
 channel,PA4,BOARD_TEMP,ADC2_IN17,any,listens SPI1_NSS with pull-down
-channel,PA2,TX,USART2_TX,any,drives USART2_TX
+channel,PA2,TX,USART2_TX,any,drives USART2_TX with pull-up
 channel,PA3,RX,USART2_RX,any,listens USART2_RX with pull-up
 channel,PB3,SPI_SCK,SPI1_SCK,any,none
 channel,PB5,SPI_MOSI,SPI1_MOSI,any,none
@@ -19,7 +19,7 @@ channel,PB7,ADC_CS_N,GPIO,high,none
 channel,PC13,ADC_RDY_N,GPIO,any,none
 channel,PB6,BLEED_CMD,GPIO,low,none
 channel,PB9,TRIP_RESET,GPIO,low,none
-channel,PA9,SENSE_SEL,GPIO,any,drives USART1_TX
+channel,PA9,SENSE_SEL,GPIO,low,drives USART1_TX with pull-up
 channel,PB10,LOAD_STEP,GPIO,low,none
 channel,PB11,TRIPPED,GPIO,any,none
 channel,PB8-BOOT0,BOOT0,BOOT0,low,none
@@ -27,9 +27,9 @@ channel,PA13,SWDIO,SYS_JTMS-SWDIO,any,none
 channel,PA14,SWCLK,SYS_JTCK-SWCLK,any,none
 channel,PG10-NRST,NRST,NRST,any,none
 primary,CN4-2,TX_P,USART1_RX,any,listens USART1_RX with pull-up
-primary,CN4-1,RX_P,USART1_TX,any,drives USART1_TX
+primary,CN4-1,RX_P,USART1_TX,any,drives USART1_TX with pull-up
 primary,CN4-7,SDA,I2C1_SDA,high,listens SPI1_SCK with pull-down on PA5 through SB2
-primary,CN4-8,SCL,I2C1_SCL,high,drives SPI1_MISO high on PA6 through SB3
+primary,CN4-8,SCL,I2C1_SCL,high,drives SPI1_MISO with pull-down on PA6 through SB3
 primary,CN3-12,TRIP_PWM_P,TIM2_CH1,low,none
 primary,CN4-12,FAN,TIM1_CH1,high,drives I2C2_SDA open-drain with pull-up
 primary,CN4-14,TEST_PULSE,TIM17_CH1,low,none

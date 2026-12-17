@@ -38,18 +38,32 @@ GPIO = {
 # What ST's loader does with each pin, from AN2606 Rev 71: Table 118 (STM32G47x, pp. 284-286) and Table 116
 # (STM32G431, pp. 279-281). The two agree pin for pin, but for I2C4, which only the STM32G47x has. Pins that our
 # packages lack (PC4, PC6-PC11) are left out. "drives" covers outputs, open-drain lines and USB lines, which the
-# AN calls input/output; "listens" covers inputs.
+# AN calls input/output; "listens" covers inputs. Then the pin's pull, 25-55 kOhm (DS12288 Rev 6, p. 128). For PB13
+# and PB15 Table 118 prints "n pull-down" and "npull-down": a pull-down or none, so each use takes the worse.
 LOADER = {
-    "PA9": ("drives", "USART1_TX"), "PA10": ("listens", "USART1_RX"),
-    "PA2": ("drives", "USART2_TX"), "PA3": ("listens", "USART2_RX"),
-    "PA8": ("drives", "I2C2_SDA"),
-    "PA4": ("listens", "SPI1_NSS"), "PA5": ("listens", "SPI1_SCK"),
-    "PA6": ("drives", "SPI1_MISO"), "PA7": ("listens", "SPI1_MOSI"),
-    "PB12": ("listens", "SPI2_NSS"), "PB13": ("listens", "SPI2_SCK"),
-    "PB14": ("drives", "SPI2_MISO"), "PB15": ("listens", "SPI2_MOSI"),
-    "PA11": ("drives", "USB_DM"), "PA12": ("drives", "USB_DP"),
+    "PA9": ("drives", "USART1_TX", "up"), "PA10": ("listens", "USART1_RX", "up"),
+    "PA2": ("drives", "USART2_TX", "up"), "PA3": ("listens", "USART2_RX", "up"),
+    "PA8": ("drives", "I2C2_SDA", "up"),
+    "PA4": ("listens", "SPI1_NSS", "down"), "PA5": ("listens", "SPI1_SCK", "down"),
+    "PA6": ("drives", "SPI1_MISO", "down"), "PA7": ("listens", "SPI1_MOSI", "down"),
+    "PB12": ("listens", "SPI2_NSS", "down"), "PB13": ("listens", "SPI2_SCK", "down or none"),
+    "PB14": ("drives", "SPI2_MISO", "down"), "PB15": ("listens", "SPI2_MOSI", "down or none"),
+    "PA11": ("drives", "USB_DM", ""), "PA12": ("drives", "USB_DP", ""),
 }
 STRENGTH = ["none", "listens", "drives"]
+# Rows whose resting level the loader opposes, and why that is harmless. Never a POWER_ON signal.
+LOADER_AGAINST_SAFE = {
+    ("channel", "SENSE_SEL"): "the loader drives PA9 high, so the output is sensed before the ballast: only a reading",
+    ("primary", "SDA"): "the I2C pull-up, at most 4.7 kOhm, holds the bus high against PA5's pull-down",
+    ("primary", "SCL"): "the I2C pull-up, at most 4.7 kOhm, holds the bus high against PA6's pull-down",
+}
+
+# Pins that take at most 3.6 V (TT_a): DS12288 Rev 6 and DS12589 Rev 6, Table 12, I/O structure column.
+TT_A = {
+    "channel": {"PA0", "PA1", "PA3", "PA4", "PA5", "PA6", "PA7", "PB0", "PB1", "PB2", "PB10", "PB11", "PB12", "PB13",
+                "PB14", "PB15"},
+    "primary": {"PA0", "PA1", "PA2", "PA3", "PA4", "PA5", "PA6", "PA7", "PB0"},
+}
 
 # Pulls on a pin from reset until firmware changes them: DS12288 Rev 6 and DS12589 Rev 6, Table 12 notes 5 and 6.
 # PB4 and PB6 also get a 5.1 kOhm pull-down while PA10 or PA9 is high (USB Type-C dead-battery support).
@@ -178,6 +192,7 @@ def test_channel_functions_do_their_jobs():
     assert (ch["NRST"]["pin"], ch["NRST"]["function"]) == ("PG10-NRST", "NRST")
     for s in GPIO["channel"]:
         assert ch[s]["function"] == "GPIO", s
+    assert ch["SENSE_SEL"]["safe"] == "low", "linear.inc: 0 senses after the ballast, the normal setting"
     # Each external interrupt line serves one pin number of any port.
     assert re.sub(r"\D", "", ch["TRIPPED"]["pin"]) != re.sub(r"\D", "", ch["ADC_RDY_N"]["pin"])
 
@@ -195,21 +210,50 @@ def test_primary_functions_do_their_jobs():
         assert pr[s]["function"] == "GPIO", s
 
 
+def loader(row: dict) -> list[tuple[str, str, str]]:
+    """What the loader does with each microcontroller pin a row reaches."""
+    return [LOADER.get(port(p), ("none", "", "")) for p in mcu_pins(row)]
+
+
 def test_loader_column_follows_an2606():
     for row in rows():
-        found = [LOADER.get(port(p), ("none", "")) for p in mcu_pins(row)]
-        action, signal = max(found, key=lambda f: STRENGTH.index(f[0]))
+        action, signal, _ = max(loader(row), key=lambda f: STRENGTH.index(f[0]))
         assert row["loader"].split()[0] == action, row
         assert signal in row["loader"], row
+        for _, _, pull in loader(row):
+            if pull:
+                assert f"pull-{pull}" in row["loader"], row
+
+
+def against_safe(row: dict) -> bool:
+    """The loader drives or pulls the row's net away from its safe level. A doubtful pull counts against it."""
+    found = loader(row)
+    if row["safe"] == "low":
+        return any(action == "drives" or pull == "up" for action, _, pull in found)
+    if row["safe"] == "high":
+        return any(pull.startswith("down") for _, _, pull in found)
+    return False
 
 
 def test_power_on_pins_rest_low():
     for name, signals in POWER_ON.items():
         for s in signals:
             assert board(name)[s]["safe"] == "low", s
+            assert (name, s) not in LOADER_AGAINST_SAFE
+
+
+def test_loader_leaves_safe_levels():
     for row in rows():
-        if row["safe"] == "low":
-            assert row["loader"].split()[0] != "drives", row
+        assert against_safe(row) == ((row["board"], row["signal"]) in LOADER_AGAINST_SAFE), row
+
+
+def test_three_volt_pins_listed():
+    """pins.md names every signal on a pin that takes at most 3.6 V, for the sheets to clamp or keep in range."""
+    section = re.search(r"^## Pins that take at most 3\.6 V\n(.*?)(^## |\Z)", NOTES.read_text(), re.M | re.S)
+    assert section, "pins.md has no section on 3.6 V pins"
+    for row in rows():
+        if TT_A[row["board"]] & {port(p) for p in mcu_pins(row)}:
+            assert re.search(rf"\b{row['signal']}\b", section[1]), row
 
 
 def test_reset_pulls_agree_with_safe():
