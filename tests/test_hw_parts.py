@@ -23,15 +23,16 @@ PITCH = 0.5  # mm, the finest lead pitch we assemble
 # T1 is wound in the board's copper, so it has no footprint file yet. Task 16 draws it and removes this exception.
 NO_FOOTPRINT_YET = {"t1"}
 
-# Two-terminal parts that may be fitted either way round.
-NON_POLAR = {"Device:L"}
+# Parts that need no pin table: two-terminal parts that may be fitted either way round, and one-pin sockets.
+NON_POLAR = {"Device:L", "Device:R", "Device:C", "Device:Fuse", "Device:D_TVS", "Connector_Generic:Conn_01x01"}
 
 # The datasheet names these pins NC but lets them connect: LT3032-5 pins 2 and 8 take the adjustable part's divider.
 NC_MAY_CONNECT = {("upsu:LT3032-5", "2"), ("upsu:LT3032-5", "8")}
 
 # Pad numbers that are not 1, 2, 3...: the pad at the top left, and why numbering is not checked round the part.
 FIRST_PAD = {"upsu:NUCLEO-32": "CN4-1"}
-NOT_ROUND = {"upsu:NUCLEO-32": "two sockets numbered CN3-n and CN4-n, each from the USB end"}
+NOT_ROUND = {"upsu:NUCLEO-32": "two sockets numbered CN3-n and CN4-n, each from the USB end",
+             "upsu:L_Bourns_SRF1280": "Bourns numbers 1, 2 along one side and 4, 3 along the other, clockwise (p. 1)"}
 
 # Rows of pinouts.csv for a tab or exposed pad that the datasheet names but does not number.
 UNNUMBERED = ("TAB", "EP")

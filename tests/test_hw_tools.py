@@ -232,3 +232,37 @@ def test_off_grid_and_unknown_pins_are_refused():
         s.wire((0, 0), (1.0, 0))
     with pytest.raises(KeyError):
         s.part("Device:R", "R1", "1k", (50.8, 50.8))["3"]
+
+
+def test_a_global_label_points_any_way():
+    s = sheet.Sheet("Labels")
+    for rot in (0, 90, 180, 270):
+        s.power("VIN", (50.8, 50.8 + 2.54 * (rot // 90)), rot=rot)
+    found = [(node[3][3], node[4][-1][1]) for _, node in s._items]
+    assert found == [(0, "left"), (90, "left"), (180, "right"), (270, "right")]
+    with pytest.raises(ValueError):
+        s.power("VIN", (50.8, 50.8), rot=45)
+
+
+@pytest.mark.kicad
+def test_a_part_with_pins_on_every_side_has_its_name_above_a_corner():
+    """Not below the body, where a ground pin and its label would run through the text."""
+    s = sheet.Sheet("Fields")
+    ina = s.part("Sensor_Energy:INA226", "U1", "INA226", (50.8, 50.8))
+    (_, node), = s._items
+    justified = lambda effects: next((j[1] for j in effects[1:] if j[0] == "justify"), "")
+    fields = [(p[2].strip('"'), p[3][1], p[3][2], justified(p[4])) for p in node if p[0] == "property" and p[1] in ("Reference", "Value")]
+    sides = [y for number, (x, y) in ina.pins.items() if number not in ("6", "7")]    # VS on top, GND below
+    for text, x, y, justify in fields:
+        assert y <= min(sides) - 1.27 and justify in ("left", "right"), fields
+        start, end = (x, x + 1.27 * len(text)) if justify == "left" else (x - 1.27 * len(text), x)
+        assert not start - 1.27 < ina["VS"][0] < end + 1.27, fields
+
+
+@pytest.mark.kicad
+def test_a_power_flag_shows_its_value_only():
+    s = sheet.Sheet("Flag")
+    s.part("power:PWR_FLAG", "#FLG01", "PWR_FLAG", (50.8, 50.8))
+    (_, node), = s._items
+    shown = [p[1] for p in node if p[0] == "property" and ["hide", "yes"] not in p[4]]
+    assert shown == ["Value"]

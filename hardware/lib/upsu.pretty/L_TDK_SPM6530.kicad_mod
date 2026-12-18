@@ -1,0 +1,180 @@
+(footprint "L_TDK_SPM6530"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(descr "TDK SPM6530 power inductor, 7.1 x 6.5 mm; land pattern from the TDK SPM6530 datasheet (20230214) page 3: pads 1.85 x 3.4, 3.7 apart")
+	(tags "inductor TDK SPM6530")
+	(property "Reference" "REF**"
+		(at 0 -4.5 0)
+		(layer "F.SilkS")
+		(uuid "5c751264-7fca-4188-a2e8-a6188c40c340")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "L_TDK_SPM6530"
+		(at 0 4.5 0)
+		(layer "F.Fab")
+		(uuid "5c05a862-5d00-4bd6-a676-f5fda50f5756")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "35df0da2-6037-4546-b5eb-2c1aa375c32c")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "0310d149-5964-4fd7-8cf5-5aa82d01baa5")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(attr smd)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -1.4 -3.36)
+		(end 1.4 -3.36)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "956a0e8f-3ab9-4a93-af65-b05589edb669")
+	)
+	(fp_line
+		(start -1.4 3.36)
+		(end 1.4 3.36)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "0e526ae3-971f-4b5f-b8a2-452a07e627d8")
+	)
+	(fp_line
+		(start -4 -3.75)
+		(end 4 -3.75)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "4ba53401-25b2-439a-8d06-df38d26d34e3")
+	)
+	(fp_line
+		(start 4 -3.75)
+		(end 4 3.75)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "be31742b-0821-44d6-b552-d4dad567aaa1")
+	)
+	(fp_line
+		(start 4 3.75)
+		(end -4 3.75)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "256a552c-3e2a-4cf2-b890-7305e654babd")
+	)
+	(fp_line
+		(start -4 3.75)
+		(end -4 -3.75)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "a922360d-e5ac-4cdd-90cc-31a59f33358e")
+	)
+	(fp_line
+		(start -3.55 -3.25)
+		(end 3.55 -3.25)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "c6d8eba7-21b8-452f-94dd-59305d4f877e")
+	)
+	(fp_line
+		(start 3.55 -3.25)
+		(end 3.55 3.25)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "6be0b459-9223-43cc-9ca0-31850eee2437")
+	)
+	(fp_line
+		(start 3.55 3.25)
+		(end -3.55 3.25)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "6c59cba9-0749-458c-9112-77facd7facf4")
+	)
+	(fp_line
+		(start -3.55 3.25)
+		(end -3.55 -3.25)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "d51aebd8-abc5-40eb-b8ec-83bd54851a26")
+	)
+	(fp_text user "${REFERENCE}"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(uuid "546b17ae-0a71-40d3-9728-8e5e2654da4d")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(pad "1" smd roundrect
+		(at -2.775 0)
+		(size 1.85 3.4)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.1)
+		(uuid "6e07cbda-fa45-4661-bc1b-279ed2f1d415")
+	)
+	(pad "2" smd roundrect
+		(at 2.775 0)
+		(size 1.85 3.4)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.1)
+		(uuid "51b6027b-d96b-41c5-86af-1171e16faa4a")
+	)
+	(embedded_fonts no)
+)

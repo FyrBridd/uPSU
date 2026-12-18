@@ -306,3 +306,19 @@ T1,"planar windings, E32/6/20 core",1,P1,"design 2026-12-16 sections 4.3 and 5, 
 T1,"planar windings, E32/6/20 core",2,P2,"design 2026-12-16 sections 4.3 and 5, simulation/models/t1.inc",4.3
 T1,"planar windings, E32/6/20 core",3,S1,"design 2026-12-16 sections 4.3 and 5, simulation/models/t1.inc",4.3
 T1,"planar windings, E32/6/20 core",4,S2,"design 2026-12-16 sections 4.3 and 5, simulation/models/t1.inc",4.3
+IPD90P04P4L04ATMA2,"PG-TO252-3, tab is pin 2",1,G,Infineon IPD90P04P4L-04 Rev. 1.2,1
+IPD90P04P4L04ATMA2,"PG-TO252-3, tab is pin 2",2,D,Infineon IPD90P04P4L-04 Rev. 1.2,1
+IPD90P04P4L04ATMA2,"PG-TO252-3, tab is pin 2",3,S,Infineon IPD90P04P4L-04 Rev. 1.2,1
+MMSZ5242BT1G,"SOD-123, band is cathode",1,K,onsemi MMSZ5221BT1/D Rev. 14,7
+MMSZ5242BT1G,"SOD-123, band is cathode",2,A,onsemi MMSZ5221BT1/D Rev. 14,7
+"PMEG6020ER,115","SOD-123W (CFP3), bar is cathode",1,K,"Nexperia PMEG6020ER, 1 January 2023",1
+"PMEG6020ER,115","SOD-123W (CFP3), bar is cathode",2,A,"Nexperia PMEG6020ER, 1 January 2023",1
+SRF1280-470M,"12.5 x 12.5 mm; winding N1 is 1-3 and N2 is 2-4, dots at 1 and 2",1,1,Bourns SRF1280 REV. 04/21,1
+SRF1280-470M,"12.5 x 12.5 mm; winding N1 is 1-3 and N2 is 2-4, dots at 1 and 2",2,2,Bourns SRF1280 REV. 04/21,1
+SRF1280-470M,"12.5 x 12.5 mm; winding N1 is 1-3 and N2 is 2-4, dots at 1 and 2",3,3,Bourns SRF1280 REV. 04/21,1
+SRF1280-470M,"12.5 x 12.5 mm; winding N1 is 1-3 and N2 is 2-4, dots at 1 and 2",4,4,Bourns SRF1280 REV. 04/21,1
+TPS70933DBVR,"SOT-23-5 (DBV), the TPS709 pinout",1,IN,TI TPS709 SBVS186G,4
+TPS70933DBVR,"SOT-23-5 (DBV), the TPS709 pinout",2,GND,TI TPS709 SBVS186G,4
+TPS70933DBVR,"SOT-23-5 (DBV), the TPS709 pinout",3,EN,TI TPS709 SBVS186G,4
+TPS70933DBVR,"SOT-23-5 (DBV), the TPS709 pinout",4,NC,TI TPS709 SBVS186G,4
+TPS70933DBVR,"SOT-23-5 (DBV), the TPS709 pinout",5,OUT,TI TPS709 SBVS186G,4

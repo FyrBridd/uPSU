@@ -30,3 +30,30 @@ fnr5020s1r0,FNR5020S1R0MT,C167920,Device:L,Inductor_SMD:L_Changjiang_FNR5020S,"1
 t1,T1,by hand,upsu:T1,upsu:T1_E32-6-20,"Planar flyback transformer in the board, 6:10 turns, E32/6/20 with PLT32/20/3.2",,,,
 t2,760301105,by hand,upsu:760301105,upsu:Wurth_760301105,"Gate drive transformer 1:1:1, 260 uH, 1500 V DC test",80,,"From DigiKey, Mouser or Farnell; LCSC C6090055 has none",6.0
 nucleo_g431kb,NUCLEO-G431KB,by hand,upsu:NUCLEO-G431KB,upsu:NUCLEO-32,STM32G431 Nucleo-32 board on two 15-pin sockets,,,,
+fcr7350r,FCR7350R,by hand,Connector_Generic:Conn_01x01,Connector:Banana_Cliff_FCR7350R_S16N-PC_Horizontal,"4 mm socket for the board, red (Cliff S16N-PC)",,,,
+fcr7350b,FCR7350B,by hand,Connector_Generic:Conn_01x01,Connector:Banana_Cliff_FCR7350B_S16N-PC_Horizontal,"4 mm socket for the board, black (Cliff S16N-PC)",,,,
+f0154005,0154005.DR,C206916,Device:Fuse,Fuse:Fuseholder_Littelfuse_Nano2_154x,5 A very fast fuse (0453005) in a 154 OMNI-BLOK holder; replace with a 451 or 453 fuse,125,,,3.81
+smbj33ca,SMBJ33CA,C78420,Device:D_TVS,Diode_SMD:D_SMB,"Bidirectional TVS diode, 33 V stand-off, 36.7-40.6 V breakdown, 53.3 V at 11.3 A, 600 W",,,C50669 SMBJ33CA-E3/52 (Vishay),2.44
+ipd90p04p4l04,IPD90P04P4L04ATMA2,C3289172,Transistor_FET:Q_PMOS_GDS,Package_TO_SOT_SMD:TO-252-2,"P-channel MOSFET, -40 V, 6.6 mOhm at VGS -4.5 V, VGS +5/-16 V; 2.4 W on a minimal footprint",40,2.4,,2.41
+mmsz5242b,MMSZ5242BT1G,C82050,Device:D_Zener,Diode_SMD:D_SOD-123,"12 V zener, 11.4-12.6 V at 20 mA",,,,1.35
+pmeg6020er,"PMEG6020ER,115",C98663,Device:D,Diode_SMD:Nexperia_CFP3_SOD-123W,"Schottky rectifier, 60 V, 2 A, 530 mV at 2 A",60,,,1.1
+erj8bw_10m,ERJ-8BWFR010V,C2076185,Device:R,Resistor_SMD:R_1206_3216Metric,"10 mOhm 1% current resistor, 1 W, 1206, TCR 0 to +200 ppm/K",,,,0.75
+spm6530t_r47,SPM6530T-R47M170,C136247,Device:L,upsu:L_TDK_SPM6530,"0.47 uH 20% power inductor, 3.63 mOhm at most, 20.5 A",,,,3.0
+srf1280_470m,SRF1280-470M,C3273529,Device:L_Coupled_1324,upsu:L_Bourns_SRF1280,"Dual-winding inductor for a SEPIC, 47 uH 20% and 0.18 Ohm at most each, windings 1-3 and 2-4",,,,8.0
+tps70933,TPS70933DBVR,C89347,upsu:TPS70933,Package_TO_SOT_SMD:SOT-23-5,"3.3 V low-dropout regulator, 30 V in, 150 mA; EN must stay below 6.5 V",32,,,1.45
+r1k_0603,0603WAF1001T5E,C21190,Device:R,Resistor_SMD:R_0603_1608Metric,"1 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
+r3k_0603,0603WAF3001T5E,C4211,Device:R,Resistor_SMD:R_0603_1608Metric,"3 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
+r4k7_0603,0603WAF4701T5E,C23162,Device:R,Resistor_SMD:R_0603_1608Metric,"4.7 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
+r22k_0603,0603WAF2202T5E,C31850,Device:R,Resistor_SMD:R_0603_1608Metric,"22 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
+r24k_0603,0603WAF2402T5E,C23352,Device:R,Resistor_SMD:R_0603_1608Metric,"24 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
+r27k_0603,0603WAF2702T5E,C22967,Device:R,Resistor_SMD:R_0603_1608Metric,"27 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
+r39k_0603,0603WAF3902T5E,C23153,Device:R,Resistor_SMD:R_0603_1608Metric,"39 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
+r100k_0603,0603WAF1003T5E,C25803,Device:R,Resistor_SMD:R_0603_1608Metric,"100 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
+c10n_0603,0603B103K500NT,C57112,Device:C,Capacitor_SMD:C_0603_1608Metric,10 nF 10% 50 V X7R 0603,50,,,0.9
+c47n_0603,CL10B473KB8NNNC,C1622,Device:C,Capacitor_SMD:C_0603_1608Metric,47 nF 10% 50 V X7R 0603,50,,,0.9
+c100n_0603,CC0603KRX7R9BB104,C14663,Device:C,Capacitor_SMD:C_0603_1608Metric,100 nF 10% 50 V X7R 0603,50,,,0.9
+c470n_0603,CL10B474KA8NNNC,C1623,Device:C,Capacitor_SMD:C_0603_1608Metric,470 nF 10% 25 V X7R 0603,25,,,0.9
+c1u_0603,CL10A105KB8NNNC,C15849,Device:C,Capacitor_SMD:C_0603_1608Metric,1 uF 10% 50 V X5R 0603,50,,,0.9
+c4u7_0805,CL21A475KAQNNNE,C1779,Device:C,Capacitor_SMD:C_0805_2012Metric,4.7 uF 10% 25 V X5R 0805,25,,,1.35
+c4u7_1206,1206B475K500NT,C29823,Device:C,Capacitor_SMD:C_1206_3216Metric,4.7 uF 10% 50 V X7R 1206,50,,,1.8
+c10u_1206,CL31A106KBHNNNE,C13585,Device:C,Capacitor_SMD:C_1206_3216Metric,10 uF 10% 50 V X5R 1206,50,,,1.8

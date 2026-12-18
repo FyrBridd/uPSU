@@ -207,7 +207,9 @@ class Sheet:
                         for xy in (p[1:] if p[0] == "pts" else [p]):
                             for sx, sy in ((-1, -1), (1, 1)) if p[0] == "center" else ((0, 0),):
                                 points.append(_turn(float(xy[1]) + sx * radius, float(xy[2]) + sy * radius, rot, mirror))
-        fields = self._fields(points, [(px - x, py - y) for _, _, (px, py) in pins])
+        fields = self._fields(points, [(px - x, py - y) for _, _, (px, py) in pins], 1.27 * max(len(ref), len(value)))
+        if ref.startswith("#"):     # power symbols and flags: KiCad numbers them, nobody reads the number
+            fields["Value"] = fields.pop("Reference")
         row = _parts(PARTS)[part] if part else {}
         props = {p[1]: p[2] for p in symbol if _is(p, "property")}
         values = {"Reference": ref, "Value": value, "Footprint": row.get("footprint", props.get("Footprint", "")),
@@ -233,8 +235,8 @@ class Sheet:
         return Placed(ref, pins)
 
     @staticmethod
-    def _fields(points, pins) -> dict:
-        """Offsets of reference and value: beside the body, on a side without pins."""
+    def _fields(points, pins, width: float) -> dict:
+        """Offsets of reference and value: beside the body, on a side without pins. width: of the longer text."""
         if not points:
             points = pins or [(0, 0)]
         left, right = min(p[0] for p in points), max(p[0] for p in points)
@@ -247,8 +249,14 @@ class Sheet:
             spots = (cx, top - 3.81), (cx, top - 1.27), ""
         elif free(lambda px, py: px < left):
             spots = (left - 1.27, cy - 1.27), (left - 1.27, cy + 1.27), "right"
-        else:
+        elif free(lambda px, py: py > bottom):
             spots = (cx, bottom + 1.27), (cx, bottom + 3.81), ""
+        elif free(lambda px, py: py < top and px < left + width + 1.27):
+            # pins on every side: inside the top left corner, if the top pins leave room
+            spots = (left, top - 3.81), (left, top - 1.27), "left"
+        else:
+            # or outside the top right corner, above the pins on the right
+            spots = (right + 1.27, top - 3.81), (right + 1.27, top - 1.27), "left"
         return {key: (spot, spots[2]) for key, spot in zip(("Reference", "Value"), spots[:2])}
 
     def wire(self, *points):
@@ -279,10 +287,13 @@ class Sheet:
         (at,) = _on_grid(at)
         self._add(("port", net, at), ["hierarchical_label", Q(net), ["shape", shape], ["at", *at, rot], _effects(_justify(rot)), ["uuid", None]])
 
-    def power(self, net: str, at):
-        """A global label. Only the input side's supplies are global."""
+    def power(self, net: str, at, rot: int = 0):
+        """A global label. Only the input side's supplies are global. It points right; rot 180 points it left."""
+        if rot % 90:
+            raise ValueError("rot must be a multiple of 90")
         (at,) = _on_grid(at)
-        self._add(("power", net, at), ["global_label", Q(net), ["shape", "passive"], ["at", *at, 0], _effects("left"), ["uuid", None]])
+        self._add(("power", net, at), ["global_label", Q(net), ["shape", "passive"], ["at", *at, rot % 360],
+                                       _effects(_justify(rot % 360)), ["uuid", None]])
 
     def child(self, file: str, at, size, ports: list[str]) -> dict[str, tuple[float, float]]:
         """A sheet symbol for the sheet in file, with its ports down the left edge. Returns where each port's wire ends."""
