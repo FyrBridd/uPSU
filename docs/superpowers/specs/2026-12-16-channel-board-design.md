@@ -148,11 +148,11 @@ None of these needs firmware.
 
 | Function | Choice |
 |---|---|
-| Drive | 850 kHz Schmitt-trigger oscillator and a flip-flop give 425 kHz at exactly 50%. A UCC27524A drives T2 as a full bridge from 10 V |
+| Drive | An LTC6900 oscillator set by one resistor runs at 833 kHz (794–874 kHz at worst). A flip-flop halves it to 417 kHz at exactly 50%. A UCC27524A drives T2 as a full bridge from 10 V, through a 4.7 µF capacitor that blocks DC |
 | T2 | Würth 760301105, fitted by hand |
-| Raw rails | About ±9.3 V |
+| Raw rails | About ±9.3 V (7.9–10.1 V simulated) from one secondary. A diode bridge makes +9.3 V. A charge pump on each end of the winding makes −9.3 V |
 | On/off | The primary controller can stop the driver. With no controller fitted it runs |
-| ±5 V | LT3032-5. The adjustable LT3032 fits the same pads, with two resistor pairs |
+| ±5 V | LT3032-5. The adjustable LT3032 fits the same pads, with two resistor pairs that are drawn but not fitted |
 | 3.3 V | TPS560430X switching regulator from +9.3 V |
 
 Switching housekeeping off and on resets the channel controller, which gives a way out if it hangs. With BOOT0 held high during this, it starts ST's loader reliably. Off, the channel draws less than the spec's 0.1 W.
@@ -404,5 +404,7 @@ T2 and the cores come from DigiKey, Mouser or Farnell.
 | The suppressor is 30 V (SMCJ30CA) instead of 33 V | A 33 V part breaks down at up to 40.6 V, which was above the INA226's 40 V before any current flowed. The 30 V part holds 42.4 V at 15 A, below the 50 V capacitors | `tests/test_hw_input.py`: `test_suppressor_stands_off_the_highest_input`, `test_suppressor_clamp_at_a_credible_surge_stays_inside_every_rating` |
 | A 100 mΩ resistor (R101) is in series with the 100 µF capacitor | Bench leads switched onto the input's capacitors rang them to nearly twice the supply. Before R101, 29.4 V through 1.5 µH, 20 mΩ leads put 47.1 V on the monitor's pins. With R101, the worst over 0.5–5 µH leads is 40.9 V, on VIN | `tests/test_hw_input_surge.py`; its heat in `tests/test_hw_input.py`: `test_damping_resistor_runs_below_60_percent_of_its_rating`; the flyback with it in `tests/test_power_stage.py` |
 | The input monitor is an INA237 instead of an INA226 | With 5 µH, 20 mΩ leads its pins reach 40.7 V, above the INA226's 40 V. The INA237 has the same pins and takes 85 V. Its registers differ, so the firmware must use the INA237's | `tests/test_hw_input.py`: `test_monitor_measures_after_fuse_and_mosfet`; `tests/test_hw_input_surge.py` |
-| T2 uses two of its three windings: 1–6 as the primary and 3–4 as the secondary. 2–5 is left unconnected | Pads of neighbouring windings are only 0.78 mm apart, below the 1.5 mm across the barrier. Leaving 2–5 empty gives 2.63 mm | Decided in the parts library. It is drawn and tested with the housekeeping sheet |
+| T2 uses two of its three windings: 1–6 as the primary and 3–4 as the secondary. 2–5 is left unconnected | Pads of neighbouring windings are only 0.78 mm apart, below the 1.5 mm across the barrier. Leaving 2–5 empty gives 2.63 mm | `tests/test_hw_housekeeping.py`: `test_t2_windings`, `test_only_t2_crosses_the_barrier` |
+| One secondary makes both raw rails: a diode bridge gives +9.3 V and a charge pump on each end of the winding gives −9.3 V | With 2–5 unused there is no centre tap. A pump on only one end would put DC through the winding. With one on each end the mean winding current stays within 11 µA | `tests/test_hw_housekeeping.py`: `test_secondary_is_a_bridge_with_a_pump_on_each_end`; `tests/test_hw_housekeeping_rails.py` |
+| The oscillator is an LTC6900, set by one resistor, instead of a Schmitt-trigger RC oscillator | The SN74LVC1G14's thresholds at 3.3 V vary so much that an RC oscillator's frequency spreads ±24% before the R and C tolerances, against ±10% allowed. The LTC6900 with a 1% resistor gives 794–874 kHz at worst | `tests/test_hw_housekeeping.py`: `test_oscillator_is_850_khz_within_10_percent` |
 | The Nucleo needs four changes by hand before it is fitted: remove HW1, close SB8 and SB11, and open SB4 | The primary needs 18 signal pins, and the Nucleo-32 header has only 14 free as delivered. `hardware/channel/pins.md` lists the changes | `tests/test_hw_pins.py`: `test_primary_pins_on_free_nucleo_header_pins` |

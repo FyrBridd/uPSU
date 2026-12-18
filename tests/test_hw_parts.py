@@ -149,6 +149,7 @@ KICAD_NAMES = {
     ("Comparator:LM339", "14"): ("3OUT", ""),
     ("Device:C_Polarized", "1"): ("+", ""),
     ("Device:C_Polarized", "2"): ("-", ""),
+    ("74xGxx:74AUC1G74", "1"): ("CLK", "C"),
 }
 
 

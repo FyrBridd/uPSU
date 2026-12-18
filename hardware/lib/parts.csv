@@ -42,13 +42,23 @@ erj8bw_10m,ERJ-8BWFR010V,C2076185,Device:R,Resistor_SMD:R_1206_3216Metric,"10 mO
 spm6530t_r47,SPM6530T-R47M170,C136247,Device:L,upsu:L_TDK_SPM6530,"0.47 uH 20% power inductor, 3.63 mOhm at most, 20.5 A",,,,3.0
 srf1280_470m,SRF1280-470M,C3273529,Device:L_Coupled_1324,upsu:L_Bourns_SRF1280,"Dual-winding inductor for a SEPIC, 47 uH 20% and 0.18 Ohm at most each, windings 1-3 and 2-4",,,,8.0
 tps70933,TPS70933DBVR,C89347,upsu:TPS70933,Package_TO_SOT_SMD:SOT-23-5,"3.3 V low-dropout regulator, 30 V in, 150 mA; EN must stay below 6.5 V",32,,,1.45
+ltc6900,LTC6900IS5#TRPBF,C689588,upsu:LTC6900,Package_TO_SOT_SMD:TSOT-23-5,"Resistor-set oscillator, 2.7-5.5 V, 2.5% from -40 to 85 °C",6,,"C117330 LTC6900CS5#TRPBF, the C grade, tested from 0 to 70 °C only",1.0
+sn74lvc1g74,SN74LVC1G74DCUR,C70285,74xGxx:74AUC1G74,Package_SO:VSSOP-8_2.3x2mm_P0.5mm,"D flip-flop with preset and clear, 1.65-5.5 V",6.5,,,0.9
+mmbt3904,MMBT3904LT1G,C81464,Transistor_BJT:MMBT3904,Package_TO_SOT_SMD:SOT-23,"NPN transistor, 40 V, 200 mA",40,,,1.11
+fnr4030s120,FNR4030S120MT,C167880,Device:L,Inductor_SMD:L_Changjiang_FNR4030S,"12 uH 20% power inductor, 4 x 4 mm, 0.175 Ohm at most, Isat 1.70 A, Irms 1.30 A",,,,3.0
 r1k_0603,0603WAF1001T5E,C21190,Device:R,Resistor_SMD:R_0603_1608Metric,"1 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
 r3k_0603,0603WAF3001T5E,C4211,Device:R,Resistor_SMD:R_0603_1608Metric,"3 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
 r4k7_0603,0603WAF4701T5E,C23162,Device:R,Resistor_SMD:R_0603_1608Metric,"4.7 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
+r10k_0603,0603WAF1002T5E,C25804,Device:R,Resistor_SMD:R_0603_1608Metric,"10 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
+r15k_01_0603,RT0603BRD0715KL,C326733,Device:R,Resistor_SMD:R_0603_1608Metric,"15 kOhm 0.1% 0603 thin film, 25 ppm/K, 100 mW",75,,,0.55
+r22k1_01_0603,RT0603BRD0722K1L,C723484,Device:R,Resistor_SMD:R_0603_1608Metric,"22.1 kOhm 0.1% 0603 thin film, 25 ppm/K, 100 mW",75,,,0.55
 r24k_0603,0603WAF2402T5E,C23352,Device:R,Resistor_SMD:R_0603_1608Metric,"24 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
 r27k_0603,0603WAF2702T5E,C22967,Device:R,Resistor_SMD:R_0603_1608Metric,"27 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
 r39k_0603,0603WAF3902T5E,C23153,Device:R,Resistor_SMD:R_0603_1608Metric,"39 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
+r46k4_01_0603,RT0603BRD0746K4L,C861420,Device:R,Resistor_SMD:R_0603_1608Metric,"46.4 kOhm 0.1% 0603 thin film, 25 ppm/K, 100 mW",75,,,0.55
+r51k1_01_0603,RT0603BRD0751K1L,C861457,Device:R,Resistor_SMD:R_0603_1608Metric,"51.1 kOhm 0.1% 0603 thin film, 25 ppm/K, 100 mW",75,,,0.55
 r100k_0603,0603WAF1003T5E,C25803,Device:R,Resistor_SMD:R_0603_1608Metric,"100 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
+c1n_0603,CL10B102KB8NNNC,C1588,Device:C,Capacitor_SMD:C_0603_1608Metric,1 nF 10% 50 V X7R 0603,50,,,0.9
 c10n_0603,0603B103K500NT,C57112,Device:C,Capacitor_SMD:C_0603_1608Metric,10 nF 10% 50 V X7R 0603,50,,,0.9
 c47n_0603,CL10B473KB8NNNC,C1622,Device:C,Capacitor_SMD:C_0603_1608Metric,47 nF 10% 50 V X7R 0603,50,,,0.9
 c100n_0603,CC0603KRX7R9BB104,C14663,Device:C,Capacitor_SMD:C_0603_1608Metric,100 nF 10% 50 V X7R 0603,50,,,0.9
@@ -59,3 +69,4 @@ c1u_0603,CL10A105KB8NNNC,C15849,Device:C,Capacitor_SMD:C_0603_1608Metric,1 uF 10
 c4u7_0805,CL21A475KAQNNNE,C1779,Device:C,Capacitor_SMD:C_0805_2012Metric,4.7 uF 10% 25 V X5R 0805,25,,,1.35
 c4u7_1206,1206B475K500NT,C29823,Device:C,Capacitor_SMD:C_1206_3216Metric,4.7 uF 10% 50 V X7R 1206,50,,,1.8
 c10u_1206,CL31A106KBHNNNE,C13585,Device:C,Capacitor_SMD:C_1206_3216Metric,10 uF 10% 50 V X5R 1206,50,,,1.8
+c22u_0805,CL21A226MAQNNNE,C45783,Device:C,Capacitor_SMD:C_0805_2012Metric,22 uF 20% 25 V X5R 0805,25,,,1.35
