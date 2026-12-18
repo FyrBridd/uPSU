@@ -159,6 +159,20 @@ def test_saved_file_is_current_and_repeatable(drawn, tmp_path):
     assert again.read_text() == first.read_text()
 
 
+def test_a_part_with_several_units_saves_the_same_each_time(tmp_path):
+    """KiCad lists every pin of the symbol under each placed unit. Those of the other units need their uuids too,
+    or KiCad makes random ones and every save differs."""
+    def draw(folder):
+        folder.mkdir()
+        s = sheet.Sheet("Units")
+        for unit in (1, 2, 3):
+            s.part("74xGxx:74LVC2G17", "U1", "74LVC2G17", (50.8 * unit, 50.8), unit=unit)
+        s.save(folder / "units.kicad_sch")
+        return (folder / "units.kicad_sch").read_text()
+
+    assert draw(tmp_path / "a") == draw(tmp_path / "b")
+
+
 def test_pins_are_where_kicad_puts_them(tmp_path):
     """Every pin of every unit, turned and mirrored every way, joins the label drawn at its position."""
     s = sheet.Sheet("Pins")

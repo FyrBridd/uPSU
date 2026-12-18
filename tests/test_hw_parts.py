@@ -150,6 +150,13 @@ KICAD_NAMES = {
     ("Device:C_Polarized", "1"): ("+", ""),
     ("Device:C_Polarized", "2"): ("-", ""),
     ("74xGxx:74AUC1G74", "1"): ("CLK", "C"),
+    ("74xGxx:74LVC1G04", "2"): ("A", ""),
+    ("74xGxx:74LVC1G04", "4"): ("Y", ""),
+    ("74xGxx:74LVC2G17", "1"): ("1A", ""),
+    ("74xGxx:74LVC2G17", "3"): ("2A", ""),
+    ("74xGxx:74LVC2G17", "4"): ("2Y", ""),
+    ("74xGxx:74LVC2G17", "6"): ("1Y", ""),
+    ("Power_Supervisor:LM809", "3"): ("VDD", "VCC"),
 }
 
 

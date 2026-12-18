@@ -229,7 +229,12 @@ class Sheet:
             if backwards:
                 justify = {"left": "right", "right": "left"}.get(justify, justify)
             node.append(["property", Q(key), Q(text), ["at", round(x + dx, 4), round(y + dy, 4), angle], _effects(justify, hide=key not in fields)])
-        node += [["pin", Q(number), ["uuid", (ref, unit, "pin", number)]] for number, _, _ in pins]
+        # KiCad lists every pin of the symbol under each unit; those of other units would otherwise get random uuids
+        numbers = [number for number, _, _ in pins]
+        for u in range(1, max(units, 1) + 1):
+            numbers += [str(_get(p, "number")[1]) for group in _units(symbol, u) for p in group[2:]
+                        if _is(p, "pin") and str(_get(p, "number")[1]) not in numbers]
+        node += [["pin", Q(number), ["uuid", (ref, unit, "pin", number)]] for number in numbers]
         node.append(["instances", ["project", Q(""), ["path", None, ["reference", Q(ref)], ["unit", unit]]]])
         self._add(("symbol", ref, unit), node)
         return Placed(ref, pins)
