@@ -49,6 +49,7 @@ meas tran isec_rms rms isec from=14.9m to=15m
 meas tran isec_pk max isec from=14.9m to=15m
 meas tran ipoly_rms rms ipoly from=14.9m to=15m
 meas tran icer_rms rms icer from=14.9m to=15m
+meas tran icin1_rms rms i(v.xpow.vcin1) from=14.9m to=15m
 meas tran isn_rms rms isn from=14.9m to=15m
 meas tran p_clamp avg pcl from=14.9m to=15m
 quit

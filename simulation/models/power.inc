@@ -7,9 +7,12 @@
 * inductance. vsw: secondary winding voltage, to com;
 * it equals 1.667 x VIN while the primary switch is on.
 .subckt power vin gndp mid com gate sr bleed ipri vsw vin0=20 mid0=0 cmid=300u rsh=10m lsh=1n
-* input capacitors
+* input capacitors. Cin1 and Rin1: C101 on the input sheet, 100 uF hybrid with at most 28 mOhm ESR, in
+* series with R101, 100 mOhm, which damps the bench leads. Vcin1 reads the current in that branch.
+* Cin2: the ceramics on VIN, 15 uF left at 29.4 V.
 Cin1 vin ci 100u ic={vin0}
-Rin1 ci gndp 30m
+Rin1 ci cr 128m
+Vcin1 cr gndp 0
 Cin2 vin gndp 15u ic={vin0}
 * primary
 Vpri vin p1 0

@@ -277,6 +277,20 @@ def test_mosfet_gate_drive_at_4v5(nl):
         assert PUMP_MIN >= FET_VGS_RATED
 
 
+# The flyback's ripple in C101's branch at full load. Worst input is 20 V at 1.5 A (tests/test_power_stage.py, open
+# loop): the primary's current is 3.76 A RMS on 2.63 A mean, so its ripple is sqrt(3.76² - 2.63²) = 2.68 A RMS. All of
+# it is taken through R101, an upper bound: simulated, the branch carries 0.44 A (power.inc, fed straight from the
+# source) or 0.96 A (fed through L101).
+FLYBACK_RIPPLE_RMS = 2.68
+
+
+def test_damping_resistor_runs_below_60_percent_of_its_rating(nl):
+    bulk = nl.one("EEHZA1H101P")
+    damping = one(nl.between(other(nl, bulk, "VIN"), "GNDP"), "R")
+    assert PARTS[damping.mpn]["max_w"], f"{damping.ref}: no power rating in parts.csv"
+    assert FLYBACK_RIPPLE_RMS ** 2 * span(damping)[1] <= 0.6 * float(PARTS[damping.mpn]["max_w"])
+
+
 def test_input_path_loses_at_most_0w35(nl):
     assert I_BOARD ** 2 * path_resistance(nl) + I_BOARD * fet_drop(nl, I_BOARD) <= 0.35
 
