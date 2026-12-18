@@ -80,11 +80,11 @@ T2 is the housekeeping transformer. GNDP is the input ground and COM is the chan
 
 | Function | Choice |
 |---|---|
-| Protection | 4 mm sockets, 5 A replaceable fuse, P-channel MOSFET against reversed leads, 33 V suppressor |
-| Input capacitors | 100 µF hybrid (EEHZA1H101P) and 10 µF 50 V ceramics, to leave 15 µF at 29.4 V |
-| Measurement | INA226 and a 10 mΩ resistor, read by the primary controller |
+| Protection | 4 mm sockets, 5 A replaceable fuse, an ideal diode against reversed leads (LM74700-Q1 controller and NTMFS5C628NL N-channel MOSFET), 30 V suppressor (SMCJ30CA) |
+| Input capacitors | 100 µF hybrid (EEHZA1H101P) with a 100 mΩ damping resistor in series (RLP25FEER100), and 10 µF 50 V ceramics, to leave 15 µF at 29.4 V |
+| Measurement | INA237 and a 10 mΩ resistor, read by the primary controller |
 | 10 V rail | LM51581 as a SEPIC converter, from 4.5–29.4 V. Its 83 V switch is needed: the voltage across it is input plus output |
-| 3.3 V rail, input side | Small linear regulator from 10 V, for the trip logic. It does not depend on the primary controller being fitted |
+| 3.3 V rail, input side | TPS70933 linear regulator from 10 V, for the trip logic. It does not depend on the primary controller being fitted |
 
 ### 4.2 Getting the gate signal across
 
@@ -395,3 +395,14 @@ T2 and the cores come from DigiKey, Mouser or Farnell.
 | 7, 8.1 | T1 and the channel board are one step. The separate pulse fixture is dropped |
 | 9.1 | Parts go on both sides, using JLCPCB's standard service |
 | 10, 11 | T1's layout is no longer open, and its risk row is updated |
+
+## 12. Changes made while drawing the schematic
+
+| Change | Why | Tested in |
+|---|---|---|
+| Reverse protection is an ideal diode, an LM74700-Q1 driving an N-channel MOSFET, instead of a P-channel MOSFET | At 4.5 V in, a P-channel MOSFET's gate gets at most 4.5 V. No P-channel part of 40 V or more in stock gives its on-resistance at 4 V or less, and the path may lose only 0.35 W at 2.6 A. The LM74700's pump drives the gate at least 8 V above its source from 3.2 V | `tests/test_hw_input.py`: `test_mosfet_gate_drive_at_4v5`, `test_ideal_diode_wiring_rating_and_gate_clamp`, `test_input_path_loses_at_most_0w35` |
+| The suppressor is 30 V (SMCJ30CA) instead of 33 V | A 33 V part breaks down at up to 40.6 V, which was above the INA226's 40 V before any current flowed. The 30 V part holds 42.4 V at 15 A, below the 50 V capacitors | `tests/test_hw_input.py`: `test_suppressor_stands_off_the_highest_input`, `test_suppressor_clamp_at_a_credible_surge_stays_inside_every_rating` |
+| A 100 mΩ resistor (R101) is in series with the 100 µF capacitor | Bench leads switched onto the input's capacitors rang them to nearly twice the supply. Before R101, 29.4 V through 1.5 µH, 20 mΩ leads put 47.1 V on the monitor's pins. With R101, the worst over 0.5–5 µH leads is 40.9 V, on VIN | `tests/test_hw_input_surge.py`; its heat in `tests/test_hw_input.py`: `test_damping_resistor_runs_below_60_percent_of_its_rating`; the flyback with it in `tests/test_power_stage.py` |
+| The input monitor is an INA237 instead of an INA226 | With 5 µH, 20 mΩ leads its pins reach 40.7 V, above the INA226's 40 V. The INA237 has the same pins and takes 85 V. Its registers differ, so the firmware must use the INA237's | `tests/test_hw_input.py`: `test_monitor_measures_after_fuse_and_mosfet`; `tests/test_hw_input_surge.py` |
+| T2 uses two of its three windings: 1–6 as the primary and 3–4 as the secondary. 2–5 is left unconnected | Pads of neighbouring windings are only 0.78 mm apart, below the 1.5 mm across the barrier. Leaving 2–5 empty gives 2.63 mm | Decided in the parts library. It is drawn and tested with the housekeeping sheet |
+| The Nucleo needs four changes by hand before it is fitted: remove HW1, close SB8 and SB11, and open SB4 | The primary needs 18 signal pins, and the Nucleo-32 header has only 14 free as delivered. `hardware/channel/pins.md` lists the changes | `tests/test_hw_pins.py`: `test_primary_pins_on_free_nucleo_header_pins` |

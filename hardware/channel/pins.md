@@ -37,7 +37,7 @@ A red and green indicator that mixes amber would need one pin fewer, and SB4 cou
 Every signal whose `safe` is `low` or `high` gets a resistor to that level, on the side that receives it:
 
 - **At most 100 kΩ** where no pull inside a controller opposes the level, which holds for every row but `SDA` and `SCL` (the test checks this against AN2606 and the datasheets). Input leakage is at most 150 nA (DS12288 Rev 6, p. 128), 15 mV across 100 kΩ.
-- **At most 4.7 kΩ** where an internal pull opposes it. Those pulls are 25–55 kΩ (DS12288 p. 128). A 4.7 kΩ pull-down against 25 kΩ to 3.6 V gives 0.57 V, below 0.8 V and 0.3 VDD. A 4.7 kΩ pull-up against 25 kΩ to ground gives 0.84 VDD, 2.53 V at VDD = 3.0 V, above 2.0 V and 0.7 VDD. This applies to the INA226's I²C pull-ups: while the Nucleo's loader runs, PA5 pulls `SDA` down and PA6 pulls `SCL` down through SB2 and SB3.
+- **At most 4.7 kΩ** where an internal pull opposes it. Those pulls are 25–55 kΩ (DS12288 p. 128). A 4.7 kΩ pull-down against 25 kΩ to 3.6 V gives 0.57 V, below 0.8 V and 0.3 VDD. A 4.7 kΩ pull-up against 25 kΩ to ground gives 0.84 VDD, 2.53 V at VDD = 3.0 V, above 2.0 V and 0.7 VDD. This applies to the INA237's I²C pull-ups: while the Nucleo's loader runs, PA5 pulls `SDA` down and PA6 pulls `SCL` down through SB2 and SB3.
 
 ## Pins that take at most 3.6 V
 

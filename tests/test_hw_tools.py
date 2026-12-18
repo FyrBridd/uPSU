@@ -259,6 +259,18 @@ def test_a_part_with_pins_on_every_side_has_its_name_above_a_corner():
         assert not start - 1.27 < ina["VS"][0] < end + 1.27, fields
 
 
+def test_a_part_whose_top_pins_leave_no_room_has_its_name_outside_the_top_right_corner():
+    """Pins on every side, and one on top near the left: the text goes right of the body, above the right pins."""
+    body = [(-5.08, -5.08), (5.08, 5.08)]
+    pins = [(7.62, 0), (-7.62, 0), (0, 7.62), (-2.54, -7.62)]      # right, left, bottom, top near the left
+    width = 1.27 * 8
+    fields = sheet.Sheet._fields(body, pins, width)
+    assert fields == {"Reference": ((5.08 + 1.27, -5.08 - 3.81), "left"),
+                      "Value": ((5.08 + 1.27, -5.08 - 1.27), "left")}
+    for (x, y), _ in fields.values():
+        assert y < -5.08 and x > max(px for px, py in pins if py < -5.08), "above the body, clear of the top pins"
+
+
 @pytest.mark.kicad
 def test_a_power_flag_shows_its_value_only():
     s = sheet.Sheet("Flag")

@@ -4,7 +4,7 @@
 
 ngspice runs a circuit written here from the sheet's netlist: each value is read from the fitted part, and what a
 part does beyond its value comes from its datasheet, with the source given. Everything on the input nodes must stay
-inside its absolute maximum ratings.
+inside its absolute maximum ratings. These runs led to R101, the INA237 and the 30 V suppressor (design section 12).
 
 For the few hundred microseconds simulated, the LM74700 and the LM51581 are both still off: the LM74700 turns its
 MOSFET on only once its pump capacitor has charged past 5.8 V, at least 220 nF x 5.8 V / 600 µA = 2.1 ms (p. 7), and
@@ -18,13 +18,14 @@ import netlist
 import sim
 import spice
 from netlist import kind, si
-from test_hw_input import (CATHODE_ANODE, LM51581_SW_MAX, FLYBACK_CERAMIC_V, PARTS, SHEET, TVS_IPP,
-                           TVS_RS, TVS_VBR, one, other, protection, rated, span)
+from test_hw_input import (CATHODE_ANODE, FLYBACK_CERAMIC_V, I_SURGE, I_SURGE_REVERSED, INA_DIFF, LM51581_SW_MAX, PARTS,
+                           SHEET, TVS_IPP, TVS_RS, TVS_VBR, one, other, protection, rated, span)
 
 pytestmark = pytest.mark.xdist_group("input_surge")
 
-# Bench leads (coordinator's ruling): 1.5 µH and 50 mOhm, and a low-resistance pair of 20 mOhm.
-LEAD_L, LEAD_R = 1.5e-6, (0.050, 0.020)
+# Bench leads (coordinator's rulings): from a short twisted pair, 0.5 µH, to two metres held apart, 3 to 5 µH; each
+# at 50 mOhm and at a low-resistance 20 mOhm.
+LEAD_L, LEAD_R = (0.5e-6, 1.5e-6, 3e-6, 5e-6), (0.050, 0.020)
 # The fuse at its nominal cold resistance, Littelfuse 453 p. 2: the least damping the datasheet supports.
 FUSE_COLD = 0.0125
 # Suppressor: largest breakdown and the slope to its clamp figure (test_hw_input), and about 1 nF, as an SMC part of
@@ -75,7 +76,7 @@ def capacitor(part, node: str, hybrid: float, ceramic: float, esr_hybrid: float)
             f"R{part.ref} {part.ref}_e {part.ref}_r {CERAMIC_ESR}"]
 
 
-def circuit(nl, volts: float, lead_r: float, hybrid_tol: float) -> str:
+def circuit(nl, volts: float, lead_l: float, lead_r: float, hybrid_tol: float) -> str:
     fet, ideal, source, drain = protection(nl)
     gnd = nl.name("GNDP")
     shunt, filt = nl.one("ERJ-8BWFR010V"), nl.one("SPM6530T-R47M170")
@@ -84,7 +85,7 @@ def circuit(nl, volts: float, lead_r: float, hybrid_tol: float) -> str:
     ceramic = CERAMIC_DERATE if volts > 0 else 1.0
     lines = [MODELS,
              f"Vs src 0 PWL(0 0 1u 0 1.1u {volts})",
-             f"Rlead src a1 {lead_r}", f"Llead a1 plus {LEAD_L}",
+             f"Rlead src a1 {lead_r}", f"Llead a1 plus {lead_l}",
              f"Rfuse plus anode {FUSE_COLD}",
              f"C{c_in.ref} anode 0 {span(c_in)[0]}",
              f"Ctvs anode 0 {TVS_C}", "Vtvs anode tvs 0",
@@ -158,13 +159,14 @@ meas tran damp_e integ pdamp
 """
 
 
-def run(volts: float, lead_r: float, hybrid_tol: float = -HYBRID_TOL):
+def run(volts: float, lead_l: float, lead_r: float, hybrid_tol: float = -HYBRID_TOL):
     nl = netlist.read(SHEET)
     damping = [r for _, r in legs(nl, "VIN") if r is not None]
     assert len(damping) == 1, "C101 is damped by a resistor in series with it"
     measures = (MEASURES.replace("@rshunt@", str(span(nl.one("ERJ-8BWFR010V"))[0]))
                 .replace("@rdamp@", str(span(damping[0])[0])))
-    result = sim.run("drawn", None, {"lib": spice.MODELS, "subckt": "", "circuit": circuit(nl, volts, lead_r, hybrid_tol),
+    drawn = circuit(nl, volts, lead_l, lead_r, hybrid_tol)
+    result = sim.run("drawn", None, {"lib": spice.MODELS, "subckt": "", "circuit": drawn,
                                      "step": "10n", "stop": f"{STOP} 0 20n", "measures": measures})
     m = result.meas
     print({k: round(v, 3) for k, v in m.items()})
@@ -189,13 +191,18 @@ def inside_every_rating(m, nl):
     assert max(-m["vds_min"], m["vds_max"]) <= float(PARTS[fet.mpn]["max_v"])
     assert CATHODE_ANODE[0] <= m["vds_min"] and m["vds_max"] <= CATHODE_ANODE[1]
     assert max(-m["tvs_i_min"], m["tvs_i_max"]) <= TVS_IPP
+    # the monitor's inputs never see more than ±40 V across them
+    assert m["shunt_i_max"] * span(nl.one("ERJ-8BWFR010V"))[1] <= INA_DIFF
 
 
 @pytest.mark.parametrize("hybrid_tol", (-HYBRID_TOL, HYBRID_TOL))
 @pytest.mark.parametrize("lead_r", LEAD_R)
-def test_switching_29v4_onto_the_sockets_stays_inside_every_rating(lead_r, hybrid_tol):
-    m, nl = run(29.4, lead_r, hybrid_tol)
+@pytest.mark.parametrize("lead_l", LEAD_L)
+def test_switching_29v4_onto_the_sockets_stays_inside_every_rating(lead_l, lead_r, hybrid_tol):
+    m, nl = run(29.4, lead_l, lead_r, hybrid_tol)
     inside_every_rating(m, nl)
+    # the datasheet check in test_hw_input.py takes at least this current through the suppressor
+    assert m["tvs_i_max"] <= I_SURGE
     # VIN's other parts: the flyback's ceramics, the LM51581's SW and the coupling capacitor
     assert m["vin_max"] <= FLYBACK_CERAMIC_V
     assert m["sw_max"] <= LM51581_SW_MAX
@@ -208,7 +215,9 @@ def test_switching_29v4_onto_the_sockets_stays_inside_every_rating(lead_r, hybri
     assert m["rect_max"] <= RECTIFIER_V
 
 
-def test_reversed_leads_leave_the_mosfet_ina226_and_suppressor_inside_their_ratings():
-    m, nl = run(-29.4, LEAD_R[1])
+@pytest.mark.parametrize("lead_l", LEAD_L)
+def test_reversed_leads_leave_the_mosfet_monitor_and_suppressor_inside_their_ratings(lead_l):
+    m, nl = run(-29.4, lead_l, LEAD_R[1])
     assert m["anode_min"] < -29.4, "the leads are reversed"
     inside_every_rating(m, nl)
+    assert -m["tvs_i_min"] <= I_SURGE_REVERSED

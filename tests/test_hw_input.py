@@ -31,38 +31,41 @@ FUSE_RATING = 5.0               # A, design section 4.1
 # Fuse: Littelfuse 453 series, revised 06/15/17, p. 2: 5 A is 0.0125 Ohm, nominal, cold, at 10% of rated current.
 # The datasheet gives no maximum. Assumed: 1.5 times that covers spread, the holder's contacts and heating at 2.6 A.
 FUSE_R = 0.0125 * 1.5
-# Reverse protection is an ideal diode: an N-channel MOSFET driven by an LM74700-Q1 (design section 4.1, changed
-# from a P-channel MOSFET: no P-channel part of 40 V or more in stock gives its on-resistance at 4 V or less).
+# Reverse protection is an ideal diode: an N-channel MOSFET driven by an LM74700-Q1 (design section 12: no P-channel
+# part of 40 V or more in stock gives its on-resistance at 4 V or less).
 # MOSFET: onsemi NTMFS5C628NL/D Rev. 1. p. 1: VDS 60 V, VGS ±20 V. p. 2: RDS(on) at most 3.3 mOhm at VGS = 4.5 V,
 # 25 °C; Ciss 3600 pF. p. 3, Fig. 5: 1.4 times at 100 °C.
 FET_RDS_ON, FET_HOT, FET_VGS_RATED, FET_VGS_MAX, FET_CISS = 3.3e-3, 1.4, 4.5, 20.0, 3600e-12
 # Controller: TI LM74700-Q1, ZHCSHV4G (Chinese edition of SNOSD17G). p. 5: GATE to ANODE 15 V at most; ANODE
-# ±65 V; CATHODE to ANODE -5 to 75 V. p. 6: ANODE power-on at 3.9 V at most; it regulates ANODE to CATHODE to
-# 13-29 mV and drives the gate fully only above that. p. 7: VCAP to ANODE at least 8 V with ANODE at 3.2 V and
-# 30 µA drawn; the pump stops at 13.9 V at most. p. 17: C(VCAP) at least 0.1 µF and 10 times Ciss; at least 22 nF on
-# ANODE and 100 nF on CATHODE.
-VAK_REG_MAX, POR_RISE_MAX, PUMP_ANODE, PUMP_MIN, PUMP_MAX = 0.029, 3.9, 3.2, 8.0, 13.9
+# ±65 V; CATHODE to ANODE -5 to 75 V. p. 6: operating input 4 V at least; ANODE power-on at 3.9 V at most; it
+# regulates ANODE to CATHODE to 13-29 mV and drives the gate fully only above that. p. 7: VCAP to ANODE at least 8 V
+# with ANODE at 3.2 V and 30 µA drawn; the pump stops at 13.9 V at most. p. 17: C(VCAP) at least 0.1 µF and 10 times
+# Ciss; at least 22 nF on ANODE and 100 nF on CATHODE.
+VAK_REG_MAX, ANODE_MIN, POR_RISE_MAX, PUMP_ANODE, PUMP_MIN, PUMP_MAX = 0.029, 4.0, 3.9, 3.2, 8.0, 13.9
 GATE_ANODE_MAX, ANODE_ABS, CATHODE_ANODE = 15.0, 65.0, (-5.0, 75.0)
 C_VCAP_MIN, C_ANODE_MIN, C_CATHODE_MIN = 0.1e-6, 22e-9, 100e-9
 # Suppressor: Brightking SMCJ30CA, revision 21-Jul-14, p. 3: stand-off 30 V with at most 1 µA, breakdown
-# 33.3-36.8 V at 1 mA, at most 48.4 V at 31 A. Changed from 33 V (design section 4.1): at its 40.6 V largest
-# breakdown a 33 V part already passes the INA226's 40 V before any current flows.
+# 33.3-36.8 V at 1 mA, at most 48.4 V at 31 A. Changed from 33 V (design section 12): at its 40.6 V largest
+# breakdown a 33 V part already passed the INA226's 40 V before any current flowed.
 TVS_VR, TVS_IR, TVS_VBR, TVS_VC, TVS_IPP = 30.0, 1e-6, (33.3, 36.8), 48.4, 31.0
 TVS_RS = (TVS_VC - TVS_VBR[1]) / TVS_IPP       # 0.374 Ohm, the slope from largest breakdown to the clamp figure
-# A credible surge through it. Forwards 5 A, the fuse's rating: the supplies this board is meant for are bench
-# supplies and adapters that deliver no more than that, an inductive kick from the leads cannot carry more than the
-# leads carried, and switching 29.4 V on through bench leads puts at most 1.6 A through it
-# (test_hw_input_surge.py), as C101 and R101 take the leads' ringing. Reversed, the MOSFET blocks, nothing but
-# C115 holds ANODE, and the leads ring it towards twice the supply: the simulation puts 6.3 A through the
-# suppressor at 1.5 µH; 10 A covers leads down to about 0.5 µH, (2 x 29.4 - 36.8) / sqrt(0.5 µH / 105 nF).
-I_SURGE, I_SURGE_REVERSED = FUSE_RATING, 10.0
+# A credible surge through it, from the lead sweep in test_hw_input_surge.py (0.5-5 µH, 20 and 50 mOhm, C101
+# at ±20%). Forwards the most is 10.3 A, at 5 µH and 20 mOhm with C101 at -20%. Reversed the MOSFET blocks, nothing
+# but C115 holds ANODE, and the leads ring it towards twice the supply: the most is 10.1 A, at 0.5 µH. Both are
+# taken as 15 A, half as much again.
+I_SURGE, I_SURGE_REVERSED = 15.0, 15.0
 # Input filter: TDK SPM6530T-R47M170, 20230214, p. 1: 3.63 mOhm at most.
 FILTER_DCR = 3.63e-3
 COPPER_HOT = 1 + 0.00393 * 75   # copper from 25 to 100 °C
 # Current resistor: Panasonic ERJ-8BW, 29-Jan-20, p. 2: 10 mOhm has TCR 0 to +200 ppm/K.
 SHUNT_TCR, HOT_RISE = 200e-6, 75
-# INA226, TI SBOS547C p. 5: shunt input ±81.92 mV, bus 0-36 V. p. 4: IN+, IN- and VBUS -0.3 to 40 V at most.
-INA_SHUNT_MAX, INA_BUS_MAX, INA_ABS = 81.92e-3, 36.0, (-0.3, 40.0)
+# Input monitor: TI INA237, ZHCSNF5A (Chinese edition of SBOSA20), May 2022; changed from the INA226, whose 40 V
+# the leads' ringing reached (design section 12). p. 3: IN+, IN- and VBUS -0.3 to 85 V, at most ±40 V across IN+ and
+# IN-, VS at most 6 V. p. 4: VS 2.7-5.5 V. p. 5: shunt ±163.84 mV with ADCRANGE = 0, its default; bus 0-85 V.
+# p. 6: SDA and SCL high from 1.2 V. p. 17: A0 and A1 at GND give address 1000000.
+INA_SHUNT_MAX, INA_BUS_MAX, INA_ABS, INA_DIFF = 163.84e-3, 85.0, (-0.3, 85.0), 40.0
+INA_VS, INA_VIH = (2.7, 5.5), 1.2
+V3V3P = (3.3 * 0.99, 3.3 * 1.01)     # TPS70933 output, ±1% (TI SBVS186G p. 6)
 
 # LM51581, TI SNVSBZ7 (October 2021).
 VREF = (0.99, 1.01)                     # p. 8
@@ -177,15 +180,26 @@ def test_socket_fuse_mosfet_filter_in_order(nl):
     assert other(nl, filt, measured) == nl.name("VIN")
 
 
-def test_suppressor_stands_off_the_highest_input():
-    assert TVS_VR >= VIN_MAX, "at 29.4 V it leaks at most 1 µA, its figure at 30 V"
-    assert TVS_VBR[0] > VIN_MAX
+def suppressor(nl) -> dict:
+    """The fitted suppressor's figures, read from its parts.csv description."""
+    d = PARTS[nl.one("SMCJ").mpn]["description"]
+    vr, ir = re.search(r"([\d.]+) V stand-off \(([\d.]+) uA\)", d).groups()
+    lo, hi = re.search(r"([\d.]+)-([\d.]+) V breakdown", d).groups()
+    vc, ipp = re.search(r"([\d.]+) V at ([\d.]+) A", d).groups()
+    return {"vr": float(vr), "ir": float(ir) * 1e-6, "vbr": (float(lo), float(hi)), "vc": float(vc), "ipp": float(ipp)}
+
+
+def test_suppressor_stands_off_the_highest_input(nl):
+    tvs = suppressor(nl)
+    assert tvs == {"vr": TVS_VR, "ir": TVS_IR, "vbr": TVS_VBR, "vc": TVS_VC, "ipp": TVS_IPP}, "the figures used here"
+    assert tvs["vr"] >= VIN_MAX, "at 29.4 V it leaks at most 1 µA, its figure at 30 V"
+    assert tvs["vbr"][0] > VIN_MAX
 
 
 # Pins of chips on the input nodes, by number, and the range each may see, V (sources above).
-# INA226 8 VBUS, 9 IN-, 10 IN+. LM74700 6 ANODE, 3 EN, 4 CATHODE (to GND at most 60 V, p. 5). LM51581 3 BIAS,
+# INA237 8 VBUS, 9 IN-, 10 IN+. LM74700 6 ANODE, 3 EN, 4 CATHODE (to GND at most 60 V, p. 5). LM51581 3 BIAS,
 # TI SNVSBZ7 p. 6.
-CHIP_PINS = {"INA226": {"8": INA_ABS, "9": INA_ABS, "10": INA_ABS},
+CHIP_PINS = {"INA237": {"8": INA_ABS, "9": INA_ABS, "10": INA_ABS},
              "LM74700": {"6": (-ANODE_ABS, ANODE_ABS), "3": (-ANODE_ABS, ANODE_ABS), "4": (-5.0, 60.0)},
              "LM51581": {"3": (-0.3, 65.0)}}
 LM51581_SW_MAX = 85.0           # V, SW to AGND, DC, p. 6: with the converter off SW sits at VIN through L102
@@ -230,9 +244,10 @@ def rated(nl, nets: set[str]):
 
 
 def test_suppressor_clamp_at_a_credible_surge_stays_inside_every_rating(nl):
-    """Its largest breakdown plus the surge current through the slope to its clamp figure. Forwards, 36.8 + 0.374 x 5
-    = 38.7 V, and the ideal diode is on, so every input node sees it. Reversed, 36.8 + 0.374 x 10 = 40.5 V below
-    GNDP, and the ideal diode is off, so only ANODE's node sees it, and the MOSFET that plus what VIN has left."""
+    """Its largest breakdown plus the surge current through the slope to its clamp figure: 36.8 + 0.374 x 15 = 42.4 V.
+    Forwards the ideal diode is on, so every input node sees it; the 50 V capacitors are then the tightest. Reversed
+    it is below GNDP and the ideal diode is off, so only ANODE's node sees it, and the MOSFET that plus what VIN has
+    left: 3.9 + 42.4 = 46.3 V against 60 V."""
     clamp = TVS_VBR[1] + TVS_RS * I_SURGE
     found, unknown = rated(nl, input_nodes(nl))
     assert unknown == []
@@ -267,20 +282,23 @@ def test_ideal_diode_wiring_rating_and_gate_clamp(nl):
 
 
 def test_mosfet_gate_drive_at_4v5(nl):
-    """With 4.5 V at the sockets, ANODE is below them by the fuse's drop only. The controller is on and its pump
-    gives at least 8 V above ANODE, more than the 4.5 V the MOSFET's on-resistance is given at, at 2.6 A and at
-    the fuse's 5 A. (At ANODE above 3.2 V the pump has at least the headroom it has at 3.2 V.)"""
-    protection(nl)
+    """With 4.5 V at the sockets, ANODE is below them by the fuse's drop only, and stays inside the controller's
+    operating range at 2.6 A and at the fuse's 5 A. Its pump then gives at least 8 V above ANODE, more than the
+    voltage the fitted MOSFET's on-resistance is given at. (At ANODE above 3.2 V the pump has at least the headroom it
+    has at 3.2 V.)"""
+    fet, _, _, _ = protection(nl)
+    rated_at = float(re.search(r"at VGS ([\d.]+) V", PARTS[fet.mpn]["description"])[1])
+    assert rated_at == FET_VGS_RATED, "the figure used for the on-resistance"
     for current in (I_BOARD, FUSE_RATING):
         anode = VIN_MIN - current * FUSE_R
-        assert anode >= max(POR_RISE_MAX, PUMP_ANODE), (current, anode)
-        assert PUMP_MIN >= FET_VGS_RATED
+        assert anode >= max(ANODE_MIN, POR_RISE_MAX, PUMP_ANODE), (current, anode)
+    assert PUMP_MIN >= rated_at
 
 
-# The flyback's ripple in C101's branch at full load. Worst input is 20 V at 1.5 A (tests/test_power_stage.py, open
-# loop): the primary's current is 3.76 A RMS on 2.63 A mean, so its ripple is sqrt(3.76² - 2.63²) = 2.68 A RMS. All of
-# it is taken through R101, an upper bound: simulated, the branch carries 0.44 A (power.inc, fed straight from the
-# source) or 0.96 A (fed through L101).
+# R101 damps the bench leads against C101 (design section 12). The flyback's ripple in C101's branch at full load.
+# Worst input is 20 V at 1.5 A (tests/test_power_stage.py, open loop): the primary's current is 3.76 A RMS on 2.63 A
+# mean, so its ripple is sqrt(3.76² - 2.63²) = 2.68 A RMS. All of it is taken through R101, an upper bound:
+# simulated, the branch carries 0.44 A (power.inc, fed straight from the source) or 0.96 A (fed through L101).
 FLYBACK_RIPPLE_RMS = 2.68
 
 
@@ -295,17 +313,19 @@ def test_input_path_loses_at_most_0w35(nl):
     assert I_BOARD ** 2 * path_resistance(nl) + I_BOARD * fet_drop(nl, I_BOARD) <= 0.35
 
 
-def test_ina226_measures_after_fuse_and_mosfet(nl):
-    ina, shunt = nl.one("INA226"), nl.one("ERJ-8BWFR010V")
+def test_monitor_measures_after_fuse_and_mosfet(nl):
+    ina, shunt = nl.one("INA237"), nl.one("ERJ-8BWFR010V")
     _, _, _, drain = protection(nl)
-    # pins by number, SBOS547C p. 3: 8 VBUS, 9 IN-, 10 IN+ (KiCad names them Vbus, Vin- and Vin+)
+    # pins by number, ZHCSNF5A p. 3: 8 VBUS, 9 IN-, 10 IN+ (KiCad names them Vbus, Vin- and Vin+)
     assert nl.on(ina, "10") == drain
     assert nl.on(ina, "9") == other(nl, shunt, drain)
     assert nl.on(ina, "8") in (nl.on(ina, "9"), nl.on(ina, "10"))
     for pin in ("A0", "A1", "GND"):
         assert nl.on(ina, pin) == nl.name("GNDP")
     assert nl.on(ina, "VS") == nl.name("3V3P")
-    assert any(kind(p) == "C" for p in nl.between("3V3P", "GNDP")), "VS needs its 0.1 µF (SBOS547C p. 1)"
+    assert INA_VS[0] <= V3V3P[0] and V3V3P[1] <= INA_VS[1]
+    assert INA_VIH <= 0.7 * V3V3P[0], "I²C pulled up to 3V3P"
+    assert any(kind(p) == "C" for p in nl.between("3V3P", "GNDP")), "VS needs its 0.1 µF (ZHCSNF5A p. 34)"
     for bus in ("SDA", "SCL"):
         assert nl.on(ina, bus) == nl.name(bus)
         pull = one(nl.between(bus, "3V3P"), "R")

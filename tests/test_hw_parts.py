@@ -121,9 +121,9 @@ def _plain(name: str) -> str:
 # Where KiCad's own symbol names a pin otherwise than the datasheet: (symbol, pin) to (datasheet name, KiCad's name).
 # Each entry is one pin read against the datasheet; anything not listed must match exactly.
 KICAD_NAMES = {
-    ("Sensor_Energy:INA226", "3"): ("Alert", "~{Alert}"),
-    ("Sensor_Energy:INA226", "9"): ("IN-", "Vin-"),
-    ("Sensor_Energy:INA226", "10"): ("IN+", "Vin+"),
+    ("Sensor_Energy:INA237", "3"): ("ALERT", "~{Alert}"),
+    ("Sensor_Energy:INA237", "9"): ("IN-", "Vin-"),
+    ("Sensor_Energy:INA237", "10"): ("IN+", "Vin+"),
     ("MCU_ST_STM32G4:STM32G474CBTx", "3"): ("PC14-OSC32_IN", "PC14"),
     ("MCU_ST_STM32G4:STM32G474CBTx", "4"): ("PC15-OSC32_OUT", "PC15"),
     ("MCU_ST_STM32G4:STM32G474CBTx", "5"): ("PF0-OSC_IN", "PF0"),

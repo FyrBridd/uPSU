@@ -24,7 +24,7 @@ bsp129,BSP129H6327,C79340,upsu:BSP129,upsu:SOT-223_Infineon,"Depletion-mode N-ch
 bcp56,"BCP56,115",C22239,Transistor_BJT:BCP56,upsu:SOT-223_Nexperia,"NPN transistor, 80 V, 1 A; 0.65 W on the standard footprint",80,0.65,,1.8
 smcj20a,SMCJ20A,C224043,Device:D_Zener,upsu:D_SMC_Littelfuse,"TVS diode, 20 V stand-off, 1500 W pulse; 1.5 W by design section 4.3",20,1.5,,2.62
 es1d,ES1D-E3/61T,C82648,Device:D,upsu:D_SMA_Vishay,"Fast rectifier, 200 V, 1 A",200,,,2.29
-ina226,INA226AIDGSR,C49851,Sensor_Energy:INA226,Package_SO:MSOP-10_3x3mm_P0.5mm,"Current and voltage monitor, I2C; supply 6 V, bus and inputs 40 V",6,,,1.1
+ina237,INA237AIDGSR,C2864837,Sensor_Energy:INA237,Package_SO:MSOP-10_3x3mm_P0.5mm,"Current and voltage monitor, I2C, 16 bits; supply 6 V, bus and inputs 85 V; INA226 pinout",6,,,1.1
 tps560430x,TPS560430XDBVR,C524782,upsu:TPS560430X,Package_TO_SOT_SMD:SOT-23-6,"Buck converter, 36 V, 0.6 A, 1.1 MHz, adjustable",38,,,1.45
 fnr5020s1r0,FNR5020S1R0MT,C167920,Device:L,Inductor_SMD:L_Changjiang_FNR5020S,"1 uH power inductor, 5 x 5 mm",,,,2.0
 t1,T1,by hand,upsu:T1,upsu:T1_E32-6-20,"Planar flyback transformer in the board, 6:10 turns, E32/6/20 with PLT32/20/3.2",,,,

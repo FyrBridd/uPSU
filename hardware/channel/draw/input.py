@@ -8,7 +8,7 @@ tests/test_hw_input.py checks every value below against its limit, with all tole
 
 Reverse protection: an ideal diode, LM74700-Q1 (TI ZHCSHV4G, the Chinese edition of SNOSD17G) driving an
 NTMFS5C628NL (onsemi Rev. 1), source to the sockets
-    No P-channel MOSFET of 40 V or more in stock gives its on-resistance at 4 V or less (design section 4.1 changed).
+    No P-channel MOSFET of 40 V or more in stock gives its on-resistance at 4 V or less (design section 12).
     The pump holds the gate 8 V above ANODE at least, from ANODE at 3.2 V (p. 7), and stops at 13.9 V at most,
     inside VGS ±20 V (p. 1) and GATE to ANODE 15 V. On-resistance at most 3.3 mOhm at VGS 4.5 V (p. 2).
     At 4.5 V in and the fuse's 5 A, ANODE is 4.5 - 5 * 18.75m = 4.41 V, above the 3.9 V power-on (p. 6).
@@ -16,22 +16,25 @@ NTMFS5C628NL (onsemi Rev. 1), source to the sockets
     22 nF) and C117 = 4.7 µF on CATHODE (at least 100 nF); C117 also holds the drain when reversed leads pull
     ANODE down through the MOSFET's 4 nF Coss.
 
-Suppressor: SMCJ30CA (Brightking, p. 3)
-    Stand-off 30 V with at most 1 µA, above 29.4 V. Breakdown at most 36.8 V, 48.4 V at 31 A: 0.374 Ohm. At 5 A
-    it holds 38.7 V, inside the INA226's 40 V (SBOS547C p. 4). A 33 V part is up to 40.6 V before any current.
+Suppressor: SMCJ30CA (Brightking, p. 3), changed from 33 V (design section 12)
+    Stand-off 30 V with at most 1 µA, above 29.4 V. Breakdown at most 36.8 V, 48.4 V at 31 A: 0.374 Ohm. At
+    15 A, half as much again as the lead sweep's most, it holds 42.4 V, inside the 50 V capacitors.
 
-Damping: R101 = 100m in series with C101
-    Bench leads (1.5 µH) switched onto VIN's capacitors ring to nearly twice the supply; R101 damps that.
-    tests/test_hw_input_surge.py, 29.4 V switched on, at worst (20 mOhm leads, C101 at -20%): 37.4 V on ANODE,
-    36.6 V on the INA226's pins, 37.2 V on VIN, 1.6 A in the suppressor, 114 A and 32 mJ in R101, a metal plate.
-    Reversed: -39.2 V on ANODE, 39.1 V across the MOSFET, -0.04 V on the INA226's pins, 6.3 A in the suppressor.
+Damping: R101 = 100m in series with C101 (design section 12)
+    Bench leads switched onto VIN's capacitors ring to nearly twice the supply; R101 damps that.
+    tests/test_hw_input_surge.py, 29.4 V switched on through 0.5-5 µH leads of 20 and 50 mOhm, C101 at ±20%.
+    Worst at 5 µH, 20 mOhm, C101 at -20%: 40.6 V on ANODE, 40.7 V on the INA237's pins, 40.9 V on VIN, 10.3 A
+    in the suppressor. Worst in R101 at 0.5 µH: 139 A and 33 mJ, a metal plate.
+    Reversed: -40.6 V on ANODE, 40.5 V across the MOSFET, -0.04 V on the INA237's pins, 10.1 A in the suppressor,
+    all at 0.5 µH.
 
 Input path at 2.6 A, hot and at its largest
     fuse 12.5m * 1.5 = 18.75m (Littelfuse 453, p. 2, nominal; x1.5 assumed); R102 10m * 1.01 * (1 + 200e-6 * 75)
     = 10.25m (ERJ-8BW, p. 2); L101 3.63m * 1.29 = 4.68m (SPM6530, p. 1): 33.7 mOhm. The ideal diode drops
     max(29 mV regulated (p. 6), 2.6 * 3.3m * 1.4 hot (Fig. 5) = 12 mV) = 29 mV.
     2.6^2 * 33.7m + 2.6 * 29m = 0.303 W <= 0.35 W, and 0.117 V lost.
-    INA226 (SBOS547C p. 5): bus 29.4 V <= 36 V; 5 A * 10.25m = 51 mV <= 81.92 mV.
+    INA237 (ZHCSNF5A p. 5), changed from the INA226 (design section 12): bus 29.4 V <= 85 V;
+    5 A * 10.25m = 51 mV <= 163.84 mV. VS from 3V3P, inside 2.7-5.5 V; address 0x40, A0 and A1 at GND (p. 17).
 
 10 V rail: LM51581 (TI SNVSBZ7) as a SEPIC with a 1:1 coupled inductor
     FB: R110 = 27k, R111 = 3k: VOUT = 1.0 * (1 + 27/3) = 10.0 V (eq. 9, p. 24). With VREF 0.99-1.01 (p. 8)
@@ -58,6 +61,8 @@ Input path at 2.6 A, hot and at its largest
     EN must stay below 6.5 V (p. 4): R112 = R113 = 100k gives 10.28 * 1.13 * 101/(99 + 101) = 5.9 V at most
     and 9.72 * 99/(99 + 101) = 4.8 V at least, above 0.9 V (p. 6). Output 4.7 µF X5R, 25 V: 1.5 to 47 µF
     effective is needed (section 8.1.1, p. 15), so DC bias at 3.3 V may take up to 68% (assumed, not checked).
+    No power-good output. Load: at most 50 mA, from 212.1 °C/W (DBV, p. 5) and TJ 125 °C, with 50 °C around it
+    (assumed; the design gives none): (125 - 50) / 212.1 / (10.3 - 3.3 V) = 51 mA.
 """
 import pathlib
 import sys
@@ -98,7 +103,7 @@ def line(y, xs, label=None):
 # ---------------------------------------------------------------------------------------- input and protection
 s.note("Input: sockets, fuse, reverse protection, filter", (15.24, 27.94), size=2)
 RAIL = 45.72
-TAP_HI, TAP_LO = 99.06, 114.3      # the INA226's taps either side of R102
+TAP_HI, TAP_LO = 99.06, 114.3      # the INA237's taps either side of R102
 red = s.part("Connector_Generic:Conn_01x01", "J101", "red", (20.32, RAIL), mirror="y", part="fcr7350r")
 black = s.part("Connector_Generic:Conn_01x01", "J102", "black", (20.32, 66.04), mirror="y", part="fcr7350b")
 fuse = s.part("Device:Fuse", "F101", "5 A fast", (30.48, RAIL), rot=90, part="f0154005")
@@ -149,8 +154,8 @@ s.note("C101 is the bulk capacitor,\nafter the MOSFET; R101 damps\nthe leads' ri
        (116.84, 78.74))
 
 # ---------------------------------------------------------------------------------------- input current
-s.note("Input current: INA226", (15.24, 83.82), size=2)
-ina = s.part("Sensor_Energy:INA226", "U101", "INA226", (63.5, 119.38), mirror="y", part="ina226")
+s.note("Input current: INA237", (15.24, 83.82), size=2)
+ina = s.part("Sensor_Energy:INA237", "U101", "INA237", (63.5, 119.38), mirror="y", part="ina237")
 c_vs = s.part("Device:C", "C102", "100n", (68.58, 96.52), part="c100n_0603")
 r_sda = s.part("Device:R", "R103", "4k7", (43.18, 115.57), part="r4k7_0603")
 r_scl = s.part("Device:R", "R104", "4k7", (25.4, 118.11), part="r4k7_0603")
@@ -177,7 +182,7 @@ for r in (r_sda, r_scl):
     s.power("3V3P", (r["1"][0], 106.68), rot=90)
 
 # ---------------------------------------------------------------------------------------- 10 V rail
-s.note("10 V rail: LM51581 as a SEPIC, 4.5-29.4 V in, 0.3 A out", (142.24, 27.94), size=2)
+s.note("10 V rail: LM51581 as a SEPIC, 4.5-29.4 V in, 0.3 A out", (162.56, 27.94), size=2)
 BUS = 50.8
 u = s.part("upsu:LM51581", "U102", "LM51581", (279.4, 121.92), part="lm51581")
 lc = s.part("Device:L_Coupled_1324", "L102", "47u", (311.15, 48.26), mirror="x", part="srf1280_470m")
@@ -199,8 +204,8 @@ r_comp = s.part("Device:R", "R109", "1k", (238.76, 128.27), part="r1k_0603")
 c_comp = s.part("Device:C", "C108", "470n", (238.76, 135.89), part="c470n_0603")
 c_hf = s.part("Device:C", "C109", "10n", (248.92, 128.27), part="c10n_0603")
 
-s.power("VIN", (154.94, BUS), rot=180)
-line(BUS, [154.94, 175.26, 279.4, 298.45, lc["1"][0]])
+s.power("VIN", (165.1, BUS), rot=180)
+line(BUS, [165.1, 175.26, 279.4, 298.45, lc["1"][0]])
 path((175.26, BUS), r_on["1"])
 path((279.4, BUS), (279.4, 88.9), u["BIAS"], dots=[(279.4, 88.9)])
 path((279.4, 88.9), c_bias["1"])
@@ -240,7 +245,7 @@ gnd((165.1, GROUND), rot=180)
 s.note("MODE at 0 V: no hiccup, no spread spectrum.\nUVLO on at 3.7-4.2 V, off at 3.3-3.9 V.", (190.5, 152.4))
 
 # ---------------------------------------------------------------------------------------- 3V3P
-s.note("3.3 V rail, input side: from 10 V alone", (142.24, 170.18), size=2)
+s.note("3.3 V rail, input side: from 10 V alone", (162.56, 170.18), size=2)
 ldo = s.part("upsu:TPS70933", "U103", "TPS70933", (210.82, 190.5), part="tps70933")
 c_ldo_in = s.part("Device:C", "C113", "1u", (175.26, 191.77), part="c1u_0603")
 r_en = s.part("Device:R", "R112", "100k", (185.42, 191.77), part="r100k_0603")
@@ -260,5 +265,7 @@ path(ldo["GND"], (ldo["GND"][0], LDO_GROUND))
 line(LDO_GROUND, [170.18, 175.26, 185.42, ldo["GND"][0], 231.14])
 gnd((170.18, LDO_GROUND), rot=180)
 s.no_connect(ldo["NC"])
+s.note("3V3P has no power-good output. Load it with at most 50 mA. At 50 °C around U103:\n"
+       "(125 - 50 °C) / 212 °C/W / (10.3 - 3.3 V) = 51 mA.", (167.64, 218.44))
 
 s.save(ROOT / "hardware" / "channel" / "input.kicad_sch")

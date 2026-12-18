@@ -1852,7 +1852,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "Sensor_Energy:INA226"
+		(symbol "Sensor_Energy:INA237"
 			(exclude_from_sim no)
 			(in_bom yes)
 			(on_board yes)
@@ -1868,7 +1868,7 @@
 					)
 				)
 			)
-			(property "Value" "INA226"
+			(property "Value" "INA237"
 				(at 3.81 11.43 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1889,7 +1889,7 @@
 					)
 				)
 			)
-			(property "Datasheet" "http://www.ti.com/lit/ds/symlink/ina226.pdf"
+			(property "Datasheet" "https://www.ti.com/lit/ds/symlink/ina237.pdf"
 				(at 8.89 -2.54 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1900,7 +1900,7 @@
 					)
 				)
 			)
-			(property "Description" "High-Side or Low-Side Measurement, Bi-Directional Current and Power Monitor (0-36V) with I2C Compatible Interface, TSSOP-10 (Texas DGS0010A / VSSOP)"
+			(property "Description" "High-Side or Low-Side Measurement, Bi-Directional Current and Power Monitor (0-85V) with I2C, SMBus-, and PMBus-Compatible Interface, TSSOP-10 (Texas DGS0010A / VSSOP)"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1933,7 +1933,7 @@
 					)
 				)
 			)
-			(symbol "INA226_0_1"
+			(symbol "INA237_0_1"
 				(rectangle
 					(start 7.62 10.16)
 					(end -7.62 -10.16)
@@ -1946,7 +1946,7 @@
 					)
 				)
 			)
-			(symbol "INA226_1_1"
+			(symbol "INA237_1_1"
 				(pin input line
 					(at 10.16 7.62 180)
 					(length 2.54)
@@ -3175,28 +3175,6 @@
 			(embedded_fonts no)
 		)
 	)
-	(text "3.3 V rail, input side: from 10 V alone"
-		(exclude_from_sim no)
-		(at 142.24 170.18 0)
-		(effects
-			(font
-				(size 2 2)
-			)
-			(justify left)
-		)
-		(uuid "0d071979-3204-529d-9030-aa4375e8834b")
-	)
-	(text "Input current: INA226"
-		(exclude_from_sim no)
-		(at 15.24 83.82 0)
-		(effects
-			(font
-				(size 2 2)
-			)
-			(justify left)
-		)
-		(uuid "16406b35-a803-5597-9e81-ae9bd290fbf7")
-	)
 	(text "Input: sockets, fuse, reverse protection, filter"
 		(exclude_from_sim no)
 		(at 15.24 27.94 0)
@@ -3230,16 +3208,49 @@
 		)
 		(uuid "902b9075-669b-5c22-b72d-6f7e8de92868")
 	)
-	(text "10 V rail: LM51581 as a SEPIC, 4.5-29.4 V in, 0.3 A out"
+	(text "3V3P has no power-good output. Load it with at most 50 mA. At 50 °C around U103:\n(125 - 50 °C) / 212 °C/W / (10.3 - 3.3 V) = 51 mA."
 		(exclude_from_sim no)
-		(at 142.24 27.94 0)
+		(at 167.64 218.44 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "a30c5c3b-27bd-5de7-85bb-13884f61d974")
+	)
+	(text "Input current: INA237"
+		(exclude_from_sim no)
+		(at 15.24 83.82 0)
 		(effects
 			(font
 				(size 2 2)
 			)
 			(justify left)
 		)
-		(uuid "ad31cd38-9104-559d-ad12-06fdc442b140")
+		(uuid "c9c37f85-6eb7-5762-9852-d2b1a074eb18")
+	)
+	(text "3.3 V rail, input side: from 10 V alone"
+		(exclude_from_sim no)
+		(at 162.56 170.18 0)
+		(effects
+			(font
+				(size 2 2)
+			)
+			(justify left)
+		)
+		(uuid "eadbf504-de2c-5548-ac38-b9dc78bafbf2")
+	)
+	(text "10 V rail: LM51581 as a SEPIC, 4.5-29.4 V in, 0.3 A out"
+		(exclude_from_sim no)
+		(at 162.56 27.94 0)
+		(effects
+			(font
+				(size 2 2)
+			)
+			(justify left)
+		)
+		(uuid "f3c4c3cc-ff5d-56d0-a199-712f6639f0d8")
 	)
 	(junction
 		(at 203.2 142.24)
@@ -4145,6 +4156,16 @@
 	)
 	(wire
 		(pts
+			(xy 165.1 50.8) (xy 175.26 50.8)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "93bb15f0-e8de-599f-b040-186d8afac642")
+	)
+	(wire
+		(pts
 			(xy 137.16 55.88) (xy 137.16 58.42)
 		)
 		(stroke
@@ -4292,16 +4313,6 @@
 			(type default)
 		)
 		(uuid "a501ff8b-0c62-5e05-9b21-264de76a501c")
-	)
-	(wire
-		(pts
-			(xy 154.94 50.8) (xy 175.26 50.8)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "a648eccb-660d-5389-a9fe-4b4fdf5d12ea")
 	)
 	(wire
 		(pts
@@ -4809,6 +4820,28 @@
 			)
 		)
 	)
+	(global_label "VIN"
+		(shape passive)
+		(at 165.1 50.8 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "18bc6bac-883f-527d-93a7-52e636a22f02")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 165.1 50.8 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
 	(global_label "GNDP"
 		(shape passive)
 		(at 88.9 53.34 270)
@@ -5195,28 +5228,6 @@
 		(uuid "b8697507-a0c9-598b-9f17-48fcd77f1286")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 298.45 58.42 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-	)
-	(global_label "VIN"
-		(shape passive)
-		(at 154.94 50.8 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "ccb84378-4710-5fb4-bc63-b57d987f5859")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 154.94 50.8 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5758,7 +5769,7 @@
 		)
 	)
 	(symbol
-		(lib_id "Sensor_Energy:INA226")
+		(lib_id "Sensor_Energy:INA237")
 		(at 63.5 119.38 0)
 		(mirror y)
 		(unit 1)
@@ -5780,7 +5791,7 @@
 				(justify right)
 			)
 		)
-		(property "Value" "INA226"
+		(property "Value" "INA237"
 			(at 72.39 107.95 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5802,7 +5813,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "http://www.ti.com/lit/ds/symlink/ina226.pdf"
+		(property "Datasheet" "https://www.ti.com/lit/ds/symlink/ina237.pdf"
 			(at 63.5 119.38 0)
 			(hide yes)
 			(show_name no)
@@ -5813,7 +5824,7 @@
 				)
 			)
 		)
-		(property "Description" "High-Side or Low-Side Measurement, Bi-Directional Current and Power Monitor (0-36V) with I2C Compatible Interface, TSSOP-10 (Texas DGS0010A / VSSOP)"
+		(property "Description" "High-Side or Low-Side Measurement, Bi-Directional Current and Power Monitor (0-85V) with I2C, SMBus-, and PMBus-Compatible Interface, TSSOP-10 (Texas DGS0010A / VSSOP)"
 			(at 63.5 119.38 0)
 			(hide yes)
 			(show_name no)
@@ -5824,7 +5835,7 @@
 				)
 			)
 		)
-		(property "MPN" "INA226AIDGSR"
+		(property "MPN" "INA237AIDGSR"
 			(at 63.5 119.38 0)
 			(hide yes)
 			(show_name no)
@@ -5835,7 +5846,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C49851"
+		(property "LCSC" "C2864837"
 			(at 63.5 119.38 0)
 			(hide yes)
 			(show_name no)
