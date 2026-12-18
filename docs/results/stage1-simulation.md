@@ -37,9 +37,9 @@ Where a test has several cases, the table shows the worst one. `simulation/repor
 | 30 V to 0.5 V, no load | Highest input, from 20 V | ≤ 20.5 V | 19.95 V | 0.549 V | Pass |
 | Source overload at 5 V | Lowest input | ≥ 4.5 V | 4.91 V | 0.41 V | Pass |
 | Source overload at 5 V | Input current | ≤ 1.5 A | 0.471 A | 1.03 A | Pass |
-| Efficiency, 30 V at 1.5 A | From 20 V, input to MID | ≥ 90 % | 90.24 % | 0.239 % | Pass |
-| Efficiency, 30 V at 1.5 A | From 28 V, input to MID | ≥ 91.5 % | 91.81 % | 0.307 % | Pass |
-| Primary clamp | Heat at full power, worst of 9 V, 20 V and 29.4 V in | ≤ 1.8 W | 1.65 W | 0.151 W | Pass |
+| Efficiency, 30 V at 1.5 A | From 20 V, input to MID | ≥ 90 % | 90.03 % | 0.0293 % | Pass |
+| Efficiency, 30 V at 1.5 A | From 28 V, input to MID | ≥ 91.5 % | 91.67 % | 0.166 % | Pass |
+| Primary clamp | Heat at full power, worst of 9 V, 20 V and 29.4 V in | ≤ 1.8 W | 1.65 W | 0.148 W | Pass |
 | Isolated rails lost | Highest output, MID at 32 V and nothing connected | ≤ 1 V | 0.317 V | 0.683 V | Pass |
 | Wrong voltage | Highest output, 3.3 V set and 4.13 V trip | ≤ 4.63 V | 4.15 V | 0.484 V | Pass |
 | Wrong voltage | Output afterwards | ≤ 0.5 V | -0.0264 V | 0.526 V | Pass |

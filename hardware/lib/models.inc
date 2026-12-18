@@ -37,3 +37,110 @@ Bsnk out gnd I=max(V(p)*(V(out,gnd)-V(st)*V(vcc,gnd))/40,0)
 Cout out gnd 30p
 Roff out gnd 1meg
 .ends
+
+* Gate driver: on when IN+ is high, IN- low and VDD above its turn-on, as the logic above.
+* UCC27517A, TI SLUSBQ0C (August 2015). Page 4: pins 1 VDD, 2 GND, 3 IN+, 4 IN-, 5 OUT. Page 6: VDD on at
+* 3.70-4.65 V and off 0.25 V lower; inputs high above 2.2-2.4 V and low below 1.0-1.2 V (taken here as one
+* threshold, 1.7 V); ROH 5 Ohm typical (it is helped by an NMOS at turn-on), ROL 0.5 Ohm. Page 7: 13 ns typical.
+* Below its turn-on the output is held low (page 12); here it sinks once VDD passes 1 V.
+* Not modelled: the input clamps; the inputs take -6 to 20 V whatever VDD is (page 4).
+.subckt UCC27517A vdd gnd inp inn out von=4.2 vth=1.7 tpd=13n roh=5 rol=0.5
+Rinp inp gnd 200k
+Rinn inn gnd 200k
+Rq vdd gnd 50k
+Bd d 0 V=(V(inp,gnd) > {vth} && V(inn,gnd) < {vth} && V(vdd,gnd) > {von}) ? 1 : 0
+Ad [d] [dd] ucc27517a_in
+Ao [dd] [st] ucc27517a_out
+.model ucc27517a_in adc_bridge(in_low=0.45 in_high=0.55 rise_delay={tpd-2n} fall_delay={tpd-2n})
+.model ucc27517a_out dac_bridge(out_low=0 out_high=1 t_rise=1n t_fall=1n)
+Bp p 0 V=min(max(V(vdd,gnd),0),1)
+Bsrc vdd out I=max(V(st)*(V(vdd,gnd)-V(out,gnd))/{roh},0)
+Bsnk out gnd I=max(V(p)*(1-V(st))*V(out,gnd)/{rol},0)
+Cout out gnd 50p
+Roff out gnd 1meg
+.ends
+
+* N-channel MOSFETs: a channel that opens smoothly around the threshold, the body diode, and Coss and Ciss
+* between their pins. Pins in number order: sources, gate, drains.
+* BSC070N10NS5, Infineon Rev 2.3: pins 1-3 S, 4 G, 5-8 D (page 1). Page 4: VGS(th) 2.2-3.8 V; RDS(on) at most
+* 7.0 mOhm at VGS 10 V; Ciss 2700 pF and Coss 440 pF at most at 50 V.
+.subckt BSC070N10NS5 s1 s2 s3 g d1 d2 d3 d4 rds=7m vth=3.0
+Rs2 s2 s1 1u
+Rs3 s3 s1 1u
+Rd2 d2 d1 1u
+Rd3 d3 d1 1u
+Rd4 d4 d1 1u
+Bch d1 s1 I=V(d1,s1)/{rds}*0.5*(1+tanh(3*(V(g,s1)-{vth}-1)))
+Dbody s1 d1 bsc_body
+Coss d1 s1 440p
+Ciss g s1 2700p
+Rgs g s1 1e9
+.model bsc_body D(IS=1e-12 N=1 RS=5m TT=30n)
+.ends
+* BSC093N15NS5, Infineon Rev 2.2: pins as above (page 1). Page 3: VGS(th) 3.0-4.6 V; RDS(on) at most 9.3 mOhm at
+* 10 V and 10.5 mOhm at 8 V. Page 4: Ciss 3230 pF and Coss 803 pF at most.
+.subckt BSC093N15NS5 s1 s2 s3 g d1 d2 d3 d4 rds=10.5m vth=3.8
+Rs2 s2 s1 1u
+Rs3 s3 s1 1u
+Rd2 d2 d1 1u
+Rd3 d3 d1 1u
+Rd4 d4 d1 1u
+Bch d1 s1 I=V(d1,s1)/{rds}*0.5*(1+tanh(3*(V(g,s1)-{vth}-1)))
+Dbody s1 d1 bsc93_body
+Coss d1 s1 803p
+Ciss g s1 3230p
+Rgs g s1 1e9
+.model bsc93_body D(IS=1e-12 N=1 RS=5m TT=50n)
+.ends
+* NTMFS5C628NL, onsemi NTMFS5C628NL/D Rev. 1: pins 1-3 S, 4 G, 5 D (page 1). Page 2: VGS(th) 1.2-2.0 V; RDS(on)
+* at most 3.3 mOhm at VGS 4.5 V; Ciss 3600 pF, Coss 1700 pF at 25 V.
+.subckt NTMFS5C628NL s1 s2 s3 g d rds=3.3m vth=1.6
+Rs2 s2 s1 1u
+Rs3 s3 s1 1u
+Bch d s1 I=V(d,s1)/{rds}*0.5*(1+tanh(4*(V(g,s1)-{vth}-0.75)))
+Dbody s1 d ntmfs_body
+Coss d s1 1700p
+Ciss g s1 3600p
+Rgs g s1 1e9
+.model ntmfs_body D(IS=1e-12 N=1 RS=5m TT=30n)
+.ends
+
+* Diodes, pins 1 K and 2 A.
+* SMCJ20A, Littelfuse SMCJ series (revised 11/20/15) page 2: breakdown 22.2-24.5 V at 1 mA, 32.4 V at 46.3 A.
+.subckt SMCJ20A k a bv=23.3
+D1 a k smcj20a
+.model smcj20a D(IS=1e-12 N=1.5 RS=0.2 BV={bv} IBV=1m CJO=1n)
+.ends
+* ES1D, Vishay 88586 (25-Feb-16) pages 1-2: 200 V, 1 A; 0.92 V at 1 A at most; 15 ns recovery.
+.subckt ES1D k a
+D1 a k es1d
+.model es1d D(IS=1e-9 N=1.7 RS=0.08 TT=15n CJO=10p BV=200)
+.ends
+
+* Current resistor on a four-pad land: 1 and 2 are one end, 3 and 4 the other; 1 and 4 carry the current.
+* RLP25FEGR010, TA-I RLP (TRLP-250S008F) page 1: 10 mOhm 1%. 1 nH taken for the part and its pads.
+.subckt RLP25FEGR010 a1 a2 b1 b2 r=10m l=1n
+Ra a2 a1 1u
+Rb b1 b2 1u
+R1 a1 m {r}
+L1 m b2 {l}
+.ends
+
+* Solder jumper: open unless closed=1.
+.subckt SolderJumper a b closed=0
+R1 a b {1e9-closed*(1e9-1m)}
+.ends
+
+* T1, the planar flyback transformer (design section 5), pins P1, P2, S1, S2; the dots are at P1 and S1, so
+* that while P1 is above P2, S1 is n times that above S2. Linear: the full model, with saturation and the
+* winding loss at ringing, is simulation/models/t1.inc, which this follows.
+.subckt T1 p1 p2 s1 s2 lm=20u llk=0.4u n=1.6667 rpri=68m rsec=231m
+Rpri p1 pr {rpri}
+Llk pr x {llk}
+Lm x p2 {lm}
+Rcore x p2 5k
+Esec y s2 x p2 {n}
+Rsec ys y {rsec}
+Vsec s1 ys 0
+Fpri x p2 Vsec {-n}
+.ends

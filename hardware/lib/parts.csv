@@ -75,3 +75,17 @@ c4u7_0805,CL21A475KAQNNNE,C1779,Device:C,Capacitor_SMD:C_0805_2012Metric,4.7 uF 
 c4u7_1206,1206B475K500NT,C29823,Device:C,Capacitor_SMD:C_1206_3216Metric,4.7 uF 10% 50 V X7R 1206,50,,,1.8
 c10u_1206,CL31A106KBHNNNE,C13585,Device:C,Capacitor_SMD:C_1206_3216Metric,10 uF 10% 50 V X5R 1206,50,,,1.8
 c22u_0805,CL21A226MAQNNNE,C45783,Device:C,Capacitor_SMD:C_0805_2012Metric,22 uF 20% 25 V X5R 0805,25,,,1.35
+r10m_kelvin_2512,RLP25FEGR010,C393070,Device:R_Shunt,upsu:R_2512_Kelvin_TA-I_RLP25,"10 mOhm 1% current resistor, metal alloy plate, 2512, TCR +-50 ppm/K, on a four-pad land with its own sense pads; 3 W on 3 cm² of pad copper (pads and traces, TA-I RLP p. 2), to 70 °C",,3,"C241862 WSLP2512R0100FEA (Vishay, 3 W) on the same land",1.1
+r47_2512_pulse,CRGP2512F47R,C2075144,Device:R,Resistor_SMD:R_2512_6332Metric,"47 Ohm 1% pulse-withstanding thick film, 2512, ±100 ppm/K; 2 W on the standard footprint, to 70 °C (TE CRGP p. 1); one pulse of 0.25 s about 30 W (p. 5)",500,2,,0.65
+r68_2512_pulse,CRGP2512F68R,C2075407,Device:R,Resistor_SMD:R_2512_6332Metric,"68 Ohm 1% pulse-withstanding thick film, 2512, ±100 ppm/K; 2 W on the standard footprint, to 70 °C (TE CRGP p. 1)",500,2,,0.65
+r0r2_1206,1206W4F200LT5E,C25335,Device:R,Resistor_SMD:R_1206_3216Metric,"0.2 Ohm 1% 1206 thick film, 250 mW",200,,,0.65
+r2r2_0603,RC0603FR-072R2L,C112307,Device:R,Resistor_SMD:R_0603_1608Metric,"2.2 Ohm 1% 0603 thick film, 100 mW",75,,,0.55
+r100r_0603,0603WAF1000T5E,C22775,Device:R,Resistor_SMD:R_0603_1608Metric,"100 Ohm 1% 0603 thick film, 100 mW",75,,,0.55
+r191k_0603,0603WAF1913T5E,C22932,Device:R,Resistor_SMD:R_0603_1608Metric,"191 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
+r309k_0603,0603WAF3093T5E,C23001,Device:R,Resistor_SMD:R_0603_1608Metric,"309 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
+r8m2_0603,RC0603FR-078M2L,C482922,Device:R,Resistor_SMD:R_0603_1608Metric,"8.2 MOhm 1% 0603 thick film, 100 mW",75,,,0.55
+r1m_0603,0603WAF1004T5E,C22935,Device:R,Resistor_SMD:R_0603_1608Metric,"1 MOhm 1% 0603 thick film, 100 mW",75,,,0.55
+c680p_630v_1206,CC1206JKNPOZBN681,C527271,Device:C,Capacitor_SMD:C_1206_3216Metric,680 pF 5% 630 V NP0 1206,630,,,1.3
+c100n_c0g_1206,GRM31C5C1H104JA01L,C97946,Device:C,Capacitor_SMD:C_1206_3216Metric,100 nF 5% 50 V C0G 1206,50,,,1.8
+c10u_1210,CL32A106KBJNNNE,C380537,Device:C,Capacitor_SMD:C_1210_3225Metric,"10 uF 10% 50 V X5R 1210; DC bias leaves 42.8% at 29.4 V and 38.8% at 32 V (Samsung, typical)",50,,,2.7
+sj_open,SolderJumper-2_Open,by hand,Jumper:SolderJumper_2_Open,Jumper:SolderJumper-2_P1.3mm_Open_Pad1.0x1.5mm,"Open solder jumper, two copper pads; closed with solder",,,,

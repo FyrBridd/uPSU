@@ -1,0 +1,400 @@
+# SPDX-FileCopyrightText: 2026 The μPSU contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Draws flyback.kicad_sch: T1, the primary MOSFET and its driver, the rectifier and its driver, the clamp, the
+snubber, the MID capacitors, the bleed with its time limiter and the ripple filter (design section 4.3).
+
+    .venv/bin/python hardware/channel/draw/flyback.py
+
+tests/test_hw_flyback.py checks the values and wiring below; tests/test_hw_flyback_bleed.py simulates the bleed's
+limiter from the drawn netlist. Resistors drift by their temperature coefficient over 65 K: 200 ppm/K is assumed
+for the 1% thick film, so each is within ±2.3%.
+
+Primary: T1 (6:10, 20 µH, section 5), BSC070N10NS5 (Infineon Rev 2.3) with a UCC27517A (TI SLUSBQ0C) on 10V
+    JP401 is the T1 primary link (section 7.1): an open solder jumper from VIN to P1, closed with solder once the
+    rest of the board has been tested. T1's dots are at P1 and S1: while the MOSFET is on, S1, the rectifier's
+    drain, is MID + 1.667 x VIN above COM, so the rectifier's body diode is reversed and it blocks.
+    R401, 10 mOhm 3 W (TA-I RLP25FEGR010, 3 W on 3 cm² of pad and trace copper, p. 2), in the source. Its land
+    (TRLP-250S008F p. 3) has a sensing trace from the inner edge of each pad: here a small pad of its own, so the
+    sense connections are separate nets on the sheet. Pin 2 is ISENSE (10 mV/A), pin 3 the sense return to GNDP.
+    Clamp: D401 (ES1D, 200 V) and D402, D403 (SMCJ20A, 22.2-24.5 V each, Littelfuse p. 2) from the drain to VIN.
+    Gate: R402 = 2.2 Ohm from the driver (ROH 5 Ohm typical, ROL 0.5 Ohm, p. 6), R404 = 10k gate to source.
+    U401 VDD on 10V (9.7-10.3 V, inside 4.5-18 V, p. 5), C406 = 100 nF and C407 = 1 µF (p. 20). IN+ is GATE_DRV
+    with R403 = 100k to GNDP; IN- at GNDP. VIN_H 2.4 V at most, VIN_L 1.0 V at least (p. 6).
+    VIN ceramics C401-C405, 5 x 10 µF 50 V X5R 1210 (Samsung CL32A106KBJNNNE): 10 µF x 0.9 (tolerance) x
+    0.4281 (DC bias at 29.4 V, Samsung's typical curve) x 0.85 (X5R, -55 to 85 °C, specification p. 2)
+    = 3.27 µF each, 16.4 µF in all, at least the 15 µF of section 4.1. The 1206 CL31A106KBHNNNE keeps only 10.1%
+    at 29.4 V and is not used here.
+
+Rectifier: BSC093N15NS5 (Infineon Rev 2.2) in the secondary's return, with a UCC27517A on +9V3
+    +9V3 is 7.5-10.2 V (housekeeping): inside the driver's 4.5-18 V. The gate gets at least 7.5 - 0.13 V (VOH at
+    10 mA, p. 6) = 7.37 V; the datasheet's lowest maximum RDS(on) is 10.5 mOhm at 8 V (p. 3), the typical curve
+    (p. 6) is about 9.7 mOhm at 7.4 V: about 11.7 mOhm at most there, against 10 mOhm in the simulation's model
+    (tests/test_hw_flyback.py). R406 = 2.2 Ohm, R408 = 100k gate to source (COM), R407 = 100k on RECT_DRV.
+    C409 = 100 nF and C410 = 1 µF at VDD. Snubber C408 = 680 pF (NP0, 630 V) from VSW and R405 = 68 Ohm (TE
+    CRGP2512F68R, 2 W at 70 °C, p. 1) to COM: 0.9 W at 29.4 V in (tests/test_power_stage.py).
+
+MID: C411-C413, three EEHZA1H101P (300 µF, 28 mOhm each). Ceramics C414-C418, 5 x 10 µF 1210: 10 x 0.9 x 0.3878
+    (32 V) x 0.85 = 2.97 µF each, 14.8 µF, at least 12 µF.
+
+Bleed: R409 = 47 Ohm (TE CRGP2512F47R, pulse withstanding, 2 W at 70 °C) switched by Q403 (NTMFS5C628NL, 60 V,
+    3.3 mOhm at VGS 4.5 V, VGS(th) 1.2-2.0 V, onsemi Rev. 1 pp. 1-2). At 32 V it takes 21.8 W, at 35.5 V (the
+    highest MID the trips allow) 27.1 W with R409 at -1%. The single impulse chart (p. 5: 50 pulses a minute
+    apart, under 1% shift) allows about 30 W for 0.25 s, read between its 110 W at 10 ms and 17 W at 1 s.
+    R410 = 1k from U404 (TLV3201, 40 Ohm output) to the gate: 5 mA at most, inside its 40 mA short-circuit
+    current (TI SBOS561C p. 5). R411 = 100k gate to source.
+
+Bleed limiter: one pulse per request, 175-230 ms, then a rest of 1.8 s or more (design section 4.3: 200 ms)
+    BLEED_CMD: from the controller (PB6, pins.md), held low by R414 = 10k (100k at most). R414 is ten times
+    lower than it need be for the AND below: see there.
+    Timer: R415 = 8.2M from BLEED_CMD to BLEED_T, C428-C430 = 3 x 100 nF C0G (5%) to COM: tau = 2.46 s. It
+    charges while the request is high and discharges through the same path while it is low.
+    U403 (TLV3201 on 3V3) compares BLEED_T, through R416 = 10k, with BLEED_HYS: R417 = 309k from 3V3, R418 = 10k to
+    COM and R419 = 191k from its output BLEED_OK. With BLEED_OK high the threshold is
+        h = (1/309k + 1/191k) / (1/309k + 1/10k + 1/191k) = 0.0781 of 3V3,
+    and once it has fallen, l = (1/309k) / (same) = 0.0298 of 3V3. The request is high at 3V3 too, so the times
+    do not depend on 3V3:
+        pulse = -tau x ln(1 - h) = 2.46 s x 0.0813 = 200 ms;
+        rest (the request falling as the pulse ends) = tau x ln(h / l) = 2.46 s x 0.962 = 2.37 s;
+        after a long request, tau x ln(1 / l) = 8.6 s.
+    Worst cases: R415, R417-R419 ±2.3%, C428-C430 ±5.2% (5% and C0G's ±30 ppm/K), the offset ±4 mV (p. 5) and
+    its hysteresis 1.2 mV, 3V3 3.248-3.377 V, the request up to 10 mV below 3V3:
+        short: tau 2.278 s, thresholds 0.249 V and 0.092 V: pulse 174.8 ms, rest 2.27 s;
+        long: tau 2.647 s, thresholds 0.269 V and 0.105 V: pulse 229.8 ms, rest 2.51 s.
+    U403's input bias, at most 5 nA over temperature (p. 5), through R415 moves BLEED_T's end points by ±41 mV:
+    the pulse by ±1.3% (172.7-233.0 ms) and the rest to 1.79 s at least. A 126 ms request reaches at most
+    1 - exp(-0.126 / 2.278) = 5.4% of 3V3, 0.182 V, below the 0.249 V at which the shortest pulse ends: it is
+    served whole. Repeated requests, each made as soon as BLEED_OK returns, get pulses from l to h:
+    tau x ln((1 - l) / (1 - h)) = 126 ms every 2.49 s, 5.1% of the time: 1.1 W on average in R409.
+    U404 (TLV3201 on +5V) is the AND: BLEED_SUM = (BLEED_CMD + BLEED_OK) / 2 through R420 and R421 = 1M each,
+    against BLEED_REF, mostly from 3V3 and a little from +5V: R422 = 100k from 3V3, R424 = 1M from +5V and
+    R423 = 191k to COM. In conductances per kOhm, 1/100 + 1/1000 + 1/191 = 0.01624:
+        nominal (3.3 x 0.01 + 5 x 0.001) / 0.01624 = 2.34 V;
+        highest, 3V3 3.377 V and +5V 5.17 V, R422 and R424 -2.3%, R423 +2.3%: 2.43 V, below the 3.24 V of both
+        inputs high, (3.248 - 0.02 + 3.248 - 0.005) / 2 (the controller's output at 0.34 mA, U403's at µA);
+        lowest, 3V3 3.248 V and +5V absent or rising from 0, R422 +2.3%, R423 -2.3%: 1.97 V, above one input
+        high by 0.23 V or more, far more than the 4 mV offset.
+    One input high is highest with the controller's pin open (in reset) and BLEED_OK high: BLEED_OK then feeds
+    R414 through R421 and R420, and BLEED_SUM = 3V3 x (R420 + R414) / (R421 + R420 + R414) = 3.377 V x
+    (1.023M + 10.2k) / (0.977M + 1.023M + 10.2k) = 1.74 V at most (with the request driven low, 3.377 / 2 =
+    1.69 V). The same path lifts the open BLEED_CMD to 3.377 V x 10.2k / 1.964M = 18 mV at most, which charges
+    the timer a little: a pulse that starts from there is 2.278 s x ln((3.377 - 0.018) / (3.377 - 0.249)) =
+    163 ms at least, still inside 150-250 ms. With 100k pull-down and summing resistors the open pin sat at
+    1.1 V, the timer charged past its threshold and the limiter oscillated.
+    So BLEED_REF does not fall with +5V: it stays above one input whatever +5V does while 3V3 is up. With 3V3
+    absent, BLEED_SUM is 0 V (both its inputs come from 3V3) and BLEED_REF is +5V x 1/1000 / (1/1000 + 1/191) =
+    0.16 x +5V, above it. With +5V absent U404's output is off and R411 holds the gate. U403 comes up with BLEED_T
+    at 0 V, so BLEED_OK rises as soon as it runs: no pulse at power-up. tests/test_hw_flyback_bleed.py runs each
+    case, supplies rising and falling in either order.
+    C431 and C432 = 100 nF at U403's and U404's VCC (0.1 µF, SBOS561C p. 18).
+
+Back-powering, by hand (models.inc has no input clamps):
+    BLEED_CMD (controller, 3V3) into U404 (+5V) through R420, 1M: with +5V absent at most 3.377 V / 1M =
+    3.4 µA into its input clamp, inside 10 mA (SBOS561C p. 4). BLEED_OK (U403, 3V3) through R421: the same.
+    3V3 into U404's IN- through R422, 100k: 34 µA at most, the same.
+    BLEED_T into U403 (3V3) through R416, 10k: if 3V3 falls while C428-C430 hold 3.3 V, at most 0.34 mA.
+    GATE_DRV and RECT_DRV may arrive before 10V or +9V3: the UCC27517A's inputs take -6 to 20 V whatever VDD is
+    (SLUSBQ0C p. 4), and its output is held low below its turn-on (p. 12); R404 and R408 hold the gates too.
+    The controller's PB6 sees the request's own load only: R414, R415 and R420, 0.35 mA at most.
+
+Ripple filter: L401 = 1 µH (FNR5020S1R0MT) with R412 = 100 Ohm across, from MID to MID_F. Ceramics C419-C426,
+    8 x 10 µF 1210: 8 x 2.97 = 23.8 µF, at least 22 µF at 32 V. C427 = 47 µF (EEHZC1H470P) in series with
+    R413 = 0.2 Ohm, a real part, to COM (simulation/models/linear.inc). MID_F is not named in the channel plan:
+    the linear sheet takes it as the LT3081's input (linear.inc's fin).
+
+Loads, worst case, at the 200 kHz the flyback is simulated at (simulation/cosim/fixed_duty_shim.c):
+    10V: Qg 38 nC at most (BSC070N10NS5 p. 4) x 200 kHz = 7.6 mA, the driver's own 0.2 mA (assumed; p. 6 gives
+    only its start-up current, 160 µA at most), R404 10.3 V / 10k at 60% on: 0.62 mA. 8.4 mA.
+    +9V3: 40.7 nC (BSC093N15NS5 p. 4) x 200 kHz = 8.14 mA, 0.2 mA, R408 0.06 mA: 8.4 mA.
+    +5V: U404 65 µA (p. 5), R424 5 µA, the gate's R410-R411 51 µA: 0.12 mA.
+    3V3: U403 65 µA, R417-R418 11 µA, R419 17 µA, R421 2 µA, R422 33 µA, BLEED_CMD high into R414 0.33 mA:
+    0.46 mA. -9V3, -5V and 3V3P: none.
+"""
+import pathlib
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "hardware" / "tools"))
+
+import sheet  # noqa: E402
+
+s = sheet.Sheet("Flyback: T1, primary MOSFET, rectifier, MID, bleed and ripple filter", paper="A2")
+flags = iter(range(1, 20))
+
+
+def gnd(at, rot=270):
+    s.power("GNDP", at, rot=rot)
+
+
+def com(at, rot=270):
+    s.local("COM", at, rot=rot)
+
+
+def flag(at):
+    s.part("power:PWR_FLAG", f"#FLG04{next(flags):02d}", "PWR_FLAG", at)
+
+
+def path(*points, dots=()):
+    """A wire through the points, with a junction at each of dots."""
+    s.wire(*points)
+    for at in dots:
+        s.junction(at)
+
+
+def line(y, xs):
+    """A horizontal wire through x positions, a junction at each inner one."""
+    xs = sorted(xs)
+    for a, b in zip(xs, xs[1:]):
+        s.wire((a, y), (b, y))
+    for x in xs[1:-1]:
+        s.junction((x, y))
+
+
+def column(x, ys):
+    """A vertical wire through y positions, a junction at each inner one."""
+    ys = sorted(ys)
+    for a, b in zip(ys, ys[1:]):
+        s.wire((x, a), (x, b))
+    for y in ys[1:-1]:
+        s.junction((x, y))
+
+
+def bank(refs, value, key, xs, top, bottom, y, lib="Device:C"):
+    """Vertical capacitors centred on y, one at each x, each wired up to the rail at top and down to bottom."""
+    placed = [s.part(lib, ref, value, (x, y), part=key) for ref, x in zip(refs, xs)]
+    for c in placed:
+        path(c["1"], (c["1"][0], top))
+        path(c["2"], (c["2"][0], bottom))
+    return placed
+
+
+# ---------------------------------------------------------------------------------------- primary
+s.note("Primary", (15.24, 22.86), size=2)
+VIN_Y, CER_GND = 38.1, 60.96
+cin_x = [25.4 + 12.7 * i for i in range(5)]
+bank([f"C40{i}" for i in range(1, 6)], "10u", "c10u_1210", cin_x, VIN_Y, CER_GND, 50.8)
+s.power("VIN", (17.78, VIN_Y), rot=180)
+link = s.part("Jumper:SolderJumper_2_Open", "JP401", "T1 link", (99.06, VIN_Y), part="sj_open")
+CLAMP_X = 86.36
+line(VIN_Y, [17.78, *cin_x, CLAMP_X, link["A"][0]])
+line(CER_GND, [20.32, *cin_x])
+gnd((20.32, CER_GND), rot=180)
+
+t1 = s.part("upsu:T1", "T401", "T1", (124.46, 43.18), part="t1")
+path(link["B"], (111.76, VIN_Y), (111.76, t1["P1"][1]), t1["P1"])
+DRAIN_X, CLAMP_Y = 114.3, 63.5
+prim = s.part("upsu:BSC070N10NS5", "Q401", "BSC070N10NS5", (111.76, 83.82), part="bsc070n10ns5")
+path(t1["P2"], (DRAIN_X, t1["P2"][1]))
+column(DRAIN_X, [t1["P2"][1], CLAMP_Y, prim["D"][1]])
+es1d = s.part("Device:D", "D401", "ES1D", (110.49, CLAMP_Y), part="es1d")
+tvs1 = s.part("Device:D_Zener", "D402", "SMCJ20A", (100.33, CLAMP_Y), rot=180, part="smcj20a")
+tvs2 = s.part("Device:D_Zener", "D403", "SMCJ20A", (90.17, CLAMP_Y), rot=180, part="smcj20a")
+path(es1d["K"], tvs1["K"])
+path(tvs1["A"], tvs2["K"])
+path(tvs2["A"], (CLAMP_X, CLAMP_Y), (CLAMP_X, VIN_Y))
+s.note("Clamp: about 48 V\nabove VIN", (88.9, 68.58))
+
+# gate and current resistor
+GATE_Y = prim["G"][1]
+r_gate = s.part("Device:R", "R402", "2.2", (96.52, GATE_Y), rot=90, part="r2r2_0603")
+r_gs = s.part("Device:R", "R404", "10k", (101.6, 92.71), part="r10k_0603")
+path(r_gate["2"], prim["G"], dots=[(101.6, GATE_Y)])
+path((101.6, GATE_Y), r_gs["1"])
+s.local("PRI_GATE", (101.6, GATE_Y), rot=90)
+shunt = s.part("Device:R_Shunt", "R401", "10m", (DRAIN_X, 106.68), part="r10m_kelvin_2512")
+column(DRAIN_X, [prim["S"][1], r_gs["2"][1], shunt["1"][1]])
+path(r_gs["2"], (DRAIN_X, r_gs["2"][1]))
+path(shunt["2"], (127.0, shunt["2"][1]))
+s.port("ISENSE", (127.0, shunt["2"][1]), shape="output")
+path(shunt["3"], (121.92, shunt["3"][1]))
+gnd((121.92, shunt["3"][1]), rot=0)
+gnd(shunt["4"])
+s.note("R401: pads 1 and 4 carry the current;\n2 and 3 are its own sense pads.", (121.92, 119.38))
+
+# driver
+drv = s.part("upsu:UCC27517A", "U401", "UCC27517A", (68.58, 86.36), part="ucc27517a")
+path(drv["OUT"], r_gate["1"])
+V10_Y, DEC_GND = 71.12, 78.74
+s.part("Device:C", "C406", "100n", (35.56, 74.93), part="c100n_0603")
+s.part("Device:C", "C407", "1u", (48.26, 74.93), part="c1u_0603")
+s.power("10V", (22.86, V10_Y), rot=180)
+line(V10_Y, [22.86, 27.94, 35.56, 48.26, drv["VDD"][0]])
+path(drv["VDD"], (drv["VDD"][0], V10_Y))
+flag((27.94, V10_Y))
+line(DEC_GND, [30.48, 35.56, 48.26])
+gnd((30.48, DEC_GND), rot=180)
+r_in = s.part("Device:R", "R403", "100k", (38.1, 90.17), part="r100k_0603")
+s.port("GATE_DRV", (25.4, drv["IN+"][1]), rot=180, shape="input")
+line(drv["IN+"][1], [25.4, 38.1, drv["IN+"][0]])
+path((38.1, drv["IN+"][1]), r_in["1"])
+gnd(r_in["2"])
+GND_Y = 99.06
+path(drv["IN-"], (53.34, drv["IN-"][1]), (53.34, GND_Y))
+path(drv["GND"], (drv["GND"][0], GND_Y))
+line(GND_Y, [53.34, 60.96, drv["GND"][0], 76.2])
+gnd((76.2, GND_Y), rot=0)
+flag((60.96, GND_Y))
+s.note("JP401, the T1 primary link, is open: close it\nwith solder once the rest of the board is tested.",
+       (17.78, 119.38))
+
+# ---------------------------------------------------------------------------------------- rectifier
+s.note("Rectifier and snubber", (137.16, 22.86), size=2)
+VSW_X, SNUB_X, COM_Y = 170.18, 142.24, 60.96
+rect = s.part("upsu:BSC093N15NS5", "Q402", "BSC093N15NS5", (172.72, 50.8), mirror="y", part="bsc093n15ns5")
+path(t1["S1"], (VSW_X, t1["S1"][1]), rect["D"], dots=[(SNUB_X, t1["S1"][1]), (VSW_X, t1["S1"][1])])
+path((VSW_X, t1["S1"][1]), (VSW_X, 30.48))
+s.port("VSW", (VSW_X, 30.48), rot=90, shape="output")
+c_snub = s.part("Device:C", "C408", "680p", (SNUB_X, 44.45), part="c680p_630v_1206")
+r_snub = s.part("Device:R", "R405", "68", (SNUB_X, 52.07), part="r68_2512_pulse")
+path((SNUB_X, t1["S1"][1]), c_snub["1"])
+path(c_snub["2"], r_snub["1"])
+path(t1["S2"], (134.62, t1["S2"][1]), (134.62, 53.34))
+s.local("MID", (134.62, 53.34), rot=270)
+RG_X = 180.34
+r_rg = s.part("Device:R", "R406", "2.2", (198.12, 50.8), rot=90, part="r2r2_0603")
+r_rgs = s.part("Device:R", "R408", "100k", (RG_X, 57.15), part="r100k_0603")
+path(rect["G"], r_rg["1"], dots=[(RG_X, 50.8)])
+path((RG_X, 50.8), r_rgs["1"])
+s.local("RECT_GATE", (RG_X, 50.8))
+rdrv = s.part("upsu:UCC27517A", "U402", "UCC27517A", (215.9, 53.34), mirror="y", part="ucc27517a")
+path(rdrv["OUT"], r_rg["2"])
+path(rdrv["IN-"], (228.6, rdrv["IN-"][1]), (228.6, COM_Y))
+path(rect["S"], (VSW_X, COM_Y))
+path(rdrv["GND"], (rdrv["GND"][0], COM_Y))
+path(r_snub["2"], (SNUB_X, COM_Y))
+line(COM_Y, [137.16, SNUB_X, 147.32, VSW_X, RG_X, rdrv["GND"][0], 228.6])
+s.port("COM", (137.16, COM_Y), rot=180)
+flag((147.32, COM_Y))
+P9_Y, P9_PORT = 38.1, 254.0
+s.part("Device:C", "C409", "100n", (238.76, 41.91), part="c100n_0603")
+s.part("Device:C", "C410", "1u", (251.46, 41.91), part="c1u_0603")
+path(rdrv["VDD"], (rdrv["VDD"][0], P9_Y))
+line(P9_Y, [rdrv["VDD"][0], 220.98, 238.76, 251.46, P9_PORT])
+s.port("+9V3", (P9_PORT, P9_Y), shape="input")
+flag((220.98, P9_Y))
+line(45.72, [238.76, 251.46, 259.08])
+com((259.08, 45.72), rot=0)
+r_rin = s.part("Device:R", "R407", "100k", (236.22, 57.15), part="r100k_0603")
+line(rdrv["IN+"][1], [rdrv["IN+"][0], 236.22, P9_PORT + 2.54])
+path((236.22, rdrv["IN+"][1]), r_rin["1"])
+com(r_rin["2"])
+s.port("RECT_DRV", (P9_PORT + 2.54, rdrv["IN+"][1]), shape="input")
+
+# ---------------------------------------------------------------------------------------- MID and bleed
+s.note("MID capacitors and bleed", (276.86, 22.86), size=2)
+MID_Y, RAIL_Y = 38.1, 66.04
+s.port("MID", (274.32, MID_Y), rot=180)
+hyb_x = [281.94 + 12.7 * i for i in range(3)]
+cer_x = [320.04 + 12.7 * i for i in range(5)]
+bank([f"C41{i}" for i in (1, 2, 3)], "100u", "eehza1h101p", hyb_x, MID_Y, RAIL_Y, 50.8, lib="Device:C_Polarized")
+bank([f"C41{i}" for i in (4, 5, 6, 7, 8)], "10u", "c10u_1210", cer_x, MID_Y, RAIL_Y, 50.8)
+BG_X = 396.24
+r_bleed = s.part("Device:R", "R409", "47", (BG_X + 10.16, 46.99), part="r47_2512_pulse")
+bleed = s.part("Transistor_FET:NTMFS016N06CT1G", "Q403", "NTMFS5C628NL", (BG_X + 7.62, 58.42), part="ntmfs5c628nl")
+path(r_bleed["2"], bleed["D"])
+path(bleed["S"], (bleed["S"][0], RAIL_Y))
+r_bgs = s.part("Device:R", "R411", "100k", (BG_X, 62.23), part="r100k_0603")
+path(bleed["G"], r_bgs["1"], dots=[r_bgs["1"]])
+path(r_bgs["1"], (BG_X - 5.08, r_bgs["1"][1]))
+s.local("BLEED_GATE", (BG_X - 5.08, r_bgs["1"][1]), rot=180)
+path(r_bgs["2"], (r_bgs["2"][0], RAIL_Y))
+
+# ---------------------------------------------------------------------------------------- ripple filter
+s.note("Ripple filter", (424.18, 22.86), size=2)
+coil = s.part("Device:L", "L401", "1u", (429.26, MID_Y), rot=90, part="fnr5020s1r0")
+r_across = s.part("Device:R", "R412", "100", (429.26, 30.48), rot=90, part="r100r_0603")
+column(coil["1"][0], [r_across["1"][1], MID_Y])
+column(coil["2"][0], [r_across["2"][1], MID_Y])
+line(MID_Y, [274.32, *hyb_x, *cer_x, r_bleed["1"][0], coil["1"][0]])
+path(r_bleed["1"], (r_bleed["1"][0], MID_Y))
+filt_x = [444.5 + 12.7 * i for i in range(8)]
+bank([f"C4{19 + i}" for i in range(8)], "10u", "c10u_1210", filt_x, MID_Y, RAIL_Y, 50.8)
+DAMP_X = 546.1
+damp_c = s.part("Device:C_Polarized", "C427", "47u", (DAMP_X, 44.45), part="eehzc1h470p")
+damp_r = s.part("Device:R", "R413", "0.2", (DAMP_X, 54.61), part="r0r2_1206")
+path(damp_c["1"], (DAMP_X, MID_Y))
+path(damp_c["2"], damp_r["1"])
+path(damp_r["2"], (DAMP_X, RAIL_Y))
+line(MID_Y, [coil["2"][0], *filt_x, DAMP_X, 558.8])
+s.port("MID_F", (558.8, MID_Y), shape="output")
+line(RAIL_Y, [276.86, *hyb_x, *cer_x, r_bgs["2"][0], bleed["S"][0], *filt_x, DAMP_X])
+com((276.86, RAIL_Y), rot=180)
+s.note("MID_F feeds the LT3081 on the linear sheet.", (490.22, 73.66))
+
+# ---------------------------------------------------------------------------------------- bleed limiter
+s.note("Bleed limiter: one pulse per request, 175-230 ms, then a rest of 1.8 s or more", (233.68, 78.74), size=2)
+REQ_Y = 119.38
+s.port("BLEED_CMD", (233.68, REQ_Y), rot=180, shape="input")
+r_pd = s.part("Device:R", "R414", "10k", (243.84, REQ_Y + 6.35), part="r10k_0603")
+r_t = s.part("Device:R", "R415", "8.2M", (256.54, REQ_Y), rot=90, part="r8m2_0603")
+line(REQ_Y, [233.68, 243.84, r_t["1"][0]])
+path((243.84, REQ_Y), r_pd["1"])
+com(r_pd["2"])
+t_x = [266.7 + 12.7 * i for i in range(3)]
+CT_GND = REQ_Y + 15.24
+ct = [s.part("Device:C", f"C4{28 + i}", "100n", (x, REQ_Y + 6.35), part="c100n_c0g_1206") for i, x in enumerate(t_x)]
+for c in ct:
+    path(c["1"], (c["1"][0], REQ_Y))
+    path(c["2"], (c["2"][0], CT_GND))
+line(CT_GND, [*t_x, 297.18])
+com((297.18, CT_GND), rot=0)
+r_ti = s.part("Device:R", "R416", "10k", (304.8, REQ_Y), rot=90, part="r10k_0603")
+line(REQ_Y, [r_t["2"][0], *t_x, r_ti["1"][0]])
+s.local("BLEED_T", (261.62, REQ_Y))
+u_t = s.part("upsu:TLV3201", "U403", "TLV3201", (337.82, REQ_Y), part="tlv3201")
+path(r_ti["2"], u_t["IN-"])
+HYS_X, HYS_Y = 312.42, REQ_Y - 17.78
+r_up = s.part("Device:R", "R417", "309k", (HYS_X, HYS_Y - 7.62), part="r309k_0603")
+r_dn = s.part("Device:R", "R418", "10k", (HYS_X - 7.62, HYS_Y), rot=90, part="r10k_0603")
+r_fb = s.part("Device:R", "R419", "191k", (HYS_X + 11.43, HYS_Y), rot=90, part="r191k_0603")
+path(u_t["IN+"], (HYS_X, u_t["IN+"][1]))
+column(HYS_X, [r_up["2"][1], HYS_Y, u_t["IN+"][1]])
+path(r_dn["2"], (HYS_X, HYS_Y), r_fb["1"])
+s.local("3V3", r_up["1"], rot=90)
+com(r_dn["1"], rot=180)
+s.local("BLEED_HYS", (HYS_X, u_t["IN+"][1]))
+OK_Y, FB_X = u_t["OUT"][1], 360.68
+path(r_fb["2"], (FB_X, HYS_Y), (FB_X, OK_Y))
+s.local("3V3", u_t["VCC"], rot=90)
+com(u_t["GND"])
+
+u_and = s.part("upsu:TLV3201", "U404", "TLV3201", (419.1, REQ_Y), part="tlv3201")
+SUM_X = 388.62
+r_ok = s.part("Device:R", "R421", "1M", (378.46, OK_Y), rot=90, part="r1m_0603")
+r_req = s.part("Device:R", "R420", "1M", (SUM_X, OK_Y - 11.43), part="r1m_0603")
+line(OK_Y, [u_t["OUT"][0], FB_X, r_ok["1"][0]])
+line(OK_Y, [r_ok["2"][0], SUM_X, u_and["IN+"][0]])
+path(r_req["2"], (SUM_X, OK_Y))
+s.local("BLEED_CMD", r_req["1"], rot=90)
+s.local("BLEED_OK", (FB_X, OK_Y))
+s.local("BLEED_SUM", (SUM_X, OK_Y))
+REF_X, REF_Y, REF5_Y = 406.4, REQ_Y + 5.08, REQ_Y + 12.7
+r_ref_up = s.part("Device:R", "R422", "100k", (383.54, REF_Y), rot=90, part="r100k_0603")
+r_ref_5 = s.part("Device:R", "R424", "1M", (383.54, REF5_Y), rot=90, part="r1m_0603")
+r_ref_dn = s.part("Device:R", "R423", "191k", (REF_X, REF5_Y + 7.62), part="r191k_0603")
+path(u_and["IN-"], (REF_X, u_and["IN-"][1]))
+column(REF_X, [u_and["IN-"][1], REF_Y, REF5_Y, r_ref_dn["1"][1]])
+path(r_ref_up["2"], (REF_X, REF_Y))
+path(r_ref_5["2"], (REF_X, REF5_Y))
+s.local("3V3", r_ref_up["1"], rot=180)
+s.local("+5V", r_ref_5["1"], rot=180)
+com(r_ref_dn["2"])
+s.local("BLEED_REF", (SUM_X, REF_Y))
+s.local("+5V", u_and["VCC"], rot=90)
+com(u_and["GND"])
+r_drv = s.part("Device:R", "R410", "1k", (444.5, OK_Y), rot=90, part="r1k_0603")
+path(u_and["OUT"], r_drv["1"])
+path(r_drv["2"], (452.12, OK_Y))
+s.local("BLEED_GATE", (452.12, OK_Y))
+
+# the comparators' supplies: ports, flags and decoupling
+SUP_X = 472.44
+for i, (net, ref) in enumerate((("3V3", "C431"), ("+5V", "C432"))):
+    y = 109.22 + 20.32 * i
+    c = s.part("Device:C", ref, "100n", (SUP_X + 15.24, y + 3.81), part="c100n_0603")
+    line(y, [SUP_X, SUP_X + 7.62, SUP_X + 15.24])
+    s.port(net, (SUP_X, y), rot=180, shape="input")
+    flag((SUP_X + 7.62, y))
+    com(c["2"])
+s.note("C431 at U403's VCC, C432 at U404's.", (SUP_X, 147.32))
+
+s.save(ROOT / "hardware" / "channel" / "flyback.kicad_sch")

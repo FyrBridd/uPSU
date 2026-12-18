@@ -1,0 +1,184 @@
+(footprint "R_2512_Kelvin_TA-I_RLP25"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(descr "2512 current resistor with separate sense pads; land from TA-I RLP TRLP-250S008F page 3 (R > 4 mOhm): pads 2.1 x 4.0, 4.1 apart, a sensing trace from each inner edge, here a 0.6 x 0.6 pad tied to its main pad; pads 1 and 4 carry the current, 2 and 3 sense it")
+	(tags "resistor shunt kelvin 2512 RLP25")
+	(property "Reference" "REF**"
+		(at 0 -2.9 0)
+		(layer "F.SilkS")
+		(uuid "e58ffc62-68dd-59ae-babc-d41f3c5fb08a")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "R_2512_Kelvin_TA-I_RLP25"
+		(at 0 2.9 0)
+		(layer "F.Fab")
+		(uuid "66c678c5-369c-5ceb-8748-8ddd033ff81d")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "5d26d21a-3bd0-51e5-8c63-944876eb3aa3")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "a89a2c27-02f8-51b7-b782-dc9a895ec91b")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(attr smd)
+	(duplicate_pad_numbers_are_jumpers no)
+	(net_tie_pad_groups "1,2" "3,4")
+	(fp_line
+		(start -1.1 -1.75)
+		(end 1.1 -1.75)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "7b996041-40b7-503e-ace2-12158c3b231d")
+	)
+	(fp_line
+		(start -0.9 1.75)
+		(end 0.9 1.75)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "a96c6b55-70d2-53e7-80d6-4f2543261c15")
+	)
+	(fp_line
+		(start -4.4 -2.25)
+		(end 4.4 -2.25)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "f4cb14b4-6091-5241-a714-30af84eef768")
+	)
+	(fp_line
+		(start 4.4 -2.25)
+		(end 4.4 2.25)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "ea6c732b-6e59-5c27-ad9a-ee6a0cf5b6d7")
+	)
+	(fp_line
+		(start 4.4 2.25)
+		(end -4.4 2.25)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "d7dc6895-9111-5353-ad22-f6e1aa936795")
+	)
+	(fp_line
+		(start -4.4 2.25)
+		(end -4.4 -2.25)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "1487e1e7-0fac-5fd6-a4e8-c0fecaaee5e2")
+	)
+	(fp_line
+		(start -3.2 -1.6)
+		(end 3.2 -1.6)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "291897ac-7b0e-5213-a9fe-ac038d2e3bfd")
+	)
+	(fp_line
+		(start 3.2 -1.6)
+		(end 3.2 1.6)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "671ec52e-336c-535b-9aec-e39b0b16b363")
+	)
+	(fp_line
+		(start 3.2 1.6)
+		(end -3.2 1.6)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "185a7fd8-629f-5d2c-a48f-606209e85554")
+	)
+	(fp_line
+		(start -3.2 1.6)
+		(end -3.2 -1.6)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "72a7ddaa-6ab3-5268-bb8f-a03fa62afb90")
+	)
+	(pad "1" smd roundrect
+		(at -3.1 0)
+		(size 2.1 4.0)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.06)
+		(uuid "c16c02f1-3562-5ed0-b7cb-cf64a542e9de")
+	)
+	(pad "2" smd roundrect
+		(at -1.75 1.4)
+		(size 0.6 0.6)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.25)
+		(uuid "894483ff-9c85-59d8-8575-27aa1d3bed1e")
+	)
+	(pad "3" smd roundrect
+		(at 1.75 1.4)
+		(size 0.6 0.6)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.25)
+		(uuid "5608dd23-beec-5a55-b280-fac4292a8227")
+	)
+	(pad "4" smd roundrect
+		(at 3.1 0)
+		(size 2.1 4.0)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.06)
+		(uuid "50e43b05-05fb-5594-abbb-ff1d9195f4a9")
+	)
+	(embedded_fonts no)
+)

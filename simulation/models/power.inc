@@ -6,16 +6,20 @@
 * ipri: primary current, 1 V/A to gndp, read across the current resistor and its
 * inductance. vsw: secondary winding voltage, to com;
 * it equals 1.667 x VIN while the primary switch is on.
-.subckt power vin gndp mid com gate sr bleed ipri vsw vin0=20 mid0=0 cmid=300u rsh=10m lsh=1n
+.subckt power vin gndp mid com gate sr bleed ipri vsw vin0=20 mid0=0 cmid=300u rsh=10m lsh=1n ll101=470n rl101=4.68m
+* input path: vin is the source's side of L101, the input sheet's filter inductor (SPM6530T-R47M170, 470 nH,
+* at most 3.63 mOhm, hot x 1.29: 4.68 mOhm; TDK SPM6530 p. 1). vf is the drawn VIN after it.
+Ll101 vin vl {ll101} ic=0
+Rl101 vl vf {rl101}
 * input capacitors. Cin1 and Rin1: C101 on the input sheet, 100 uF hybrid with at most 28 mOhm ESR, in
 * series with R101, 100 mOhm, which damps the bench leads. Vcin1 reads the current in that branch.
 * Cin2: the ceramics on VIN, 15 uF left at 29.4 V.
-Cin1 vin ci 100u ic={vin0}
+Cin1 vf ci 100u ic={vin0}
 Rin1 ci cr 128m
 Vcin1 cr gndp 0
-Cin2 vin gndp 15u ic={vin0}
+Cin2 vf gndp 15u ic={vin0}
 * primary
-Vpri vin p1 0
+Vpri vf p1 0
 Xt1 p1 drain s1 mid t1
 * the current resistor rsh and its inductance lsh are in the source path, so they
 * carry the discharge of the drain capacitance too
@@ -30,7 +34,7 @@ Bipri ipri gndp V=V(sh,gndp)/{rsh}
 * primary clamp: 48 V clamp (a 47 V suppressor and two diodes) from the drain to VIN
 Dcl drain cl dfast
 Dz cl czz dfast
-Vz czz vin 47
+Vz czz vf 47
 * secondary
 X2 s1 srs sr com fet
 * reads the rectifier's channel current; positive is the wrong way
