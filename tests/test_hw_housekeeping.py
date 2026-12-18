@@ -41,15 +41,21 @@ THICK_TCR, T_SPAN = 200e-6, 65
 # input at VCC - 0.6 V; with VCC at 0 V an output leaks at most 10 µA (Ioff) and may see 6.5 V at most (p. 5).
 LVC_VIH, LVC_VIL, LVC_VOH, LVC_IOH, LVC_VOL, LVC_VCC_MIN = 2.0, 0.8, 2.4, 16e-3, 0.1, 1.65
 LVC_ICC, LVC_DICC, LVC_IOFF, LVC_IO_MAX, LVC_OFF_MAX = 10e-6, 500e-6, 10e-6, 50e-3, 6.5
+# p. 7, -40 to 125 °C at 3.3 V: CLK to Q 2.2-7.9 ns, CLK to /Q 2.6-8.2 ns, PRE or CLR low to Q or /Q 1.7-7.9 ns.
+LVC_CLK_Q, LVC_PRE_Q = (2.2e-9, 8.2e-9), 7.9e-9
 # Inverter: SN74LVC1G04, TI SCES214AF. p. 5: VIH 2 V, VIL 0.8 V at VCC 3-3.6 V. p. 6: tpd 0.7-3.3 ns at 3.3 V.
-# Schmitt buffers: SN74LVC2G17, TI SCES381O. p. 5, -40 to 125 °C: VT- 0.8-1.3 V at VCC = 3 V and 1.1-2.0 V at 4.5 V;
-# VT+ 1.3-2.0 V and 1.9-3.1 V; VOH and VOL as the flip-flop's (2.4 V at -16 mA, 0.4 V at 16 mA, VCC = 3 V). Between
-# the two supplies the thresholds are taken on the straight line (assumed): at most 3.333 V that is VT- 0.8-1.46 V
-# and VT+ 1.3-2.24 V. p. 6: Ci 4 pF typical, taken as 5 pF at most (assumed); tpd 2.2-5.9 ns at 3.3 V.
-ST_VT_MINUS, ST_VT_PLUS, ST_VOL, ST_CI = (0.8, 1.46), (1.3, 2.24), 0.4, 5e-12
-# Clamp diodes: BAT54WS (Changjiang, rev C, February 2014), p. 1: VF at most 0.32 V at 1 mA, 0.4 V at 10 mA and
-# 0.5 V at 30 mA; 300 mA repetitive peak; 10 pF at 1 V; taken as 15 pF at 0 V, which p. 2 plots but does not bound.
-BAT_IFRM, BAT_CT0 = 0.3, 15e-12
+# Monostable: SN74LVC1G123, TI SCES586E. p. 1: retriggerable; Q low at power-up. p. 3, DCU: 1 /A, 2 B, 3 /CLR,
+# 4 GND, 5 Q, 6 Cext, 7 Rext/Cext, 8 VCC. p. 4: VIH 2 V, VIL 0.8 V at VCC 3-3.6 V. p. 5: Rext at least 1 kOhm at
+# VCC >= 3 V; ICC while timing 280 µA at 3 V and 650 µA at 4.5 V, so 0.37 mA at 3.333 V on the straight line between
+# them (assumed); no figure for an input between the rails, taken as the flip-flop's 500 µA (assumed). p. 7, -40 to
+# 125 °C, VCC 3.3 ± 0.3 V: A or B to Q at most 13.2 ns; tw 170-200 ns at 28 pF and 2 kOhm, 100-110 µs at 0.01 µF and
+# 10 kOhm. The datasheet does not guarantee tw at 1 nF, and it gives no minimum Cext and no note on accuracy. p. 9,
+# Figure 5-6, shows tw / (Rext x Cext) near 1.12 there, typical at 3.3 V and 25 °C. Taken (assumed, review ruling,
+# fix round 2) as tw = K x Rext x Cext + B, K 1.0-1.2 (the typical figure -10% and +7%) and B 0-144 ns, the most the
+# 28 pF figure leaves above Rext x Cext. Measure tw on the bench; R602 is its trim.
+MONO_K, MONO_B, MONO_TPD, MONO_R_MIN, MONO_ICC = (1.0, 1.2), (0.0, 144e-9), 13.2e-9, 1e3, 0.37e-3
+NP0_DRIFT = 30e-6 * T_SPAN              # the timing capacitor, NP0: 0 ±30 ppm/K (Yageo CC0603 NP0, p. 1)
+MONO_MARGIN = 1.2                       # the shortest window over the longest clock period, at least (chosen)
 # Supervisor: TPS3809K33, TI SLVS228D. p. 4: RESET push-pull, active low. p. 5: VIT- 2.87-2.99 V, -40 to 85 °C;
 # RESET low from VDD = 1.1 V up; VOH at least VDD - 0.2 V at -500 µA. p. 6: 120-280 ms delay after VDD rises above
 # VIT-; 25 µA at most.
@@ -62,10 +68,12 @@ LDO_DROP, LDO_EN_ON, LDO_EN_MAX, LDO_START, LDO_C = (0.65, 50e-3), 0.9, 6.5, 600
 # recommended; each output 0.3 A DC and 5 A for 0.5 µs. p. 5: UVLO on at 3.7-4.65 V, off at 3.4-4.4 V. p. 6, D
 # package: VIN_H at most 2.3 V, VIN_L at least 1.0 V; VEN_H 1.9-2.3 V, VEN_L 0.95-1.35 V; ROH 2.5-7.5 Ohm, ROL
 # 0.15-1 Ohm at 10 mA. The ENx pull-ups to VDD are 200 kOhm typical in the DGN table and not given for D: each is
-# taken as 100 kOhm at the least (assumed), both together 50 kOhm, the strongest pull against EN's pull-down.
-# p. 20: a 0.1 µF ceramic at VDD, and a larger one such as 1 µF beside it.
+# taken as 100 kOhm at the least (assumed), both together 50 kOhm, the strongest pull against EN's pull-down. p. 7,
+# D package: IN or EN to output 6-23 ns; the two channels' delays match within 4 ns. p. 20: a 0.1 µF ceramic at
+# VDD, and a larger one such as 1 µF beside it.
 UCC_VIN_H, UCC_VIN_L, UCC_VEN_H, UCC_VEN_L, UCC_PIN_MAX, UCC_VDD = 2.3, 1.0, (1.9, 2.3), (0.95, 1.35), 20.0, (4.5, 18.0)
 UCC_VON, UCC_VOFF, UCC_EN_PULL, UCC_VIN_H_MIN = (3.7, 4.65), (3.4, 4.4), 100e3 / 2, 1.9
+UCC_TD, UCC_TM = (6e-9, 23e-9), 4e-9
 # HK_OFF comes from the primary controller's PB0, a 3.3 V push-pull output: at least 2.4 V at 8 mA (STM32G4 family,
 # DS12288 Rev 6, Table 55, p. 129; the Nucleo's G431 is taken to match). pins.md: at most 100 kOhm to its safe level.
 HK_OFF_HIGH, SAFE_PULL_MAX = 2.4, 100e3
@@ -93,9 +101,9 @@ INPUT_SIDE = ("GNDP", "10V")
 ISOLATED = ("COM", "+9V3", "-9V3", "+5V", "-5V", "3V3")
 PORTS = {"HK_OFF": "input", "COM": "output", "+9V3": "output", "-9V3": "output", "+5V": "output", "-5V": "output",
          "3V3": "output"}
-NP0_DRIFT = 30e-6 * T_SPAN              # the coupling capacitors, NP0: 0 ±30 ppm/K (Yageo CC0603 NP0, p. 1)
-# The driver's delays (6-23 ns, p. 7) and the Schmitt buffer's (2.2-5.9 ns) can widen a pulse by their spread.
-T_SKEW = (23e-9 - 6e-9) + (5.9e-9 - 2.2e-9)
+# One half cycle may be longer than the next by the difference of its two edges' delays: the driver's channels match
+# within 4 ns on each edge (p. 7), and the flip-flop's Q and /Q each move 2.2-8.2 ns after the clock.
+T_SKEW = 2 * UCC_TM + 2 * (LVC_CLK_Q[1] - LVC_CLK_Q[0])
 
 
 @pytest.fixture(scope="module")
@@ -144,28 +152,37 @@ def flip_flops(nl):
     return toggle[0], next(p for p in ffs if p is not toggle[0])
 
 
-def chain(nl, pin: str) -> dict:
-    """A driver input back to the toggle flip-flop: the Schmitt buffer, its input node with the resistor and clamp
-    to GNDP, the coupling capacitor and the series resistor."""
-    drv, st = nl.one("UCC27524A"), nl.one("SN74LVC2G17")
-    inx = nl.on(drv, pin)
-    out = [n for n in ("6", "4") if st.pins[n] == inx]
-    assert len(out) == 1 and refs(nl, inx) == {drv.ref, st.ref}, f"{pin} straight from a Schmitt output"
-    node = st.pins[{"6": "1", "4": "3"}[out[0]]]
-    r_dc, clamp = one(nl.between(node, "GNDP"), "R"), diode(nl, "GNDP", node)
-    c_ac = one(on_net(nl, node, "C"), "C")
-    s = other(nl, c_ac, node)
-    r_s = one(on_net(nl, s, "R"), "R")
-    assert refs(nl, node) == {st.ref, r_dc.ref, clamp.ref, c_ac.ref}
-    assert refs(nl, s) == {c_ac.ref, r_s.ref}
-    return dict(q=other(nl, r_s, s), r_s=r_s, c_ac=c_ac, r_dc=r_dc, clamp=clamp, node=node)
+def monostable(nl) -> dict:
+    """The stopped-clock detector: the monostable, retriggered by each rise of the oscillator, its timing resistor
+    from Rext/Cext to VCLK and its capacitor from Cext to Rext/Cext (SCES586E p. 12)."""
+    mono = nl.one("SN74LVC1G123")
+    rc = nl.on(mono, "RCext")
+    r = one(nl.between(rc, "VCLK"), "R")
+    c = one(nl.between(nl.on(mono, "Cext"), rc), "C")
+    assert refs(nl, rc) == {mono.ref, r.ref, c.ref} and refs(nl, nl.on(mono, "Cext")) == {mono.ref, c.ref}
+    return dict(mono=mono, r=r, c=c)
 
 
-def tau(x) -> tuple[float, float]:
-    """The input node's time constant: the resistor against the coupling capacitor, and at most the buffer's input
-    and the clamp's capacitance besides."""
-    (r0, r1), (c0, c1) = drifted(x["r_dc"]), span(x["c_ac"])
-    return r0 * c0 * (1 - NP0_DRIFT), r1 * (c1 * (1 + NP0_DRIFT) + ST_CI + BAT_CT0)
+def window(nl) -> tuple[float, float]:
+    """The monostable's shortest and longest output pulse after its last trigger: K, B, the resistor's tolerance and
+    drift and the capacitor's."""
+    x = monostable(nl)
+    (r0, r1), (c0, c1) = drifted(x["r"]), span(x["c"])
+    assert r0 >= MONO_R_MIN
+    return (MONO_K[0] * r0 * c0 * (1 - NP0_DRIFT) + MONO_B[0],
+            MONO_K[1] * r1 * c1 * (1 + NP0_DRIFT) + MONO_B[1])
+
+
+def stop_delay() -> float:
+    """From the monostable's end to the driver's outputs low, at most: its own delay, the sync flip-flop's from /PRE
+    and the driver's from EN."""
+    return MONO_TPD + LVC_PRE_Q + UCC_TD[1]
+
+
+def fault_limit() -> float:
+    """A clock that stops while the bridge runs, and starts again: T2's whole volt-seconds, less what the delays'
+    spread could add to a pulse at the highest 10 V (rulings of the review, fix round 2)."""
+    return T2_ET - V10[1] * T_SKEW
 
 
 # ---------------------------------------------------------------------------------------------------- oscillator
@@ -196,29 +213,67 @@ def test_oscillator_is_850_khz_within_10_percent(nl):
     assert at_least(nl, nl.on(u, "V+"), "GNDP") >= 0.1e-6 * 0.9
 
 
-def test_one_flip_flop_halves_the_clock_for_both_inputs(nl):
-    """Each clock rise flips Q, so Q and /Q are the clock halved, at 50%; Q drives INA's chain and /Q INB's."""
+def test_one_flip_flop_drives_both_inputs_straight(nl):
+    """Each clock rise flips Q, so Q and /Q are the clock halved: Q is INA and /Q is INB, with nothing else on
+    either net. Each half cycle of the bridge is one clock period, whatever the logic's thresholds."""
     toggle, _ = flip_flops(nl)
+    drv = nl.one("UCC27524A")
     assert nl.on(toggle, "D") == nl.on(toggle, "~{Q}")
     for pin in ("~{PRE}", "~{CLR}", "VCC"):
         assert nl.on(toggle, pin) == nl.name("VCLK")
     assert nl.on(toggle, "GND") == nl.name("GNDP")
-    assert chain(nl, "INA")["q"] == nl.on(toggle, "Q")
-    assert chain(nl, "INB")["q"] == nl.on(toggle, "~{Q}")
-    for part in (toggle, nl.one("SN74LVC2G17"), nl.one("SN74LVC1G04"), flip_flops(nl)[1]):
-        assert caps(nl, nl.on(part, "VCC"), "GNDP"), f"{part.ref}: VCC needs its 0.1 µF"
+    assert nl.on(drv, "INA") == nl.on(toggle, "Q") and nl.on(drv, "INB") == nl.on(toggle, "~{Q}")
+    for pin in ("INA", "INB"):
+        assert refs(nl, nl.on(drv, pin)) == {toggle.ref, drv.ref}, pin
+
+
+def test_each_logic_part_has_its_own_bypass(nl):
+    """One 0.1 µF from VCLK to GNDP for each part on VCLK: the oscillator (p. 5), the flip-flops, the inverter, the
+    monostable and the supervisor (SLVS228D p. 4)."""
+    on_vclk = [p for p in nl.parts.values() if not p.dnp and p.ref.startswith("U")
+               and nl.name("VCLK") in p.pins.values() and p.mpn != "TPS70933DBVR"]
+    assert len(on_vclk) == 6, sorted(p.ref for p in on_vclk)
+    bypass = [c for c in caps(nl, "VCLK", "GNDP") if si(c.value, "F") == 0.1e-6]
+    assert len(bypass) >= len(on_vclk), (sorted(p.ref for p in on_vclk), sorted(c.ref for c in bypass))
 
 
 def test_logic_levels_clear_the_thresholds_over_temperature(nl):
-    """All logic runs from VCLK, 3.267-3.333 V. The oscillator into the flip-flop and the inverter, the inverter into
-    the sync flip-flop, the Schmitt buffers into the driver: each output's level at 16 mA against the next input."""
-    assert V_CLK[0] >= 3.0 and LVC_VOH >= UCC_VIN_H and ST_VOL <= UCC_VIN_L
+    """All logic runs from VCLK, 3.267-3.333 V. The oscillator into the flip-flop, the inverter and the monostable;
+    the inverter into the sync flip-flop; the monostable into its /PRE; the flip-flops into the driver, whose inputs
+    draw almost nothing: each output's level against the next input."""
+    assert V_CLK[0] >= 3.0 and V_CLK[0] - LVC_VOL >= UCC_VIN_H and LVC_VOL <= UCC_VIN_L
     assert LTC6900_VOH >= LVC_VIH and LTC6900_VOL <= LVC_VIL
-    osc, inv = nl.one("LTC6900"), nl.one("SN74LVC1G04")
+    osc, inv, mono = nl.one("LTC6900"), nl.one("SN74LVC1G04"), nl.one("SN74LVC1G123")
     assert nl.on(inv, "2") == nl.on(osc, "OUT")
-    assert nl.on(inv, "VCC") == nl.name("VCLK") and nl.on(inv, "GND") == nl.name("GNDP")
-    st = nl.one("SN74LVC2G17")
-    assert nl.on(st, "VCC") == nl.name("VCLK") and nl.on(st, "GND") == nl.name("GNDP")
+    for part in (inv, mono):
+        assert nl.on(part, "VCC") == nl.name("VCLK") and nl.on(part, "GND") == nl.name("GNDP")
+
+
+def test_detector_never_cuts_a_pulse_while_the_clock_runs(nl):
+    """Only EN can end a pulse early, and EN falls between clock edges only when the monostable runs out. Each rise
+    of the oscillator retriggers it (B rising with /A low). Its shortest window, every tolerance at its least, must
+    outlast the longest clock period, at the slowest clock, with margin. tw at 1 nF is not guaranteed by the
+    datasheet: the window comes from the assumed model above."""
+    x = monostable(nl)
+    mono, osc = x["mono"], nl.one("LTC6900")
+    assert nl.on(mono, "B") == nl.on(osc, "OUT") and nl.on(mono, "~{A}") == nl.name("GNDP")
+    shortest, _ = window(nl)
+    longest = 1 / oscillator(nl)[0]
+    assert shortest >= MONO_MARGIN * longest, (shortest, longest)
+
+
+def test_a_stopped_clock_stops_the_bridge_inside_t2s_rating(nl):
+    """The worst stop: the clock stops just after a rise on the fastest clock. That half cycle began with T2's flux
+    at -V x T/2 and runs on until the monostable's longest window and the delays end it, then both outputs go low.
+    The worst restart follows at once: EN rises at the next fall, a half pulse (at most 51% of a period) from where
+    the flux was left, so the flux then swings that far either side of it. Each pulse may be widened by the delays'
+    spread. Both against T2's whole 25.2 µVs less that spread."""
+    _, longest = window(nl)
+    for f in oscillator(nl):
+        period = 1 / f
+        stall = V10[1] * (longest + stop_delay() + T_SKEW - period / 2)
+        restart = stall + V10[1] * (period * (0.5 + LTC6900_DUTY) + T_SKEW)
+        assert stall <= restart <= fault_limit(), (f, stall, restart, fault_limit())
 
 
 # ---------------------------------------------------------------------------------------------------- driver
@@ -232,46 +287,22 @@ def test_driver_runs_from_10v_with_its_decoupling(nl):
     assert values[0] >= 0.1e-6 * 0.9 and values[-1] >= 1e-6, "0.1 µF and a larger one (p. 20)"
 
 
-def test_inputs_are_ac_coupled_so_a_stopped_clock_stops_the_bridge(nl):
-    """Each input sees its flip-flop output through a capacitor: a clock that stops, in either state, lets both
-    nodes fall through VT-, so both outputs go low. The clamp puts each node's low level at GNDP, so that the high
-    one starts near VCLK. The worst stop is just after a toggle on the fastest clock with the longest time constant:
-    T2's flux starts at -V x T/2 and ends V x (t_trip - T/2) further, with the delays' spread on top. All the same
-    for both chains."""
-    t_half = 1 / oscillator(nl)[1]
-    found = set()
-    for pin in ("INA", "INB"):
-        x = chain(nl, pin)
-        found.add((x["r_s"].mpn, x["c_ac"].mpn, x["r_dc"].mpn, x["clamp"].mpn))
-        t_trip = tau(x)[1] * math.log(V_CLK[1] / ST_VT_MINUS[0])
-        flux = V10[1] * (t_trip + T_SKEW - t_half / 2)
-        assert flux <= ET_SHARE * T2_ET, (pin, t_trip, flux)
-    assert len(found) == 1, "both chains alike"
-
-
-def test_coupling_edges_stay_inside_the_logic_ratings(nl):
-    """At each edge the capacitor is a short: the series resistor alone limits the flip-flop's output current and,
-    on a falling edge, the clamp's. The buffer's input may go below -0.5 V while its own clamp carries no more than
-    50 mA (SCES381O p. 4, note 2), which the same peak bounds."""
-    for pin in ("INA", "INB"):
-        x = chain(nl, pin)
-        peak = V_CLK[1] / span(x["r_s"])[0]
-        assert peak <= LVC_IO_MAX and peak <= BAT_IFRM, (pin, peak)
-
-
 def test_en_changes_only_halfway_through_a_half_cycle(nl):
     """EN is the sync flip-flop's /Q, clocked by the inverted oscillator: the toggle moves on the clock's rise, EN on
     its fall, halfway through a half cycle of the bridge, where T2's flux is near zero. So HK_OFF stops the bridge
-    with no flux left, and starts it with a half pulse, which centres the flux at once. The supervisor holds /PRE
-    low, and so EN, until VCLK has been good for 120 ms; EN rises only on a clock edge after that."""
+    with no flux left, and starts it with a half pulse, which centres the flux at once. /PRE is the monostable's Q:
+    low, and so EN low, while the clock is stopped or the supervisor holds the monostable's /CLR low, until VCLK has
+    been good for 120 ms. EN rises only on a fall of the clock after that."""
     drv, osc, inv, sup = nl.one("UCC27524A"), nl.one("LTC6900"), nl.one("SN74LVC1G04"), nl.one("TPS3809K33")
+    mono = nl.one("SN74LVC1G123")
     _, sync = flip_flops(nl)
     en = nl.on(drv, "ENA")
     assert nl.on(drv, "ENB") == en and nl.on(sync, "~{Q}") == en
     assert nl.on(sync, "C") == nl.on(inv, "4") and nl.on(inv, "2") == nl.on(osc, "OUT")
     assert nl.on(sync, "D") == nl.name("HK_OFF")
-    assert nl.on(sync, "~{PRE}") == nl.on(sup, "~{RESET}")
-    assert refs(nl, nl.on(sup, "~{RESET}")) == {sup.ref, sync.ref}
+    assert nl.on(sync, "~{PRE}") == nl.on(mono, "Q") and refs(nl, nl.on(mono, "Q")) == {mono.ref, sync.ref}
+    assert nl.on(mono, "~{CLR}") == nl.on(sup, "~{RESET}")
+    assert refs(nl, nl.on(sup, "~{RESET}")) == {sup.ref, mono.ref}
     assert nl.on(sync, "~{CLR}") == nl.name("VCLK") and nl.on(sync, "VCC") == nl.name("VCLK")
     assert nl.on(sync, "Q").startswith("unconnected-")
 
@@ -301,10 +332,11 @@ def test_hk_off_has_its_safe_pull_down(nl):
 
 
 def test_supervisor_holds_en_low_until_vclk_is_good(nl):
-    """RESET is low from VCLK = 1.1 V; below 1.65 V the flip-flop is not specified, but no logic output can then
+    """RESET is low from VCLK = 1.1 V; below 1.65 V the flip-flops are not specified, but no logic output can then
     reach VEN_H or VIN_H. Released, VCLK is above 2.87 V: the oscillator inside its supply range and every logic
     output above 2.77 V (VCC - 0.1 V at 100 µA). It releases 120 ms after VCLK passes 2.99 V, long after the
-    oscillator has started and settled."""
+    oscillator has started and settled. While RESET is low it clears the monostable, whose Q holds the sync
+    flip-flop preset: EN low."""
     sup = nl.one("TPS3809K33")
     assert nl.on(sup, "VCC") == nl.name("VCLK") and nl.on(sup, "GND") == nl.name("GNDP")
     assert SUP_VALID <= LVC_VCC_MIN <= min(UCC_VEN_H[0], UCC_VIN_H_MIN)
@@ -314,14 +346,13 @@ def test_supervisor_holds_en_low_until_vclk_is_good(nl):
 
 def vclk_load(nl) -> float:
     """VCLK's current at most. The oscillator; each LVC part's ICC with 500 µA for an input between the rails (the
-    Schmitt inputs most of the time, the clocks from the LTC6900); the supervisor; EN's pull-down while EN is high;
-    and each coupling capacitor charged to VCLK on every cycle of the bridge."""
+    clocks from the LTC6900); the monostable while timing, with the most its timing resistor can carry; the
+    supervisor; and EN's pull-down while EN is high."""
     drv = nl.one("UCC27524A")
     down = one(nl.between(nl.on(drv, "ENA"), "GNDP"), "R")
-    f_bridge = oscillator(nl)[1] / 2
-    coupling = sum(span(chain(nl, pin)["c_ac"])[1] * V_CLK[1] * f_bridge for pin in ("INA", "INB"))
-    lvc = 2 * (LVC_ICC + LVC_DICC) + (LVC_ICC + LVC_DICC) + (LVC_ICC + 2 * LVC_DICC)
-    return LTC6900_I + lvc + SUP_I + V_CLK[1] / span(down)[0] + coupling
+    lvc = 3 * (LVC_ICC + LVC_DICC)
+    mono = MONO_ICC + LVC_DICC + V_CLK[1] / span(monostable(nl)["r"])[0]
+    return LTC6900_I + lvc + mono + SUP_I + V_CLK[1] / span(down)[0]
 
 
 def test_vclk_comes_from_its_own_regulator_on_10v(nl):

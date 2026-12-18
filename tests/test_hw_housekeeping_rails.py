@@ -1,24 +1,23 @@
 # SPDX-FileCopyrightText: 2026 The μPSU contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The housekeeping sheet simulated from the bridge's start: the clock's logic, the coupled inputs, the driver, the
-series resistor and blocking capacitor, T2, and the bridge and pumps that make +9V3 and -9V3.
+"""The housekeeping sheet simulated from the bridge's start: the clock's logic, the driver, the series resistor and
+blocking capacitor, T2, and the bridge and pumps that make +9V3 and -9V3.
 
 ngspice runs a circuit written here from the sheet's netlist: each value is read from the fitted part, and what a
 part does beyond its value comes from its datasheet, with the source given in tests/test_hw_housekeeping.py or here.
-The logic is ideal and timed in Python: the oscillator's edges, the toggle flip-flop, and EN from the sync flip-flop
-and the supervisor, each scaled by VCLK and driven through the output's resistance. The coupling networks, the
-Schmitt buffers, the driver (thresholds with hysteresis, UVLO, its output resistances and body diodes), T2 and the
-rails are analogue. The regulators are loads: the LT3032-5 passes its output current plus its ground current, and
-the TPS560430X takes constant power above its start threshold.
+The logic is ideal and timed in Python: the oscillator's edges, the toggle flip-flop, the stopped-clock monostable,
+and EN from the sync flip-flop and the supervisor, each scaled by VCLK and driven through the output's resistance.
+Q drives INA and /Q INB straight. The driver (thresholds with hysteresis, UVLO, its output resistances and body
+diodes), T2 and the rails are analogue. The regulators are loads: the LT3032-5 passes its output current plus its
+ground current, and the TPS560430X takes constant power above its start threshold.
 
 Two corners, each at the lowest and the highest oscillator frequency (test_hw_housekeeping):
 - low: 10 V at 9.7 V and VCLK at 3.267 V, the highest loads, the driver's and T2's largest resistances and T2's
-  largest leakage, the shortest coupling time constant with the buffer's highest thresholds (the shortest pulses),
-  the diodes at their largest forward voltage and -40 °C, the capacitors at their smallest and ceramics at half
-  (DC bias);
-- high: 10 V at 10.3 V and VCLK at 3.333 V, the lowest loads, the smallest resistances and leakage, the longest
-  time constant with the lowest thresholds (the latest stop), typical diodes at 25 °C, the capacitors at their
-  largest.
+  largest leakage, the monostable's shortest window with the least delays, the diodes at their largest forward
+  voltage and -40 °C, the capacitors at their smallest and ceramics at half (DC bias);
+- high: 10 V at 10.3 V and VCLK at 3.333 V, the lowest loads, the smallest resistances and leakage, the
+  monostable's longest window with the most delays (the latest stop), typical diodes at 25 °C, the capacitors at
+  their largest.
 
 Every run starts with the rails and the blocking capacitor empty and the bridge stopped: the supervisor releases
 EN 20 µs in, and the sync flip-flop raises it at the next fall of the clock. So each run measures the start too.
@@ -26,22 +25,23 @@ EN 20 µs in, and the sync flip-flop raises it at the next fall of the clock. So
 The driver's output rating, SLUSBP4C p. 4: 0.3 A DC and 5 A for 0.5 µs. A pulse of the bridge lasts at most one
 clock period, 1.26 µs; at a current no higher than I it carries at most I² x 1.26 µs, inside the rating's
 (5 A)² x 0.5 µs while I <= 5 A x sqrt(0.5 / 1.26) = 3.15 A. Running, the current must stay inside 0.3 A RMS. The
-start's RMS and I²t are reported, not limited: see the task report.
+start exceeds 0.3 A RMS for a while: an accepted exception, guarded by test_start_stays_inside_the_accepted_exception.
 """
 import functools
 import math
 import re
 
+import numpy as np
 import pytest
 
 import netlist
 import sim
 import spice
 from netlist import kind
-from test_hw_housekeeping import (BAT_CT0, ET_SHARE, LDO_START, LTC6900_DUTY, LTC6900_V_MIN, LVC_VCC_MIN, NP0_DRIFT,
-                                  RAIL_RATING, SHEET, ST_CI, ST_VT_MINUS, ST_VT_PLUS, SUP_VALID, SUP_VIT, T2_ET, T2_L,
-                                  T_SKEW, UCC_EN_PULL, UCC_VEN_H, UCC_VEN_L, UCC_VIN_H, UCC_VIN_H_MIN, UCC_VIN_L,
-                                  UCC_VOFF, UCC_VON, V10, V_CLK, chain, drifted, on_net, oscillator)
+from test_hw_housekeeping import (ET_SHARE, LDO_START, LTC6900_DUTY, LTC6900_V_MIN, LVC_VCC_MIN, RAIL_RATING, SHEET,
+                                  SUP_VALID, SUP_VIT, T2_ET, T2_L, T_SKEW, UCC_EN_PULL, UCC_VEN_H, UCC_VEN_L, UCC_VIN_H,
+                                  UCC_VIN_H_MIN, UCC_VIN_L, UCC_VOFF, UCC_VON, V10, V_CLK, drifted, fault_limit,
+                                  on_net, oscillator, stop_delay, window)
 from test_hw_input import PARTS, span
 
 pytestmark = pytest.mark.xdist_group("housekeeping_rails")
@@ -70,6 +70,8 @@ TPS_ON = 4.0
 # What the regulators need: the LT3032-5 holds ±3% from 6 V to 20 V either side (3032ff p. 3), which also covers its
 # 0.27 V dropout (p. 4) and the TPS560430X's 4 V. At most 14 V (brief).
 RAIL_MIN = 6.0
+# Running, both raw rails at least 7.5 V: the rectifier's gate driver runs from +9V3 (review ruling AB, fix round 2).
+RAIL_FLOOR = 7.5
 
 # UCC27524A, TI SLUSBP4C p. 6, D package: pull-up 2.5-7.5 Ohm and pull-down 0.15-1 Ohm at 10 mA, VDD = 12 V; at
 # 10 V taken as no worse (assumed). The pull-up figure is the PMOS alone (note 2); the NMOS that helps it at turn-on
@@ -82,6 +84,9 @@ I_PULSE, T_PULSE, I_DC = 5.0, 0.5e-6, 0.3      # p. 4
 R_LVC = (37.5, 10.0)
 EDGE = 1e-9                 # the logic's edges, PWL
 T_FF, T_EN = 4e-9, (3e-9, 9.2e-9)   # flip-flop CLK to Q; inverter and flip-flop to EN (3.3 + 5.9 ns at most)
+# From the monostable's end to EN low: at the low corner its least delay and the flip-flop's, 2 + 1.7 ns (SCES586E
+# p. 7, SCES794G p. 7); at the high corner the most, with the driver's from EN (stop_delay).
+T_MONO_MIN = 3.7e-9
 # T2, Würth 760301105 p. 1: 260 µH at least; leakage at most 1.7 µH; each winding at most 0.6 Ohm at 20 °C, taken
 # at 125 °C (x 1.41); 9 pF between windings. Least leakage and resistance are not given: 0.5 µH and 0.3 Ohm assumed.
 T2_LEAK = (1.7e-6, 0.5e-6)
@@ -94,9 +99,6 @@ T2_CWW = 9e-12
 DIODE = ("D(IS=2.26e-7 N=1 RS=0.06 CJO=416p VJ=0.5 M=0.5 EG=0.69 XTI=2)",
          "D(IS=2e-6 N=1.05 RS=60m CJO=150p VJ=0.5 M=0.5 EG=0.69 XTI=2)")
 DIODE_PEAK = 2.0
-# BAT54WS clamps (p. 1): fitted to 0.32 V at 1 mA and 0.4 V at 10 mA for the low corner, so the high pulse starts
-# lowest; the high corner a strong diode, about 0.23 V at 10 mA. Their capacitance is in the node's.
-CLAMP = ("D(IS=4.2e-9 N=1 RS=2 EG=0.69 XTI=2)", "D(IS=2e-6 N=1 RS=1 EG=0.69 XTI=2)")
 BODY = "D(IS=1e-12 RS=0.1)"
 TEMP = (-40, 25)
 CERAMIC = (0.5, 1.0)        # on the smallest value at low, the largest at high
@@ -109,6 +111,12 @@ T_PHL = 10e-6               # TPS3809: RESET falls within 10 µs of VDD falling 
 STOP, WINDOW = 3e-3, 0.5e-3
 RELEASE = 20e-6
 START = 0.3e-3              # the start's RMS is taken over this
+SETTLED = 1e-3              # the rails have charged this long after the start
+# The start: an accepted exception to the driver's 0.3 A DC rating, not a datasheet limit (review rulings, fix round
+# 2; design section 12, R617). From an empty blocking capacitor and empty rails the primary carries more than 0.3 A
+# RMS for a while. Guarded a little above what the drawn circuit gives: the RMS over the first 0.3 ms, the time until
+# the RMS over one bridge period (two clock periods) stays at or below 0.3 A, and the peak.
+START_RMS_MAX, START_SETTLE_MAX, START_PEAK_MAX = 0.85, 420e-6, 1.45
 # A winding current with a mean of 1 mA would offset T2's flux by 260 µH x 1 mA = 0.26 µVs, 1% of 25.2 µVs.
 I_MEAN_MAX = 1e-3
 
@@ -198,15 +206,21 @@ def supplies(sc: dict, c: int):
 
 
 def logic(sc: dict, c: int, f_osc: float, vclk) -> tuple[list, list]:
-    """The toggle flip-flop's Q and the sync flip-flop's /Q (EN), each 0 or 1.
+    """The toggle flip-flop's Q (INA; INB is its inverse) and the sync flip-flop's /Q (EN), each 0 or 1.
 
-    The oscillator runs while VCLK is at least 2.7 V, from its start-up delay after VCLK first gets there, and stops
-    for good at the scenario's clock_stop. The toggle flip-flop flips on each rise and wakes as q0 whenever VCLK
-    comes back. The supervisor holds EN low until `release`, from VCLK = 1.65 V up, and again from 10 µs after VCLK
-    falls below VIT- (its 120 ms delay outlasts every run); below 1.65 V the sync flip-flop's output is taken as
-    high, the worst. Otherwise EN takes /HK_OFF at each fall of the clock."""
+    The oscillator runs while VCLK is at least 2.7 V, from its start-up delay after VCLK first gets there; it stops
+    at the scenario's clock_stop and, if clock_resume is given, starts again then. The toggle flip-flop flips on
+    each rise and wakes as q0 whenever VCLK comes back. The supervisor holds the monostable cleared until `release`,
+    from VCLK = 1.65 V up, and again from 10 µs after VCLK falls below VIT- (its 120 ms delay outlasts every run);
+    below 1.65 V the sync flip-flop's output is taken as high, the worst. The monostable is triggered by each rise,
+    and by its /CLR rising while the clock is high; it runs out one window after its last trigger, which presets
+    the sync flip-flop at once: EN low. Otherwise EN takes /HK_OFF at each fall of the clock while the monostable's
+    Q is high. The window is the shortest at the low corner and the longest at the high one, each with its delays.
+
+    With `mismatch`, Q falls 10 ns late (INA falls and INB rises late): one half cycle 20 ns longer than the next, the
+    most the delays' spread allows (T_SKEW)."""
     period, duty = 1 / f_osc, 0.5 + (LTC6900_DUTY if c else -LTC6900_DUTY)
-    stop, halt = sc["stop"], sc.get("clock_stop", math.inf)
+    stop, halt, resume = sc["stop"], sc.get("clock_stop", math.inf), sc.get("clock_resume", math.inf)
     runs, begun = [], None
     for i in range(int(stop / 1e-6) + 1):
         t = i * 1e-6
@@ -218,14 +232,21 @@ def logic(sc: dict, c: int, f_osc: float, vclk) -> tuple[list, list]:
     rises = []
     for a, b in runs:
         t = a
-        while t < b and t <= halt:
-            rises.append(t)
+        while t < b:
+            if t <= halt:
+                rises.append(t)
+            elif t < resume:
+                t = resume
+                continue
+            else:
+                rises.append(t)
             t += period
     q0 = sc.get("q0", 0)
     q, toggles = q0, []
+    late = T_SKEW / 2 if sc.get("mismatch") else 0.0
     for t, what in sorted([(t, "rise") for t in rises] + [(t, "wake") for t, up in cross(vclk, SUP_VALID) if up]):
         q = q0 if what == "wake" else q ^ 1
-        toggles.append((t + (T_FF if what == "rise" else 0), q))
+        toggles.append((t + (T_FF + (late if q == 0 else 0) if what == "rise" else 0), q))
     falls = [t + T_PHL for t, up in cross(vclk, SUP_VIT[1]) if not up]
     valid = 0.0 if at(vclk, 0) >= LVC_VCC_MIN else min(t for t, up in cross(vclk, LVC_VCC_MIN) if up)
     release = max(sc.get("release", RELEASE), valid)
@@ -236,14 +257,28 @@ def logic(sc: dict, c: int, f_osc: float, vclk) -> tuple[list, list]:
     def hk_off(t):
         return any(a <= t < b for a, b in sc.get("hk_off", ()))
 
+    def osc_high(t):
+        return any(r <= t < r + duty * period for r in rises)
+
+    width, delay = window(netlist.read(SHEET))[c], (T_MONO_MIN, stop_delay())[c]
+    triggers = sorted([r for r in rises if not reset(r)] + ([release] if osc_high(release) and not reset(release)
+                                                             else []))
+    timeouts = [a + width + delay for a, b in zip(triggers, triggers[1:] + [math.inf]) if b - a > width]
+
+    def mono(t):
+        return not reset(t) and any(a <= t < a + width for a in triggers)
+
     events = [(t + duty * period, "edge") for t in rises] + [(x, "reset") for x in falls]
     events += [(t, "up" if up else "down") for t, up in cross(vclk, LVC_VCC_MIN)]
+    events += [(t, "timeout") for t in timeouts]
     first = 0 if at(vclk, 0) >= LVC_VCC_MIN else 1
-    en, state = [], first
+    en, state, powered = [], first, first == 0
     for t, what in sorted(events):
-        if what == "down":
+        if what in ("up", "down"):
+            powered = what == "up"
+        if not powered:
             state = 1
-        elif reset(t):
+        elif what == "timeout" or reset(t) or not mono(t):
             state = 0
         elif what == "edge":
             state = 0 if hk_off(t) else 1
@@ -280,8 +315,7 @@ def circuit(nl, c: int, f_osc: float, sc: dict) -> str:
     vin = ((UCC_VIN_H, VIN_L_MAX), (UCC_VIN_H_MIN, UCC_VIN_L))[c]
     ven = ((UCC_VEN_H[1], UCC_VEN_L[1]), (UCC_VEN_H[0], UCC_VEN_L[0]))[c]
     uvlo = ((UCC_VON[1], UCC_VOFF[1]), (UCC_VON[0], UCC_VOFF[0]))[c]
-    vt = ((ST_VT_PLUS[1], ST_VT_MINUS[1]), (ST_VT_PLUS[0], ST_VT_MINUS[0]))[c]
-    lines = [f".model dsch {DIODE[c]}", f".model dclamp {CLAMP[c]}", f".model dbody {BODY}",
+    lines = [f".model dsch {DIODE[c]}", f".model dbody {BODY}",
              f".options temp={TEMP[c]} tnom=25",
              ".options method=gear reltol=2e-3 abstol=1e-6 vntol=1e-5 chgtol=1e-9 itl4=200",
              f"Vvdd vdd_s 0 {pwl(vdd)}", "Rvdd vdd_s vdd 10m",
@@ -291,22 +325,14 @@ def circuit(nl, c: int, f_osc: float, sc: dict) -> str:
              "Ben en_l 0 V=v(vclk)*v(sen)", f"Ren en_l en {R_LVC[c]}",
              f"R{en_down.ref} en 0 {span(en_down)[1 - c]}", f"Renpu en vdd {UCC_EN_PULL}", "Cen en 0 10p",
              *hyst("suv", "v(vdd)", *uvlo)]
-    for x, pin in (("a", "INA"), ("b", "INB")):
-        ch = chain(nl, pin)
-        c_ac = span(ch["c_ac"])[c] * (1 + (NP0_DRIFT if c else -NP0_DRIFT))
-        c_node = (ST_CI + BAT_CT0) if c else 0.1e-12
-        lines += [f"Bq{x} lq{x} 0 V=v(vclk)*v(sq{x})", f"Ro{x} lq{x} q{x} {R_LVC[c]}",
-                  f"R{ch['r_s'].ref} q{x} s{x} {span(ch['r_s'])[1 - c]}",
-                  f"C{ch['c_ac'].ref} s{x} nd{x} {c_ac}", f"R{ch['r_dc'].ref} nd{x} 0 {drifted(ch['r_dc'])[c]}",
-                  f"Cnd{x} nd{x} 0 {c_node}", f"D{ch['clamp'].ref} 0 nd{x} dclamp",
-                  *hyst(f"st{x}", f"v(nd{x})", *vt),
-                  *push_pull(f"y{x}", "vclk", f"v(st{x})", R_LVC[c], R_LVC[c]),
-                  f"Ry{x} y{x} in{x} 1", f"Cin{x} in{x} 0 5p",
+    for x in ("a", "b"):
+        # INA from Q and INB from /Q: each output's resistance into the driver's input
+        lines += [f"Bq{x} lq{x} 0 V=v(vclk)*v(sq{x})", f"Ro{x} lq{x} in{x} {R_LVC[c]}", f"Cin{x} in{x} 0 5p",
                   *hyst(f"se{x}", "v(en)", *ven), *hyst(f"si{x}", f"v(in{x})", *vin),
                   *push_pull(out[x], "vdd", f"v(suv)*v(se{x})*v(si{x})", R_OH[c], R_OL[c]),
                   f"Dbh{x} {out[x]} vdd dbody", f"Dbl{x} 0 {out[x]} dbody"]
     leak, rw = T2_LEAK[c], T2_R[c]
-    lines += [f"R{leg.ref} {out['a']} {n(mid)} {span(leg)[1 - c]}",
+    lines += [f"R{leg.ref} {out['a']} {n(mid)} {drifted(leg)[1 - c]}",
               f"C{block.ref} {n(mid)} blk {span(block)[c]}", f"Rblk blk {p1} {ESR}",
               # T2: winding 1-6 and 3-4, coupled by its leakage; Vpri and Vsec measure the windings' currents
               f"Vpri {p1} w1 0", f"Rw1 w1 l1 {rw}", f"L1 l1 {p6} {T2_L}",
@@ -366,6 +392,8 @@ meas tran isec_max max i(vsec)
 meas tran isec_min min i(vsec)
 meas tran flux_hi max v(flux)
 meas tran flux_lo min v(flux)
+meas tran flux_set_hi max v(flux) from={RELEASE + SETTLED} to={stop}
+meas tran flux_set_lo min v(flux) from={RELEASE + SETTLED} to={stop}
 let vblock = v({mid}) - v(blk)
 meas tran block_max max vblock
 meas tran block_min min vblock
@@ -380,14 +408,29 @@ meas tran over_a max over_a
 meas tran over_b max over_b
 meas tran under_a min v({a})
 meas tran under_b min v({b})
+set wr_vecnames
+set wr_singlescale
+wrdata waves.txt i(vpri)
 """ + "".join(f"meas tran id_{d}_max max i(v{d})\n" for d in diodes)
     result = sim.run("drawn", None, {"lib": spice.MODELS, "subckt": "",
                                      "circuit": circuit(nl, c, f_osc, scenario),
                                      "step": "10n", "stop": f"{stop} 0 40n uic", "measures": measures})
     m = dict(result.meas)
     m["diode_peak"] = max(m.pop(f"id_{d}_max") for d in diodes)
+    m["start_settle"] = settle(result.waves, 2 / f_osc)
     print(name, corner, edge, {k: f"{v:.4g}" for k, v in m.items()})
     return m
+
+
+def settle(waves: dict, span: float) -> float:
+    """From the supervisor's release, how long until the primary's RMS current over the last `span` stays at or below
+    the driver's 0.3 A DC rating for good."""
+    time, i = waves["time"], waves["i(vpri)"]
+    energy = np.concatenate(([0.0], np.cumsum(np.diff(time) * (i[1:] ** 2 + i[:-1] ** 2) / 2)))
+    ends = np.arange(RELEASE + span, time[-1], 0.2e-6)
+    rms = np.sqrt((np.interp(ends, time, energy) - np.interp(ends - span, time, energy)) / span)
+    over = ends[rms > I_DC]
+    return float(over[-1] - RELEASE) if len(over) else 0.0
 
 
 def flux_limit() -> float:
@@ -408,7 +451,7 @@ def steady(corner: str, edge: str) -> dict:
 @pytest.mark.parametrize("corner", CORNERS)
 def test_raw_rails_stay_inside_what_the_regulators_need(corner, edge):
     m = steady(corner, edge)
-    assert m["pos_min"] >= RAIL_MIN and m["neg_min"] >= RAIL_MIN, m
+    assert m["pos_min"] >= RAIL_FLOOR and m["neg_min"] >= RAIL_FLOOR, m
     assert max(m["pos_peak"], m["neg_peak"]) <= RAIL_RATING, m
 
 
@@ -443,9 +486,35 @@ def test_rectifier_peaks_stay_inside_2a(corner, edge):
     assert m["diode_peak"] <= DIODE_PEAK, m
 
 
+@pytest.mark.parametrize("edge", EDGES)
+@pytest.mark.parametrize("corner", CORNERS)
+def test_start_stays_inside_the_accepted_exception(corner, edge):
+    """Guards an accepted exception, not a datasheet limit: the driver's 0.3 A DC rating is exceeded at each start,
+    for a time and at an RMS no larger than here. Without R617 the start is far worse."""
+    m = steady(corner, edge)
+    assert m["start_rms"] <= START_RMS_MAX and m["start_settle"] <= START_SETTLE_MAX, m
+    assert max(m["ipri_max"], -m["ipri_min"]) <= START_PEAK_MAX, m
+
+
 def test_series_resistor_runs_inside_its_rating():
     """Running, the series resistor dissipates the primary's RMS current squared at its largest value: at most half
     its rating."""
     leg = series(netlist.read(SHEET))[0]
     worst = max(steady(c, e)["pri_rms"] for c in CORNERS for e in EDGES)
-    assert worst ** 2 * span(leg)[1] <= float(PARTS[leg.mpn]["max_w"]) / 2, worst
+    assert worst ** 2 * drifted(leg)[1] <= float(PARTS[leg.mpn]["max_w"]) / 2, worst
+
+
+@pytest.mark.parametrize("edge", EDGES)
+@pytest.mark.parametrize("corner", CORNERS)
+def test_unequal_half_cycles_keep_t2_inside_its_rating(corner, edge):
+    """INA and INB come straight from the toggle flip-flop, so the halves differ only by the delays' spread: at worst
+    one half 20 ns longer than the next (T_SKEW). The blocking capacitor takes the DC, the halves then differ a little
+    in height, and the rectifier takes more from one than the other: the secondary carries DC, and T2's core carries
+    it as a flux offset of 260 µH x the mean current. So the mean is asserted through the flux only (review ruling
+    AA, fix round 2): once the rails have charged, inside the running limit, 14.91 µVs; while they charge at the
+    start, inside 25.2 µVs less the spread, 24.99 µVs. With no skew the secondary mean stays inside 1 mA
+    (test_winding_carries_no_dc)."""
+    m = run("skew", corner, edge, stop=STOP, mismatch=True)
+    print("skew", corner, edge, "secondary mean", m["sec_mean"], "offset", T2_L * m["sec_mean"])
+    assert max(m["flux_set_hi"], -m["flux_set_lo"]) <= flux_limit(), m
+    assert max(m["flux_hi"], -m["flux_lo"]) <= fault_limit(), m

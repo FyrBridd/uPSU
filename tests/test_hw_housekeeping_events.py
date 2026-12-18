@@ -1,13 +1,19 @@
 # SPDX-FileCopyrightText: 2026 The μPSU contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The housekeeping bridge through stops and starts, simulated from the drawn netlist one event at a time with the
-circuit of tests/test_hw_housekeeping_rails.py: the clock stopping with the toggle flip-flop in either state, HK_OFF
-high for 1 ms and for 100 ms, 10 V rising with its 4.7 ms soft start with either flip-flop state and the oscillator
-early or late, and 10 V falling, to 0 V (the logic loses VCLK) or to 3.2 V (the driver stops, the logic keeps VCLK),
-for 100 µs and for 1 ms.
+circuit of tests/test_hw_housekeeping_rails.py: the clock stopping with the toggle flip-flop in either state, and
+starting again at once or 117 µs later; HK_OFF high for 1 ms and for 100 ms; 10 V rising with its 4.7 ms soft start
+with either flip-flop state and the oscillator early or late; and 10 V falling, to 0 V (the logic loses VCLK) or to
+3.2 V (the driver stops, the logic keeps VCLK), for 100 µs and for 1 ms.
 
-Each asserts that T2's flux from zero stays inside 0.6 x 25.2 µVs at every instant, that every pulse stays inside
-the driver's pulsed rating, and that the bridge either stops with both outputs low or recovers its rails.
+Running, starting and commanded stops (HK_OFF, power-up, supply dips) must keep T2's flux from zero inside
+0.6 x 25.2 µVs at every instant. A clock that stops while the bridge runs is a fault: there the limit is the whole
+25.2 µVs, both less what the delays' spread could add (rulings of the review, fix round 2). Every pulse stays inside
+the driver's pulsed rating, and the bridge either stops with both outputs low or recovers its rails.
+
+The driver leaves UVLO with its outputs following INA and INB at once (SLUSBP4C §7.2.2.1), at whatever point of the
+clock's cycle that falls. The 3.2 V dips are timed so that 10 V passes VON just after a rise of the clock: the first
+pulse is then a whole one, the worst.
 
 The 3V3P cases of the review do not apply: the logic now runs from VCLK, its own regulator on 10V, and nothing on
 the sheet uses 3V3P. The 10 V cases take their place.
@@ -18,8 +24,9 @@ later is the start from rest of every run in test_hw_housekeeping_rails.py.
 """
 import pytest
 
-from test_hw_housekeeping import V10
-from test_hw_housekeeping_rails import RAIL_MIN, flux_limit, pulse_limit, run
+import netlist
+from test_hw_housekeeping import SHEET, UCC_VON, V10, fault_limit, oscillator, window
+from test_hw_housekeeping_rails import RAIL_MIN, T_FF, flux_limit, pulse_limit, run
 
 # ngspice on the drawn sheet's netlist, through test_hw_housekeeping_rails.py: make test-hardware runs these
 pytestmark = [pytest.mark.sim, pytest.mark.kicad]
@@ -34,6 +41,15 @@ def stall(q: int, corner: str = "high", edge: str = FAST) -> dict:
     """The clock stops for good just after a rise at 3 ms; q0 sets which way the toggle flip-flop is left."""
     return run(f"stall_q{q}", corner, edge, stop=T_RUN + 0.5e-3, clock_stop=T_RUN, q0=q,
                window=(T_RUN + 0.3e-3, T_RUN + 0.5e-3))
+
+
+def restart(after: float) -> dict:
+    """The clock stops after a rise at 3 ms, the monostable runs out and the bridge stops, and the clock starts again
+    `after` past the stop: just after the window, with the flux the stop left, or 117 µs on, while it rings with the
+    blocking capacitor."""
+    resume = T_RUN + max(after, window(netlist.read(SHEET))[1] + 0.2e-6)
+    return run(f"restart_{after * 1e6:.0f}us", "high", FAST, stop=resume + 1.5e-3, clock_stop=T_RUN,
+               clock_resume=resume, window=(resume + 1e-3, resume + 1.5e-3))
 
 
 def hk_off(length: float, corner: str = "high", edge: str = FAST) -> dict:
@@ -52,16 +68,24 @@ def power_up(q: int, late: bool) -> dict:
 
 
 def dip(level: float, length: float) -> dict:
-    """10 V falls to level in 20 µs at 3 ms, stays for length, then rises at the soft start's rate."""
+    """10 V falls to level in 20 µs at 3 ms, stays for about length, then rises at the soft start's rate. If the
+    driver stops, its length is stretched by less than a clock period, so that 10 V passes VON (3.7 V at the high
+    corner) just after a rise of the clock."""
     v, t = V10[1], T_RUN
+    rate = v / SOFT_START
     back = t + 20e-6 + length
-    up = back + (v - level) / (v / SOFT_START)
+    if level < UCC_VON[0]:
+        period = 1 / oscillator(netlist.read(SHEET))[1]
+        on = back + (UCC_VON[0] - level) / rate
+        back += (T_FF + 20e-9 - on) % period
+    up = back + (v - level) / rate
     return run(f"dip_{level}V_{length * 1e6:.0f}us", "high", FAST, stop=up + 1e-3,
                vdd=((0, v), (t, v), (t + 20e-6, level), (back, level), (up, v)))
 
 
 EVENTS = {
     "stall_q0": lambda: stall(0), "stall_q1": lambda: stall(1), "stall_low": lambda: stall(1, "low", SLOW),
+    "restart_at_once": lambda: restart(0.0), "restart_117us": lambda: restart(117e-6),
     "hk_off_1ms": lambda: hk_off(1e-3), "hk_off_1ms_low": lambda: hk_off(1e-3, "low", SLOW),
     "hk_off_100ms": lambda: hk_off(0.1),
     "power_up_early": lambda: power_up(0, False), "power_up_late": lambda: power_up(1, True),
@@ -69,7 +93,8 @@ EVENTS = {
     "dip_3V2_100us": lambda: dip(3.2, 100e-6), "dip_3V2_1ms": lambda: dip(3.2, 1e-3),
 }
 STOPS = ("stall_q0", "stall_q1", "stall_low", "hk_off_100ms", "dip_0V_100us", "dip_0V_1ms")
-RECOVERS = ("hk_off_1ms", "hk_off_1ms_low", "dip_3V2_100us", "dip_3V2_1ms")
+RECOVERS = ("hk_off_1ms", "hk_off_1ms_low", "dip_3V2_100us", "dip_3V2_1ms", "restart_at_once", "restart_117us")
+FAULTS = ("stall_q0", "stall_q1", "stall_low", "restart_at_once", "restart_117us")
 SUPPLY = ("power_up_early", "power_up_late", "dip_0V_100us", "dip_0V_1ms", "dip_3V2_100us", "dip_3V2_1ms")
 
 
@@ -80,7 +105,7 @@ def group(event: str):
 @pytest.mark.parametrize("event", [pytest.param(e, marks=group(e)) for e in EVENTS])
 def test_t2_stays_inside_its_volt_seconds(event):
     m = EVENTS[event]()
-    assert max(m["flux_hi"], -m["flux_lo"]) <= flux_limit(), m
+    assert max(m["flux_hi"], -m["flux_lo"]) <= (fault_limit() if event in FAULTS else flux_limit()), m
 
 
 @pytest.mark.parametrize("event", [pytest.param(e, marks=group(e)) for e in EVENTS])

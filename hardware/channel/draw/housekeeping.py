@@ -11,8 +11,8 @@ tests/test_hw_housekeeping_rails.py simulates the raw rails. Resistors drift by 
 VCLK: TPS70933 (TI SBVS186G) from 10V, for the input side's logic only (design section 12)
     3.267-3.333 V (±1%, p. 6). EN from 10V through R615 and R616, 100k each: 5.20 V at most on 10.3 V, below its
     6.5 V (p. 4); 1.68 V at least when 10V is at 3.4 V, the lowest at which the driver can still run (VOFF, SLUSBP4C
-    p. 5), above its 0.9 V. Load at most 6.6 mA (tests/test_hw_housekeeping.py, vclk_load): dropout 0.65 V x
-    6.6 / 50 = 0.09 V, so VCLK holds its range whenever the driver can run. C624 = 1 µF in and C625 = 4.7 µF out
+    p. 5), above its 0.9 V. Load at most 6.5 mA (tests/test_hw_housekeeping.py, vclk_load): dropout 0.65 V x
+    6.5 / 50 = 0.08 V, so VCLK holds its range whenever the driver can run. C624 = 1 µF in and C625 = 4.7 µF out
     (2.2 µF each, p. 6).
 
 Oscillator: LTC6900 (Linear Technology 6900fa), changed from a Schmitt-trigger RC (design section 12)
@@ -24,37 +24,48 @@ Oscillator: LTC6900 (Linear Technology 6900fa), changed from a Schmitt-trigger R
     C601 = 100n on V+ and C602 = 1n on the open DIV pin (p. 5). The LTC1799 fits the same pads with R601 = 12k
     (parts.csv, alternative).
 
-Toggle: SN74LVC1G74 (TI SCES794G) U602, D from /Q: Q is the clock halved, at 50%. Q to INA's chain, /Q to INB's.
-    LTC6900 OUT 2.7 V and 0.3 V at 1 mA, V+ = 3 V (p. 3), against VIH 2.0 V and VIL 0.8 V (SCES794G p. 6).
+Toggle: SN74LVC1G74 (TI SCES794G) U602, D from /Q: Q is the clock halved. Q drives INA and /Q drives INB, with
+    nothing between: each half cycle of the bridge is one clock period, exactly 50%, whatever the logic's thresholds.
+    LTC6900 OUT 2.7 V and 0.3 V at 1 mA, V+ = 3 V (p. 3), against VIH 2.0 V and VIL 0.8 V (SCES794G p. 6). Q and /Q
+    reach VCLK - 0.1 V and 0.1 V at 100 µA (p. 7), against VIN_H 2.3 V and VIN_L 1.0 V (UCC27524A SLUSBP4C p. 6).
+    The delays' spread may make one half cycle up to 20 ns longer than the next: the driver's channels match within
+    4 ns (SLUSBP4C p. 7), and Q and /Q each move 2.2-8.2 ns after the clock (SCES794G p. 7): 2 x 4 + 2 x 6 ns.
 
-Coupling: each input through R613 or R614 (100R), C622 or C623 (680 pF NP0, 2%), into a node held by R602 or R603
-    (1k91) and a BAT54WS clamp to GNDP, then a Schmitt buffer, SN74LVC2G17 (TI SCES381O), into INA or INB.
-    A stopped clock lets both nodes decay below VT- (0.8 V at least), so both buffers and both driver outputs go
-    low. tau at most 1.95k x (695 pF + 5 pF + 15 pF) = 1.40 µs: the trip comes 1.40 µs x ln(3.333 / 0.8) = 1.99 µs
-    after the last edge. If the clock stops just after a toggle, on the fastest clock, T2's flux runs from -V x T/2
-    for that long, and the delays' spread on top: 10.3 V x (1.99 + 0.02 - 0.57 µs) = 14.86 µVs <= 15.12 µVs.
-    The low corner's pulses end early, about 0.88 µs of the 1.26 µs half cycle; tests/test_hw_housekeeping_rails.py
-    shows the rails hold. Each edge: 3.333 V / 99 Ohm = 34 mA, inside the outputs' 50 mA and the clamp's 300 mA.
-    The buffers' outputs: 2.4 V at 16 mA and 0.4 V at 16 mA (SCES381O p. 5), against VIN_H 2.3 V and VIN_L 1.0 V
-    (UCC27524A SLUSBP4C p. 6). The Schmitt inputs are why the driver sees clean edges (SLUSBP4C p. 15).
+Stopped clock: U610, SN74LVC1G123 (TI SCES586E), retriggered by each rise of the clock on B (/A at GNDP); its Q
+    presets U607, so EN falls at once if no rise comes within its window. R602 = 1k65 from Rext/Cext to VCLK and
+    C622 = 1 nF NP0 from Cext to Rext/Cext (p. 12); Rext at least 1k (p. 5). The datasheet does not guarantee tw at
+    1 nF (no minimum Cext, no note on accuracy): taken as K x R x C + B, K 1.0-1.2 and B 0-144 ns (Figure 5-6 shows
+    K near 1.12 there, typical; the 28 pF figure leaves at most 144 ns above R x C, p. 7). R602 1% and ±1.3% drift,
+    C622 5% and ±0.2%: 1.53-2.28 µs. Measure tw on the bench; R602 is the trim.
+    Never cuts a pulse: 1.53 µs >= 1.2 x 1.26 µs, the longest clock period.
+    A clock that stops just after a rise, on the fastest clock: the half cycle runs on from -V x T/2 until the window
+    and the delays (13.2 + 7.9 + 23 ns: U610, U607's /PRE, the driver's EN) end it, with the 20 ns spread on top:
+    10.3 V x (2.28 + 0.044 + 0.02 - 0.57 µs) = 18.2 µVs. A restart at once adds a half pulse (at most 51% of a
+    period) with the spread: 24.4 µVs, inside 25.2 µVs less the spread, 24.99 µVs (a fault: rulings of the review).
+    When the clock comes back, U610 is triggered by its first rise and EN rises at the next fall: a half pulse.
+    While the supervisor holds U610's /CLR low, Q is low (p. 3), so EN is low; /CLR rising while the clock is high
+    triggers it too. ICC while timing 0.37 mA, and at most 3.333 V / 1.63k = 2 mA in R602.
 
 EN: U607, a second SN74LVC1G74, clocked by U608 (SN74LVC1G04) from the oscillator: D = HK_OFF, /Q to ENA and ENB.
     The toggle moves on the clock's rise and EN on its fall, halfway through the bridge's half cycle, where T2's flux
     is near zero: HK_OFF stops the bridge with no flux left and starts it with a half pulse, which centres the flux
-    at once. U609 (TPS3809K33, TI SLVS228D) holds /PRE, and so EN, low from VCLK = 1.1 V until 120-280 ms after
-    VCLK passes 2.87-2.99 V (pp. 5-6). HK_OFF open: R606 = 39k holds D low (pins.md: at most 100k), and the bridge
-    runs. Unpowered, U607's output is off: R604 = 3k holds EN at 10.3 V x 3.03k / (3.03k + 50k) = 0.59 V, below
-    VEN_L 0.95 V (p. 6). 50k is both ENx pull-ups together, each taken as 100k at the least: the D table gives none,
-    the DGN table 200k typical, and the stronger the pull-up the higher EN sits. Powered, /Q gives 2.4 V or more at
-    3.333 / 2.97k = 1.1 mA, above VEN_H 2.3 V.
+    at once. /PRE is U610's Q. U609 (TPS3809K33, TI SLVS228D) holds U610's /CLR, and so /PRE and EN, low from VCLK =
+    1.1 V until 120-280 ms after VCLK passes 2.87-2.99 V (pp. 5-6). HK_OFF open: R606 = 39k holds D low (pins.md: at
+    most 100k), and the bridge runs. Unpowered, U607's output is off: R604 = 3k holds EN at 10.3 V x 3.03k /
+    (3.03k + 50k) = 0.59 V, below VEN_L 0.95 V (p. 6). 50k is both ENx pull-ups together, each taken as 100k at the
+    least: the D table gives none, the DGN table 200k typical, and the stronger the pull-up the higher EN sits.
+    Powered, /Q gives 2.4 V or more at 3.333 / 2.97k = 1.1 mA, above VEN_H 2.3 V. Each logic part has its own 100 nF
+    on VCLK: C601, C603, C623 (U609, SLVS228D p. 4), C626, C627 and C628.
 
 Driver: UCC27524A from 10V (9.7-10.3 V, inside 4.5-18 V, p. 4). C604 = 100n and C605 = 4.7 µF at VDD (p. 20).
     D package (SLUSBP4C p. 6): ROH 2.5-7.5 Ohm, ROL 0.15-1 Ohm at 10 mA.
 
 T2: Würth 760301105, 1-6 the primary and 3-4 the secondary; 2-5 not connected (design section 12).
-    R617 = 2.2 Ohm (1206, 0.25 W) from OUTA: it limits the start's current, when C606 is empty, and damps C606's
-    ring with T2. C606 = 4.7 µF blocks DC in the primary; with 260 µH it resonates at 1 / (2 pi sqrt(260u x 4.23u))
-    = 4.8 kHz, far below the bridge's 397-437 kHz. Each half period puts the whole 10 V across the primary for one
+    R617 = 3.9 Ohm (1206, 0.25 W) from OUTA: it limits the start's current, when C606 and the rails are empty, and
+    damps C606's ring with T2. The largest E12 value that keeps both raw rails at 7.5 V or more at the low corner,
+    with R617 at its largest (1% and ±200 ppm/K: 3.99 Ohm), because the rectifier's gate driver runs from +9V3
+    (tests/test_hw_housekeeping_rails.py; review ruling AB). C606 = 4.7 µF blocks DC in the primary; with 260 µH it
+    resonates at 1 / (2 pi sqrt(260u x 4.23u)) = 4.8 kHz, far below the bridge's 397-437 kHz. Each half period puts the whole 10 V across the primary for one
     clock period: 10.3 V / 793.9 kHz = 12.97 µVs <= 0.6 x 25.2 µVs = 15.12 µVs (p. 1).
     tests/test_hw_housekeeping_events.py runs the stops and starts: the clock stalling, HK_OFF, power-up and dips.
 
@@ -172,29 +183,24 @@ path(ff["~{CLR}"], (66.04, 86.36))
 vclk((66.04, 86.36), rot=270)
 gnd(ff["GND"])
 
-# ---------------------------------------------------------------------------------------- coupling
-s.note("AC-coupled inputs", (91.44, 27.94), size=2)
-QA, QB = ff["Q"][1], ff["~{Q}"][1] + 15.24             # the two chains' rows
-ST = 134.62                                             # the Schmitt buffers' column
-st = s.part("74xGxx:74LVC2G17", "U610", "SN74LVC2G17", (ST, QA), unit=1, part="sn74lvc2g17")
-st2 = s.part("74xGxx:74LVC2G17", "U610", "SN74LVC2G17", (ST, QB), unit=2, part="sn74lvc2g17")
-line(ff["~{Q}"][1], [ff["~{Q}"][0], 86.36, 91.44])
-s.local("~{Q}", (91.44, ff["~{Q}"][1]))
-path((86.36, ff["~{Q}"][1]), (86.36, QB))
-chains = (("R613", "C622", "R602", "D609", QA, ff["Q"], st["1"]),
-          ("R614", "C623", "R603", "D610", QB, (86.36, QB), st2["3"]))
-for r_ref, c_ref, dc_ref, d_ref, y, start, into in chains:
-    r_s = s.part("Device:R", r_ref, "100", (95.25, y), rot=90, part="r100_0603")
-    c_ac = s.part("Device:C", c_ref, "680p", (104.14, y), rot=90, part="c680p_np0_0603")
-    r_dc = s.part("Device:R", dc_ref, "1k91", (109.22, y + 7.62), part="r1k91_0603")
-    clamp = s.part("Device:D", d_ref, "BAT54WS", (118.11, y + 7.62), rot=270, part="bat54ws")
-    path(start, r_s["1"])
-    path(r_s["2"], c_ac["1"])
-    line(y, [c_ac["2"][0], 109.22, 118.11, into[0]])
-    path((109.22, y), r_dc["1"])
-    path((118.11, y), clamp["K"])
-    gnd(r_dc["2"])
-    gnd(clamp["A"])
+# ---------------------------------------------------------------------------------------- detector
+s.note("Stopped clock", (91.44, 27.94), size=2)
+QA, QB = ff["Q"][1], ff["~{Q}"][1]                     # the two inputs' rows
+mono = s.part("74xGxx:74LVC1G123", "U610", "SN74LVC1G123", (121.92, 96.52), part="sn74lvc1g123")
+r_ext = s.part("Device:R", "R602", "1k65", (104.14, 82.55), part="r1k65_0603")
+c_ext = s.part("Device:C", "C622", "1n", (96.52, 90.17), part="c1n_np0_0603")
+s.wire(ff["~{Q}"], (91.44, QB))
+s.local("~{Q}", (91.44, QB))
+path(mono["Cext"], c_ext["2"])
+path(mono["RCext"], (104.14, mono["RCext"][1]), r_ext["2"])
+path(r_ext["2"], c_ext["1"], dots=[r_ext["2"]])
+vclk(r_ext["1"], rot=180)
+gnd(mono["~{A}"], rot=180)
+path(mono["B"], (99.06, mono["B"][1]))
+s.local("OSC", (99.06, mono["B"][1]), rot=180)
+s.local("~{RESET}", mono["~{CLR}"])
+path(mono["Q"], (139.7, mono["Q"][1]))
+s.local("CLK_OK", (139.7, mono["Q"][1]))
 
 # ---------------------------------------------------------------------------------------- driver
 s.note("Driver from 10 V", (139.7, 27.94), size=2)
@@ -202,12 +208,12 @@ drv = s.part("Driver_FET:UCC27524D", "U603", "UCC27524A", (162.56, 71.12), part=
 c_vdd = s.part("Device:C", "C604", "100n", (170.18, 48.26), part="c100n_0603")
 c_bulk = s.part("Device:C", "C605", "4u7", (180.34, 48.26), part="c4u7_1206")
 JOG, EN_X = drv["INA"][0] - 3.81, drv["INA"][0] - 1.27
-path(st["6"], (JOG, QA), (JOG, drv["INA"][1]), drv["INA"])
-path(st2["4"], (JOG, QB), (JOG, drv["INB"][1]), drv["INB"])
+path(ff["Q"], (JOG, QA), (JOG, drv["INA"][1]), drv["INA"])
+s.wire((91.44, QB), drv["INB"])
 path(drv["ENA"], (EN_X, drv["ENA"][1]), (EN_X, 55.88))
 s.local("EN", (EN_X, 55.88), rot=90)
-path(drv["ENB"], (EN_X, drv["ENB"][1]), (EN_X, QB + 5.08))
-s.local("EN", (EN_X, QB + 5.08), rot=270)
+path(drv["ENB"], (EN_X, drv["ENB"][1]), (EN_X, 83.82))
+s.local("EN", (EN_X, 83.82), rot=270)
 s.power("10V", (139.7, TOP), rot=180)
 line(TOP, [139.7, 144.78, 162.56, 170.18, 180.34])
 flag((144.78, TOP))
@@ -221,7 +227,7 @@ flag((167.64, 83.82))
 gnd((162.56, 86.36))
 
 # ---------------------------------------------------------------------------------------- T2
-leg = s.part("Device:R", "R617", "2R2", (184.15, 68.58), rot=90, part="r2r2_1206")
+leg = s.part("Device:R", "R617", "3R9", (184.15, 68.58), rot=90, part="r3r9_1206")
 block = s.part("Device:C", "C606", "4u7", (193.04, 68.58), rot=90, part="c4u7_1206")
 t2 = s.part("upsu:760301105", "T601", "760301105", (203.2, 76.2), part="t2")
 path(drv["OUTA"], leg["1"])
@@ -256,27 +262,31 @@ s.no_connect(ldo["NC"])
 line(ldo["OUT"][1], [ldo["OUT"][0], 63.5, 68.58])
 gnd(c_out["2"])
 inv = s.part("74xGxx:74LVC1G04", "U608", "SN74LVC1G04", (73.66, Y2 + 25.4), part="sn74lvc1g04")
-sup = s.part("Power_Supervisor:LM809", "U609", "TPS3809K33", (93.98, RAIL + 10.16), part="tps3809k33")
+sup = s.part("Power_Supervisor:LM809", "U609", "TPS3809K33", (190.5, RAIL + 10.16), part="tps3809k33")
 sync = s.part("74xGxx:74AUC1G74", "U607", "SN74LVC1G74", (114.3, Y2), part="sn74lvc1g74")
-st3 = s.part("74xGxx:74LVC2G17", "U610", "SN74LVC2G17", (154.94, RAIL + 10.16), unit=3, part="sn74lvc2g17")
+mono2 = s.part("74xGxx:74LVC1G123", "U610", "SN74LVC1G123", (154.94, RAIL + 12.7), unit=2, part="sn74lvc1g123")
 c_inv = s.part("Device:C", "C627", "100n", (73.66, RAIL + 3.81), part="c100n_0603")
+c_sup = s.part("Device:C", "C623", "100n", (203.2, RAIL + 3.81), part="c100n_0603")
 c_sync = s.part("Device:C", "C626", "100n", (121.92, RAIL + 3.81), part="c100n_0603")
-c_st = s.part("Device:C", "C628", "100n", (139.7, RAIL + 3.81), part="c100n_0603")
+c_mono = s.part("Device:C", "C628", "100n", (139.7, RAIL + 3.81), part="c100n_0603")
 vclk((63.5, RAIL), rot=180)
-line(RAIL, [63.5, 68.58, 73.66, 93.98, 116.84, 121.92, 139.7, 154.94])
+line(RAIL, [63.5, 68.58, 73.66, 116.84, 121.92, 139.7, 154.94, 190.5, 203.2])
 column(68.58, [RAIL, ldo["OUT"][1], inv["VCC"][1]])
-for c in (c_inv, c_sync, c_st):
+for c in (c_inv, c_sup, c_sync, c_mono):
     gnd(c["2"])
 gnd(sup["GND"])
 path(sync["VCC"], (116.84, RAIL))
-gnd(st3["GND"])
+gnd(mono2["GND"])
 # the inverted clock times EN: the flip-flop's /Q moves on the clock's fall, halfway through a half cycle
 path(inv["2"], (53.34, inv["2"][1]))
 s.local("OSC", (53.34, inv["2"][1]), rot=180)
 s.no_connect(inv["1"])
 gnd(inv["GND"])
 path(inv["4"], (99.06, inv["4"][1]), (99.06, sync["C"][1]), sync["C"])
-path(sup["~{RESET}"], (111.76, sup["~{RESET}"][1]), sync["~{PRE}"])
+path(sup["~{RESET}"], (sup["~{RESET}"][0] + 2.54, sup["~{RESET}"][1]))
+s.local("~{RESET}", (sup["~{RESET}"][0] + 2.54, sup["~{RESET}"][1]), rot=270)
+path(sync["~{PRE}"], (111.76, 127.0))
+s.local("CLK_OK", (111.76, 127.0), rot=90)
 s.no_connect(sync["Q"])
 path(sync["~{CLR}"], (111.76, Y2 + 15.24))
 vclk((111.76, Y2 + 15.24), rot=270)
@@ -290,11 +300,12 @@ r_off = s.part("Device:R", "R606", "39k", (86.36, sync["D"][1] + 3.81), part="r3
 s.port("HK_OFF", (81.28, sync["D"][1]), rot=180, shape="input")
 line(sync["D"][1], [81.28, 86.36, sync["D"][0]])
 gnd(r_off["2"])
-s.note("Q and /Q each through 100R and 680p into a node held by 1k91 and a BAT54WS to GNDP: if the clock\n"
-       "stops, both nodes fall below VT- within 2 µs, and both driver outputs go low.\n"
+s.note("Q drives INA and /Q INB straight: each half cycle is one clock period, exactly.\n"
+       "U610 is retriggered by each rise of the clock. If no rise comes for 1.53-2.28 µs, its Q falls,\n"
+       "presets U607 and EN goes low at once: both driver outputs low.\n"
        "EN is /Q of U607, clocked on the clock's fall, halfway through a half cycle of the bridge:\n"
        "HK_OFF high stops the bridge at the next fall; low, it starts with a half pulse.\n"
-       "The TPS3809 holds /PRE, and so EN, low until VCLK has been above 2.93 V for 120 ms.\n"
+       "The TPS3809 clears U610, and so holds EN low, until VCLK has been above 2.93 V for 120 ms.\n"
        "Unpowered, R604 holds EN low against both enables' pull-ups.\n"
        "VCLK = 3.3 V for the logic only, from 10V: good down to 3.4 V, where the driver stops (UVLO).",
        (15.24, 203.2))
