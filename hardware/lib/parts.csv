@@ -33,10 +33,11 @@ nucleo_g431kb,NUCLEO-G431KB,by hand,upsu:NUCLEO-G431KB,upsu:NUCLEO-32,STM32G431 
 fcr7350r,FCR7350R,by hand,Connector_Generic:Conn_01x01,Connector:Banana_Cliff_FCR7350R_S16N-PC_Horizontal,"4 mm socket for the board, red (Cliff S16N-PC)",,,,
 fcr7350b,FCR7350B,by hand,Connector_Generic:Conn_01x01,Connector:Banana_Cliff_FCR7350B_S16N-PC_Horizontal,"4 mm socket for the board, black (Cliff S16N-PC)",,,,
 f0154005,0154005.DR,C206916,Device:Fuse,Fuse:Fuseholder_Littelfuse_Nano2_154x,5 A very fast fuse (0453005) in a 154 OMNI-BLOK holder; replace with a 451 or 453 fuse,125,,,3.81
-smbj33ca,SMBJ33CA,C78420,Device:D_TVS,Diode_SMD:D_SMB,"Bidirectional TVS diode, 33 V stand-off, 36.7-40.6 V breakdown, 53.3 V at 11.3 A, 600 W",,,C50669 SMBJ33CA-E3/52 (Vishay),2.44
-ipd90p04p4l04,IPD90P04P4L04ATMA2,C3289172,Transistor_FET:Q_PMOS_GDS,Package_TO_SOT_SMD:TO-252-2,"P-channel MOSFET, -40 V, 6.6 mOhm at VGS -4.5 V, VGS +5/-16 V; 2.4 W on a minimal footprint",40,2.4,,2.41
-mmsz5242b,MMSZ5242BT1G,C82050,Device:D_Zener,Diode_SMD:D_SOD-123,"12 V zener, 11.4-12.6 V at 20 mA",,,,1.35
+smcj30ca,SMCJ30CA/TR13,C111086,Device:D_TVS,Diode_SMD:D_SMC,"Bidirectional TVS diode, 30 V stand-off (1 uA), 33.3-36.8 V breakdown, 48.4 V at 31 A, 1500 W",,,C151281 SMCJ30CA (another maker),2.62
+lm74700,LM74700QDBVRQ1,C2941042,Power_Management:LM74700,Package_TO_SOT_SMD:SOT-23-6,"Ideal diode controller for an N-channel MOSFET, 3.2-65 V, -65 V reverse, charge pump",65,,,1.45
+ntmfs5c628nl,NTMFS5C628NLT1G,C145537,Transistor_FET:NTMFS016N06CT1G,Package_SO:ONSemi_SO-8FL_488AA,"N-channel MOSFET, 60 V, 3.3 mOhm at VGS 4.5 V, VGS +-20 V, SO-8FL",60,,,1.1
 pmeg6020er,"PMEG6020ER,115",C98663,Device:D,Diode_SMD:Nexperia_CFP3_SOD-123W,"Schottky rectifier, 60 V, 2 A, 530 mV at 2 A",60,,,1.1
+r100m_2512,RLP25FEER100,C160587,Device:R,Resistor_SMD:R_2512_6332Metric,"100 mOhm 1% current resistor, metal alloy plate, 2 W, 2512, TCR +-50 ppm/K",,,,1.1
 erj8bw_10m,ERJ-8BWFR010V,C2076185,Device:R,Resistor_SMD:R_1206_3216Metric,"10 mOhm 1% current resistor, 1 W, 1206, TCR 0 to +200 ppm/K",,,,0.75
 spm6530t_r47,SPM6530T-R47M170,C136247,Device:L,upsu:L_TDK_SPM6530,"0.47 uH 20% power inductor, 3.63 mOhm at most, 20.5 A",,,,3.0
 srf1280_470m,SRF1280-470M,C3273529,Device:L_Coupled_1324,upsu:L_Bourns_SRF1280,"Dual-winding inductor for a SEPIC, 47 uH 20% and 0.18 Ohm at most each, windings 1-3 and 2-4",,,,8.0
@@ -44,7 +45,6 @@ tps70933,TPS70933DBVR,C89347,upsu:TPS70933,Package_TO_SOT_SMD:SOT-23-5,"3.3 V lo
 r1k_0603,0603WAF1001T5E,C21190,Device:R,Resistor_SMD:R_0603_1608Metric,"1 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
 r3k_0603,0603WAF3001T5E,C4211,Device:R,Resistor_SMD:R_0603_1608Metric,"3 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
 r4k7_0603,0603WAF4701T5E,C23162,Device:R,Resistor_SMD:R_0603_1608Metric,"4.7 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
-r22k_0603,0603WAF2202T5E,C31850,Device:R,Resistor_SMD:R_0603_1608Metric,"22 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
 r24k_0603,0603WAF2402T5E,C23352,Device:R,Resistor_SMD:R_0603_1608Metric,"24 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
 r27k_0603,0603WAF2702T5E,C22967,Device:R,Resistor_SMD:R_0603_1608Metric,"27 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
 r39k_0603,0603WAF3902T5E,C23153,Device:R,Resistor_SMD:R_0603_1608Metric,"39 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
@@ -52,6 +52,8 @@ r100k_0603,0603WAF1003T5E,C25803,Device:R,Resistor_SMD:R_0603_1608Metric,"100 kO
 c10n_0603,0603B103K500NT,C57112,Device:C,Capacitor_SMD:C_0603_1608Metric,10 nF 10% 50 V X7R 0603,50,,,0.9
 c47n_0603,CL10B473KB8NNNC,C1622,Device:C,Capacitor_SMD:C_0603_1608Metric,47 nF 10% 50 V X7R 0603,50,,,0.9
 c100n_0603,CC0603KRX7R9BB104,C14663,Device:C,Capacitor_SMD:C_0603_1608Metric,100 nF 10% 50 V X7R 0603,50,,,0.9
+c220n_0603,CL10B224KA8NNNC,C21120,Device:C,Capacitor_SMD:C_0603_1608Metric,220 nF 10% 25 V X7R 0603,25,,,0.9
+c100n_100v_0805,CL21B104KCFNNNE,C28233,Device:C,Capacitor_SMD:C_0805_2012Metric,100 nF 10% 100 V X7R 0805,100,,,1.35
 c470n_0603,CL10B474KA8NNNC,C1623,Device:C,Capacitor_SMD:C_0603_1608Metric,470 nF 10% 25 V X7R 0603,25,,,0.9
 c1u_0603,CL10A105KB8NNNC,C15849,Device:C,Capacitor_SMD:C_0603_1608Metric,1 uF 10% 50 V X5R 0603,50,,,0.9
 c4u7_0805,CL21A475KAQNNNE,C1779,Device:C,Capacitor_SMD:C_0805_2012Metric,4.7 uF 10% 25 V X5R 0805,25,,,1.35

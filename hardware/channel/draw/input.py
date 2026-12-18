@@ -6,31 +6,47 @@
 
 tests/test_hw_input.py checks every value below against its limit, with all tolerances at their worst.
 
-Reverse protection (Infineon IPD90P04P4L-04 Rev. 1.2)
-    The gate is pulled to GNDP; a 12 V zener holds VGS within its -16 V rating (p. 1) at 29.4 V:
-    |VGS| <= 12.6 V (MMSZ5242B, p. 3). R101 = 22k: (29.4 - 11.4) / 21.78k = 0.83 mA, 10 mW in the zener,
-    15 mW in R101.
-    At 4.5 V in and 2.6 A, |VGS| = 4.5 - 2.6 * (18.75m + 8.25m) = 4.43 V: just under the 4.5 V at which
-    RDS(on) is specified (p. 2). Fig. 6 (p. 5) shows about 5 mOhm at 4 V, typical.
+Reverse protection: an ideal diode, LM74700-Q1 (TI ZHCSHV4G, the Chinese edition of SNOSD17G) driving an
+NTMFS5C628NL (onsemi Rev. 1), source to the sockets
+    No P-channel MOSFET of 40 V or more in stock gives its on-resistance at 4 V or less (design section 4.1 changed).
+    The pump holds the gate 8 V above ANODE at least, from ANODE at 3.2 V (p. 7), and stops at 13.9 V at most,
+    inside VGS ±20 V (p. 1) and GATE to ANODE 15 V. On-resistance at most 3.3 mOhm at VGS 4.5 V (p. 2).
+    At 4.5 V in and the fuse's 5 A, ANODE is 4.5 - 5 * 18.75m = 4.41 V, above the 3.9 V power-on (p. 6).
+    C116 = 220n on VCAP: at least 0.1 µF and 10 x Ciss = 36 nF (p. 17) at -10%. C115 = 100n on ANODE (at least
+    22 nF) and C117 = 4.7 µF on CATHODE (at least 100 nF); C117 also holds the drain when reversed leads pull
+    ANODE down through the MOSFET's 4 nF Coss.
+
+Suppressor: SMCJ30CA (Brightking, p. 3)
+    Stand-off 30 V with at most 1 µA, above 29.4 V. Breakdown at most 36.8 V, 48.4 V at 31 A: 0.374 Ohm. At 5 A
+    it holds 38.7 V, inside the INA226's 40 V (SBOS547C p. 4). A 33 V part is up to 40.6 V before any current.
+
+Damping: R101 = 100m in series with C101
+    Bench leads (1.5 µH) switched onto VIN's capacitors ring to nearly twice the supply; R101 damps that.
+    tests/test_hw_input_surge.py, 29.4 V switched on, at worst (20 mOhm leads, C101 at -20%): 37.4 V on ANODE,
+    36.6 V on the INA226's pins, 37.2 V on VIN, 1.6 A in the suppressor, 114 A and 32 mJ in R101, a metal plate.
+    Reversed: -39.2 V on ANODE, 39.1 V across the MOSFET, -0.04 V on the INA226's pins, 6.3 A in the suppressor.
 
 Input path at 2.6 A, hot and at its largest
-    fuse 12.5m * 1.5 = 18.75m (Littelfuse 453, p. 2, nominal; x1.5 assumed); MOSFET 6.6m * 1.25 = 8.25m
-    (p. 2 and Fig. 8, p. 5); R102 10m * 1.01 * (1 + 200e-6 * 75) = 10.25m (ERJ-8BW, p. 2); L101 3.63m * 1.29
-    = 4.68m (SPM6530, p. 1). Sum 41.9 mOhm: 2.6^2 * 41.9m = 0.283 W <= 0.35 W, and 0.11 V lost.
+    fuse 12.5m * 1.5 = 18.75m (Littelfuse 453, p. 2, nominal; x1.5 assumed); R102 10m * 1.01 * (1 + 200e-6 * 75)
+    = 10.25m (ERJ-8BW, p. 2); L101 3.63m * 1.29 = 4.68m (SPM6530, p. 1): 33.7 mOhm. The ideal diode drops
+    max(29 mV regulated (p. 6), 2.6 * 3.3m * 1.4 hot (Fig. 5) = 12 mV) = 29 mV.
+    2.6^2 * 33.7m + 2.6 * 29m = 0.303 W <= 0.35 W, and 0.117 V lost.
     INA226 (SBOS547C p. 5): bus 29.4 V <= 36 V; 5 A * 10.25m = 51 mV <= 81.92 mV.
 
 10 V rail: LM51581 (TI SNVSBZ7) as a SEPIC with a 1:1 coupled inductor
     FB: R110 = 27k, R111 = 3k: VOUT = 1.0 * (1 + 27/3) = 10.0 V (eq. 9, p. 24). With VREF 0.99-1.01 (p. 8)
     and 1% resistors: 0.99 * (1 + 26.73/3.03) = 9.72 V to 1.01 * (1 + 27.27/2.97) = 10.28 V, within ±3%.
     RT = 27k: f = 2.21e10 / (27k + 955) = 791 kHz (eq. 5, p. 18), ±11.8% (fsw2, p. 8) and 1% RT: 691-892 kHz.
-    Duty at 4.39 V on the chip (4.5 V less the input path's 0.11 V) and 0.3 A: D = 0.74, below
+    Duty at 4.38 V on the chip (4.5 V less the input path's 0.12 V) and 0.3 A: D = 0.74, below
     min(90%, 1 - 90.9 ns * 892 kHz) = 90% (DMAX1 and DMAX2, p. 8; eq. 12 and 13, p. 25).
-    Switch peak, both windings' ripple added as if uncoupled (TI SNVR512): at 4.39 V, 37.6 µH, 691 kHz,
+    Switch peak, both windings' ripple added as if uncoupled (TI SNVR512): at 4.38 V, 37.6 µH, 691 kHz,
     10.28 V, windings hot: 1.34 A <= 0.85 * 1.63 A = 1.39 A (ILIM, p. 8).
+    The margin is 3.4%, and kept: the ripple is only 0.125 A of the 1.34 A, so RT = 22k (841-1087 kHz) gives
+    3.9%, and 68 µH gives 6.2% but has 60 in stock and takes the phase margin to 51°.
     Switch voltage at 29.4 V: 29.4 + 10.28 * 1.13 (OVP, p. 8) + 0.53 = 41.6 V <= 0.8 * 83 V = 66.4 V.
     Loop (SNVR512 current-mode model, continuous conduction): RCOMP 1k, CCOMP 470n, CHF 10n, output
     47 µF hybrid + 10 µF ceramic. Worst phase margin over L ±20%, f, C, ESR 0-30 mOhm, gm and ACS ±20%
-    (typical only, p. 8), RCOMP, CCOMP and CHF: 59.3° at 4.39 V, 59.6° at 29.4 V. Nominal: 69° at
+    (typical only, p. 8), RCOMP, CCOMP and CHF: 59.3° at 4.38 V, 59.6° at 29.4 V. Nominal: 69° at
     0.86 kHz (4.5 V), 74° at 2.2 kHz (29.4 V).
     UVLO: R105 = 39k, R106 = 24k (eq. 1 and 2, p. 15): on at 1.5 * (1 + 39/24) = 3.94 V (3.69-4.19 V),
     off at 1.45 * 2.625 - 5 µA * 39k = 3.61 V (3.32-3.89 V), above BIAS's 3.2 V minimum (p. 6).
@@ -82,38 +98,55 @@ def line(y, xs, label=None):
 # ---------------------------------------------------------------------------------------- input and protection
 s.note("Input: sockets, fuse, reverse protection, filter", (15.24, 27.94), size=2)
 RAIL = 45.72
+TAP_HI, TAP_LO = 99.06, 114.3      # the INA226's taps either side of R102
 red = s.part("Connector_Generic:Conn_01x01", "J101", "red", (20.32, RAIL), mirror="y", part="fcr7350r")
 black = s.part("Connector_Generic:Conn_01x01", "J102", "black", (20.32, 66.04), mirror="y", part="fcr7350b")
-fuse = s.part("Device:Fuse", "F101", "5 A fast", (35.56, RAIL), rot=90, part="f0154005")
-tvs = s.part("Device:D_TVS", "D101", "SMBJ33CA", (45.72, 52.07), rot=90, part="smbj33ca")
-fet = s.part("Transistor_FET:Q_PMOS_GDS", "Q101", "IPD90P04P4L-04", (60.96, 48.26), rot=90, part="ipd90p04p4l04")
-zener = s.part("Device:D_Zener", "D102", "12V", (71.12, 52.07), rot=270, part="mmsz5242b")
-pull = s.part("Device:R", "R101", "22k", (60.96, 62.23), part="r22k_0603")
-shunt = s.part("Device:R", "R102", "10m", (86.36, RAIL), rot=90, part="erj8bw_10m")
-filt = s.part("Device:L", "L101", "470n", (104.14, RAIL), rot=90, part="spm6530t_r47")
-bulk = s.part("Device:C_Polarized", "C101", "100u", (116.84, 52.07), part="eehza1h101p")
+fuse = s.part("Device:Fuse", "F101", "5 A fast", (30.48, RAIL), rot=90, part="f0154005")
+c_anode = s.part("Device:C", "C115", "100n", (36.83, 49.53), part="c100n_100v_0805")
+tvs = s.part("Device:D_TVS", "D101", "SMCJ30CA", (48.26, 52.07), rot=90, part="smcj30ca")
+# ideal diode: an N-channel MOSFET, source to the sockets, driven by U104
+fet = s.part("Transistor_FET:NTMFS016N06CT1G", "Q101", "NTMFS5C628NL", (76.2, 48.26), rot=270, mirror="x",
+             part="ntmfs5c628nl")
+ideal = s.part("Power_Management:LM74700", "U104", "LM74700", (76.2, 71.12), part="lm74700")
+c_pump = s.part("Device:C", "C116", "220n", (58.42, 59.69), part="c220n_0603")
+shunt = s.part("Device:R", "R102", "10m", (106.68, RAIL), rot=90, part="erj8bw_10m")
+filt = s.part("Device:L", "L101", "470n", (124.46, RAIL), rot=90, part="spm6530t_r47")
+bulk = s.part("Device:C_Polarized", "C101", "100u", (137.16, 52.07), part="eehza1h101p")
+damp = s.part("Device:R", "R101", "100m", (137.16, 62.23), part="r100m_2512")
 path(red["1"], fuse["1"])
-line(RAIL, [fuse["2"][0], 45.72, fet["D"][0]])
-path((45.72, RAIL), tvs["A2"])
-path(tvs["A1"], (45.72, 58.42))
-gnd((45.72, 58.42))
-line(RAIL, [fet["S"][0], 71.12, 81.28, shunt["1"][0]])
-path((71.12, RAIL), zener["K"])
-path(fet["G"], pull["1"], (71.12, 58.42), zener["A"], dots=[pull["1"]])
-path(pull["2"], (60.96, 68.58))
-gnd((60.96, 68.58))
-line(RAIL, [shunt["2"][0], 93.98, filt["1"][0]])
-line(RAIL, [filt["2"][0], 116.84, 121.92, 134.62])
-path((116.84, RAIL), bulk["1"])
-path(bulk["2"], (116.84, 58.42))
-gnd((116.84, 58.42))
-flag((121.92, RAIL))
-s.power("VIN", (134.62, RAIL))
+anode_x, cathode_x = ideal["ANODE"][0], ideal["CATHODE"][0]
+line(RAIL, [fuse["2"][0], 36.83, 40.64, 48.26, anode_x, fet["S"][0]])
+flag((40.64, RAIL))
+path((36.83, RAIL), c_anode["1"])
+gnd(c_anode["2"])
+path((48.26, RAIL), tvs["A2"])
+path(tvs["A1"], (48.26, 58.42))
+gnd((48.26, 58.42))
+# U104: ANODE, GATE and CATHODE straight up; the pump capacitor and EN back to ANODE
+path((anode_x, RAIL), (anode_x, 55.88), ideal["ANODE"], dots=[(anode_x, 55.88)])
+path(fet["G"], ideal["GATE"])
+path((cathode_x, RAIL), ideal["CATHODE"])
+c_cathode = s.part("Device:C", "C117", "4u7", (88.9, 49.53), part="c4u7_1206")
+path((88.9, RAIL), c_cathode["1"])
+gnd(c_cathode["2"])
+path((anode_x, 55.88), c_pump["1"], (55.88, 55.88), dots=[c_pump["1"]])
+path(c_pump["2"], (58.42, ideal["VCAP"][1]), ideal["VCAP"])
+path(ideal["EN"], (55.88, ideal["EN"][1]), (55.88, 55.88))
+path(ideal["GND"], (76.2, 83.82))
+gnd((76.2, 83.82))
+line(RAIL, [fet["D"][0], cathode_x, 88.9, TAP_HI, shunt["1"][0]])
+line(RAIL, [shunt["2"][0], TAP_LO, filt["1"][0]])
+line(RAIL, [filt["2"][0], 137.16, 142.24, 147.32])
+path((137.16, RAIL), bulk["1"])
+path(bulk["2"], damp["1"])
+gnd(damp["2"])
+flag((142.24, RAIL))
+s.power("VIN", (147.32, RAIL))
 line(66.04, [black["1"][0], 27.94, 33.02])
 flag((27.94, 66.04))
 gnd((33.02, 66.04))
-s.note("C101 is the bulk capacitor, after the MOSFET.\nThe 10 µF ceramics of the switching loop are on the flyback sheet.",
-       (99.06, 71.12))
+s.note("C101 is the bulk capacitor,\nafter the MOSFET; R101 damps\nthe leads' ringing. The 10 µF\nceramics of the switching\nloop are on the flyback sheet.",
+       (116.84, 78.74))
 
 # ---------------------------------------------------------------------------------------- input current
 s.note("Input current: INA226", (15.24, 83.82), size=2)
@@ -122,9 +155,9 @@ c_vs = s.part("Device:C", "C102", "100n", (68.58, 96.52), part="c100n_0603")
 r_sda = s.part("Device:R", "R103", "4k7", (43.18, 115.57), part="r4k7_0603")
 r_scl = s.part("Device:R", "R104", "4k7", (25.4, 118.11), part="r4k7_0603")
 # the high side of R102, after fuse and MOSFET, and VBUS beside it
-path((81.28, RAIL), (81.28, ina["Vbus"][1]), (81.28, ina["Vin+"][1]), ina["Vin+"], dots=[(81.28, ina["Vbus"][1])])
-path(ina["Vbus"], (81.28, ina["Vbus"][1]))
-path((93.98, RAIL), (93.98, ina["Vin-"][1]), ina["Vin-"])
+path((TAP_HI, RAIL), (TAP_HI, ina["Vbus"][1]), (TAP_HI, ina["Vin+"][1]), ina["Vin+"], dots=[(TAP_HI, ina["Vbus"][1])])
+path(ina["Vbus"], (TAP_HI, ina["Vbus"][1]))
+path((TAP_LO, RAIL), (TAP_LO, ina["Vin-"][1]), ina["Vin-"])
 path(ina["VS"], (63.5, 92.71), (63.5, 90.17), dots=[(63.5, 92.71)])
 s.power("3V3P", (63.5, 90.17), rot=90)
 path((63.5, 92.71), c_vs["1"])
@@ -166,8 +199,8 @@ r_comp = s.part("Device:R", "R109", "1k", (238.76, 128.27), part="r1k_0603")
 c_comp = s.part("Device:C", "C108", "470n", (238.76, 135.89), part="c470n_0603")
 c_hf = s.part("Device:C", "C109", "10n", (248.92, 128.27), part="c10n_0603")
 
-s.power("VIN", (147.32, BUS), rot=180)
-line(BUS, [147.32, 175.26, 279.4, 298.45, lc["1"][0]])
+s.power("VIN", (154.94, BUS), rot=180)
+line(BUS, [154.94, 175.26, 279.4, 298.45, lc["1"][0]])
 path((175.26, BUS), r_on["1"])
 path((279.4, BUS), (279.4, 88.9), u["BIAS"], dots=[(279.4, 88.9)])
 path((279.4, 88.9), c_bias["1"])
