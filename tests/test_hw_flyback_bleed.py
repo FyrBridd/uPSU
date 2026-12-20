@@ -337,7 +337,14 @@ def _pwm_case(corner: str, freq: float, duty: str, stop: float):
                         id=f"{corner}-{freq:g}Hz-{duty.replace(' ', '_')}")
 
 
-PWM_CASES = [_pwm_case(c, f, d, stop) for c in ("long", "duty") for f in (10.0, 1e3) for d, stop in DUTIES.items()]
+# At 20 kHz a run takes minutes of ngspice per simulated second, so it has one case: 8% at the duty corner, which
+# trips the limiter, for 30 s, long enough for a whole cycle. There short pulses do not bring the bleed's gate to
+# full drive, and the switch's share of the request moves by about 3% from one quarter second to the next, so a
+# threshold found in short runs does not hold: 0.9 of it (2.46%) tripped the limiter after about 10 s, and 22 s
+# then held neither a settled average nor a whole cycle. Duties just under the threshold are shown at 10 Hz and
+# 1 kHz.
+PWM_CASES = [_pwm_case(c, f, d, stop) for c in ("long", "duty") for f in (10.0, 1e3) for d, stop in DUTIES.items()] \
+    + [_pwm_case("duty", 20e3, "0.08", 30.0)]
 
 
 def modulated(nl, corner: str, freq: float, d: float, stop: float, step: float = 10e-3) -> sim.Result:
@@ -406,7 +413,7 @@ def check_settled(nl, result: sim.Result, label: str) -> None:
 
 @pytest.mark.parametrize("corner,freq,duty,stop", PWM_CASES)
 def test_a_modulated_request_keeps_the_bleed_within_its_ratings(nl, corner, freq, duty, stop):
-    """A request modulated at 10 Hz and 1 kHz, at duties just under and over the timer's threshold, at 8%
+    """A request modulated at 10 Hz, 1 kHz and 20 kHz, at duties just under and over the timer's threshold, at 8%
     (4 ms in every 50 ms at 20 Hz was the review's case) and just under the duty that holds the bleed off. Each run
     lasts until the 10 s average has settled to within 0.1 W, or the limiter has gone through a whole cycle."""
     r, d = pwm(nl, corner, freq, duty, stop)
