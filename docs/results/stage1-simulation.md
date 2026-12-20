@@ -19,13 +19,13 @@ Where a test has several cases, the table shows the worst one. `simulation/repor
 | Full voltage | 9 V, 3 A source: output at 0.58 A | 29.95 to 30.05 V | 29.99 V | 0.0435 V | Pass |
 | Full voltage | 15 V, 3 A source: output at 1.00 A | 29.95 to 30.05 V | 29.99 V | 0.0445 V | Pass |
 | Full voltage | 20 V, 3 A source: output at 1.35 A | 29.95 to 30.05 V | 29.99 V | 0.0435 V | Pass |
-| Full voltage | Lowest input, from 5 V, 1.5 A | ≥ 4.5 V | 4.71 V | 0.212 V | Pass |
+| Full voltage | Lowest input, from 5 V, 1.5 A | ≥ 4.5 V | 4.69 V | 0.194 V | Pass |
 | Full voltage | From 5 V, 1.5 A through 0.25 Ω of cable: output at 0.12 A | 29.95 to 30.05 V | 29.99 V | 0.0398 V | Pass |
 | Full voltage | Time to reach 30 V, from 5 V, 1.5 A | ≤ 125 ms | 105 ms | 19.64 ms | Pass |
-| Full voltage | Time to reach 30 V, from 20 V, 3 A | ≤ 24 ms | 14.5 ms | 9.5 ms | Pass |
-| Corner stability | Phase margin, worst of all corners | ≥ 45° | 62.51° | 17.51° | Pass |
-| Corner stability | Phase margin, MID capacitance −23% to +32% | ≥ 45° | 63.18° | 18.18° | Pass |
-| Corner stability | MID ripple where pulses are skipped | ≤ 50 mV | 12.82 mV | 37.18 mV | Pass |
+| Full voltage | Time to reach 30 V, from 20 V, 3 A | ≤ 24 ms | 14.49 ms | 9.51 ms | Pass |
+| Corner stability | Phase margin, worst of all corners | ≥ 45° | 57.68° | 12.68° | Pass |
+| Corner stability | Phase margin, MID capacitance −23% to +32% | ≥ 45° | 63.01° | 18.01° | Pass |
+| Corner stability | MID ripple where pulses are skipped | ≤ 50 mV | 12.42 mV | 37.58 mV | Pass |
 | Load step | Deviation, 0.75 to 1.5 A | ≤ 100 mV | 81.81 mV | 18.19 mV | Pass |
 | Load step | Time to within 15 mV | ≤ 100 µs | 13.7 µs | 86.3 µs | Pass |
 | Load step | Overshoot, 1.5 to 0.75 A | ≤ 100 mV | 75.79 mV | 24.21 mV | Pass |
@@ -33,23 +33,23 @@ Where a test has several cases, the table shows the worst one. `simulation/repor
 | Output shorted at 30 V | Settled current, 1.5 A limit | 1.43 to 1.57 A | 1.5 A | 0.074 A | Pass |
 | Output shorted at 30 V | Output after the short is removed | 29.95 to 30.05 V | 29.99 V | 0.041 V | Pass |
 | Output shorted at 30 V | Highest MID | ≤ 35 V | 32.11 V | 2.89 V | Pass |
-| 30 V to 0.5 V, no load | Fall time | ≤ 150 ms | 104 ms | 45.62 ms | Pass |
+| 30 V to 0.5 V, no load | Fall time | ≤ 150 ms | 104 ms | 45.61 ms | Pass |
 | 30 V to 0.5 V, no load | Highest input, from 20 V | ≤ 20.5 V | 19.95 V | 0.549 V | Pass |
-| Source overload at 5 V | Lowest input | ≥ 4.5 V | 4.91 V | 0.41 V | Pass |
+| Source overload at 5 V | Lowest input | ≥ 4.5 V | 4.93 V | 0.426 V | Pass |
 | Source overload at 5 V | Input current | ≤ 1.5 A | 0.471 A | 1.03 A | Pass |
-| Efficiency, 30 V at 1.5 A | From 20 V, input to MID | ≥ 90 % | 90.03 % | 0.0293 % | Pass |
+| Efficiency, 30 V at 1.5 A | From 20 V, input to MID | ≥ 90 % | 90.03 % | 0.0295 % | Pass |
 | Efficiency, 30 V at 1.5 A | From 28 V, input to MID | ≥ 91.5 % | 91.67 % | 0.166 % | Pass |
-| Primary clamp | Heat at full power, worst of 9 V, 20 V and 29.4 V in | ≤ 1.8 W | 1.65 W | 0.148 W | Pass |
+| Primary clamp | Heat at full power, worst of 9 V, 20 V and 29.4 V in | ≤ 1.8 W | 1.65 W | 0.149 W | Pass |
 | Isolated rails lost | Highest output, MID at 32 V and nothing connected | ≤ 1 V | 0.317 V | 0.683 V | Pass |
 | Wrong voltage | Highest output, 3.3 V set and 4.13 V trip | ≤ 4.63 V | 4.15 V | 0.484 V | Pass |
 | Wrong voltage | Output afterwards | ≤ 0.5 V | -0.0264 V | 0.526 V | Pass |
-| Wrong voltage | Highest output, with the trip reset also held | ≤ 4.63 V | 4.15 V | 0.483 V | Pass |
-| Firmware halted | Highest MID when the load is removed | ≤ 36 V | 35.05 V | 0.946 V | Pass |
+| Wrong voltage | Highest output, with the trip reset also held | ≤ 4.63 V | 4.15 V | 0.485 V | Pass |
+| Firmware halted | Highest MID when the load is removed | ≤ 36 V | 35.05 V | 0.947 V | Pass |
 | Firmware halted | Highest output when the load is removed | ≤ 33.5 V | 30.14 V | 3.36 V | Pass |
-| Firmware halted | Primary current, gate or rectifier stuck on | ≤ 10 A | 8.51 A | 1.49 A | Pass |
-| Firmware halted | Primary MOSFET voltage, same | ≤ 80 V | 69.58 V | 10.42 V | Pass |
+| Firmware halted | Primary current, gate or rectifier stuck on | ≤ 10 A | 8.56 A | 1.44 A | Pass |
+| Firmware halted | Primary MOSFET voltage, same | ≤ 80 V | 69.39 V | 10.61 V | Pass |
 | Firmware halted | Reverse rectifier current, same | ≤ 1 A | 8.77e-05 A | 1 A | Pass |
-| Two in parallel | Deviation, 1.5 to 3 A | ≤ 200 mV | 98.21 mV | 102 mV | Pass |
+| Two in parallel | Deviation, 1.5 to 3 A | ≤ 200 mV | 98.22 mV | 102 mV | Pass |
 | Two in parallel | Output 100 ms later | 11.97 to 12.03 V | 11.98 V | 0.0138 V | Pass |
 | Two in parallel | Difference between the currents, 100 ms later | ≤ 200 mA | 13.62 mA | 186 mA | Pass |
 | Two in parallel | Output after one channel trips | ≤ 0.5 V | -0.112 V | 0.612 V | Pass |
@@ -101,7 +101,7 @@ The plan was to check our LT3081 model against Analog Devices' own in LTspice. T
 | Primary MOSFET | 100 V, 10 mΩ | 69 V from 20 V, 79 V from 29.4 V |
 | Rectifier MOSFET | 150 V, 10 mΩ | 87 V from 20 V, 108 V from 29.4 V |
 | Rectifier snubber | 68 Ω and 680 pF | |
-| MID bleed | 47 Ω, switched | 22 W at 32 V, for a few tens of milliseconds |
+| MID bleed | 54 Ω (two 27 Ω parts in series), switched | 19 W at 32 V and 23 W at 35.5 V, for 160–230 ms; a hardware limiter keeps it on 3% of the time at most |
 
 The clamp is the hottest small part. Each suppressor loses up to about 0.8 W, so it needs a package that can lose that continuously. Lower leakage is the best way to cool it.
 

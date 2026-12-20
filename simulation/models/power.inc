@@ -9,6 +9,10 @@
 .subckt power vin gndp mid com gate sr bleed ipri vsw vin0=20 mid0=0 cmid=300u rsh=10m lsh=1n ll101=470n rl101=4.68m
 * input path: vin is the source's side of L101, the input sheet's filter inductor (SPM6530T-R47M170, 470 nH,
 * at most 3.63 mOhm, hot x 1.29: 4.68 mOhm; TDK SPM6530 p. 1). vf is the drawn VIN after it.
+* C117 on the source's side: 4.7 uF X7R, half left under bias, 2 mOhm (as in tests/test_hw_input_surge.py).
+* Without it the inductor meets the bench source's ideal diode at a node with no capacitance.
+Cin0 vin c0 2.35u ic={vin0}
+Rin0 c0 gndp 2m
 Ll101 vin vl {ll101} ic=0
 Rl101 vl vf {rl101}
 * input capacitors. Cin1 and Rin1: C101 on the input sheet, 100 uF hybrid with at most 28 mOhm ESR, in
@@ -44,12 +48,12 @@ Csr s1 com 200p ic=0
 Rsn s1 sn 68
 Csn sn com 680p ic=0
 Evsw vsw com s1 mid 1
-* MID capacitors and the switched bleed
+* MID capacitors and the switched bleed: 54 Ohm, two 27 Ohm parts in series on the flyback sheet
 Cmid mid cm {cmid} ic={mid0}
 Rmid cm com 9.3m
 Ccer mid com 12u ic={mid0}
 S3 mid bl bleed com swbleed
-Rbleed bl com 47
+Rbleed bl com 54
 * barrier
 Ciso gndp com 100p ic=0
 Riso gndp com 1e9
