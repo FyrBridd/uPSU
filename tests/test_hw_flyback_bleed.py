@@ -46,6 +46,9 @@ WINDOW = 10.0               # s: the period of the datasheet's repeated-pulse cu
 
 R_TOL, C_TOL, VOS, IB, ILK = 0.023, 0.052, 4e-3, 5e-9, 0.3e-9
 SEL_VTH = 1.18              # V, the switch's one SEL threshold in models.inc (TMUX1101)
+ON_A = 1e-3                 # A: the bleed counts as on above this current
+OFF_AFTER_A = 10e-3         # A: at most this after a pulse, while the limiter holds the bleed off
+OFF_SUPPLY_A = 1e-3         # A: at most this while supplies rise or fall, or a command lacks its driver's rail
 CORNERS = {
     # signs for the timer's resistor from the request (rq) and its charging resistor (rc), its capacitors (c) and
     # the threshold divider (to 3V3, to COM, feedback); offset; ib: bias out of every comparator input; ilk: the
@@ -131,11 +134,14 @@ def run(nl, corner: str, request: str, supplies: str = "", stop: float = 5.0, me
         "Rgdrv gdrv 0 1e9", "Rrdrv rdrv 0 1e9",
         supplies or f"V10 v10 0 10\nV9 v9 0 9.3\nV5 v5 0 5\nV3 v3 0 {c['v3']}",
         request.format(high=c["v3"] - c["drop"]),
-        # onf: 1 while the bleed is on (more than half of MID across it); en: its energy in J; tn: its on-time in s;
-        # pl: how long the present pulse has lasted, pk its highest yet; tq: how long the request has been high;
-        # ts: how long the switch has been on (its SEL above its threshold), charging the timer
-        f"Bonf onf 0 V=0.5*(1+tanh(20*(V(mid,{drain})-{MID_MAX / 2})))",
-        f"Ben 0 en I=V(mid,{drain})^2/{ohms}", "Cen en 0 1", "Ren en 0 1e12",
+        # ibl: the bleed's current in A; onf: 1 while it conducts more than ON_A; en: the bleed's energy in J, the
+        # integral of i^2 R over its parts (each part takes its share of R); efet: the MOSFET's, of v x i; tn: the
+        # bleed's on-time in s; pl: how long the present pulse has lasted, pk its highest yet; tq: how long the
+        # request has been high; ts: how long the switch has been on (its SEL above its threshold), charging the timer
+        f"Bibl ibl 0 V=V(mid,{drain})/{ohms}",
+        f"Bonf onf 0 V=0.5*(1+tanh((V(ibl)-{ON_A})*1e5))",
+        f"Ben 0 en I=V(ibl)^2*{ohms}", "Cen en 0 1", "Ren en 0 1e12",
+        f"Befet 0 efet I=V({drain})*V(ibl)", "Cefet efet 0 1", "Refet efet 0 1e12",
         "Btn 0 tn I=V(onf)", "Ctn tn 0 1", "Rtn tn 0 1e12",
         "Bpl 0 pl I=V(onf)-(1-V(onf))*V(pl)*1e6", "Cpl pl 0 1", "Rpl pl 0 1e12",
         "Bpk 0 pk I=max(V(pl)-V(pk),0)", "Cpk pk 0 1n", "Rpk pk 0 1e18",
@@ -143,32 +149,35 @@ def run(nl, corner: str, request: str, supplies: str = "", stop: float = 5.0, me
         f"Bts 0 ts I=0.5*(1+tanh(50*(V({sel})-{SEL_VTH})))", "Cts ts 0 1", "Rts ts 0 1e12",
         # from zero: the operating point would otherwise leave the bleed's leakage times 1e12 Ohm on en, which
         # costs the energy its precision
-        ".ic v(en)=0 v(tn)=0 v(pl)=0 v(pk)=0 v(tq)=0 v(ts)=0",
+        ".ic v(en)=0 v(efet)=0 v(tn)=0 v(pl)=0 v(pk)=0 v(tq)=0 v(ts)=0",
         ".options interp" if interp else "",
     ])
     measures = measures.replace("@ok@", node(parts["ok"])).replace("@t@", node(parts["timer"]))
     ok = node(parts["ok"])
-    measures += f"\nmeas tran longest max v(pk)\nlinearize v(en) v(tn) v(tq) v(ts) v({ok})\n" \
-                f"set wr_vecnames\nset wr_singlescale\nwrdata waves.txt v(en) v(tn) v(tq) v(ts) v({ok})"
+    measures += f"\nmeas tran longest max v(pk)\nlinearize v(en) v(efet) v(tn) v(tq) v(ts) v({ok})\n" \
+                f"set wr_vecnames\nset wr_singlescale\nwrdata waves.txt v(en) v(efet) v(tn) v(tq) v(ts) v({ok})"
     return sim.run("drawn", None, {"lib": spice.MODELS, "subckt": text, "circuit": circuit, "step": f"{step}",
                                    "stop": f"{stop} 0 {min(step, tmax)}", "measures": measures}, timeout_s=7000)
 
 
-def windows(waves: dict, span: float) -> tuple[float, float]:
-    """The most on-time (s) and the most energy (J) in any span of the run; the whole run if it is shorter."""
-    t, en, tn = waves["time"], waves["v(en)"], waves["v(tn)"]
+def windows(waves: dict, span: float) -> tuple[float, float, float]:
+    """The most on-time (s), the most bleed energy (J) and the most MOSFET energy (J) in any span of the run; the
+    whole run if it is shorter."""
+    t, en, eq, tn = waves["time"], waves["v(en)"], waves["v(efet)"], waves["v(tn)"]
     n = int(round(span / (t[1] - t[0])))
     if n >= len(t):
-        return tn[-1] - tn[0], en[-1] - en[0]
-    return float(np.max(tn[n:] - tn[:-n])), float(np.max(en[n:] - en[:-n]))
+        return tn[-1] - tn[0], en[-1] - en[0], eq[-1] - eq[0]
+    most = lambda x: float(np.max(x[n:] - x[:-n]))
+    return most(tn), most(en), most(eq)
 
 
 def check_ratings(nl, result: sim.Result, label: str) -> dict:
     """Each bleed part against its ratings: the most average power in any 10 s, the longest pulse against the
     one-pulse curve, and the most on-time in any 10 s against the repeated-pulse curve. Returns the figures."""
     chain, ohms = bleed_chain(nl), bleed_ohms(nl)
-    on, energy = windows(result.waves, WINDOW)
+    on, energy, fet = windows(result.waves, WINDOW)
     longest = result.meas["longest"]
+    sim.note(f"{label}_mosfet_avg_w", fet / WINDOW)
     out = {}
     for p in chain:
         share = si(p.value, "Ω") * (1 - hot_low(p)) / ohms
@@ -200,11 +209,11 @@ def test_a_held_request_gives_one_pulse_then_rests(nl, corner, start):
     r = run(nl, corner, request_source(start, wave), measures="\n".join([
         "meas tran t_on when v(onf)=0.5 rise=1",
         "meas tran t_off when v(onf)=0.5 fall=1",
-        f"meas tran on_later max v(onf) from={START + PULSE[1] + 0.01} to=5"]))
+        f"meas tran i_later max v(ibl) from={START + PULSE[1] + 0.01} to=5"]))
     m = r.meas
     assert m["t_on"] - START < 1e-3
     assert PULSE[0] <= m["t_off"] - m["t_on"] <= PULSE[1]
-    assert m["on_later"] < 0.5
+    assert m["i_later"] < OFF_AFTER_A
     check_ratings(nl, r, f"held_{corner}_{start}")
 
 
@@ -231,13 +240,15 @@ def test_the_rest_lasts_a_second_even_if_the_request_falls_at_once(nl, corner):
         f"Brq rq 0 V=(time > {START} && V(lt) < 0.5) ? {{high}} : 0",
         "Sreq rq req one 0 swreq", "Vone one 0 1", ".model swreq sw(vt=0.5 vh=0.1 ron=50 roff=1e12)",
     ])
-    m = run(nl, corner, request, stop=30.0, measures="\n".join([
+    r = run(nl, corner, request, stop=30.0, measures="\n".join([
         "meas tran t_off when v(onf)=0.5 fall=1",
         "meas tran t_allow when v(@ok@)=1.6 rise=1",
-        f"meas tran on_later max v(onf) from={START + PULSE[1] + 0.01} to=30"])).meas
+        f"meas tran i_later max v(ibl) from={START + PULSE[1] + 0.01} to=30"]))
+    m = r.meas
     assert m["t_allow"] - m["t_off"] >= REST
-    assert m["on_later"] < 0.5
+    assert m["i_later"] < OFF_AFTER_A
     sim.note(f"rest_{corner}", m["t_allow"] - m["t_off"])
+    check_ratings(nl, r, f"rest_{corner}")
 
 
 @pytest.mark.parametrize("corner", CORNERS)
@@ -246,9 +257,9 @@ def test_a_toggled_request_gets_no_second_pulse(nl, corner):
     r = run(nl, corner, request_source("low", f"PULSE(0 {{high}} {START} 1u 1u 0.126 0.136)"), stop=8.1,
             measures="\n".join([
                 "meas tran t_on when v(onf)=0.5 rise=1",
-                f"meas tran on_later max v(onf) from={START + PULSE[1] + 0.01} to=8.1"]))
+                f"meas tran i_later max v(ibl) from={START + PULSE[1] + 0.01} to=8.1"]))
     assert r.meas["t_on"] - START < 1e-3
-    assert r.meas["on_later"] < 0.5
+    assert r.meas["i_later"] < OFF_AFTER_A
     check_ratings(nl, r, f"toggled_{corner}")
 
 
@@ -276,12 +287,12 @@ def test_supplies_rising_or_falling_fire_no_pulse(nl, corner, event):
     resistors by more than 50 mV: that would charge the timer and shorten the next pulse."""
     supplies = POWER[event].format(v3=CORNERS[corner]["v3"])
     m = run(nl, corner, "Rreq req 0 1e9", supplies=supplies, stop=0.1, step=1e-4, measures="\n".join([
-        "meas tran on_max max v(onf) from=1m to=0.1",
+        "meas tran i_max max v(ibl) from=1m to=0.1",
         "meas tran gate_bleed max v(x1.n_bleed_gate) from=0 to=0.1",
         "meas tran gate_pri max v(x1.n_pri_gate) from=0 to=0.1",
         "meas tran gate_rect max v(x1.n_rect_gate) from=0 to=0.1",
         "meas tran v_request max v(req) from=0 to=0.1"])).meas
-    assert m["on_max"] < 0.01
+    assert m["i_max"] < OFF_SUPPLY_A
     assert max(m["gate_bleed"], m["gate_pri"], m["gate_rect"]) < 0.5
     assert m["v_request"] < 0.05
 
@@ -292,11 +303,11 @@ def test_commands_without_their_drivers_rail_leave_the_gates_off(nl, corner):
     supplies = f"V10 v10 0 0\nV9 v9 0 0\nV5 v5 0 0\nV3 v3 0 {CORNERS[corner]['v3']}"
     request = "Vreq req 0 {high}\nVg gd 0 3.3\nRg1 gd gdrv 1\nRg2 gd rdrv 1"
     m = run(nl, corner, request, supplies=supplies, stop=0.05, step=1e-4, measures="\n".join([
-        "meas tran on_max max v(onf) from=1m to=0.05",
+        "meas tran i_max max v(ibl) from=1m to=0.05",
         "meas tran gate_bleed max v(x1.n_bleed_gate) from=0 to=0.05",
         "meas tran gate_pri max v(x1.n_pri_gate) from=0 to=0.05",
         "meas tran gate_rect max v(x1.n_rect_gate) from=0 to=0.05"])).meas
-    assert m["on_max"] < 0.01
+    assert m["i_max"] < OFF_SUPPLY_A
     assert max(m["gate_bleed"], m["gate_pri"], m["gate_rect"]) < 0.5
 
 
