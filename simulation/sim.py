@@ -24,6 +24,7 @@ MODELS = ROOT / "simulation" / "models"
 COSIM = ROOT / "simulation" / "cosim"
 CTRL = ROOT / "firmware" / "ctrl"
 BUILD = ROOT / "build"
+SEED = "1"                  # the ADC noise's seed (models/adc.inc)
 NGSPICE = os.environ.get("NGSPICE", "ngspice")
 NGSPICE_SRC = os.environ.get("NGSPICE_SRC", "/usr/share/ngspice/scripts/src")
 
@@ -116,6 +117,8 @@ def run(circuit: str, shim: str | None, params: dict | None = None,
     if shim:
         values["shim"] = "./shim.so"  # ngspice may lower-case the path, so keep it short and local
     values.setdefault("script", " ".join(f'"{s}"' for s in script or ["none"]))
+    # the ADC's noise (models/adc.inc): SEED unless a test gives its own, or UPSU_SEED for a study of seeds
+    values.setdefault("seed", os.environ.get("UPSU_SEED", SEED))
     netlist = _fill((CIRCUITS / f"{circuit}.cir").read_text(), values)
 
     netlist = re.sub(r"^run$", f"{save_line(netlist)}\nrun", netlist, count=1, flags=re.M)

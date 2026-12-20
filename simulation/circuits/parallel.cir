@@ -20,8 +20,8 @@ Xsrc in 0 source v=20 ilim=6
 Viin in vin 0
 * housekeeping, 1.5 W each
 Bhk vin 0 I=3/max(V(vin),3)
-Xch1 vin 0 out1 0 channel vin0=20 mid0=0
-Xch2 vin 0 out2 0 channel vin0=20 mid0=0 vos=20m
+Xch1 vin 0 out1 0 channel vin0=20 mid0=0 seed=@seed@
+Xch2 vin 0 out2 0 channel vin0=20 mid0=0 vos=20m seed={@seed@+1}
 Vout1 out1 term 0
 Vout2 out2 lead 0
 Rlead lead term 50m

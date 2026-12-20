@@ -6,8 +6,15 @@
 * b0...b11 are digital nodes. fa...fd are full scales in volts; noise is the RMS
 * noise on channel b, in LSB. Its 2.377 us interval never lands on a round stop
 * time, where ngspice fails to converge.
-.subckt adc4 a b c d strobe s0 s1 b0 b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 fa=20 fb=20 fc=20 fd=20 noise=1
-Vnoise ns 0 DC 0 TRNOISE({noise/4096} 2.377u 0 0)
+* The noise is white: a Gaussian sample every 2.377 us, joined by straight lines,
+* as ngspice's TRNOISE makes it. TRNOISE does not follow .options seed in ngspice
+* 45.2, so each sample here comes from a hash of its index and seed (two uniform
+* numbers, then Box-Muller): the same seed gives the same noise in every run.
+.func adc_u(k, s) {sin(k*12.9898+s*78.233)*43758.5453-floor(sin(k*12.9898+s*78.233)*43758.5453)}
+.func adc_g(k, s) {sqrt(-2*ln(max(1-adc_u(k, s), 1e-12)))*cos(6.283185307*adc_u(k, s+0.5))}
+.subckt adc4 a b c d strobe s0 s1 b0 b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 fa=20 fb=20 fc=20 fd=20 noise=1 seed=1
+Bnoise ns 0 V={noise/4096}*((1-(time/2.377u-floor(time/2.377u)))*adc_g(floor(time/2.377u), {seed})
++ +(time/2.377u-floor(time/2.377u))*adc_g(floor(time/2.377u)+1, {seed}))
 Ba ta 0 V=V(a)/{fa}
 Bb tb 0 V=V(b)/{fb}+V(ns)
 Bc tc 0 V=V(c)/{fc}

@@ -17,7 +17,7 @@ One complete channel with a scripted setting and a given load
 Viin in vin 0
 * housekeeping, 1.5 W
 Bhk vin 0 I=1.5/max(V(vin),3)
-Xch vin 0 out 0 channel vin0=@vin@ mid0=0
+Xch vin 0 out 0 channel vin0=@vin@ mid0=0 seed=@seed@
 Vout out lx 0
 @load@
 .tran 50n @stop@ uic

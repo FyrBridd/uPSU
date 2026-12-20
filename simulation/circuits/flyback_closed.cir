@@ -22,7 +22,7 @@ Rlx lx com 1
 * current monitor: 1:5000 into 1 kOhm
 Bimon imon com V=0.2*i(Vload)
 Vzero zero com 0
-Xctl vsw mid zero imon zero gate sr bleed sense enable reset com controller mid_lo=@mid_lo@ mid_fs=@mid_fs@
+Xctl vsw mid zero imon zero gate sr bleed sense enable reset com controller mid_lo=@mid_lo@ mid_fs=@mid_fs@ seed=@seed@
 .tran 50n @stop@ uic
 .control
 run

@@ -11,7 +11,7 @@ Resr esr 0 20m
 Iload out 0 PWL(0 0.5 10m 0.5 10.001m 1.5)
 .model swpower sw vt=0.5 vh=0.1 ron=10m roff=1e6
 .model dpower d is=1e-9 rs=10m n=1
-Xadc out 0 0 0 strobe 0 0 d0 d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11 adc4 fa=20
+Xadc out 0 0 0 strobe 0 0 d0 d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11 adc4 fa=20 seed=@seed@
 Actrl [d0 d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11] [dgate dstrobe] null controller
 .model controller d_cosim simulation="@shim@" delay=1e-10
 Aout [dgate dstrobe] [gate strobe] tolevel
