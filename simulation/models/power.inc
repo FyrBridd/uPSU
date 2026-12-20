@@ -9,11 +9,17 @@
 .subckt power vin gndp mid com gate sr bleed ipri vsw vin0=20 mid0=0 cmid=300u rsh=10m lsh=1n ll101=470n rl101=4.68m
 * input path: vin is the source's side of L101, the input sheet's filter inductor (SPM6530T-R47M170, 470 nH,
 * at most 3.63 mOhm, hot x 1.29: 4.68 mOhm; TDK SPM6530 p. 1). vf is the drawn VIN after it.
-* C117 on the source's side: 4.7 uF X7R, half left under bias, 2 mOhm (as in tests/test_hw_input_surge.py).
-* Without it the inductor meets the bench source's ideal diode at a node with no capacitance.
-Cin0 vin c0 2.35u ic={vin0}
+* C117 on the source's side: 4.7 uF X7R 50 V 1206 (FH 1206B475K500NT), 2 mOhm. FH publishes no curve of
+* capacitance against DC voltage, so the figure under bias is an equivalent part's: Samsung CL31B475KBHNNN
+* (same size, voltage, dielectric and value), Samsung Electro-Mechanics Component Library, DC Bias graph at
+* 25 C and 1 kHz, read 2026-12-20: 4.91 uF at 0 V, 2.87 uF at 20 V, 1.97 uF at 29.4 V. The model takes the
+* 29.4 V figure, the smaller. Without C117 the inductor meets the bench source's ideal diode at a node with no
+* capacitance.
+Cin0 vin c0 1.97u ic={vin0}
 Rin0 c0 gndp 2m
-Ll101 vin vl {ll101} ic=0
+* R102: the input sheet's 10 mOhm current resistor, between C117 and L101
+Rr102 vin vr 10m
+Ll101 vr vl {ll101} ic=0
 Rl101 vl vf {rl101}
 * input capacitors. Cin1 and Rin1: C101 on the input sheet, 100 uF hybrid with at most 28 mOhm ESR, in
 * series with R101, 100 mOhm, which damps the bench leads. Vcin1 reads the current in that branch.

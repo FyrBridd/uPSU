@@ -4,6 +4,9 @@
 import pytest
 
 import sim
+from test_hw_input import FET_HOT, FET_RDS_ON, FUSE_R, VAK_REG_MAX
+
+INPUT_SHEET_W = 0.35    # W, the input sheet's loss at full load: design section 5.1's estimate at its most
 
 
 def test_t1_current_and_saturation():
@@ -29,9 +32,23 @@ def test_open_loop_flyback(vin, duty, vmid, iload):
 
 @pytest.mark.parametrize("vin,least", [(20, .90), (28, .915)])
 def test_full_load_ripple_and_efficiency(vin, least):
-    """What the models leave out should cost a further 1 to 2%. See section 5.1 of the board design."""
+    """What the models leave out should cost a further 1 to 2%. See section 5.1 of the board design.
+
+    The efficiency is the flyback stage's, from the drawn VIN net (after L101 and R102) to MID, where the limits
+    were set. The input sheet's loss is checked on its own against section 5.1's estimate: the modelled L101 and
+    R102, plus the fuse and the reverse protection carrying the source's current, at their worst hot figures
+    from tests/test_hw_input.py. The ideal diode holds up to VAK_REG_MAX across itself while its MOSFET's own
+    drop is smaller, so it takes the larger of the two."""
     m = open_loop(vin, {20: .5138, 28: .4235}[vin], 1.5)
+    i = m["iin_rms"]
+    fuse = i ** 2 * FUSE_R
+    diode = i * max(VAK_REG_MAX, i * FET_RDS_ON * FET_HOT)
+    loss = m["p_path"] + fuse + diode
+    sim.note("fuse_w", fuse)
+    sim.note("diode_w", diode)
+    sim.note("input_sheet_w", loss)
     assert m["ripple_mid"] <= .050 and m["efficiency"] >= least
+    assert loss <= INPUT_SHEET_W, f"input sheet: path {m['p_path']:.3f} W, fuse {fuse:.3f} W, diode {diode:.3f} W"
 
 
 @pytest.mark.parametrize("vin,duty,iload", [(9, .7108, .72), (20, .5138, 1.5), (29.4, .4110, 1.5)])

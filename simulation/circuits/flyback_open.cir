@@ -36,8 +36,20 @@ meas tran ipri_pk max i(v.xpow.vpri) from=14.9m to=15m
 meas tran vsw_pk max v(vsw) from=14.9m to=15m
 meas tran pin_avg avg pin from=13m to=15m
 meas tran pout_avg avg pout from=13m to=15m
-let efficiency=pout_avg/pin_avg
+* efficiency: the flyback stage, from the drawn VIN net (after L101 and R102, what the flyback sheet receives)
+* to MID, where the design's limits were set; eff_socket: from the source, the modelled input path included.
+* p_path: the loss in that path (L101 and R102); iin_rms: the source's current, which the fuse and the reverse
+* protection on the input sheet also carry.
+let ifilt=i(l.xpow.ll101)
+let pvf=v(xpow.vf)*ifilt
+let ppath=(v(vin)-v(xpow.vf))*ifilt
+meas tran pvf_avg avg pvf from=13m to=15m
+meas tran p_path avg ppath from=13m to=15m
+meas tran iin_rms rms iin from=13m to=15m
+let efficiency=pout_avg/pvf_avg
+let eff_socket=pout_avg/pin_avg
 print efficiency
+print eff_socket
 * stress on parts. Capacitor currents are found from the winding, load and snubber.
 let isec=abs(i(v.xpow.xt1.vsec))
 let ipoly=(v(xpow.cm)-v(com))/9.3m

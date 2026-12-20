@@ -73,7 +73,7 @@ c100n_100v_0805,CL21B104KCFNNNE,C28233,Device:C,Capacitor_SMD:C_0805_2012Metric,
 c470n_0603,CL10B474KA8NNNC,C1623,Device:C,Capacitor_SMD:C_0603_1608Metric,470 nF 10% 25 V X7R 0603,25,,,0.9
 c1u_0603,CL10A105KB8NNNC,C15849,Device:C,Capacitor_SMD:C_0603_1608Metric,1 uF 10% 50 V X5R 0603,50,,,0.9
 c4u7_0805,CL21A475KAQNNNE,C1779,Device:C,Capacitor_SMD:C_0805_2012Metric,4.7 uF 10% 25 V X5R 0805,25,,,1.35
-c4u7_1206,1206B475K500NT,C29823,Device:C,Capacitor_SMD:C_1206_3216Metric,4.7 uF 10% 50 V X7R 1206,50,,,1.8
+c4u7_1206,1206B475K500NT,C29823,Device:C,Capacitor_SMD:C_1206_3216Metric,4.7 uF 10% 50 V X7R 1206; FH publishes no DC-bias curve: under bias take the equivalent Samsung CL31B475KBHNNN's (Component Library DC Bias graph; 25 C; read 2026-12-20): 2.87 uF at 20 V and 1.97 uF at 29.4 V,50,,,1.8
 c10u_1206,CL31A106KBHNNNE,C13585,Device:C,Capacitor_SMD:C_1206_3216Metric,10 uF 10% 50 V X5R 1206,50,,,1.8
 c22u_0805,CL21A226MAQNNNE,C45783,Device:C,Capacitor_SMD:C_0805_2012Metric,22 uF 20% 25 V X5R 0805,25,,,1.35
 r10m_kelvin_2512,RLP25FEGR010,C393070,Device:R_Shunt,upsu:R_2512_Kelvin_TA-I_RLP25,"10 mOhm 1% current resistor, metal alloy plate, 2512, TCR +-50 ppm/K, on a four-pad land with its own sense pads; 3 W on 3 cm² of pad copper (pads and traces, TA-I RLP p. 2), to 70 °C",,3,"C241862 WSLP2512R0100FEA (Vishay, 3 W) on the same land",1.1
