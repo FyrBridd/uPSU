@@ -17,6 +17,7 @@ eehzc1h470p,EEHZC1H470P,C454346,Device:C_Polarized,Capacitor_SMD:CP_Elec_8x10.5,
 ma50v22m6x6,MA50V22M6X6,C46550474,Device:C_Polarized,Capacitor_SMD:CP_Elec_6.3x5.9,"22 uF 50 V solid polymer capacitor, 40 mOhm; polarity mark to be confirmed on a sample",50,,"C48971039 MA50V33M6X8, 33 uF, 7.7 mm tall",6.5
 ucc27517a,UCC27517ADBVR,C2653784,upsu:UCC27517A,Package_TO_SOT_SMD:SOT-23-5,Single 4 A low-side gate driver,20,,,1.45
 ucc27524a,UCC27524ADR,C185857,Driver_FET:UCC27524D,upsu:SOIC-8_TI_D,Dual 5 A low-side gate driver,20,,,1.75
+tmux1101,TMUX1101DBVR,C1852057,Analog_Switch:TMUX1101DBV,Package_TO_SOT_SMD:SOT-23-5,"Low-leakage SPST switch, on while SEL is high; 1.08-5.5 V; off leakage at most 0.3 nA to 85 °C",6,,,1.45
 tlv3201,TLV3201AIDBVR,C105188,upsu:TLV3201,Package_TO_SOT_SMD:SOT-23-5,40 ns push-pull comparator,7,,,1.45
 tlv3501,TLV3501AIDBVR,C193413,Comparator:TLV3501AIDBV,Package_TO_SOT_SMD:SOT-23-6,4.5 ns push-pull comparator with shutdown,5.5,,,1.45
 lm339,LM339DR,C7948,Comparator:LM339,upsu:SOIC-14_TI_D,Quad open-collector comparator,36,,"C74559 LM339ADR, the A grade with lower offset",1.75
@@ -76,14 +77,15 @@ c4u7_1206,1206B475K500NT,C29823,Device:C,Capacitor_SMD:C_1206_3216Metric,4.7 uF 
 c10u_1206,CL31A106KBHNNNE,C13585,Device:C,Capacitor_SMD:C_1206_3216Metric,10 uF 10% 50 V X5R 1206,50,,,1.8
 c22u_0805,CL21A226MAQNNNE,C45783,Device:C,Capacitor_SMD:C_0805_2012Metric,22 uF 20% 25 V X5R 0805,25,,,1.35
 r10m_kelvin_2512,RLP25FEGR010,C393070,Device:R_Shunt,upsu:R_2512_Kelvin_TA-I_RLP25,"10 mOhm 1% current resistor, metal alloy plate, 2512, TCR +-50 ppm/K, on a four-pad land with its own sense pads; 3 W on 3 cm² of pad copper (pads and traces, TA-I RLP p. 2), to 70 °C",,3,"C241862 WSLP2512R0100FEA (Vishay, 3 W) on the same land",1.1
-r47_2512_pulse,CRGP2512F47R,C2075144,Device:R,Resistor_SMD:R_2512_6332Metric,"47 Ohm 1% pulse-withstanding thick film, 2512, ±100 ppm/K; 2 W on the standard footprint, to 70 °C (TE CRGP p. 1); one pulse of 0.25 s about 30 W (p. 5)",500,2,,0.65
-r68_2512_pulse,CRGP2512F68R,C2075407,Device:R,Resistor_SMD:R_2512_6332Metric,"68 Ohm 1% pulse-withstanding thick film, 2512, ±100 ppm/K; 2 W on the standard footprint, to 70 °C (TE CRGP p. 1)",500,2,,0.65
+r27_2512_pulse,CRGP2512F27R,C2075378,Device:R,Resistor_SMD:R_2512_6332Metric,"27 Ohm 1% pulse-withstanding thick film, 2512, ±200 ppm/K (TE CRGP p. 6); 2 W on the standard footprint, to 70 °C (p. 3); pulse curves for 2512 read from the charts on p. 5: one pulse (50 at one-minute intervals, under 1% shift) W@s 2000@0.00001 115@0.01 45@0.1 30@0.25 17@1, repeated (one pulse every 10 s for 1000 cycles, within 5%) W@s 180@0.001 68@0.01 25@0.1 9.5@1",500,2,,0.65
+r68_2512_pulse,CRGP2512F68R,C2075407,Device:R,Resistor_SMD:R_2512_6332Metric,"68 Ohm 1% pulse-withstanding thick film, 2512, ±200 ppm/K (TE CRGP p. 6); 2 W on the standard footprint, to 70 °C (p. 3)",500,2,,0.65
 r0r2_1206,1206W4F200LT5E,C25335,Device:R,Resistor_SMD:R_1206_3216Metric,"0.2 Ohm 1% 1206 thick film, 250 mW",200,,,0.65
 r2r2_0603,RC0603FR-072R2L,C112307,Device:R,Resistor_SMD:R_0603_1608Metric,"2.2 Ohm 1% 0603 thick film, 100 mW",75,,,0.55
 r100r_0603,0603WAF1000T5E,C22775,Device:R,Resistor_SMD:R_0603_1608Metric,"100 Ohm 1% 0603 thick film, 100 mW",75,,,0.55
 r191k_0603,0603WAF1913T5E,C22932,Device:R,Resistor_SMD:R_0603_1608Metric,"191 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
-r309k_0603,0603WAF3093T5E,C23001,Device:R,Resistor_SMD:R_0603_1608Metric,"309 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
-r8m2_0603,RC0603FR-078M2L,C482922,Device:R,Resistor_SMD:R_0603_1608Metric,"8.2 MOhm 1% 0603 thick film, 100 mW",75,,,0.55
+r200k_0603,0603WAF2003T5E,C25811,Device:R,Resistor_SMD:R_0603_1608Metric,"200 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
+r432k_0603,0603WAF4323T5E,C23171,Device:R,Resistor_SMD:R_0603_1608Metric,"432 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
+r30m_0805,0805W8F3005T5E,C407401,Device:R,Resistor_SMD:R_0805_2012Metric,"30 MOhm 1% 0805 thick film, 125 mW",150,,,0.6
 r1m_0603,0603WAF1004T5E,C22935,Device:R,Resistor_SMD:R_0603_1608Metric,"1 MOhm 1% 0603 thick film, 100 mW",75,,,0.55
 c680p_630v_1206,CC1206JKNPOZBN681,C527271,Device:C,Capacitor_SMD:C_1206_3216Metric,680 pF 5% 630 V NP0 1206,630,,,1.3
 c100n_c0g_1206,GRM31C5C1H104JA01L,C97946,Device:C,Capacitor_SMD:C_1206_3216Metric,100 nF 5% 50 V C0G 1206,50,,,1.8

@@ -3,7 +3,7 @@
 	(generator "pcbnew")
 	(generator_version "10.0")
 	(layer "F.Cu")
-	(descr "2512 current resistor with separate sense pads; land from TA-I RLP TRLP-250S008F page 3 (R > 4 mOhm): pads 2.1 x 4.0, 4.1 apart, a sensing trace from each inner edge, here a 0.6 x 0.6 pad tied to its main pad; pads 1 and 4 carry the current, 2 and 3 sense it")
+	(descr "2512 current resistor with separate sense pads; land from TA-I RLP TRLP-250S008F page 3 (R > 4 mOhm): pads 2.1 x 4.0, 4.1 apart, a sensing trace from each inner edge, here a 0.6 x 0.6 pad at the main pad's inner edge; pads 1 and 4 carry the current; 2 and 3 are the sense pads, with no paste, as the land shows only a trace there")
 	(tags "resistor shunt kelvin 2512 RLP25")
 	(property "Reference" "REF**"
 		(at 0 -2.9 0)
@@ -162,14 +162,14 @@
 	(pad "2" smd roundrect
 		(at -1.75 1.4)
 		(size 0.6 0.6)
-		(layers "F.Cu" "F.Mask" "F.Paste")
+		(layers "F.Cu" "F.Mask")
 		(roundrect_rratio 0.25)
 		(uuid "894483ff-9c85-59d8-8575-27aa1d3bed1e")
 	)
 	(pad "3" smd roundrect
 		(at 1.75 1.4)
 		(size 0.6 0.6)
-		(layers "F.Cu" "F.Mask" "F.Paste")
+		(layers "F.Cu" "F.Mask")
 		(roundrect_rratio 0.25)
 		(uuid "5608dd23-beec-5a55-b280-fac4292a8227")
 	)

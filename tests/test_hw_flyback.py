@@ -19,10 +19,10 @@ from test_hw_input import PARTS, other, span
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SHEET = ROOT / "hardware" / "channel" / "flyback.kicad_sch"
-PORTS = ["GATE_DRV", "ISENSE", "RECT_DRV", "VSW", "MID", "MID_F", "+9V3", "+5V", "3V3", "COM", "BLEED_CMD"]
+PORTS = ["GATE_DRV", "ISENSE", "ISENSE_RTN", "RECT_DRV", "VSW", "MID", "MID_F", "+9V3", "+5V", "3V3", "COM",
+         "BLEED_CMD"]
 
 VIN_MIN, VIN_MAX = 4.5, 29.4    # V (design section 2)
-MID_V = 32.0                    # V, MID as regulated (design section 4.3)
 N = 10 / 6                      # T1's turns ratio, secondary to primary (design section 4.3)
 # Rails, worst case: 10V (input sheet), +9V3 as the rectifier's driver must take it (housekeeping, brief), +5V and
 # 3V3 (housekeeping.py: LT3032-5 4.83-5.17 V, TPS560430X 3.248-3.377 V).
@@ -42,20 +42,16 @@ X5R_TEMP = 0.85
 CERAMIC_LEFT = {"VIN": (29.4, 15e-6), "MID": (32.0, 12e-6), "MID_F": (32.0, 22e-6)}
 
 # BSC093N15NS5, Infineon Rev 2.2, p. 3: RDS(on) at most 9.3 mOhm at VGS 10 V and 10.5 mOhm at 8 V, 25 °C; no
-# maximum is given below 8 V. p. 6, Diagram 6 (typical, 25 °C, low current): about 7.8 mOhm at 10 V, 8.7 at 8 V,
-# 10.3 at 7 V. p. 3: VGS(th) at most 4.6 V.
+# maximum is given below 8 V. p. 3: VGS(th) at most 4.6 V.
 SR_RDS_MAX = {10.0: 9.3e-3, 8.0: 10.5e-3}
-SR_RDS_TYP = {7.0: 10.3e-3, 8.0: 8.7e-3, 10.0: 7.8e-3}
 SR_VTH_MAX = 4.6
+SR_GATE_SHORT = 0.63            # V below 8 V at +9V3's least: recorded in flyback.py and the task report
 # UCC27517A, TI SLUSBQ0C p. 6: VOH at most 130 mV below VDD at 10 mA with VDD 4.5 V (90 mV at 12 V)
 UCC_VOH_DROP = 0.13
-# The simulation's MOSFET (simulation/models/power.inc, subckt fet): exp(-13.8155 + 18.4207) A/V when fully on
-MODEL_RDS = 1 / math.exp(-13.8155 + 18.4207)
 
-# CRGP2512, TE 9-1773463-9 (03/2018) p. 5, single impulse (50 pulses a minute apart, less than 1% shift): about
-# 30 W for 0.25 s, read from the chart for 2512 between its 110 W at 10 ms and 17 W at 1 s.
-BLEED_PULSE_W, BLEED_PULSE_S = 30.0, 0.25
-BLEED_NEED_W = 22.0             # design section 4.3
+BLEED_OHMS = 54.0               # two 27 Ohm parts in series (design section 4.3)
+BLEED_LONGEST = 0.25            # s, the longest pulse the brief allows
+TEMP_RISE = 65.0                # K over which a resistor's temperature coefficient counts
 SNUB_LOSS = 0.9                 # W in the snubber resistor at 29.4 V in (brief; tests/test_power_stage.py)
 
 # Absolute or recommended maxima: UCC27517A VDD 18 V recommended (SLUSBQ0C p. 5); TLV3201 5.5 V (SBOS561C p. 4);
@@ -71,6 +67,60 @@ def nl():
 
 def resistors(nl, a: str, b: str) -> list:
     return [p for p in nl.between(a, b) if kind(p) == "R"]
+
+
+def pins_on(nl, net: str) -> list[tuple[str, str]]:
+    """(reference, pin number) of every pin on the net."""
+    return sorted((p.ref, n) for p in nl.parts.values() for n, on in p.pins.items() if on == nl.name(net))
+
+
+def bleed_chain(nl) -> list:
+    """The resistors in series from MID to the bleed switch's drain, in order."""
+    drain, mid = nl.on(nl.one("NTMFS5C628NL"), "D"), nl.name("MID")
+
+    def walk(net, chain):
+        if net == drain:
+            return chain
+        for p in nl.parts.values():
+            if kind(p) == "R" and p not in chain and net in p.pins.values():
+                far = other(nl, p, net)
+                if far == drain or (far != mid and len(pins_on(nl, far)) == 2):
+                    found = walk(far, chain + [p])
+                    if found:
+                        return found
+        return None
+    chain = walk(mid, [])
+    assert chain, "no resistors from MID to the bleed switch"
+    return chain
+
+
+def hot_low(part) -> float:
+    """How far below its value a resistor may sit: its tolerance and its temperature coefficient over 65 K, both
+    from its description in parts.csv."""
+    d = PARTS[part.mpn]["description"]
+    return float(re.search(r"([\d.]+)%", d)[1]) / 100 + float(re.search(r"±(\d+) ppm/K", d)[1]) * 1e-6 * TEMP_RISE
+
+
+def curves(mpn: str) -> dict[str, list[tuple[float, float]]]:
+    """The pulse curves in a part's parts.csv description, as (seconds, watts) points: "one pulse (...) W@s ..."
+    and "repeated (...) W@s ..."."""
+    found = {}
+    for name, points in re.findall(r"(one pulse|repeated) \([^)]*\) W@s ((?:[\d.]+@[\d.]+[ ,]*)+)",
+                                   PARTS[mpn]["description"]):
+        found[name] = sorted((float(s), float(w)) for w, s in re.findall(r"([\d.]+)@([\d.]+)", points))
+    assert set(found) == {"one pulse", "repeated"}, f"{mpn}: pulse curves not found in parts.csv"
+    return found
+
+
+def allowed(points: list[tuple[float, float]], seconds: float) -> float:
+    """The power a curve allows for a pulse this long: straight between its points on log scales, and its first
+    point's power for anything shorter. Longer than its last point it allows nothing."""
+    if seconds <= points[0][0]:
+        return points[0][1]
+    for (t0, p0), (t1, p1) in zip(points, points[1:]):
+        if seconds <= t1:
+            return p0 * (seconds / t0) ** (math.log(p1 / p0) / math.log(t1 / t0))
+    return 0.0
 
 
 def drivers(nl) -> list:
@@ -92,16 +142,17 @@ def test_references_are_4xx_and_parts_are_listed(nl):
 
 
 def test_erc_reports_only_the_ports():
-    """Alone, the sheet has no parent for its ports; KiCad reports nothing else, except that ISENSE's port meets
-    only R401 here, and that T1's footprint is not drawn yet (it is made with the board: NO_FOOTPRINT_YET in
-    tests/test_hw_parts.py). That exception ends by itself once the footprint exists."""
+    """Alone, the sheet has no parent for its ports; KiCad reports nothing else, except that the ports of ISENSE and
+    ISENSE_RTN each meet only R401 here, and that T1's footprint is not drawn yet (it is made with the board:
+    NO_FOOTPRINT_YET in tests/test_hw_parts.py). That exception ends by itself once the footprint exists."""
     found = kicad.erc(SHEET)
     ports = [re.fullmatch(r"Hierarchical label '(\S+)' in root sheet cannot be connected to non-existent parent sheet",
                           v.description) for v in found]
     assert sorted(m[1] for m in ports if m) == sorted(PORTS)
     t1 = ROOT / "hardware" / "lib" / "upsu.pretty" / "T1_E32-6-20.kicad_mod"
     known = [(v.type, re.sub(r" at \(.*\)$", "", v.where)) for v, m in zip(found, ports) if not m]
-    expected = [("isolated_pin_label", "/: Hierarchical Label 'ISENSE'")]
+    expected = [("isolated_pin_label", "/: Hierarchical Label 'ISENSE'"),
+                ("isolated_pin_label", "/: Hierarchical Label 'ISENSE_RTN'")]
     if not t1.exists():
         expected.append(("footprint_link_issues", "/: Symbol T401 [T1]"))
     assert sorted(known) == sorted(expected)
@@ -112,11 +163,11 @@ def test_values_are_those_of_section_4_3(nl):
     assert nl.on(t1, "P2") == nl.on(prim, "D")
     assert nl.on(t1, "S1") == nl.on(rect, "D") == nl.name("VSW")
     assert nl.on(rect, "S") == nl.name("COM")
-    # 10 mOhm in the source, 3 W, with separate sense pads: 1 and 4 carry the current, 2 is ISENSE
+    # 10 mOhm in the source, 3 W, with separate sense pads: 1 and 4 carry the current, 2 is ISENSE, 3 ISENSE_RTN
     shunt = nl.one("RLP25FEGR010")
     assert si(shunt.value) == pytest.approx(10e-3) and float(PARTS[shunt.mpn]["max_w"]) >= 3
     assert shunt.pins["1"] == nl.on(prim, "S") and shunt.pins["4"] == nl.name("GNDP")
-    assert shunt.pins["2"] == nl.name("ISENSE") and shunt.pins["3"] == nl.name("GNDP")
+    assert shunt.pins["2"] == nl.name("ISENSE") and shunt.pins["3"] == nl.name("ISENSE_RTN")
     # clamp: drain, ES1D, SMCJ20A, SMCJ20A, VIN, all forward from the drain
     es1d = nl.one("ES1D")
     assert es1d.pins["2"] == nl.on(prim, "D")
@@ -135,9 +186,10 @@ def test_values_are_those_of_section_4_3(nl):
     hybrid = [p for p in nl.parts.values() if p.mpn == "EEHZA1H101P"]
     assert len(hybrid) == 3
     assert all(p.pins["1"] == nl.name("MID") and p.pins["2"] == nl.name("COM") for p in hybrid)
-    # bleed: 47 Ohm from MID through the switch to COM
-    bleed, switch = nl.one("CRGP2512F47R"), nl.one("NTMFS5C628NL")
-    assert si(bleed.value, "Ω") == 47 and other(nl, bleed, "MID") == nl.on(switch, "D")
+    # bleed: two 27 Ohm pulse resistors in series from MID through the switch to COM
+    chain, switch = bleed_chain(nl), nl.one("NTMFS5C628NL")
+    assert [(p.mpn, si(p.value, "Ω")) for p in chain] == [("CRGP2512F27R", 27)] * 2
+    assert sum(si(p.value, "Ω") for p in chain) == BLEED_OHMS
     assert nl.on(switch, "S") == nl.name("COM")
     # ripple filter: 1 µH with 100 Ohm across, MID to MID_F; 47 µF in series with 0.2 Ohm on MID_F
     coil = nl.one("FNR5020S1R0MT")
@@ -149,6 +201,25 @@ def test_values_are_those_of_section_4_3(nl):
     assert [si(r.value, "Ω") for r in resistors(nl, damped.pins["2"], "COM")] == [pytest.approx(0.2)]
 
 
+def test_r401_sense_pads_have_their_own_nets(nl):
+    """Pad 2 is ISENSE and pad 3 ISENSE_RTN, each alone on its net apart from its port; pad 3 is not GNDP: the
+    trips sheet decides where the sense return meets GNDP (Ruling AD)."""
+    shunt = nl.one("RLP25FEGR010")
+    assert shunt.pins["3"] != nl.name("GNDP")
+    assert pins_on(nl, "ISENSE") == [(shunt.ref, "2")]
+    assert pins_on(nl, "ISENSE_RTN") == [(shunt.ref, "3")]
+
+
+def test_r401_sense_pads_take_no_paste(nl):
+    """The land (TA-I TRLP-250S008F p. 3) has only a sensing trace at pads 2 and 3: no paste there, only on the
+    current pads 1 and 4."""
+    footprint = nl.one("RLP25FEGR010").footprint.split(":")[1]
+    text = (ROOT / "hardware" / "lib" / "upsu.pretty" / f"{footprint}.kicad_mod").read_text()
+    pads = dict(re.findall(r'\(pad "(\d)" smd \w+\n(?:.*\n)*?\t\t\(layers ([^)]*)\)', text))
+    assert sorted(pads) == ["1", "2", "3", "4"]
+    assert ["F.Paste" in pads[n] for n in "1234"] == [True, False, False, True]
+
+
 def test_t1_polarity_blocks_the_rectifier_while_the_primary_conducts(nl):
     """T1's dots are at P1 and S1: while P1 is above P2, S1 is n times that above S2 (simulation/models/t1.inc).
     With the primary on, P1 is at VIN and P2 near 0, so S1, the rectifier's drain, sits at MID + n x VIN above COM,
@@ -158,10 +229,8 @@ def test_t1_polarity_blocks_the_rectifier_while_the_primary_conducts(nl):
     assert sorted(link.pins.values()) == sorted([nl.name("VIN"), nl.on(t1, "P1")])
     assert nl.on(t1, "S2") == nl.name("MID") and nl.on(t1, "S1") == nl.on(rect, "D")
     assert nl.on(rect, "S") == nl.name("COM")
-    for vin in (VIN_MIN, VIN_MAX):
-        p1_to_p2 = vin
-        drain_to_source = MID_V + N * p1_to_p2
-        assert drain_to_source > 0
+    # while blocking it holds MID + n x VIN, at most 35.5 + 1.667 x 29.4 = 84.5 V, inside its rating
+    assert MID_MAX + N * VIN_MAX <= float(PARTS[rect.mpn]["max_v"])
 
 
 def test_t1_primary_link_is_an_open_solder_jumper(nl):
@@ -178,7 +247,10 @@ def test_capacitor_ratings(nl):
             assert float(PARTS[p.mpn]["max_v"]) >= 50, f"{p.ref} on {net}"
     prim = nl.one("BSC070N10NS5")
     for net in (nl.on(prim, "D"), nl.name("VSW")):
-        for p in (p for p in nl.parts.values() if kind(p) == "C" and net in p.pins.values()):
+        caps = [p for p in nl.parts.values() if kind(p) == "C" and net in p.pins.values()]
+        if net == nl.name("VSW"):
+            assert caps, "no snubber capacitor on VSW"
+        for p in caps:
             d = PARTS[p.mpn]["description"]
             assert re.search(r"\b(C0G|NP0)\b", d) and float(PARTS[p.mpn]["max_v"]) >= 200, p.ref
 
@@ -239,29 +311,28 @@ def test_bleed_cmd_has_its_pull_down(nl):
     assert len(found) == 1 and span(found[0])[1] <= PULL_DOWN_MAX * 1.01
 
 
-def test_rectifier_on_resistance_at_its_lowest_gate_drive(nl):
-    """+9V3 at its least, 7.5 V, less the driver's drop: 7.37 V on the gate. The datasheet gives no maximum below
-    8 V: its nearest is 10.5 mOhm at 8 V, p. 3. Scaled by the typical curve (p. 6, Diagram 6) from 8 V down to
-    7.37 V, between 8.7 mOhm at 8 V and 10.3 mOhm at 7 V, the maximum would be about 11.7 mOhm at 25 °C. The
-    simulation's MOSFET is 10 mOhm: below both (a concern in the task report)."""
+def test_rectifier_gate_drive_against_its_datasheet(nl, record_property):
+    """+9V3 at its least, 7.5 V, less the driver's drop: 7.37 V on the gate, well above its 4.6 V threshold. The
+    datasheet gives RDS(on) at 8 V at the lowest (p. 3): the gate falls 0.63 V short of that, recorded here and
+    in flyback.py as a known gap."""
     (driver, fet), = [(d, f) for d, f in drivers(nl) if f.mpn == "BSC093N15NS5"]
     assert nl.on(driver, "VDD") == nl.name("+9V3")
     gate = V9V3[0] - UCC_VOH_DROP
-    assert gate == pytest.approx(7.37)
-    assert SR_VTH_MAX < gate < min(SR_RDS_MAX)
-    typical = SR_RDS_TYP[7.0] + (SR_RDS_TYP[8.0] - SR_RDS_TYP[7.0]) * (gate - 7.0)
-    estimate = SR_RDS_MAX[8.0] * typical / SR_RDS_TYP[8.0]
-    assert estimate == pytest.approx(11.7e-3, abs=0.1e-3)
-    assert MODEL_RDS == pytest.approx(10e-3, rel=1e-3)
-    assert MODEL_RDS < SR_RDS_MAX[8.0] < estimate
+    assert gate > SR_VTH_MAX
+    short = max(0.0, min(SR_RDS_MAX) - gate)
+    record_property("rectifier_gate_short_v", short)
+    assert short == pytest.approx(SR_GATE_SHORT, abs=0.005)
 
 
-def test_bleed_resistor_takes_its_pulse(nl):
-    """22 W for 250 ms: the datasheet's single impulse chart allows about 30 W. At the highest MID the output
-    trips allow, 35.5 V, it takes 26.8 W."""
-    bleed = nl.one("CRGP2512F47R")
-    hottest = MID_MAX ** 2 / span(bleed)[0]
-    assert BLEED_PULSE_W >= BLEED_NEED_W and BLEED_PULSE_W >= hottest and BLEED_PULSE_S >= 0.25
+def test_bleed_parts_take_the_longest_pulse_at_the_highest_mid(nl):
+    """Each part, at its lowest value, at 35.5 V (the highest MID the output trips allow), for the longest pulse
+    the brief allows: inside its one-pulse curve (parts.csv). tests/test_hw_flyback_bleed.py checks every pattern
+    the limiter lets through."""
+    chain = bleed_chain(nl)
+    ohms = sum(si(p.value, "Ω") * (1 - hot_low(p)) for p in chain)
+    for p in chain:
+        power = MID_MAX ** 2 / ohms * si(p.value, "Ω") * (1 - hot_low(p)) / ohms
+        assert power <= allowed(curves(p.mpn)["one pulse"], BLEED_LONGEST), f"{p.ref}: {power:.1f} W"
 
 
 def test_voltage_ratings(nl):

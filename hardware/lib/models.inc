@@ -16,11 +16,15 @@
 * temperature; rise 2.9 ns, fall 3.7 ns; 175 mV from either rail at 4 mA, so 40 Ohm.
 * vos: the output rises when IN+ passes IN- by vos plus half of hyst, and falls at vos
 * less half of hyst. tpd: from the input crossing to the middle of the output's edge.
+* ib: the input bias current, out of each input (negative: into it). Page 5: at most 5 nA from -40 to
+* 125 C, of either sign; 0 unless a test sets it.
 * Not modelled: the input clamp diodes to both supplies (page 4).
-.subckt TLV3201 out gnd inp inn vcc vos=1m hyst=1.2m tpd=45n vmin=2.7
+.subckt TLV3201 out gnd inp inn vcc vos=1m hyst=1.2m tpd=45n vmin=2.7 ib=0
 * 10^13 Ohm at each input; 40 uA at 5 V
 Rinp inp gnd 1e13
 Rinn inn gnd 1e13
+Iinp inp gnd {ib}
+Iinn inn gnd {ib}
 Rq vcc gnd 125k
 * the decision, 0 or 1; hysteresis comes from the state it leads to
 Bd d 0 V=0.5+0.5*tanh(1e5*(V(inp,inn)-vos+hyst*(V(st)-0.5)))
@@ -30,12 +34,34 @@ Ao [dd] [st] tlv3201_out
 .model tlv3201_in adc_bridge(in_low=0.45 in_high=0.55 rise_delay={tpd-2n} fall_delay={tpd-2n})
 .model tlv3201_out dac_bridge(out_low=0 out_high=1 t_rise=1n t_fall=1n)
 * output: 40 Ohm and 30 pF, which with the bridge's 1 ns gives about 3 ns 10% to 90%;
-* its drive fades out from vmin to 0.5 V below it
+* its drive fades out from vmin to 0.5 V below it. That fade is an assumption: the datasheet does
+* not say what the output does below its 2.7 V least supply.
 Bp p 0 V=min(max((V(vcc,gnd)-{vmin}+0.5)/0.5,0),1)
 Bsrc vcc out I=max(V(p)*(V(st)*V(vcc,gnd)-V(out,gnd))/40,0)
 Bsnk out gnd I=max(V(p)*(V(out,gnd)-V(st)*V(vcc,gnd))/40,0)
 Cout out gnd 30p
 Roff out gnd 1meg
+.ends
+
+* TMUX1101 analog switch, on while SEL is high. TI ZHCSJG7B (August 2019), the Chinese edition of SCDS410.
+* Page 3: pins 1 D, 2 S, 3 GND, 4 SEL, 5 VDD. Page 4: VDD 1.08 to 5.5 V; SEL 0 to 5.5 V whatever VDD is (its
+* logic is fail-safe); S and D from 0 to VDD, -0.5 V to VDD + 0.5 V at most. Page 5, VDD 5 V: on-resistance at
+* most 4.5 Ohm to 85 C; off leakage at D or S at most 0.3 nA to 85 C; SEL high above 1.49 V, low below 0.87 V
+* (one threshold here, 1.18 V). ileak: current out of S into D while off, of either sign; 0 unless a test
+* sets it. The ESD diodes from S and D to VDD and GND are modelled, as with VDD absent they carry D's current.
+* Below 1.08 V of VDD the switch is taken as off (an assumption; the datasheet does not cover it).
+.subckt TMUX1101 d s gnd sel vdd ron=4.5 ileak=0 vth=1.18
+Bon on 0 V=0.5*(1+tanh(40*(V(sel,gnd)-{vth})))*min(max((V(vdd,gnd)-0.58)/0.5,0),1)
+Bsw s d I=V(s,d)*V(on)/{ron}
+Roff s d 1e13
+Ileak s d {ileak}
+Ddv d vdd tmux_esd
+Dgd gnd d tmux_esd
+Dsv s vdd tmux_esd
+Dgs gnd s tmux_esd
+Rq vdd gnd 5meg
+Rsel sel gnd 1e12
+.model tmux_esd D(IS=1e-15 N=1)
 .ends
 
 * Gate driver: on when IN+ is high, IN- low and VDD above its turn-on, as the logic above.

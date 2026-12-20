@@ -155,6 +155,9 @@ KICAD_NAMES = {
     ("74xGxx:74LVC1G04", "4"): ("Y", ""),
     ("74xGxx:74LVC1G123", "7"): ("Rext/Cext", "RCext"),
     ("Power_Supervisor:LM809", "3"): ("VDD", "VCC"),
+    ("Analog_Switch:TMUX1101DBV", "1"): ("D", ""),
+    ("Analog_Switch:TMUX1101DBV", "2"): ("S", ""),
+    ("Analog_Switch:TMUX1101DBV", "4"): ("SEL", ""),
     # a two-terminal current resistor on a four-pad land: 1 and 2 are one end, 3 and 4 the other
     ("Device:R_Shunt", "1"): ("A", ""),
     ("Device:R_Shunt", "2"): ("A", ""),
