@@ -18,6 +18,10 @@ JUNIT = """<testsuites><testsuite>
 <testcase classname="tests.test_faults" name="test_stuck_drive[gate_high]">
  <properties><property name="ipri_pk" value="8.4"/></properties><failure message="x">x</failure></testcase>
 <testcase classname="tests.test_linear" name="test_matches_reference[isc]"><skipped message="no log"/></testcase>
+<testcase classname="tests.test_channel" name="test_full_voltage_from_every_source[5-3-0.319-60]">
+ <properties><property name="vout" value="29.891"/></properties><skipped type="pytest.xfail" message="input hold"/></testcase>
+<testcase classname="tests.test_channel" name="test_full_voltage_from_every_source[9-3-0.649-36]">
+ <properties><property name="vout" value="29.99"/></properties><skipped type="pytest.xfail" message="not listed"/></testcase>
 </testsuite></testsuites>"""
 
 
@@ -96,6 +100,28 @@ def test_crashed_run_does_not_publish_an_older_one(tmp_path, monkeypatch):
     with pytest.raises(SystemExit):
         report.run_tests()
     assert not old.exists()
+
+
+KNOWN = "test_channel.test_full_voltage_from_every_source[5-3-0.319-60]"
+
+
+def test_known_open_case_shows_its_value_and_reads_open(results):
+    assert KNOWN in report.OPEN
+    r = row(results, KNOWN, "vout", "in", (29.95, 30.05))
+    assert not r.passed and r.open and r.result == "29.89"
+
+
+def test_expected_failure_not_listed_by_name_is_a_failure(results):
+    assert results["test_channel.test_full_voltage_from_every_source[9-3-0.649-36]"][0] == "failed"
+    r = row(results, "test_channel.test_full_voltage_from_every_source[9-3-0.649-36]", "vout", "in", (29.95, 30.05))
+    assert not r.passed and not r.open
+
+
+def test_page_marks_the_known_case_open_with_its_note(results):
+    text, everything = report.table(results)
+    line = next(x for x in text.splitlines() if "5 V, 3 A source" in x)
+    assert "29.89 V" in line and line.endswith("| **Open** |")
+    assert report.OPEN[KNOWN] in text
 
 
 def test_later_run_replaces_whole_test_files():

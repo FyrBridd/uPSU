@@ -16,6 +16,11 @@ RESULTS = ROOT / "docs" / "results" / "stage1-simulation.md"
 JUNIT = ROOT / "build" / "results.xml"
 SELECT = "not kicad"    # the schematic's tests are run by make test-hardware
 BEGIN, END = "<!-- table begins -->", "<!-- table ends -->"
+# Known open, by name only: a case its test marks xfail(strict=True). Its row shows the value measured and reads Open.
+# Any other expected failure counts as a failure.
+OPEN = {"test_channel.test_full_voltage_from_every_source[5-3-0.319-60]":
+        "with R102 in the model, the firmware's input hold acts on the load step's 7.4% fall of VIN and MID sags to 31.6 V, "
+        "so the output setting, kept 1.7 V below MID, falls with it for about 20 ms; handed to the firmware plan"}
 
 
 class Row(NamedTuple):
@@ -35,6 +40,7 @@ class Outcome(NamedTuple):
     result: str
     limit: str
     margin: str
+    open: bool = False
 
 
 SOURCES = [("5-1.5-0.136-125", "5 V, 1.5 A", .136), ("5-3-0.319-60", "5 V, 3 A", .319), ("9-3-0.649-36", "9 V, 3 A", .649),
@@ -60,8 +66,10 @@ ROWS = [
     Row("30 V to 0.5 V, no load", "Highest input, from 20 V", "test_channel.test_fall_time", "vin_pk", "<=", 20.5, "V"),
     Row("Source overload at 5 V", "Lowest input", "test_channel.test_source_overload", "vin_min", ">=", 4.5, "V"),
     Row("Source overload at 5 V", "Input current", "test_channel.test_source_overload", "iin_avg", "<=", 1.5, "A"),
-    Row("Efficiency, 30 V at 1.5 A", "From 20 V, input to MID", "test_power_stage.test_full_load_ripple_and_efficiency[20-0.9]", "efficiency", ">=", .90, "%", 100),
-    Row("Efficiency, 30 V at 1.5 A", "From 28 V, input to MID", "test_power_stage.test_full_load_ripple_and_efficiency[28-0.915]", "efficiency", ">=", .915, "%", 100),
+    Row("Efficiency, 30 V at 1.5 A", "From 20 V, flyback VIN to MID", "test_power_stage.test_full_load_ripple_and_efficiency[20-0.9]", "efficiency", ">=", .90, "%", 100),
+    Row("Efficiency, 30 V at 1.5 A", "From 28 V, flyback VIN to MID", "test_power_stage.test_full_load_ripple_and_efficiency[28-0.915]", "efficiency", ">=", .915, "%", 100),
+    Row("Input sheet loss, 30 V at 1.5 A", "From 20 V: L101, R102, fuse and reverse protection", "test_power_stage.test_full_load_ripple_and_efficiency[20-0.9]", "input_sheet_w", "<=", .35, "W"),
+    Row("Input sheet loss, 30 V at 1.5 A", "From 28 V: L101, R102, fuse and reverse protection", "test_power_stage.test_full_load_ripple_and_efficiency[28-0.915]", "input_sheet_w", "<=", .35, "W"),
     Row("Primary clamp", "Heat at full power, worst of 9 V, 20 V and 29.4 V in", "test_power_stage.test_stress_on_parts", "p_clamp", "<=", 1.8, "W", cases=3),
     Row("Isolated rails lost", "Highest output, MID at 32 V and nothing connected", "test_linear.test_output_stays_off_when_the_isolated_rails_are_lost[1-True]", "vout_pk", "<=", 1, "V"),
     Row("Wrong voltage", "Highest output, 3.3 V set and 4.13 V trip", "test_faults.test_firmware_forces_wrong_voltage", "vout_pk", "<=", 4.63, "V"),
@@ -83,13 +91,18 @@ ROWS = [
 
 
 def read(path: pathlib.Path) -> dict[str, tuple[str, dict[str, float]]]:
-    """file.test name to (passed, failed or skipped; measured values)."""
+    """file.test name to (passed, failed, skipped or open; measured values)."""
     results = {}
     for case in ET.parse(path).getroot().iter("testcase"):
+        name = case.get("classname").split(".")[-1] + "." + case.get("name")
         bad = case.find("failure") is not None or case.find("error") is not None
-        status = "failed" if bad else "skipped" if case.find("skipped") is not None else "passed"
+        skipped = case.find("skipped")
+        if skipped is not None and skipped.get("type") == "pytest.xfail":
+            status = "open" if name in OPEN else "failed"
+        else:
+            status = "failed" if bad else "skipped" if skipped is not None else "passed"
         values = {p.get("name"): float(p.get("value")) for p in case.iter("property")}
-        results[case.get("classname").split(".")[-1] + "." + case.get("name")] = (status, values)
+        results[name] = (status, values)
     return results
 
 
@@ -121,19 +134,22 @@ def evaluate(row: Row, results: dict) -> Outcome:
     margins = [min(v - low if low is not None else float("inf"), high - v if high is not None else float("inf")) for v in values]
     margin, value = min(zip(margins, values))
     passed = margin >= 0 and len(values) == row.cases and all(status == "passed" for status, _ in chosen)
-    return Outcome(passed, show(value), limit, show(margin))
+    known = not passed and any(status == "open" for status, _ in chosen) and all(status in ("passed", "open") for status, _ in chosen)
+    return Outcome(passed, show(value), limit, show(margin), known)
 
 
 def table(results: dict) -> tuple[str, bool]:
     lines, everything = ["| Test | Measured | Limit | Result | Margin | |", "|---|---|---|---|---|---|"], True
+    notes = []
     for row in ROWS:
         r = evaluate(row, results)
         unit = row.unit if row.unit == "°" else f" {row.unit}" if row.unit else ""
         result = r.result if r.result == "not run" else r.result + unit
         lines.append(f"| {row.case} | {row.what} | {r.limit}{unit} | {result} | {r.margin + unit if r.margin else ''} | "
-                     f"{'Pass' if r.passed else '**Not run**' if r.result == 'not run' else '**FAIL**'} |")
-        everything &= r.passed
-    return "\n".join(lines), everything
+                     f"{'Pass' if r.passed else '**Open**' if r.open else '**Not run**' if r.result == 'not run' else '**FAIL**'} |")
+        notes += [f"**Open**, {row.case}, {row.what}: {OPEN[name]}." for name in OPEN if r.open and matches(row, name)]
+        everything &= r.passed or r.open
+    return "\n".join(lines + ([""] + notes if notes else [])), everything
 
 
 def run_tests() -> pathlib.Path:
@@ -146,9 +162,9 @@ def run_tests() -> pathlib.Path:
 
 def main() -> int:
     results = merge([read(pathlib.Path(path)) for path in sys.argv[1:] or [run_tests()]])
-    count = {s: sum(status == s for status, _ in results.values()) for s in ("passed", "failed", "skipped")}
+    count = {s: sum(status == s for status, _ in results.values()) for s in ("passed", "failed", "skipped", "open")}
     text, everything = table(results)
-    summary = f"{count['passed']} tests passed, {count['failed']} failed, {count['skipped']} skipped."
+    summary = f"{count['passed']} tests passed, {count['failed']} failed, {count['skipped']} skipped, {count['open']} known open."
     page = RESULTS.read_text()
     before, rest = page.split(BEGIN)
     RESULTS.write_text(f"{before}{BEGIN}\n\n{summary}\n\n{text}\n\n{END}{rest.split(END)[1]}")
