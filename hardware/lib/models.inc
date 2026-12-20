@@ -43,18 +43,28 @@ Cout out gnd 30p
 Roff out gnd 1meg
 .ends
 
-* TMUX1101 analog switch, on while SEL is high. TI ZHCSJG7B (August 2019), the Chinese edition of SCDS410.
-* Page 3: pins 1 D, 2 S, 3 GND, 4 SEL, 5 VDD. Page 4: VDD 1.08 to 5.5 V; SEL 0 to 5.5 V whatever VDD is (its
-* logic is fail-safe); S and D from 0 to VDD, -0.5 V to VDD + 0.5 V at most. Page 5, VDD 5 V: on-resistance at
-* most 4.5 Ohm to 85 C; off leakage at D or S at most 0.3 nA to 85 C; SEL high above 1.49 V, low below 0.87 V
-* (one threshold here, 1.18 V). ileak: current out of S into D while off, of either sign; 0 unless a test
-* sets it. The ESD diodes from S and D to VDD and GND are modelled, as with VDD absent they carry D's current.
-* Below 1.08 V of VDD the switch is taken as off (an assumption; the datasheet does not cover it).
-.subckt TMUX1101 d s gnd sel vdd ron=4.5 ileak=0 vth=1.18
-Bon on 0 V=0.5*(1+tanh(40*(V(sel,gnd)-{vth})))*min(max((V(vdd,gnd)-0.58)/0.5,0),1)
+* TMUX1101 analog switch, on while SEL is high. TI SCDS410D (March 2019, revised February 2024).
+* Page 3: pins 1 D, 2 S, 3 GND, 4 SEL, 5 VDD. Page 4: VDD 1.08 to 5.5 V; SEL 0 to 5.5 V; S and D from 0 to VDD,
+* -0.5 V to VDD + 0.5 V at most. Page 17: SEL takes up to 5.5 V whatever VDD is (fail-safe logic). The 3.3 V table
+* (pages 6-7): on-resistance at most 9.5 Ohm to 85 C; off leakage at D or S at most 0.2 nA to 85 C, 0.9 nA to
+* 125 C; SEL high above 1.35 V at least, low below 0.8 V at most; CDOFF 10 pF, CSOFF 6 pF; tTRAN 20 ns to 85 C.
+* vth: SEL's one threshold, sharp (within 0.5 mV, a digital bridge); a test sets it to 1.35 V or 0.8 V, whichever
+* is worse for its case. The switch follows in 1 ns. ileak: current out of S into D while off, of either sign;
+* 0 unless a test sets it. The ESD diodes from S and D to VDD and GND are modelled, as with VDD absent they
+* carry D's current. Below 1.08 V of VDD the switch is taken as off (an assumption; the datasheet does not cover
+* it). Not modelled: the 20 ns tTRAN.
+.subckt TMUX1101 d s gnd sel vdd ron=9.5 ileak=0 vth=1.35
+Bselr selr 0 V=V(sel,gnd)
+Asel [selr] [dsel] tmux_sel
+.model tmux_sel adc_bridge(in_low={vth-0.5m} in_high={vth+0.5m})
+Asw [dsel] [sw0] tmux_on
+.model tmux_on dac_bridge(out_low=0 out_high=1 t_rise=1n t_fall=1n)
+Bon on 0 V=V(sw0)*min(max((V(vdd,gnd)-0.58)/0.5,0),1)
 Bsw s d I=V(s,d)*V(on)/{ron}
 Roff s d 1e13
 Ileak s d {ileak}
+Cd d gnd 10p
+Cs s gnd 6p
 Ddv d vdd tmux_esd
 Dgd gnd d tmux_esd
 Dsv s vdd tmux_esd
@@ -118,15 +128,25 @@ Ciss g s1 3230p
 Rgs g s1 1e9
 .model bsc93_body D(IS=1e-12 N=1 RS=5m TT=50n)
 .ends
-* NTMFS5C628NL, onsemi NTMFS5C628NL/D Rev. 1: pins 1-3 S, 4 G, 5 D (page 1). Page 2: VGS(th) 1.2-2.0 V; RDS(on)
-* at most 3.3 mOhm at VGS 4.5 V; Ciss 3600 pF, Coss 1700 pF at 25 V.
-.subckt NTMFS5C628NL s1 s2 s3 g d rds=3.3m vth=1.6
+* NTMFS5C628NL, onsemi NTMFS5C628NL/D Rev. 3 (January 2026): pins 1-3 S, 4 G, 5 D (page 1). Page 2: VGS(th)
+* 1.2-2.0 V at 135 uA with VGS = VDS, -5.0 mV/K; RDS(on) at most 2.4 mOhm at VGS 10 V and 3.3 mOhm at 4.5 V; Ciss
+* 3600 pF, Coss 1700 pF and Crss 28 pF at 25 V; QGD 4.5 nC at 48 V.
+* The channel, the same law either way round (the input's ideal diode conducts from source to drain):
+* I = K (F(VGS) - F(VGD)), F(v) = Vov(v)^2, Vov(v) = n ln(1 + exp((v - vth - 0.176) / n)), n = 45 mV: it saturates
+* at K Vov^2 and fades below the threshold at about 0.1 V a decade. 0.176 V puts 135 uA at VGS = VDS = vth.
+* K = 167.5 A/V^2 with 2.02 mOhm in the drain gives 3.3 mOhm at 4.5 V and 2.4 mOhm at 10 V with vth at its most,
+* 2.0 V. vth: a test sets the corner's; 1.2 V at least at 25 C, 0.98 V at 70 C (-5 mV/K).
+* Gate: Cgd 100 pF (QGD 4.5 nC over 48 V is 94 pF) and Cgs 3500 pF, 3600 pF in all; Cds 1600 pF, Coss 1700 pF.
+* Cgd and Cds sit on the outer drain: behind the 2.02 mOhm they made a 3 ps pole that stalled the solver.
+.subckt NTMFS5C628NL s1 s2 s3 g d vth=1.6
 Rs2 s2 s1 1u
 Rs3 s3 s1 1u
-Bch d s1 I=V(d,s1)/{rds}*0.5*(1+tanh(4*(V(g,s1)-{vth}-0.75)))
-Dbody s1 d ntmfs_body
-Coss d s1 1700p
-Ciss g s1 3600p
+Rd d di 2.02m
+Bch di s1 I=167.5*(pow((((V(g,s1)-{vth}-0.176)/0.045) > 30 ? 0.045*((V(g,s1)-{vth}-0.176)/0.045) : 0.045*ln(1+exp((V(g,s1)-{vth}-0.176)/0.045))),2)-pow((((V(g,di)-{vth}-0.176)/0.045) > 30 ? 0.045*((V(g,di)-{vth}-0.176)/0.045) : 0.045*ln(1+exp((V(g,di)-{vth}-0.176)/0.045))),2))
+Dbody s1 di ntmfs_body
+Cds d s1 1600p
+Cgs g s1 3500p
+Cgd g d 100p
 Rgs g s1 1e9
 .model ntmfs_body D(IS=1e-12 N=1 RS=5m TT=30n)
 .ends

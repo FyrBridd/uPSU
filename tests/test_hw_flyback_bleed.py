@@ -11,7 +11,10 @@ Three corners take every tolerance the way that makes the pulse shortest ("short
 bleed's share of time largest ("duty"): the timer's resistors (1%, ±200 ppm/K: ±2.3%) and capacitors (5%, C0G
 ±30 ppm/K: ±5.2%), the threshold divider's three resistors (±2.3% each), the comparator's offset (±4 mV over
 temperature, TI SBOS561C p. 5), the input bias of every comparator input (±5 nA over temperature, p. 5), the
-switch's leakage (±0.3 nA to 85 °C, TI ZHCSJG7B p. 5), 3V3 at its lowest and the request 20 mV below 3V3.
+switch's leakage (±0.9 nA to 125 °C, TI SCDS410D p. 6), 3V3 at its lowest and the request 20 mV below 3V3. The
+switch's SEL threshold is taken sharp at whichever end of its range counts least (1.35 V or 0.8 V, p. 7), and the
+bleed MOSFET's threshold at whichever end lets it conduct most (0.98 V, its 1.2 V least less 5 mV/K at 70 °C, or
+2.0 V; onsemi NTMFS5C628NL/D Rev. 3 p. 2).
 
 Each run integrates the bleed's power and its on-time, and the length of its longest pulse. The bleed's ratings
 come from parts.csv: 2 W at 70 °C, and the pulse curves read from the TE CRGP datasheet. The repeated-pulse curve
@@ -44,22 +47,32 @@ SHORT_REQUEST = 0.126       # s: a request this long is served whole (brief)
 START = 0.1                 # s: requests start here
 WINDOW = 10.0               # s: the period of the datasheet's repeated-pulse curve
 
-R_TOL, C_TOL, VOS, IB, ILK = 0.023, 0.052, 4e-3, 5e-9, 0.3e-9
-SEL_VTH = 1.18              # V, the switch's one SEL threshold in models.inc (TMUX1101)
+R_TOL, C_TOL, VOS, IB, ILK = 0.023, 0.052, 4e-3, 5e-9, 0.9e-9
+SEL_VIH, SEL_VIL = 1.35, 0.8    # V: the switch's SEL is high above, low below (SCDS410D p. 7, VDD 3.3 V)
+FET_VTH = (0.98, 2.0)       # V: the bleed MOSFET's threshold, least (hot) and most
 ON_A = 1e-3                 # A: the bleed counts as on above this current
 OFF_AFTER_A = 10e-3         # A: at most this after a pulse, while the limiter holds the bleed off
 OFF_SUPPLY_A = 1e-3         # A: at most this while supplies rise or fall, or a command lacks its driver's rail
+# The bleed's gate is driven only fully on or off, and the switch counts from the same drive (Ruling AG). From the
+# sums in hardware/channel/draw/flyback.py: each time the bleed conducts it may go on at most MISMATCH longer than
+# the switch counted (its gate falls through 100 Ohm after the drive has stopped); each turn-on or turn-off spends
+# at most T_LIN with the MOSFET conducting and more than 1 V across it; the MOSFET takes at most FET_W on average.
+MISMATCH = 2e-6             # s per start of conduction
+T_LIN = 1e-6                # s per transition
+FET_W = 0.25                # W in any 10 s, about 10 K above the board at its 40 K/W (onsemi p. 1)
 CORNERS = {
     # signs for the timer's resistor from the request (rq) and its charging resistor (rc), its capacitors (c) and
     # the threshold divider (to 3V3, to COM, feedback); offset; ib: bias out of every comparator input; ilk: the
     # switch's leakage into the timer's side; 3V3; how far the request sits below 3V3
     "short": dict(rq=+1, rc=-1, c=-1, upper=+1, lower=-1, feedback=+1, vos=+VOS, ib=-IB, ilk=+ILK, v3=3.248,
-                  drop=0.0),
+                  drop=0.0, sel=SEL_VIL, fet=FET_VTH[1]),
     "long": dict(rq=+1, rc=+1, c=+1, upper=-1, lower=+1, feedback=-1, vos=-VOS, ib=+IB, ilk=-ILK, v3=3.248,
-                 drop=0.020),
+                 drop=0.020, sel=SEL_VIH, fet=FET_VTH[0]),
     "duty": dict(rq=-1, rc=+1, c=+1, upper=-1, lower=+1, feedback=-1, vos=-VOS, ib=+IB, ilk=-ILK, v3=3.248,
-                 drop=0.020),
+                 drop=0.020, sel=SEL_VIH, fet=FET_VTH[0]),
 }
+# sel: the switch's SEL threshold, at the short corner where it counts most (it closes early and opens late), at
+# the others where it counts least; fet: the bleed MOSFET's threshold, at the short corner where it conducts least
 
 
 @pytest.fixture(scope="module")
@@ -78,15 +91,28 @@ def limiter(nl) -> dict:
     (u,) = [p for p in nl.parts.values() if p.mpn.startswith("TLV3201") and nl.on(p, "VCC") == nl.name("3V3")]
     plus, out = nl.on(u, "IN+"), nl.on(u, "OUT")
     res = lambda a, b: [p for p in nl.between(a, b) if kind(p) == "R"]
-    (rq,) = [p for p in nl.parts.values() if kind(p) == "R" and nl.name("BLEED_CMD") in p.pins.values()
-             and any(kind(q) == "C" for q in nl.between(other(nl, p, "BLEED_CMD"), "COM"))]
-    timer = other(nl, rq, "BLEED_CMD")
+    on_net = lambda net: [p for p in nl.parts.values() if net in p.pins.values()]
+
+    def chain(part, net):
+        """part and the resistors in series after it, away from net, and the net they end on."""
+        parts, net = [part], other(nl, part, net)
+        while len(on_net(net)) == 2 and all(kind(p) == "R" for p in on_net(net)):
+            (part,) = [p for p in on_net(net) if p is not parts[-1]]
+            parts, net = parts + [part], other(nl, part, net)
+        return parts, net
+
+    # the timer: the net the request reaches through resistors in series, with capacitors to COM and a resistor
+    # to U403's IN-
+    ((rq, timer),) = [(rs, end) for rs, end in (chain(p, "BLEED_CMD") for p in on_net(nl.name("BLEED_CMD"))
+                                                if kind(p) == "R")
+                      if end != nl.name("COM") and res(end, nl.on(u, "IN-"))
+                      and any(kind(q) == "C" for q in nl.between(end, "COM"))]
     caps = [p for p in nl.between(timer, "COM") if kind(p) == "C"]
     switch = [p for p in nl.parts.values() if p.mpn.startswith("TMUX1101")]
     rc = [p for s in switch for p in res(timer, s.pins["1"])]
     (upper,), (lower,), (feedback,) = res("3V3", plus), res(plus, "COM"), res(out, plus)
     comparators = [p.ref for p in nl.parts.values() if p.mpn.startswith("TLV3201")]
-    return dict(u=u, rq=[rq], rc=rc, caps=caps, upper=[upper], lower=[lower], feedback=[feedback], ok=out,
+    return dict(u=u, rq=rq, rc=rc, caps=caps, upper=[upper], lower=[lower], feedback=[feedback], ok=out,
                 timer=timer, switch=[s.ref for s in switch], comparators=comparators)
 
 
@@ -95,7 +121,8 @@ def subckt(nl, corner: str) -> tuple[str, dict]:
     c, parts = CORNERS[corner], limiter(nl)
     params = {ref: f"ib={c['ib']}" for ref in parts["comparators"]}
     params[parts["u"].ref] += f" vos={c['vos']}"
-    params |= {ref: f"ileak={c['ilk']}" for ref in parts["switch"]}
+    params |= {ref: f"ileak={c['ilk']} vth={c['sel']}" for ref in parts["switch"]}
+    params[nl.one("NTMFS5C628NL").ref] = f"vth={c['fet']}"
     text = spice.subckt(nl, "flyback", PORTS, params)
     scale = {p.ref: 1 + c[key] * R_TOL for key in ("rq", "rc", "upper", "lower", "feedback") for p in parts[key]}
     scale |= {p.ref: 1 + c["c"] * C_TOL for p in parts["caps"]}
@@ -120,24 +147,31 @@ def request_source(start: str, wave: str) -> str:
 
 
 def run(nl, corner: str, request: str, supplies: str = "", stop: float = 5.0, measures: str = "",
-        step: float = 1e-3, tmax: float = 1e-3, interp: bool = False) -> sim.Result:
+        step: float = 1e-3, tmax: float = 1e-3, interp: bool = False, extra: tuple = ()) -> sim.Result:
     """interp: keep only every step's point (ngspice's interp option), for long runs whose every time step would
-    not fit in memory; the integrators and the peak hold below still see every time step."""
+    not fit in memory; the integrators and the peak hold below still see every time step. extra: more vectors to
+    write out."""
     c = CORNERS[corner]
     text, parts = subckt(nl, corner)
     drain = node(nl.on(nl.one("NTMFS5C628NL"), "D"))
     ohms = bleed_ohms(nl)
-    sel = node(nl.parts[parts["switch"][0]].pins["4"]) if parts["switch"] else "0"
+    switch_on = f"x1.x_{parts['switch'][0].lower()}.on"
     circuit = "\n".join([
         f"X1 {' '.join(NODES[p] for p in PORTS)} flyback",
-        "Vvin vin 0 20", f"Vmid mid 0 {MID_MAX}", "Rsense isense 0 1meg", "Rvsw vsw 0 1meg", "Rmidf midf 0 1meg",
+        # VIN and MID through 1 mOhm: an ideal source straight across their 50 uF and 350 uF left the solver
+        # nothing to settle at the drive's edges ("timestep too small" at vvin#branch)
+        "Vvin vins 0 20", "Rvin vins vin 1m", f"Vmid mids 0 {MID_MAX}", "Rmid mids mid 1m",
+        "Rsense isense 0 1meg", "Rvsw vsw 0 1meg", "Rmidf midf 0 1meg",
         "Rgdrv gdrv 0 1e9", "Rrdrv rdrv 0 1e9",
         supplies or f"V10 v10 0 10\nV9 v9 0 9.3\nV5 v5 0 5\nV3 v3 0 {c['v3']}",
         request.format(high=c["v3"] - c["drop"]),
         # ibl: the bleed's current in A; onf: 1 while it conducts more than ON_A; en: the bleed's energy in J, the
         # integral of i^2 R over its parts (each part takes its share of R); efet: the MOSFET's, of v x i; tn: the
         # bleed's on-time in s; pl: how long the present pulse has lasted, pk its highest yet; tq: how long the
-        # request has been high; ts: how long the switch has been on (its SEL above its threshold), charging the timer
+        # request has been high; ts: how long the switch has been on, charging the timer (its own state, so a
+        # partly closed switch counts in part); nb: how many times the switch has closed (each rise of its state,
+        # less the same through 1 µs, integrated over 1 µs, counts one: the drive is never on for less than 17 µs);
+        # lin: how long the MOSFET has conducted with more than 1 V across it, that is not fully on
         f"Bibl ibl 0 V=V(mid,{drain})/{ohms}",
         f"Bonf onf 0 V=0.5*(1+tanh((V(ibl)-{ON_A})*1e5))",
         f"Ben 0 en I=V(ibl)^2*{ohms}", "Cen en 0 1", "Ren en 0 1e12",
@@ -146,16 +180,23 @@ def run(nl, corner: str, request: str, supplies: str = "", stop: float = 5.0, me
         "Bpl 0 pl I=V(onf)-(1-V(onf))*V(pl)*1e6", "Cpl pl 0 1", "Rpl pl 0 1e12",
         "Bpk 0 pk I=max(V(pl)-V(pk),0)", "Cpk pk 0 1n", "Rpk pk 0 1e18",
         "Btq 0 tq I=0.5*(1+tanh(50*(V(req)-1.6)))", "Ctq tq 0 1", "Rtq tq 0 1e12",
-        f"Bts 0 ts I=0.5*(1+tanh(50*(V({sel})-{SEL_VTH})))", "Cts ts 0 1", "Rts ts 0 1e12",
+        f"Bts 0 ts I=V({switch_on})", "Cts ts 0 1", "Rts ts 0 1e12",
+        f"Rnd {switch_on} nd 1k", "Cnd nd 0 1n",
+        f"Bnb 0 nb I=max(V({switch_on})-V(nd),0)/1u", "Cnb nb 0 1", "Rnb nb 0 1e12",
+        f"Blin 0 lin I=V(onf)*0.5*(1+tanh((V({drain})-1)*20))", "Clin lin 0 1", "Rlin lin 0 1e12",
         # from zero: the operating point would otherwise leave the bleed's leakage times 1e12 Ohm on en, which
         # costs the energy its precision
-        ".ic v(en)=0 v(efet)=0 v(tn)=0 v(pl)=0 v(pk)=0 v(tq)=0 v(ts)=0",
+        ".ic v(en)=0 v(efet)=0 v(tn)=0 v(pl)=0 v(pk)=0 v(tq)=0 v(ts)=0 v(nb)=0 v(lin)=0",
         ".options interp" if interp else "",
+        # Gear integration: the drawn template sets no method, and trapezoidal integration stalled ("timestep too
+        # small") at the switch's sharp edges with its 1 ns follow
+        ".options method=gear",
     ])
     measures = measures.replace("@ok@", node(parts["ok"])).replace("@t@", node(parts["timer"]))
     ok = node(parts["ok"])
-    measures += f"\nmeas tran longest max v(pk)\nlinearize v(en) v(efet) v(tn) v(tq) v(ts) v({ok})\n" \
-                f"set wr_vecnames\nset wr_singlescale\nwrdata waves.txt v(en) v(efet) v(tn) v(tq) v(ts) v({ok})"
+    vectors = " ".join(["v(en) v(efet) v(tn) v(tq) v(ts) v(nb) v(lin)", f"v({ok})", *extra])
+    measures += f"\nmeas tran longest max v(pk)\nlinearize {vectors}\n" \
+                f"set wr_vecnames\nset wr_singlescale\nwrdata waves.txt {vectors}"
     return sim.run("drawn", None, {"lib": spice.MODELS, "subckt": text, "circuit": circuit, "step": f"{step}",
                                    "stop": f"{stop} 0 {min(step, tmax)}", "measures": measures}, timeout_s=7000)
 
@@ -171,6 +212,23 @@ def windows(waves: dict, span: float) -> tuple[float, float, float]:
     return most(tn), most(en), most(eq)
 
 
+def check_counted(result: sim.Result, label: str) -> None:
+    """The switch counted at least all the time the bleed conducted, less MISMATCH each time it closed (once if it
+    never did); the MOSFET was never left half on: at most T_LIN in each turn-on and turn-off of the drive, which
+    closes and opens the switch."""
+    end = lambda v: float(result.waves[v][-1])
+    on, counted, linear = end("v(tn)"), end("v(ts)"), end("v(lin)")
+    closed = max(round(end("v(nb)")), 1)
+    sim.note(f"{label}_conducted_s", on)
+    sim.note(f"{label}_counted_s", counted)
+    sim.note(f"{label}_closings", end("v(nb)"))
+    sim.note(f"{label}_linear_s", linear)
+    assert on <= counted + closed * MISMATCH, \
+        f"the bleed conducted {on * 1e3:.3f} ms, the switch counted {counted * 1e3:.3f} ms, closing {closed} times"
+    assert linear <= 2 * closed * T_LIN, \
+        f"the MOSFET spent {linear * 1e6:.1f} µs half on, the switch closing {closed} times"
+
+
 def check_ratings(nl, result: sim.Result, label: str) -> dict:
     """Each bleed part against its ratings: the most average power in any 10 s, the longest pulse against the
     one-pulse curve, and the most on-time in any 10 s against the repeated-pulse curve. Returns the figures."""
@@ -178,6 +236,8 @@ def check_ratings(nl, result: sim.Result, label: str) -> dict:
     on, energy, fet = windows(result.waves, WINDOW)
     longest = result.meas["longest"]
     sim.note(f"{label}_mosfet_avg_w", fet / WINDOW)
+    assert fet / WINDOW <= FET_W, f"MOSFET: {fet / WINDOW:.3f} W on average in the worst {WINDOW} s"
+    check_counted(result, label)
     out = {}
     for p in chain:
         share = si(p.value, "Ω") * (1 - hot_low(p)) / ohms
@@ -322,7 +382,7 @@ def thresholds(nl, corner: str, stretch: float = 1.0) -> dict:
     bleed stays off."""
     c, parts = CORNERS[corner], limiter(nl)
     val = lambda key: [si(p.value, "Ω") * (1 + c[key] * R_TOL) for p in parts[key]]
-    (rq,), (ru,), (rd,), (rf,) = val("rq"), val("upper"), val("lower"), val("feedback")
+    rq, (ru,), (rd,), (rf,) = sum(val("rq")), val("upper"), val("lower"), val("feedback")
     rc = sum(val("rc")) or math.inf
     v3, vr = c["v3"], c["v3"] - c["drop"]
     g = 1 / ru + 1 / rd + 1 / rf
@@ -348,14 +408,9 @@ def _pwm_case(corner: str, freq: float, duty: str, stop: float):
                         id=f"{corner}-{freq:g}Hz-{duty.replace(' ', '_')}")
 
 
-# At 20 kHz a run takes minutes of ngspice per simulated second, so it has one case: 8% at the duty corner, which
-# trips the limiter, for 30 s, long enough for a whole cycle. There short pulses do not bring the bleed's gate to
-# full drive, and the switch's share of the request moves by about 3% from one quarter second to the next, so a
-# threshold found in short runs does not hold: 0.9 of it (2.46%) tripped the limiter after about 10 s, and 22 s
-# then held neither a settled average nor a whole cycle. Duties just under the threshold are shown at 10 Hz and
-# 1 kHz.
-PWM_CASES = [_pwm_case(c, f, d, stop) for c in ("long", "duty") for f in (10.0, 1e3) for d, stop in DUTIES.items()] \
-    + [_pwm_case("duty", 20e3, "0.08", 30.0)]
+# From about 11 kHz up the low-pass before the AND leaves less ripple than its hysteresis, so the drive is held on
+# or off as by a steady level: 20 kHz to 10 MHz are run for 10 ms each in group 4, and steady levels for 30 s.
+PWM_CASES = [_pwm_case(c, f, d, stop) for c in ("long", "duty") for f in (10.0, 1e3) for d, stop in DUTIES.items()]
 
 
 def modulated(nl, corner: str, freq: float, d: float, stop: float, step: float = 10e-3) -> sim.Result:
@@ -380,9 +435,10 @@ def stretch(nl, corner: str, freq: float, d: float) -> float:
 
 def threshold_duty(nl, corner: str, freq: float) -> tuple[float, float]:
     """The request duty at which the timer's average reaches its trip level, at this frequency: the duty d with
-    d = dstar(stretch(d)), found by halving (to 1/128 of the range), and the stretch there."""
-    lo, hi = 0.0, 2 * thresholds(nl, corner)["dstar"]
-    for _ in range(7):
+    d = dstar(stretch(d)), found by halving (to 1/1024 of the whole range), and the stretch there. Short pulses may
+    not pass the low-pass at all (stretch 0), so the search spans every duty."""
+    lo, hi = 0.0, 1.0
+    for _ in range(10):
         mid = (lo + hi) / 2
         s = stretch(nl, corner, freq, mid)
         lo, hi = (mid, hi) if mid < thresholds(nl, corner, s)["dstar"] else (lo, mid)
@@ -471,3 +527,116 @@ def test_the_fastest_re_request_keeps_the_bleed_within_its_ratings(nl, corner):
     if min(periods) >= WINDOW:
         for p in bleed_chain(nl):
             assert figures[p.ref]["peak"] <= allowed(curves(p.mpn)["repeated"], max(widths))
+
+
+# ------------------------------------------------------------------------------- 4: any waveform (Ruling AG)
+
+
+def decision(nl, corner: str) -> dict:
+    """The request levels (V, as an average over a fast modulation) at which the AND turns the bleed's drive on
+    from off and off from on, BLEED_OK high, from the drawn values at the corner's supplies: BLEED_SUM sums the
+    request and BLEED_OK, and reaches U404's IN+ directly or through a resistor, with feedback from its output if
+    drawn; IN- is BLEED_REF."""
+    c, parts = CORNERS[corner], limiter(nl)
+    (u,) = [p for p in nl.parts.values() if p.mpn.startswith("TLV3201") and nl.on(p, "VCC") == nl.name("+5V")]
+    plus, minus, out = nl.on(u, "IN+"), nl.on(u, "IN-"), nl.on(u, "OUT")
+    res = lambda a, b: [si(p.value, "Ω") for p in nl.between(a, b) if kind(p) == "R"]
+    (total,) = [other(nl, p, "BLEED_CMD") for p in nl.parts.values() if kind(p) == "R"
+                and nl.name("BLEED_CMD") in p.pins.values() and res(other(nl, p, "BLEED_CMD"), parts["ok"])]
+    (rc,), (rk,) = res("BLEED_CMD", total), res(total, parts["ok"])
+    rin = res(total, plus)[0] if total != plus else 0.0
+    rfb = (res(out, plus) or [math.inf])[0]
+    v3, v5 = c["v3"], 5.0
+    ref = (v3 / res("3V3", minus)[0] + v5 / res("+5V", minus)[0]) / sum(
+        1 / r for r in (res("3V3", minus)[0], res("+5V", minus)[0], res(minus, "COM")[0]))
+
+    def inp(vcmd, vout):
+        g = 1 / rc + 1 / rk + (0 if math.isinf(rfb) else 1 / (rin + rfb))
+        s = (vcmd / rc + v3 / rk + (0 if math.isinf(rfb) else vout / (rin + rfb))) / g
+        return s + (0 if math.isinf(rfb) else (vout - s) * rin / (rin + rfb))
+
+    level = lambda vout: (ref - inp(0, vout)) / (inp(1, vout) - inp(0, vout))
+    return dict(on=level(0.0), off=level(v5), high=v3 - c["drop"])
+
+
+FAST = (20e3, 100e3, 500e3, 2e6, 10e6)    # Hz
+FAST_RUN = 10e-3                          # s of modulated request
+NEAR = 0.02                               # duty, either side of a threshold
+
+
+def _fast_case(freq: float, duty: str):
+    return pytest.param(freq, duty, marks=pytest.mark.xdist_group(f"bleed_fast_{freq:g}Hz"), id=f"{freq:g}Hz-{duty}")
+
+
+# "on-", "on+": from no request, a modulation whose average is just under or over the level that turns the drive
+# on; "off-", "off+": from a held request (the drive on), just under or over the level that turns it off; and the
+# review's three cases at 2 MHz (review 2 of 0f05e63: 22%, 25%, and 20% with the least threshold).
+FAST_CASES = [_fast_case(f, d) for f in FAST for d in ("on-", "on+", "off-", "off+")] \
+    + [_fast_case(2e6, d) for d in ("0.20", "0.22", "0.25")]
+
+
+@pytest.mark.parametrize("freq,duty", FAST_CASES)
+def test_a_fast_request_never_leaves_the_bleed_half_on_or_uncounted(nl, freq, duty):
+    """At the duty corner (the switch's SEL threshold at 1.35 V, the MOSFET's at 0.98 V): for 10 ms of a request
+    modulated at 20 kHz to 10 MHz, the switch counts all the bleed's conduction, the MOSFET is never left half on,
+    and it takes at most FET_W."""
+    levels = decision(nl, "duty")
+    name, sign = duty[:-1], duty[-1:]
+    held = name == "off"
+    d = float(duty) if name not in ("on", "off") else levels[name] / levels["high"] + (NEAR if sign == "+" else -NEAR)
+    period = 1 / freq
+    first = START + (1e-3 if held else 0.0)
+    request = "\n".join([
+        f"Vpw pw 0 PULSE(0 1 {first} 1n 1n {d * period - 2e-9} {period})",
+        f"Brq rq 0 V={{high}}*((time > {START} && time < {first}) ? 1 : V(pw))",
+        "Sreq rq req one 0 swreq", "Vone one 0 1", ".model swreq sw(vt=0.5 vh=0.1 ron=50 roff=1e12)"])
+    stop = first + FAST_RUN
+    r = run(nl, "duty", request, stop=stop, step=1e-6, tmax=period / 8, interp=True)
+    label = f"fast_{freq:g}_{duty}"
+    sim.note(f"{label}_duty", d)
+    fet_w = float(r.waves["v(efet)"][-1]) / (stop - START)
+    sim.note(f"{label}_mosfet_avg_w", fet_w)
+    sim.note(f"{label}_bleed_avg_w", float(r.waves["v(en)"][-1]) / (stop - START))
+    check_counted(r, label)
+    assert fet_w <= FET_W, f"MOSFET: {fet_w:.3f} W on average"
+
+
+LEVEL_RUN = 30.0            # s: long enough for a pulse, its rest and the next pulse
+
+
+def _level_case(corner: str, level: str):
+    return pytest.param(corner, level, marks=pytest.mark.xdist_group("bleed_levels"), id=f"{corner}-{level}")
+
+
+# Volts, or just under or over the level that turns the drive on (from no request) or off (from a held request)
+LEVEL_CASES = [_level_case(c, v) for c in ("long", "duty") for v in ("0.5", "1.0", "on-", "on+", "off-", "off+", "2.5")]
+
+
+@pytest.mark.parametrize("corner,level", LEVEL_CASES)
+def test_a_steady_level_keeps_the_bleed_within_its_ratings(nl, corner, level):
+    """BLEED_CMD held at a steady level for 30 s, as a pin left in analogue mode would hold it: the drive switches
+    cleanly, the switch counts the bleed's conduction and the parts stay within their ratings. The "off" levels
+    follow 0.1 s of a held request."""
+    levels = decision(nl, corner)
+    name, sign = level[:-1], level[-1:]
+    v = float(level) if name not in ("on", "off") else levels[name] + (1 if sign == "+" else -1) * NEAR * levels["high"]
+    held = f"{START + 1e-5} {{high}} {START + 0.1} {{high}} {START + 0.1 + 1e-5}" if name == "off" \
+        else f"{START + 1e-5}"
+    r = run(nl, corner, request_source("low", f"PWL(0 0 {START} 0 {held} {v})"), stop=START + LEVEL_RUN,
+            step=10e-3, interp=True)
+    label = f"level_{corner}_{level}"
+    sim.note(f"{label}_v", v)
+    check_ratings(nl, r, label)
+
+
+RAMP_CASES = [pytest.param(c, s, marks=pytest.mark.xdist_group("bleed_levels"), id=f"{c}-{s:g}s")
+              for c in ("long", "duty") for s in (10.0, 1.0)]
+
+
+@pytest.mark.parametrize("corner,ramp", RAMP_CASES)
+def test_a_slow_ramp_keeps_the_bleed_within_its_ratings(nl, corner, ramp):
+    """BLEED_CMD ramped from 0 to 3V3 and back down, each way taking ramp seconds, then low until 15 s after."""
+    up, down = START + ramp, START + 2 * ramp
+    r = run(nl, corner, request_source("low", f"PWL(0 0 {START} 0 {up} {{high}} {down} 0)"), stop=down + 15.0,
+            step=10e-3, interp=True)
+    check_ratings(nl, r, f"ramp_{corner}_{ramp:g}")
