@@ -107,6 +107,7 @@ r20k5_01_0603,RT0603BRD0720K5L,C705746,Device:R,Resistor_SMD:R_0603_1608Metric,"
 r52k3_01_0603,RT0603BRD0752K3L,C861462,Device:R,Resistor_SMD:R_0603_1608Metric,"52.3 kOhm 0.1% 0603 thin film, 25 ppm/K, 100 mW",75,,,0.55
 r0_0603,0603WAF0000T5E,C21189,Device:R,Resistor_SMD:R_0603_1608Metric,"0 Ohm link 0603, 1% (of 0 Ohm: at most 50 mOhm), 100 mW",75,,,0.55
 r2k2_0603,0603WAF2201T5E,C4190,Device:R,Resistor_SMD:R_0603_1608Metric,"2.2 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
+r10r_0603,0603WAF100JT5E,C22859,Device:R,Resistor_SMD:R_0603_1608Metric,"10 Ohm 1% 0603 thick film, 400 ppm/K, 100 mW",75,,,0.55
 c2n2_np0_0603,CC0603FRNPO9BN222,C576780,Device:C,Capacitor_SMD:C_0603_1608Metric,"2.2 nF 1% 50 V NP0 0603, 30 ppm/K",50,,,0.9
 c33p_np0_0603,CC0603JRNPO9BN330,C107047,Device:C,Capacitor_SMD:C_0603_1608Metric,33 pF 5% 50 V NP0 0603,50,,,0.9
 c1n_2kv_1206,1206B102K202NT,C9196,Device:C,Capacitor_SMD:C_1206_3216Metric,"1 nF 10% 2 kV X7R 1206, across the barrier; 1.8 mm between its pads",2000,,,1.6

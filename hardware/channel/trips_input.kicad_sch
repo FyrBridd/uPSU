@@ -2765,6 +2765,17 @@
 		)
 		(uuid "088a5a07-62ef-51d0-b6eb-3fd87e292527")
 	)
+	(text "U301's ground sense is on\nISENSE_RTN: VREF_P is 2.5 V\nabove R401's own return"
+		(exclude_from_sim no)
+		(at 91.44 66.04 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "0bae7490-d0a2-52ea-a900-49adeb6c9940")
+	)
 	(text "3V3P: one 100 nF beside each part's supply pin (C305 at U302, C306 at U303 and so on to C318 at U315)"
 		(exclude_from_sim no)
 		(at 200.66 35.56 0)
@@ -2787,6 +2798,17 @@
 		)
 		(uuid "1ad5a864-d660-5a8e-8eb8-5bcd8f7cb17a")
 	)
+	(text "R301: ISENSE_RTN's only path to GNDP on this sheet, for an open track;\n10 Ohm, so that it carries no loop current worth counting. Place it at U302.\nLayout: ISENSE and ISENSE_RTN from R401's sense pads, 50 mOhm each at most."
+		(exclude_from_sim no)
+		(at 38.1 182.88 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "38025b4f-ac49-5f63-8d53-6ba75d42ef84")
+	)
 	(text "Trips, input side (design 4.4): nothing here needs firmware"
 		(exclude_from_sim no)
 		(at 25.4 22.86 0)
@@ -2808,17 +2830,6 @@
 			(justify left)
 		)
 		(uuid "96d979e9-0b55-5cac-b463-371da9d4dcf0")
-	)
-	(text "R301: the only place where ISENSE_RTN meets GNDP.\nPlace it at U302's GND pin."
-		(exclude_from_sim no)
-		(at 38.1 182.88 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "9d706271-79ba-567e-9cd9-dd11cc857645")
 	)
 	(text "Pulse: GATE_DRV = GATE_SRC and RUN and PULSE_OK.\nU309 stops the pulse at 9 A (after the blanking) or at the on-time limit,\nand is cleared until the blanking ends."
 		(exclude_from_sim no)
@@ -3428,6 +3439,16 @@
 	)
 	(wire
 		(pts
+			(xy 66.04 66.04) (xy 73.66 66.04)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "14bcb8aa-91c9-5a28-a4ea-52c0696b385f")
+	)
+	(wire
+		(pts
 			(xy 246.38 236.22) (xy 243.84 236.22)
 		)
 		(stroke
@@ -3808,6 +3829,16 @@
 	)
 	(wire
 		(pts
+			(xy 73.66 66.04) (xy 73.66 71.12)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "42f10efa-b208-5a89-a76d-dde5f69ec50b")
+	)
+	(wire
+		(pts
 			(xy 203.2 233.68) (xy 210.82 233.68)
 		)
 		(stroke
@@ -3925,16 +3956,6 @@
 			(type default)
 		)
 		(uuid "5232864f-c648-5aee-81d0-592c76458ac8")
-	)
-	(wire
-		(pts
-			(xy 66.04 66.04) (xy 66.04 68.58)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "52c2ee20-3047-582b-9dc0-3492c3ebe390")
 	)
 	(wire
 		(pts
@@ -4268,16 +4289,6 @@
 	)
 	(wire
 		(pts
-			(xy 66.04 68.58) (xy 63.5 68.58)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "7c563834-76c9-5e01-be1d-9d823ca1a9c0")
-	)
-	(wire
-		(pts
 			(xy 269.24 60.96) (xy 279.4 60.96)
 		)
 		(stroke
@@ -4595,6 +4606,16 @@
 			(type default)
 		)
 		(uuid "9a18a7a8-0e1c-5b13-88bf-7e6348afc608")
+	)
+	(wire
+		(pts
+			(xy 66.04 66.04) (xy 66.04 66.04)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "9c76763f-957c-51d1-8b12-48e278ca445a")
 	)
 	(wire
 		(pts
@@ -6788,28 +6809,6 @@
 	)
 	(global_label "GNDP"
 		(shape passive)
-		(at 83.82 60.96 270)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "fa9bb991-328d-54d1-afdd-c16737f2c68a")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 83.82 60.96 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-	)
-	(global_label "GNDP"
-		(shape passive)
 		(at 109.22 129.54 270)
 		(effects
 			(font
@@ -6909,6 +6908,17 @@
 	)
 	(hierarchical_label "ISENSE_RTN"
 		(shape passive)
+		(at 83.82 60.96 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "58df3013-e9de-55ef-b07a-11caaa8ba63a")
+	)
+	(hierarchical_label "ISENSE_RTN"
+		(shape passive)
 		(at 25.4 175.26 180)
 		(effects
 			(font
@@ -6917,6 +6927,17 @@
 			(justify right)
 		)
 		(uuid "648178d4-e159-57e8-9239-835ccf96a19a")
+	)
+	(hierarchical_label "ISENSE_RTN"
+		(shape passive)
+		(at 73.66 71.12 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "6e225bfc-79c4-5a88-a2bc-c383c4eed5af")
 	)
 	(hierarchical_label "GATE_DRV"
 		(shape output)
@@ -7966,7 +7987,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "0"
+		(property "Value" "10"
 			(at 32.766 180.34 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8010,7 +8031,7 @@
 				)
 			)
 		)
-		(property "MPN" "0603WAF0000T5E"
+		(property "MPN" "0603WAF100JT5E"
 			(at 30.48 179.07 0)
 			(hide yes)
 			(show_name no)
@@ -8021,7 +8042,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C21189"
+		(property "LCSC" "C22859"
 			(at 30.48 179.07 0)
 			(hide yes)
 			(show_name no)

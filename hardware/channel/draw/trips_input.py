@@ -14,7 +14,8 @@ it, 9 A presets the latch and the on-time limit clocks it, and either ends the p
 Parts and pages:
     REF3425, TI SBAS804G: pins p. 4; 2.5 V +-0.05% at 25 C, 6 ppm/K most, 35 ppm long-term drift and 30 ppm
         thermal hysteresis (p. 6); stable with 0.1-10 µF (p. 6); 0.1 µF at the input (p. 19); 95 µA most (p. 7);
-        dropout 100 mV most at no load, on with EN above 1.6 V (p. 7). EN to IN. C301 in, C302 out.
+        dropout 100 mV most at no load, on with EN above 1.6 V (p. 7). EN to IN. C301 in, to GNDP; C302 out, to
+        ISENSE_RTN. GND_F (its current) to GNDP, GND_S (its ground sense) to ISENSE_RTN: see the 9 A trip.
     TLV3201, TI SBOS561C: offset 4 mV most over -40 to 125 C at VCM = VCC/2 (pp. 5, 6); CMRR 56 dB least at 2.7 V,
         60 dB at 5 V (pp. 5, 6); hysteresis 1.2 mV typical only; delay 55 ns most over temperature, at 20 mV and
         100 mV overdrive (pp. 5, 6), with no least given; 65 µA most (p. 5); 2.7-5.5 V. Input bias 5 nA most
@@ -37,9 +38,26 @@ Tolerances, 25 to 90 C (65 K): RT0603BRD (0.1%, 25 ppm/K) 0.26%; 0603WAF (1%, 10
 5.2%; 1% C0G 1.2%; R401 (1%, 50 ppm/K) 1.325%; REF3425 0.05% + 0.039% + 0.0035% + 0.003% = 0.096%.
 
 The 9 A trip (Ruling AM: 7.5-10.3 A at worst, at 1.61 and 5 A/µs)
-    ISENSE is 10 mV/A across R401, between ISENSE and ISENSE_RTN. ISENSE_RTN meets GNDP only through R301 (0 Ohm),
-    to be placed at U302's GND pin; the threshold divider and the filter return to ISENSE_RTN, so the drop in GNDP
-    does not add to the 90 mV.
+    ISENSE is 10 mV/A across R401, between ISENSE and ISENSE_RTN, which run as a pair of tracks from R401's sense
+    pads, 50 mOhm each at most (a line for the layout task). The threshold divider, the filter, U301's ground sense
+    GND_S and its output capacitor C302 all return to ISENSE_RTN, so V_PEAK and ISENSE_F are both measured from
+    R401's own pad 3, and GND_S there makes VREF_P 2.5 V above it (SBAS804G p. 19: the sense pins carry very little
+    current; the datasheet gives no limit for GND_S against GND_F, so the bench checks it). Without GND_S there,
+    the divider would pass k = 0.0341 of any difference between GNDP here and at R401: 50 mV would be 1.7 mV, 0.17 A.
+    R301 (10 Ohm, 1%, 400 ppm/K: 3.6%) is ISENSE_RTN's only path to GNDP on this sheet. R401's metal joins pad 3 to
+    its GNDP pad 4 (about 1 mOhm, TRLP-250S008F p. 3), so a difference Vg between GNDP there and here drives
+    Vg / (R301 + 51 mOhm) round that loop, and the ISENSE_RTN track's share of it moves the trip: 50 mV x 51 mOhm /
+    9.64 Ohm = 0.26 mV, 0.026 A. Simulated, with 50 mV of either sign, steady or as a step while the current rises:
+    at most 0.027 A, and the comparator's inputs stay at -0.05 V or above (its range starts at -0.2 V, SBOS561C p. 6).
+    The divider's 22.6 µA in the track is 1.1 µV, left out of the sums.
+    With the ISENSE_RTN track open, the comparator reads ISENSE against GNDP at R301, 22.6 µA x 10.36 Ohm = 0.23 mV
+    higher: the trip is 0.024 A later (simulated), plus whatever the plane between R401 and R301 drops. With every
+    tolerance high at 5 A/µs it ends at 10.12 A, inside the window. Only a supply below GNDP or a detector could make
+    it trip early instead; a link at R401's pads (the review's other way) would be worse, as ISENSE_RTN would then
+    float up through R303 and the trip would never act.
+    A step in that ground difference also moves VREF_P against GNDP, which the ramp and its dividers use: 50 mV
+    0.5 µs before the on-time limit moves the limit by 0.11 µs (simulated, 4.48-4.70 µs at nominal). A steady
+    difference does not move it, as the ramp and its levels are both shares of VREF_P.
     Threshold, VREF_P over R303 (107k) and R304 (5.76k) || R305 (11k), the switch U306 on while no jumper is fitted:
         5.76k || 11k = 3.780k; 2.5 V x 3.780 / (107 + 3.780) = 85.31 mV, 8.531 A. With the jumper U306 is off:
         2.5 x 5.76 / 112.76 = 127.70 mV, 12.77 A.
@@ -75,7 +93,7 @@ Ramp, on-time limit and blanking
         1-22 ns, TLV3201 3-55 ns, SN74LVC1G74 CLK to Q-bar 2.2-8.2 ns. GATE_DRV's own gate delay is on both edges.
         Worst: 4.431-4.749 µs (limit 4.3-4.9; the firmware's longest pulse is 4.25 µs); jumper 9.753-10.306 µs
         (9.2-10.8). Simulated: 4.433-4.749 µs and 9.755-10.307 µs.
-    Blanking: R310 107k over R311 3.16k: 0.02868, V_BLANK 71.7 mV, 193.6 ns, plus delays. Offset 4 + 2.48 mV is
+    Blanking: R310 107k over R311 3.16k: 0.02868, V_BLANK 71.7 mV, 193.6 ns, plus delays. Offset 4 + 2.50 mV is
         +-9% of 71.7 mV. Worst: 158.3-302.4 ns (at least 150 ns). Simulated, with 20 A flowing at turn-on:
         160.0-304.6 ns. Task 13's trips.inc takes 150 ns plus a 30 ns gate delay; its upper end is not limited.
     In 150 ns T1's current rises by at most 0.75 A at 5 A/µs (section 4.4: about 0.2 A at 1.61 A/µs).
@@ -226,12 +244,15 @@ down(c["2"])
 path(ref["OUT_F"], (101.6, 50.8), dots=[(78.74, 50.8), (83.82, 50.8), (91.44, 50.8)])
 path(ref["OUT_S"], (78.74, ref["OUT_S"][1]), (78.74, 50.8))
 c = C("C302", "100n", (83.82, 54.61), "c100n_0603")
-down(c["2"])
+path(c["2"], (83.82, 60.96))
+s.port("ISENSE_RTN", (83.82, 60.96), rot=270, shape="passive")
 s.local("VREF_P", (101.6, 50.8))
 tp((91.44, 50.8))
 path(ref["GND_F"], (63.5, 68.58))
-path(ref["GND_S"], (66.04, 68.58), (63.5, 68.58))
 g((63.5, 68.58))
+path(ref["GND_S"], (66.04, 66.04), (73.66, 66.04), (73.66, 71.12))
+s.port("ISENSE_RTN", (73.66, 71.12), rot=270, shape="passive")
+s.note("U301's ground sense is on\nISENSE_RTN: VREF_P is 2.5 V\nabove R401's own return", (91.44, 66.04))
 
 # ------------------------------------------------------------------------------------------- input pulls
 s.note("Inputs from the primary controller rest where they are safe", (124.46, 35.56))
@@ -306,10 +327,12 @@ path(c["2"], (88.9, 162.56))
 s.port("ISENSE_RTN", (88.9, 162.56), rot=270)
 # the one place ISENSE_RTN meets GNDP
 s.port("ISENSE_RTN", (25.4, 175.26), rot=180)
-r = R("R301", "0", (30.48, 179.07), "r0_0603")
+r = R("R301", "10", (30.48, 179.07), "r10r_0603")
 path((25.4, 175.26), r["1"])
 down(r["2"])
-s.note("R301: the only place where ISENSE_RTN meets GNDP.\nPlace it at U302's GND pin.", (38.1, 182.88))
+s.note("R301: ISENSE_RTN's only path to GNDP on this sheet, for an open track;\n"
+       "10 Ohm, so that it carries no loop current worth counting. Place it at U302.\n"
+       "Layout: ISENSE and ISENSE_RTN from R401's sense pads, 50 mOhm each at most.", (38.1, 182.88))
 # the comparator's output
 path(cmp_pk["OUT"], (134.62, cmp_pk["OUT"][1]), dots=[(124.46, cmp_pk["OUT"][1])])
 s.local("PEAK_OK", (134.62, cmp_pk["OUT"][1]))

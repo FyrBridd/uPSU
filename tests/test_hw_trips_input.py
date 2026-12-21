@@ -3,8 +3,10 @@
 """The trips_input sheet: the input side's hardware trips (design section 4.4) and the RUN latch.
 
 The netlist checks find each block by its wiring. The simulations run the drawn sheet through spice.subckt with
-ideal sources: ISENSE is the primary current times R401 (10 mΩ, between ISENSE and ISENSE_RTN), GATE_P comes
-from the isolator through 50 Ω, and the primary controller's pins drive through 50 Ω.
+ideal sources: ISENSE is the primary current times R401 (10 mΩ, between its sense pads 2 and 3), each sense pad
+reaches the sheet through a track of TRACK, R401's pad 3 meets its GNDP pad 4 through TERMINAL, and pad 4 is a
+source `ground` away from this sheet's GNDP. GATE_P comes from the isolator through 50 Ω, and the primary
+controller's pins drive through 50 Ω.
 
 Worst cases (Ruling AM): every tolerance is taken the way that makes the result highest ("hi") or lowest ("lo").
 The 9 A and 13 A trips take R401 (1% and 50 ppm/K over 65 K), the comparator's offset over temperature with the
@@ -60,6 +62,12 @@ VOS = 4e-3                          # TLV3201, SBOS561C p. 6: 4 mV over -40 to 1
 CMRR = 10 ** (-56 / 20)             # p. 6: 56 dB at least, VCC 2.7 V (60 dB at 5 V)
 HYST = 1.2e-3                       # p. 6: typical only
 RON = (1e-3, 9.8)                   # TMUX1102 on-resistance, SCDS410D p. 6: at most 9.8 Ω at 3.3 V, 125 °C
+# R401's return, modelled in every simulation: R401's own metal from its sense pad 3 to its GNDP pad 4 (about
+# 1 mΩ, TRLP-250S008F p. 3), and each sense track from R401 to this sheet at most TRACK (the layout task's limit)
+TERMINAL = 1e-3                     # Ω
+TRACK = 0.05                        # Ω
+GROUND = 50e-3                      # V: GNDP at R401 against GNDP at U302, either sign, the review's figure
+VCM_MIN = -0.2                      # V: TLV3201's inputs, SBOS561C p. 6
 TPD = {   # (least, most) delays, s
     "tlv3201": (3e-9, 55e-9),       # SBOS561C p. 6: 55 ns most over temperature; no least, 3 ns taken
     "lvc74": (1.7e-9, 8.2e-9),      # SCES794G p. 7, 3.3 V, to 125 °C: PRE or CLR 1.7-7.9, CLK to Q-bar 2.6-8.2
@@ -214,12 +222,14 @@ def test_every_trip_signal_has_a_test_point(nl):
 
 
 def test_reference_is_its_own_and_decoupled(nl):
-    """REF3425 (SBAS804G p. 4: 1 GND_F, 2 GND_S, 3 EN, 4 IN, 5 OUT_S, 6 OUT_F): on 3V3P, enabled, sensed at the part;
-    0.1 µF at its input and output (pp. 6, 19)."""
+    """REF3425 (SBAS804G p. 4: 1 GND_F, 2 GND_S, 3 EN, 4 IN, 5 OUT_S, 6 OUT_F): on 3V3P, enabled, its output sensed
+    at the part and its ground sensed on ISENSE_RTN (p. 19), so that VREF_P is 2.5 V above R401's own return;
+    0.1 µF at its input to GNDP and at its output to ISENSE_RTN (pp. 6, 19)."""
     u = nl.one("REF3425")
-    assert [u.pins[n] for n in "123456"] == [nl.name(n) for n in ("GNDP", "GNDP", "3V3P", "3V3P", "VREF_P",
+    assert [u.pins[n] for n in "123456"] == [nl.name(n) for n in ("GNDP", "ISENSE_RTN", "3V3P", "3V3P", "VREF_P",
                                                                    "VREF_P")]
-    assert sum(val(p) for p in nl.between("VREF_P", "GNDP") if kind(p) == "C") >= DECOUPLING
+    assert sum(val(p) for p in nl.between("3V3P", "GNDP") if kind(p) == "C") >= DECOUPLING
+    assert sum(val(p) for p in nl.between("VREF_P", "ISENSE_RTN") if kind(p) == "C") >= DECOUPLING
 
 
 def test_every_ic_is_on_3v3p_and_decoupled(nl):
@@ -234,8 +244,9 @@ def test_every_ic_is_on_3v3p_and_decoupled(nl):
 
 
 def test_peak_comparator_reads_isense_against_its_own_return(nl):
-    """The 9 A comparator sees ISENSE through its filter; its divider and filter return to ISENSE_RTN, which meets
-    GNDP at one 0 Ω link only."""
+    """The 9 A comparator sees ISENSE through its filter; its divider, its filter and the reference's ground sense
+    and output capacitor return to ISENSE_RTN, which meets GNDP on this sheet through one resistor only, so that
+    it carries no loop current worth counting (the simulations below)."""
     u = comparator(nl, "ISENSE_F")
     assert (u.pins["3"], u.pins["1"], u.pins["2"]) == (nl.name("V_PEAK"), nl.name("PEAK_OK"), nl.name("GNDP"))
     r = roles(nl)
@@ -243,8 +254,9 @@ def test_peak_comparator_reads_isense_against_its_own_return(nl):
     assert (sw.pins["2"], sw.pins["4"]) == (nl.name("ISENSE_RTN"), nl.name("TEST_FITTED"))
     on_rtn = {ref for ref, _ in nl.net("ISENSE_RTN")}
     tie = [p for p in nl.between("ISENSE_RTN", "GNDP")]
-    assert len(tie) == 1 and kind(tie[0]) == "R" and val(tie[0]) == 0
-    assert on_rtn == {r["pk_bot"].ref, r["filt_c"].ref, sw.ref, tie[0].ref}
+    assert len(tie) == 1 and kind(tie[0]) == "R" and val(tie[0]) > 0
+    ref_cap = capacitor(nl, "VREF_P", "ISENSE_RTN")
+    assert on_rtn == {r["pk_bot"].ref, r["filt_c"].ref, sw.ref, tie[0].ref, nl.one("REF3425").ref, ref_cap.ref}
 
 
 def test_gate_drv_needs_run_the_gate_signal_and_both_pulse_latches(nl):
@@ -332,9 +344,10 @@ def corner(nl, block: str, s: int) -> dict:
 
 
 def run(nl, measures: str, stop: str, supply="3.3", drives=None, isense="0", shunt=0.01, extra="", c=None,
-        params=None, tmax="1n") -> dict:
+        params=None, tmax="1n", ground="0", rtn_track=TRACK) -> dict:
     """drives: a port to a source's wave, through DRIVE_OHMS; isense: the primary current, A, as an expression of
-    time. c: a corner from corner()."""
+    time. c: a corner from corner(). ground: GNDP at R401's pad 4 against this sheet's GNDP, a source's wave;
+    rtn_track: the ISENSE_RTN track's resistance."""
     c = c or {"params": {}, "scale": {}}
     text = spice.subckt(nl, "trips_input", PORTS, {**c["params"], **(params or {})})
 
@@ -343,7 +356,8 @@ def run(nl, measures: str, stop: str, supply="3.3", drives=None, isense="0", shu
     text = re.sub(r"^([RC]_(\w+) \S+ \S+ )(\S+)$", fix, text, flags=re.M)
     nodes = {"3V3P": "v3p", "GNDP": "0"}
     lines = [f"X1 {' '.join(nodes.get(p, p.lower()) for p in PORTS)} trips_input", f"V3p v3p 0 {supply}",
-             f"Bsh isense isense_rtn V={shunt}*({isense})"]
+             f"Bsh r401_2 r401_3 V={shunt}*({isense})", f"Rterm r401_3 r401_4 {TERMINAL}", f"Vgnd r401_4 0 {ground}",
+             f"Rtrack_s r401_2 isense {TRACK}", f"Rtrack_r r401_3 isense_rtn {rtn_track}"]
     for net, wave in (drives or {}).items():
         lines += [f"Vd_{net} d_{net.lower()} 0 {wave}", f"Rd_{net} d_{net.lower()} {net.lower()} {DRIVE_OHMS}"]
     lines += [f"Rl_{n} {n.lower()} 0 1e9" for n in ("GATE_DRV", "RUN", "OUTPUT_ENABLE_P")]
@@ -376,6 +390,50 @@ def ends(nl, slope: float, s: int, test: bool) -> float:
 def test_9a_trip_at_the_worst_case(nl, slope):
     lo, hi = ends(nl, slope, -1, False), ends(nl, slope, 1, False)
     assert TRIP_9A[0] <= lo and hi <= TRIP_9A[1], f"{lo:.3f}-{hi:.3f} A"
+
+
+def node(nl, net: str) -> str:
+    """The node of one of the sheet's own nets inside X1."""
+    return "x1.n_" + re.sub(r"\W", "_", nl.name(net).replace("+", "p").replace("-", "m"), flags=re.ASCII).lower()
+
+
+def trip(nl, slope: float, ground="0", rtn_track=TRACK, c=None, shunt=0.01) -> tuple[float, float]:
+    """The current, A, at which the gate drive ends, and the lowest either input of the 9 A comparator reaches."""
+    start = TRIP_9A[0] - 0.5
+    lows = "\n".join(f"meas tran low_{i} min v({node(nl, n)}) from={T0} to=7u"
+                     for i, n in enumerate(("V_PEAK", "ISENSE_F")))
+    m = run(nl, DRV + "\n" + lows, "7u", drives={"RUN_SET": SET, "GATE_P": GATE, "RUN_OFF": "0", "TEST_FITTED": "0"},
+            isense=current(start, slope), shunt=shunt, ground=ground, rtn_track=rtn_track, c=c)
+    return start + slope * 1e6 * (m["t_off"] - T0 - 1e-6), min(m["low_0"], m["low_1"])
+
+
+@pytest.mark.parametrize("slope", [SLOWEST, FASTEST])
+@pytest.mark.parametrize("sign", [1, -1])
+@pytest.mark.parametrize("step", [False, True])
+def test_9a_trip_does_not_move_with_gndp_between_r401_and_u302(nl, slope, sign, step):
+    """GNDP at R401's pad 4 is 50 mV above or below this sheet's GNDP: from the start, or as a step while the
+    current rises, when it passes 8 A. The trip moves by less than 0.05 A, and the comparator's inputs stay in
+    its common-mode range."""
+    base, _ = trip(nl, slope)
+    if step:
+        at = T0 + 1e-6 + (8.0 - (TRIP_9A[0] - 0.5)) / slope * 1e-6
+        wave = f"PWL(0 0 {at} 0 {at + 1e-9} {sign * GROUND})"
+    else:
+        wave = f"{sign * GROUND}"
+    moved, low = trip(nl, slope, wave)
+    assert abs(moved - base) < 0.05, f"{base:.3f} A, {moved:.3f} A with {sign * GROUND * 1e3:+.0f} mV"
+    assert low >= VCM_MIN, f"{low:.3f} V"
+
+
+def test_9a_trip_with_the_isense_rtn_track_open(nl):
+    """The ISENSE_RTN track open: the comparator then reads ISENSE against GNDP at this sheet, through the one
+    resistor. At nominal it trips within 0.05 A of the drawn trip; with every tolerance high at 5 A/µs it is
+    still inside the window."""
+    base, _ = trip(nl, SLOWEST)
+    opened, _ = trip(nl, SLOWEST, rtn_track=1e9)
+    assert abs(opened - base) < 0.05, f"{base:.3f} A, {opened:.3f} A open"
+    hi, _ = trip(nl, FASTEST, rtn_track=1e9, c=corner(nl, "peak", 1), shunt=0.01 * (1 - SHUNT))
+    assert hi + FASTEST * 1e6 * TPD["ucc"][1] <= TRIP_9A[1], f"{hi:.3f} A"
 
 
 @pytest.mark.parametrize("slope", [SLOWEST, FASTEST])

@@ -220,13 +220,15 @@ Rsel sel gnd 1e12
 * REF3425, 2.5 V reference. TI SBAS804G (REF34xx). Page 4: pins 1 GND_F, 2 GND_S, 3 EN, 4 IN, 5 OUT_S, 6 OUT_F.
 * Page 6: 2.5 V +-0.05% at 25 C, at most 6 ppm/C; load regulation 30 ppm/mA; stable with 0.1-10 uF. Page 7: dropout
 * at most 100 mV at no load; IQ at most 95 uA; on with EN above 1.6 V. vref: the output, which a test sets to a
-* corner. The output follows IN less vdo below its setting and is 0 with EN low. Not modelled: the 2.5 ms start
-* (page 6), noise, and the sense pins' own path (OUT_S and GND_S are joined to OUT_F and GND_F at the part).
+* corner. The output is vref above GND_S, follows IN less vdo below its setting and is 0 with EN low; its current
+* returns through GND_F. Page 19: the sense pins are high-impedance lines that carry very little current; GND_S
+* takes 1 MOhm to GND_F here, as the datasheet gives no figure. Not modelled: the 2.5 ms start (page 6), noise,
+* and OUT_S's own path (joined to OUT_F at the part by 1 mOhm).
 .subckt REF3425 gndf gnds en in outs outf vref=2.5 vdo=0.1
 Rq in gndf 35k
 Ren en gndf 1e9
-Rgs gnds gndf 1m
-Bo o gndf V=min({vref},max(V(in,gndf)-{vdo},0))*(0.5+0.5*tanh(50*(V(en,gndf)-1.4)))
+Rgs gnds gndf 1meg
+Bo o gndf V=V(gnds,gndf)+min({vref},max(V(in,gnds)-{vdo},0))*(0.5+0.5*tanh(50*(V(en,gndf)-1.4)))
 Ro o outf 0.1
 Rs outs outf 1m
 .ends
