@@ -190,3 +190,296 @@ Rsec ys y {rsec}
 Vsec s1 ys 0
 Fpri x p2 Vsec {-n}
 .ends
+
+* TMUX1102 analog switch, on while SEL is low: the TMUX1101 above with SEL inverted. TI SCDS410D (March 2019,
+* revised February 2024) page 3: pins 1 D, 2 S, 3 GND, 4 SEL, 5 VDD; page 19, Table 8-2: SEL 0 on, 1 off. The 3.3 V
+* table (page 7): SEL high above 1.35 V, low below 0.8 V; SEL leakage at most 0.05 uA; tTRAN at most 20 ns to 85 C,
+* 22 ns to 125 C; charge injection -1.5 pC. ron, ileak and vth as for TMUX1101. tt: the delay from SEL crossing to
+* the switch following, 1 ns unless a test sets the 22 ns tTRAN.
+.subckt TMUX1102 d s gnd sel vdd ron=9.5 ileak=0 vth=1.35 tt=1n
+Bselr selr 0 V=V(sel,gnd)
+Asel [selr] [dsel] tmux2_sel
+.model tmux2_sel adc_bridge(in_low={vth-0.5m} in_high={vth+0.5m} rise_delay={tt} fall_delay={tt})
+Asw [dsel] [sw0] tmux2_on
+.model tmux2_on dac_bridge(out_low=1 out_high=0 t_rise=1n t_fall=1n)
+Bon on 0 V=V(sw0)*min(max((V(vdd,gnd)-0.58)/0.5,0),1)
+Bsw s d I=V(s,d)*V(on)/{ron}
+Roff s d 1e13
+Ileak s d {ileak}
+Cd d gnd 10p
+Cs s gnd 6p
+Ddv d vdd tmux2_esd
+Dgd gnd d tmux2_esd
+Dsv s vdd tmux2_esd
+Dgs gnd s tmux2_esd
+Rq vdd gnd 5meg
+Rsel sel gnd 1e12
+.model tmux2_esd D(IS=1e-15 N=1)
+.ends
+
+* REF3425, 2.5 V reference. TI SBAS804G (REF34xx). Page 4: pins 1 GND_F, 2 GND_S, 3 EN, 4 IN, 5 OUT_S, 6 OUT_F.
+* Page 6: 2.5 V +-0.05% at 25 C, at most 6 ppm/C; load regulation 30 ppm/mA; stable with 0.1-10 uF. Page 7: dropout
+* at most 100 mV at no load; IQ at most 95 uA; on with EN above 1.6 V. vref: the output, which a test sets to a
+* corner. The output follows IN less vdo below its setting and is 0 with EN low. Not modelled: the 2.5 ms start
+* (page 6), noise, and the sense pins' own path (OUT_S and GND_S are joined to OUT_F and GND_F at the part).
+.subckt REF3425 gndf gnds en in outs outf vref=2.5 vdo=0.1
+Rq in gndf 35k
+Ren en gndf 1e9
+Rgs gnds gndf 1m
+Bo o gndf V=min({vref},max(V(in,gndf)-{vdo},0))*(0.5+0.5*tanh(50*(V(en,gndf)-1.4)))
+Ro o outf 0.1
+Rs outs outf 1m
+.ends
+
+* TPS3809K33 supervisor, push-pull RESET low. TI SLVS228D (August 1999, revised December 2020). Page 3: pins 1 GND,
+* 2 RESET, 3 VDD. Page 5: falling threshold 2.87-2.99 V (2.93 typical), hysteresis 40 mV; RESET low (at most 0.2 V)
+* from VDD 1.1 V. Page 6: 25 uA at most; td 120-280 ms (200 typical) after VDD rises above the threshold; RESET
+* falls within 10 us of VDD falling below it (tPHL), for dips of 10 us or more. Power-up reset is given for VDD rising
+* no faster than 15 us/V. vit, td and tf: a test sets the corner. Below 1.1 V RESET is taken as low: its drive
+* fades out from 1.1 V to 0.6 V, leaving 0 V through 1 MOhm.
+.subckt TPS3809 gnd rst vdd vit=2.93 hys=40m td=200m tf=10u vmin=1.1
+Rq vdd gnd 200k
+* above the threshold, with hysteresis from the state it leads to
+Bok ok 0 V=0.5+0.5*tanh(1e3*(V(vdd,gnd)-{vit}-{hys}*(0.5-V(okd))))
+Aok [ok] [dok] tps3809_cmp
+.model tps3809_cmp adc_bridge(in_low=0.45 in_high=0.55 rise_delay=1n fall_delay={tf})
+Aokd [dok] [okd] tps3809_dac
+.model tps3809_dac dac_bridge(out_low=0 out_high=1 t_rise=1n t_fall=1n)
+* the delay: 1 V/s while above the threshold, back to 0 within microseconds below it
+Bt 0 t I=V(okd) > 0.5 ? 1u : -V(t)*1
+Ct t 0 1u
+Rt t 0 1e12
+Bh h 0 V=V(okd)*(0.5+0.5*tanh(1e4*(V(t)-{td})))
+Ah [h] [dh] tps3809_cmp2
+.model tps3809_cmp2 adc_bridge(in_low=0.45 in_high=0.55 rise_delay=1n fall_delay=1n)
+Ast [dh] [st] tps3809_dac
+Bp p 0 V=min(max((V(vdd,gnd)-{vmin}+0.5)/0.5,0),1)
+Bsrc vdd rst I=max(V(p)*(V(st)*V(vdd,gnd)-V(rst,gnd))/100,0)
+Bsnk rst gnd I=max(V(p)*(V(rst,gnd)-V(st)*V(vdd,gnd))/100,0)
+Crst rst gnd 5p
+Roff rst gnd 1meg
+.ends
+
+* Logic, TI SN74LVC1G and SN74LVC3G parts. Every input switches at half the supply, sharply (an assumption inside the
+* datasheets' limits: high above 2 V and low below 0.8 V at 3-3.6 V); the SN74LVC3G17's inputs have hysteresis.
+* tpd: from the input crossing to the middle of the output's edge, which a test sets to the datasheet's least or
+* most at 3.3 V; the default is between. Each output: 25 Ohm to either rail (VOH at least 2.4 V at -24 mA,
+* SCES794G page 5), 5 pF, its drive fading out from vmin = 1.65 V, the least supply, to 1.15 V. Inputs take up to
+* 6.5 V with VCC at 0 and pass at most 10 uA (Ioff): not modelled, as the clamps of the other parts are not.
+* Each subcircuit's pins are in the order of the part's pin numbers.
+*
+* SN74LVC1G74, TI SCES794G (October 2009, revised September 2021). Page 4: pins 1 CLK, 2 D, 3 Q-bar, 4 GND, 5 Q,
+* 6 CLR-bar, 7 PRE-bar, 8 VCC. Page 7, 3.3 V, -40 to 125 C: CLK to Q 2.2-7.9 ns, to Q-bar 2.6-8.2 ns; PRE or CLR to
+* Q or Q-bar 1.7-7.9 ns. Page 10, Table 8-1: PRE low sets, CLR low clears, both low give Q and Q-bar both high; a
+* rising CLK takes D. q0: the state it starts in, which a test sets to 1 to start it set.
+.subckt SN74LVC1G74 clk d qn gnd q clrn pren vcc tpd=4n vmin=1.65 q0=0
+Rclk clk gnd 1e12
+Rd d gnd 1e12
+Rclr clrn gnd 1e12
+Rpre pren gnd 1e12
+Rq vcc gnd 1meg
+Bclk iclk 0 V=0.5+0.5*tanh(100*(V(clk,gnd)-0.5*V(vcc,gnd)))
+Bd id 0 V=0.5+0.5*tanh(100*(V(d,gnd)-0.5*V(vcc,gnd)))
+Bclr iclr 0 V=0.5+0.5*tanh(100*(V(clrn,gnd)-0.5*V(vcc,gnd)))
+Bpre ipre 0 V=0.5+0.5*tanh(100*(V(pren,gnd)-0.5*V(vcc,gnd)))
+Ain [iclk id iclr ipre] [dclk dd dclr dpre] lvc74_in
+.model lvc74_in adc_bridge(in_low=0.45 in_high=0.55)
+* PRE sets only while CLR is high; CLR clears; both low force both outputs high
+Aset [~dpre dclr] dset lvc74_and
+Aboth [~dpre ~dclr] dboth lvc74_and
+Aff dd dclk dset ~dclr dq dqn lvc74_ff
+Aq [dq dboth] dqo lvc74_or
+Aqn [dqn dboth] dqno lvc74_or
+.model lvc74_and d_and(rise_delay=1p fall_delay=1p)
+.model lvc74_or d_or(rise_delay=1p fall_delay=1p)
+.model lvc74_ff d_dff(clk_delay={tpd} set_delay={tpd} reset_delay={tpd} ic={q0} rise_delay=1p fall_delay=1p)
+Aout [dqo dqno] [sq sqn] lvc74_out
+.model lvc74_out dac_bridge(out_low=0 out_high=1 t_rise=1n t_fall=1n)
+Bp p 0 V=min(max((V(vcc,gnd)-{vmin}+0.5)/0.5,0),1)
+Bsq vcc q I=max(V(p)*(V(sq)*V(vcc,gnd)-V(q,gnd))/25,0)
+Bkq q gnd I=max(V(p)*(V(q,gnd)-V(sq)*V(vcc,gnd))/25,0)
+Bsn vcc qn I=max(V(p)*(V(sqn)*V(vcc,gnd)-V(qn,gnd))/25,0)
+Bkn qn gnd I=max(V(p)*(V(qn,gnd)-V(sqn)*V(vcc,gnd))/25,0)
+Cq q gnd 5p
+Cqn qn gnd 5p
+Roq q gnd 1meg
+Roqn qn gnd 1meg
+.ends
+
+* SN74LVC1G04 inverter, TI SCES214AF. Page 3: pins 1 NC, 2 A, 3 GND, 4 Y, 5 VCC. Page 7, 3.3 V: 0.7-3.3 ns.
+.subckt SN74LVC1G04 nc a gnd y vcc tpd=2n vmin=1.65
+Rnc nc gnd 1e12
+Ra a gnd 1e12
+Rq vcc gnd 1meg
+Ba ia 0 V=0.5+0.5*tanh(100*(V(a,gnd)-0.5*V(vcc,gnd)))
+Ain [ia] [da] lvc04_in
+.model lvc04_in adc_bridge(in_low=0.45 in_high=0.55)
+Ag da dy lvc04_inv
+.model lvc04_inv d_inverter(rise_delay={tpd} fall_delay={tpd})
+Aout [dy] [st] lvc04_out
+.model lvc04_out dac_bridge(out_low=0 out_high=1 t_rise=1n t_fall=1n)
+Bp p 0 V=min(max((V(vcc,gnd)-{vmin}+0.5)/0.5,0),1)
+Bsrc vcc y I=max(V(p)*(V(st)*V(vcc,gnd)-V(y,gnd))/25,0)
+Bsnk y gnd I=max(V(p)*(V(y,gnd)-V(st)*V(vcc,gnd))/25,0)
+Cy y gnd 5p
+Roff y gnd 1meg
+.ends
+
+* SN74LVC1G02 two-input NOR, TI SCES213Y (April 1999, revised August 2026). Page 3: pins (DBV and DCK) 1 A, 2 B,
+* 3 GND, 4 Y, 5 VCC.
+.subckt SN74LVC1G02 a b gnd y vcc tpd=2.5n vmin=1.65
+Ra a gnd 1e12
+Rb b gnd 1e12
+Rq vcc gnd 1meg
+Ba ia 0 V=0.5+0.5*tanh(100*(V(a,gnd)-0.5*V(vcc,gnd)))
+Bb ib 0 V=0.5+0.5*tanh(100*(V(b,gnd)-0.5*V(vcc,gnd)))
+Ain [ia ib] [da db] lvc02_in
+.model lvc02_in adc_bridge(in_low=0.45 in_high=0.55)
+Ag [da db] dy lvc02_nor
+.model lvc02_nor d_nor(rise_delay={tpd} fall_delay={tpd})
+Aout [dy] [st] lvc02_out
+.model lvc02_out dac_bridge(out_low=0 out_high=1 t_rise=1n t_fall=1n)
+Bp p 0 V=min(max((V(vcc,gnd)-{vmin}+0.5)/0.5,0),1)
+Bsrc vcc y I=max(V(p)*(V(st)*V(vcc,gnd)-V(y,gnd))/25,0)
+Bsnk y gnd I=max(V(p)*(V(y,gnd)-V(st)*V(vcc,gnd))/25,0)
+Cy y gnd 5p
+Roff y gnd 1meg
+.ends
+
+* SN74LVC1G11 three-input AND, TI SCES487J (September 2003, revised November 2026). Page 3: pins 1 A, 2 GND, 3 B,
+* 4 Y, 5 VCC, 6 C. Page 6, 3.3 V, CL 15 pF, -40 to 85 C: 1.2-4.1 ns; 30-50 pF to 125 C: 1.3-6.2 ns.
+.subckt SN74LVC1G11 a gnd b y vcc c tpd=3n vmin=1.65
+Ra a gnd 1e12
+Rb b gnd 1e12
+Rc c gnd 1e12
+Rq vcc gnd 1meg
+Ba ia 0 V=0.5+0.5*tanh(100*(V(a,gnd)-0.5*V(vcc,gnd)))
+Bb ib 0 V=0.5+0.5*tanh(100*(V(b,gnd)-0.5*V(vcc,gnd)))
+Bc ic 0 V=0.5+0.5*tanh(100*(V(c,gnd)-0.5*V(vcc,gnd)))
+Ain [ia ib ic] [da db dc] lvc11_in
+.model lvc11_in adc_bridge(in_low=0.45 in_high=0.55)
+Ag [da db dc] dy lvc11_and
+.model lvc11_and d_and(rise_delay={tpd} fall_delay={tpd})
+Aout [dy] [st] lvc11_out
+.model lvc11_out dac_bridge(out_low=0 out_high=1 t_rise=1n t_fall=1n)
+Bp p 0 V=min(max((V(vcc,gnd)-{vmin}+0.5)/0.5,0),1)
+Bsrc vcc y I=max(V(p)*(V(st)*V(vcc,gnd)-V(y,gnd))/25,0)
+Bsnk y gnd I=max(V(p)*(V(y,gnd)-V(st)*V(vcc,gnd))/25,0)
+Cy y gnd 5p
+Roff y gnd 1meg
+.ends
+
+* SN74LVC1G0832 AND-OR, Y = A.B + C, TI SCES606E (September 2004, revised November 2026). Page 3: pins 1 A, 2 GND,
+* 3 B, 4 Y, 5 VCC, 6 C; function table: C high or A and B high give Y high. 3.3 V: 1.7-5 ns. Its inputs have about
+* 250 mV of hysteresis, not modelled.
+.subckt SN74LVC1G0832 a gnd b y vcc c tpd=3n vmin=1.65
+Ra a gnd 1e12
+Rb b gnd 1e12
+Rc c gnd 1e12
+Rq vcc gnd 1meg
+Ba ia 0 V=0.5+0.5*tanh(100*(V(a,gnd)-0.5*V(vcc,gnd)))
+Bb ib 0 V=0.5+0.5*tanh(100*(V(b,gnd)-0.5*V(vcc,gnd)))
+Bc ic 0 V=0.5+0.5*tanh(100*(V(c,gnd)-0.5*V(vcc,gnd)))
+Ain [ia ib ic] [da db dc] lvc0832_in
+.model lvc0832_in adc_bridge(in_low=0.45 in_high=0.55)
+Aab [da db] dab lvc0832_and
+.model lvc0832_and d_and(rise_delay=1p fall_delay=1p)
+Ag [dab dc] dy lvc0832_or
+.model lvc0832_or d_or(rise_delay={tpd} fall_delay={tpd})
+Aout [dy] [st] lvc0832_out
+.model lvc0832_out dac_bridge(out_low=0 out_high=1 t_rise=1n t_fall=1n)
+Bp p 0 V=min(max((V(vcc,gnd)-{vmin}+0.5)/0.5,0),1)
+Bsrc vcc y I=max(V(p)*(V(st)*V(vcc,gnd)-V(y,gnd))/25,0)
+Bsnk y gnd I=max(V(p)*(V(y,gnd)-V(st)*V(vcc,gnd))/25,0)
+Cy y gnd 5p
+Roff y gnd 1meg
+.ends
+
+* SN74LVC3G17 triple Schmitt buffer, TI SCES470F (August 2003, revised August 2015). Page 3: pins (DCU) 1 1A, 2 3Y,
+* 3 2A, 4 GND, 5 2Y, 6 3A, 7 1Y, 8 VCC. Page 5, VCC 3 V: rising threshold 1.5-1.87 V, falling 0.84-1.14 V, taken here
+* as 0.56 and 0.33 of VCC. Page 6, 3.3 V: 1.2-5.4 ns.
+.subckt SN74LVC3G17 a1 y3 a2 gnd y2 a3 y1 vcc tpd=3n vmin=1.65 vtp=0.56 vtn=0.33
+Ra1 a1 gnd 1e12
+Ra2 a2 gnd 1e12
+Ra3 a3 gnd 1e12
+Rq vcc gnd 1meg
+B1 i1 0 V=0.5+0.5*tanh(100*(V(a1,gnd)-({vtn}+({vtp}-{vtn})*(1-V(s1)))*V(vcc,gnd)))
+B2 i2 0 V=0.5+0.5*tanh(100*(V(a2,gnd)-({vtn}+({vtp}-{vtn})*(1-V(s2)))*V(vcc,gnd)))
+B3 i3 0 V=0.5+0.5*tanh(100*(V(a3,gnd)-({vtn}+({vtp}-{vtn})*(1-V(s3)))*V(vcc,gnd)))
+Ain [i1 i2 i3] [d1 d2 d3] lvc3g17_in
+.model lvc3g17_in adc_bridge(in_low=0.45 in_high=0.55 rise_delay={tpd-1n} fall_delay={tpd-1n})
+Aout [d1 d2 d3] [s1 s2 s3] lvc3g17_out
+.model lvc3g17_out dac_bridge(out_low=0 out_high=1 t_rise=1n t_fall=1n)
+Bp p 0 V=min(max((V(vcc,gnd)-{vmin}+0.5)/0.5,0),1)
+Bsrc1 vcc y1 I=max(V(p)*(V(s1)*V(vcc,gnd)-V(y1,gnd))/25,0)
+Bsnk1 y1 gnd I=max(V(p)*(V(y1,gnd)-V(s1)*V(vcc,gnd))/25,0)
+Bsrc2 vcc y2 I=max(V(p)*(V(s2)*V(vcc,gnd)-V(y2,gnd))/25,0)
+Bsnk2 y2 gnd I=max(V(p)*(V(y2,gnd)-V(s2)*V(vcc,gnd))/25,0)
+Bsrc3 vcc y3 I=max(V(p)*(V(s3)*V(vcc,gnd)-V(y3,gnd))/25,0)
+Bsnk3 y3 gnd I=max(V(p)*(V(y3,gnd)-V(s3)*V(vcc,gnd))/25,0)
+Cy1 y1 gnd 5p
+Cy2 y2 gnd 5p
+Cy3 y3 gnd 5p
+Roff1 y1 gnd 1meg
+Roff2 y2 gnd 1meg
+Roff3 y3 gnd 1meg
+.ends
+
+* ISO7762F six-channel digital isolator, default low. TI SLLSER1H. Page 5: pins 1 VCC1, 2 INA, 3 INB, 4 INC, 5 IND,
+* 6 OUTE, 7 OUTF, 8 GND1, 9 GND2, 10 INF, 11 INE, 12 OUTD, 13 OUTC, 14 OUTB, 15 OUTA, 16 VCC2: A-D from side 1 to
+* side 2, E and F back. Page 7: supply 2.25-5.5 V; UVLO rising 2-2.25 V, falling 1.7-1.8 V; inputs high above 0.7
+* VCCI, low below 0.3 VCCI (taken as one threshold at half). Page 20: 6-17 ns (11 typical); the default level within
+* 0.3 us of VCCI falling below 1.7 V. Page 29, Table 7-2: VCCI unpowered, or an input open (1.5 MOhm pull-down),
+* gives the default, low; VCCO unpowered gives an undetermined output. Here VCCI below uvlo gives low, and an output
+* fades out from 2.25 V to 1.75 V of VCCO, leaving 0 V through 1 MOhm: its pull-down decides. Output 50 Ohm (VOH at
+* least VCCO - 0.3 V at -2 mA at 3.3 V, page 15). Not modelled: the input's 985 Ohm and clamp to VCCI, by which a
+* driven input can weakly power an unpowered VCCI (page 29, note 2), and the supply currents.
+.subckt ISO7762F vcc1 ina inb inc ind oute outf gnd1 gnd2 inf ine outd outc outb outa vcc2 tpd=11n uvlo=2.0
++ vmin=2.25
+Rina ina gnd1 1.5meg
+Rinb inb gnd1 1.5meg
+Rinc inc gnd1 1.5meg
+Rind ind gnd1 1.5meg
+Rine ine gnd2 1.5meg
+Rinf inf gnd2 1.5meg
+Rq1 vcc1 gnd1 1meg
+Rq2 vcc2 gnd2 1meg
+Bpw1 pw1 0 V=0.5+0.5*tanh(100*(V(vcc1,gnd1)-{uvlo}))
+Bpw2 pw2 0 V=0.5+0.5*tanh(100*(V(vcc2,gnd2)-{uvlo}))
+Ba ia 0 V=V(pw1)*(0.5+0.5*tanh(100*(V(ina,gnd1)-0.5*V(vcc1,gnd1))))
+Bb ib 0 V=V(pw1)*(0.5+0.5*tanh(100*(V(inb,gnd1)-0.5*V(vcc1,gnd1))))
+Bc ic 0 V=V(pw1)*(0.5+0.5*tanh(100*(V(inc,gnd1)-0.5*V(vcc1,gnd1))))
+Bd id 0 V=V(pw1)*(0.5+0.5*tanh(100*(V(ind,gnd1)-0.5*V(vcc1,gnd1))))
+Be ie 0 V=V(pw2)*(0.5+0.5*tanh(100*(V(ine,gnd2)-0.5*V(vcc2,gnd2))))
+Bf if 0 V=V(pw2)*(0.5+0.5*tanh(100*(V(inf,gnd2)-0.5*V(vcc2,gnd2))))
+Ain [ia ib ic id ie if] [da db dc dd de df] iso7762_in
+.model iso7762_in adc_bridge(in_low=0.45 in_high=0.55 rise_delay={tpd-1n} fall_delay={tpd-1n})
+Aout [da db dc dd de df] [sa sb sc sd se sf] iso7762_out
+.model iso7762_out dac_bridge(out_low=0 out_high=1 t_rise=1n t_fall=1n)
+Bp1 p1 0 V=min(max((V(vcc1,gnd1)-{vmin}+0.5)/0.5,0),1)
+Bp2 p2 0 V=min(max((V(vcc2,gnd2)-{vmin}+0.5)/0.5,0),1)
+Bsa vcc2 outa I=max(V(p2)*(V(sa)*V(vcc2,gnd2)-V(outa,gnd2))/50,0)
+Bka outa gnd2 I=max(V(p2)*(V(outa,gnd2)-V(sa)*V(vcc2,gnd2))/50,0)
+Bsb vcc2 outb I=max(V(p2)*(V(sb)*V(vcc2,gnd2)-V(outb,gnd2))/50,0)
+Bkb outb gnd2 I=max(V(p2)*(V(outb,gnd2)-V(sb)*V(vcc2,gnd2))/50,0)
+Bsc vcc2 outc I=max(V(p2)*(V(sc)*V(vcc2,gnd2)-V(outc,gnd2))/50,0)
+Bkc outc gnd2 I=max(V(p2)*(V(outc,gnd2)-V(sc)*V(vcc2,gnd2))/50,0)
+Bsd vcc2 outd I=max(V(p2)*(V(sd)*V(vcc2,gnd2)-V(outd,gnd2))/50,0)
+Bkd outd gnd2 I=max(V(p2)*(V(outd,gnd2)-V(sd)*V(vcc2,gnd2))/50,0)
+Bse vcc1 oute I=max(V(p1)*(V(se)*V(vcc1,gnd1)-V(oute,gnd1))/50,0)
+Bke oute gnd1 I=max(V(p1)*(V(oute,gnd1)-V(se)*V(vcc1,gnd1))/50,0)
+Bsf vcc1 outf I=max(V(p1)*(V(sf)*V(vcc1,gnd1)-V(outf,gnd1))/50,0)
+Bkf outf gnd1 I=max(V(p1)*(V(outf,gnd1)-V(sf)*V(vcc1,gnd1))/50,0)
+Coa outa gnd2 5p
+Cob outb gnd2 5p
+Coc outc gnd2 5p
+Cod outd gnd2 5p
+Coe oute gnd1 5p
+Cof outf gnd1 5p
+Rofa outa gnd2 1meg
+Rofb outb gnd2 1meg
+Rofc outc gnd2 1meg
+Rofd outd gnd2 1meg
+Rofe oute gnd1 1meg
+Roff outf gnd1 1meg
+.ends

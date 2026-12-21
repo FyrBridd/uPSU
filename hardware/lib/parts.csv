@@ -93,3 +93,20 @@ c680p_630v_1206,CC1206JKNPOZBN681,C527271,Device:C,Capacitor_SMD:C_1206_3216Metr
 c100n_c0g_1206,GRM31C5C1H104JA01L,C97946,Device:C,Capacitor_SMD:C_1206_3216Metric,100 nF 5% 50 V C0G 1206,50,,,1.8
 c10u_1210,CL32A106KBJNNNE,C380537,Device:C,Capacitor_SMD:C_1210_3225Metric,"10 uF 10% 50 V X5R 1210; DC bias leaves 42.8% at 29.4 V and 38.8% at 32 V (Samsung, typical)",50,,,2.7
 sj_open,SolderJumper-2_Open,by hand,Jumper:SolderJumper_2_Open,Jumper:SolderJumper-2_P1.3mm_Open_Pad1.0x1.5mm,"Open solder jumper, two copper pads; closed with solder",,,,
+tmux1102,TMUX1102DBVR,C1852056,Analog_Switch:TMUX1102DBV,Package_TO_SOT_SMD:SOT-23-5,"Low-leakage SPST switch, on while SEL is low; 1.08-5.5 V; 9.5 Ohm at most at 3.3 V",6,,,1.45
+sn74lvc1g0832,SN74LVC1G0832DBVR,C206101,74xGxx:74LVC1G0832,Package_TO_SOT_SMD:SOT-23-6,"AND-OR gate, Y = A.B + C, 1.65-5.5 V",6.5,,,1.45
+sn74lvc1g11,SN74LVC1G11DBVR,C22046,74xGxx:74LVC1G11,Package_TO_SOT_SMD:SOT-23-6,"Three-input AND gate, 1.65-5.5 V",6.5,,,1.45
+sn74lvc1g02,SN74LVC1G02DCKR,C113520,74xGxx:74LVC1G02,Package_TO_SOT_SMD:SOT-353_SC-70-5,"Two-input NOR gate, 1.65-5.5 V",6.5,,,1.1
+sn74lvc3g17,SN74LVC3G17DCUR,C68245,74xGxx:74LVC3G17,Package_SO:VSSOP-8_2.3x2mm_P0.5mm,"Triple Schmitt buffer, 1.65-5.5 V, inputs take 6.5 V unpowered (Ioff)",6.5,,,0.9
+r107k_01_0603,RT0603BRD07107KL,C861074,Device:R,Resistor_SMD:R_0603_1608Metric,"107 kOhm 0.1% 0603 thin film, 25 ppm/K, 100 mW",75,,,0.55
+r5k76_01_0603,RT0603BRD075K76L,C861489,Device:R,Resistor_SMD:R_0603_1608Metric,"5.76 kOhm 0.1% 0603 thin film, 25 ppm/K, 100 mW",75,,,0.55
+r11k_01_0603,RT0603BRD0711KL,C728581,Device:R,Resistor_SMD:R_0603_1608Metric,"11 kOhm 0.1% 0603 thin film, 25 ppm/K, 100 mW",75,,,0.55
+r3k01_01_0603,RT0603BRD073K01L,C705772,Device:R,Resistor_SMD:R_0603_1608Metric,"3.01 kOhm 0.1% 0603 thin film, 25 ppm/K, 100 mW",75,,,0.55
+r3k16_01_0603,RT0603BRD073K16L,C861373,Device:R,Resistor_SMD:R_0603_1608Metric,"3.16 kOhm 0.1% 0603 thin film, 25 ppm/K, 100 mW",75,,,0.55
+r20k5_01_0603,RT0603BRD0720K5L,C705746,Device:R,Resistor_SMD:R_0603_1608Metric,"20.5 kOhm 0.1% 0603 thin film, 25 ppm/K, 100 mW",75,,,0.55
+r52k3_01_0603,RT0603BRD0752K3L,C861462,Device:R,Resistor_SMD:R_0603_1608Metric,"52.3 kOhm 0.1% 0603 thin film, 25 ppm/K, 100 mW",75,,,0.55
+r0_0603,0603WAF0000T5E,C21189,Device:R,Resistor_SMD:R_0603_1608Metric,"0 Ohm link 0603, 1% (of 0 Ohm: at most 50 mOhm), 100 mW",75,,,0.55
+r2k2_0603,0603WAF2201T5E,C4190,Device:R,Resistor_SMD:R_0603_1608Metric,"2.2 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
+c2n2_np0_0603,CC0603FRNPO9BN222,C576780,Device:C,Capacitor_SMD:C_0603_1608Metric,"2.2 nF 1% 50 V NP0 0603, 30 ppm/K",50,,,0.9
+c33p_np0_0603,CC0603JRNPO9BN330,C107047,Device:C,Capacitor_SMD:C_0603_1608Metric,33 pF 5% 50 V NP0 0603,50,,,0.9
+c1n_2kv_1206,1206B102K202NT,C9196,Device:C,Capacitor_SMD:C_1206_3216Metric,"1 nF 10% 2 kV X7R 1206, across the barrier; 1.8 mm between its pads",2000,,,1.6
