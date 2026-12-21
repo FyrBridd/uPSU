@@ -47,10 +47,12 @@ DECOUPLING = 100e-9
 LOW = 0.1               # V: low in the simulations
 DRIVE_OHMS = 50         # the isolator's and the Nucleo's outputs
 
-# Ruling AM's limits
+# Ruling AM's limits, as Ruling AR amends them: (least, most) A; None, the low end is reported, not limited
 SLOWEST, FASTEST = 1.61, 5.0        # A/µs: 29.4 V into 18.3 µH; the fastest it allows
-TRIP_9A = (7.5, 10.3)               # A at either slope
-TRIP_13A = {SLOWEST: (11.96, 14.04), FASTEST: (11.96, 14.5)}
+TRIP_9A = {SLOWEST: (7.5, 10.3), FASTEST: (None, 10.3)}     # 5 A/µs comes only as the core saturates
+TRIP_13A = {SLOWEST: (11.5, 14.04), FASTEST: (11.5, 14.5)}  # 11.5 A: past T1's 0.32 T point, 11.4 A
+START_9A, START_13A = 7.0, 11.0     # A: the current 1 µs after the gate rises, in the trip simulations
+L_SHUNT = 1e-9                      # H: R401's own inductance, at most (models.inc): low end 1 nH, high end 0
 BLANK_MIN = 150e-9                  # s
 ON_TIME = (4.3e-6, 4.9e-6)          # s; the firmware's longest pulse is 4.25 µs
 TEST_ON_TIME = (9.2e-6, 10.8e-6)    # s: 10 µs ± 8%
@@ -145,6 +147,10 @@ def hyst(s: int) -> float:
     return HYST if s > 0 else 0.0
 
 
+def inside(limits, lo: float, hi: float) -> bool:
+    return (limits[0] is None or limits[0] <= lo) and hi <= limits[1]
+
+
 def parallel(a, b):
     return a * b / (a + b)
 
@@ -164,7 +170,8 @@ def peak_sum(nl, slope: float, s: int, test: bool) -> float:
     shunt = 0.01 * (1 - s * SHUNT)
     tau = v["filt_r"] * (1 + s * RF) * v["filt_c"] * (1 + s * CF)     # a ramp lags its RC filter by tau
     delay = tau + sum(TPD[k][s > 0] for k in ("tlv3201", "lvc74", "lvc11", "ucc"))
-    return vth / shunt + slope * 1e6 * delay
+    inductive = L_SHUNT * slope * 1e6 if s < 0 else 0.0      # L di/dt adds to ISENSE, so the trip comes sooner
+    return (vth - inductive) / shunt + slope * 1e6 * delay
 
 
 def ramp_time(nl, s: int, level_top: str, level_bot: str, x: str | None) -> float:
@@ -185,13 +192,13 @@ def ramp_time(nl, s: int, level_top: str, level_bot: str, x: str | None) -> floa
 @pytest.mark.parametrize("slope", [SLOWEST, FASTEST])
 def test_9a_trip_sums_are_inside_the_window(nl, slope):
     lo, hi = peak_sum(nl, slope, -1, False), peak_sum(nl, slope, 1, False)
-    assert TRIP_9A[0] <= lo and hi <= TRIP_9A[1], f"{lo:.3f}-{hi:.3f} A"
+    assert inside(TRIP_9A[slope], lo, hi), f"{lo:.3f}-{hi:.3f} A"
 
 
 @pytest.mark.parametrize("slope", [SLOWEST, FASTEST])
 def test_13a_trip_sums_are_inside_the_window(nl, slope):
     lo, hi = peak_sum(nl, slope, -1, True), peak_sum(nl, slope, 1, True)
-    assert TRIP_13A[slope][0] <= lo and hi <= TRIP_13A[slope][1], f"{lo:.3f}-{hi:.3f} A"
+    assert inside(TRIP_13A[slope], lo, hi), f"{lo:.3f}-{hi:.3f} A"
 
 
 def test_timer_sums_are_inside_their_windows(nl):
@@ -407,10 +414,10 @@ def corner(nl, block: str, s: int) -> dict:
 
 
 def run(nl, measures: str, stop: str, supply="3.3", drives=None, isense="0", shunt=0.01, extra="", c=None,
-        params=None, tmax="1n", ground="0", rtn_track=TRACK) -> dict:
+        params=None, tmax="1n", ground="0", rtn_track=TRACK, inductive="0") -> dict:
     """drives: a port to a source's wave, through DRIVE_OHMS; isense: the primary current, A, as an expression of
     time. c: a corner from corner(). ground: GNDP at R401's pad 4 against this sheet's GNDP, a source's wave;
-    rtn_track: the ISENSE_RTN track's resistance."""
+    rtn_track: the ISENSE_RTN track's resistance. inductive: R401's L di/dt, V, as an expression of time."""
     c = c or {"params": {}, "scale": {}}
     text = spice.subckt(nl, "trips_input", PORTS, {**c["params"], **(params or {})})
 
@@ -419,7 +426,8 @@ def run(nl, measures: str, stop: str, supply="3.3", drives=None, isense="0", shu
     text = re.sub(r"^([RC]_(\w+) \S+ \S+ )(\S+)$", fix, text, flags=re.M)
     nodes = {"3V3P": "v3p", "GNDP": "0"}
     lines = [f"X1 {' '.join(nodes.get(p, p.lower()) for p in PORTS)} trips_input", f"V3p v3p 0 {supply}",
-             f"Bsh r401_2 r401_3 V={shunt}*({isense})", f"Rterm r401_3 r401_4 {TERMINAL}", f"Vgnd r401_4 0 {ground}",
+             f"Bsh r401_2 r401_3 V={shunt}*({isense})+({inductive})", f"Rterm r401_3 r401_4 {TERMINAL}",
+             f"Vgnd r401_4 0 {ground}",
              f"Rtrack_s r401_2 isense {TRACK}", f"Rtrack_r r401_3 isense_rtn {rtn_track}"]
     for net, wave in (drives or {}).items():
         lines += [f"Vd_{net} d_{net.lower()} 0 {wave}", f"Rd_{net} d_{net.lower()} {net.lower()} {DRIVE_OHMS}"]
@@ -440,11 +448,13 @@ def current(at: float, slope: float) -> str:
 
 
 def ends(nl, slope: float, s: int, test: bool) -> float:
-    """The simulated current, A, at which the gate drive ends."""
-    start = TRIP_13A[slope][0] - 0.5 if test else TRIP_9A[0] - 0.5
+    """The simulated current, A, at which the gate drive ends; the low end with R401's 1 nH, the high end without."""
+    start = START_13A if test else START_9A
+    inductive = f"(time>{T0 + 2e-9})*{L_SHUNT * slope * 1e6}" if s < 0 else "0"
     m = run(nl, DRV, "14u" if test else "7u", drives={"RUN_SET": SET, "GATE_P": GATE, "RUN_OFF": "0",
                                                      "TEST_FITTED": "3.3" if test else "0"},
-            isense=current(start, slope), shunt=0.01 * (1 - s * SHUNT), c=corner(nl, "peak", s))
+            isense=current(start, slope), shunt=0.01 * (1 - s * SHUNT), c=corner(nl, "peak", s),
+            inductive=inductive)
     assert T0 < m["t_on"] < T0 + 30e-9
     return start + slope * 1e6 * (m["t_off"] - T0 - 1e-6) + slope * 1e6 * TPD["ucc"][s > 0]
 
@@ -452,7 +462,7 @@ def ends(nl, slope: float, s: int, test: bool) -> float:
 @pytest.mark.parametrize("slope", [SLOWEST, FASTEST])
 def test_9a_trip_at_the_worst_case(nl, slope):
     lo, hi = ends(nl, slope, -1, False), ends(nl, slope, 1, False)
-    assert TRIP_9A[0] <= lo and hi <= TRIP_9A[1], f"{lo:.3f}-{hi:.3f} A"
+    assert inside(TRIP_9A[slope], lo, hi), f"{lo:.3f}-{hi:.3f} A"
 
 
 def node(nl, net: str) -> str:
@@ -462,7 +472,7 @@ def node(nl, net: str) -> str:
 
 def trip(nl, slope: float, ground="0", rtn_track=TRACK, c=None, shunt=0.01) -> tuple[float, float]:
     """The current, A, at which the gate drive ends, and the lowest either input of the 9 A comparator reaches."""
-    start = TRIP_9A[0] - 0.5
+    start = START_9A
     lows = "\n".join(f"meas tran low_{i} min v({node(nl, n)}) from={T0} to=7u"
                      for i, n in enumerate(("V_PEAK", "ISENSE_F")))
     m = run(nl, DRV + "\n" + lows, "7u", drives={"RUN_SET": SET, "GATE_P": GATE, "RUN_OFF": "0", "TEST_FITTED": "0"},
@@ -479,7 +489,7 @@ def test_9a_trip_does_not_move_with_gndp_between_r401_and_u302(nl, slope, sign, 
     its common-mode range."""
     base, _ = trip(nl, slope)
     if step:
-        at = T0 + 1e-6 + (8.0 - (TRIP_9A[0] - 0.5)) / slope * 1e-6
+        at = T0 + 1e-6 + (8.0 - START_9A) / slope * 1e-6
         wave = f"PWL(0 0 {at} 0 {at + 1e-9} {sign * GROUND})"
     else:
         wave = f"{sign * GROUND}"
@@ -496,31 +506,46 @@ def test_9a_trip_with_the_isense_rtn_track_open(nl):
     opened, _ = trip(nl, SLOWEST, rtn_track=1e9)
     assert abs(opened - base) < 0.05, f"{base:.3f} A, {opened:.3f} A open"
     hi, _ = trip(nl, FASTEST, rtn_track=1e9, c=corner(nl, "peak", 1), shunt=0.01 * (1 - SHUNT))
-    assert hi + FASTEST * 1e6 * TPD["ucc"][1] <= TRIP_9A[1], f"{hi:.3f} A"
+    assert hi + FASTEST * 1e6 * TPD["ucc"][1] <= TRIP_9A[FASTEST][1], f"{hi:.3f} A"
 
 
 @pytest.mark.parametrize("slope", [SLOWEST, FASTEST])
 def test_13a_trip_with_the_test_jumper(nl, slope):
     lo, hi = ends(nl, slope, -1, True), ends(nl, slope, 1, True)
-    assert TRIP_13A[slope][0] <= lo and hi <= TRIP_13A[slope][1], f"{lo:.3f}-{hi:.3f} A"
+    assert inside(TRIP_13A[slope], lo, hi), f"{lo:.3f}-{hi:.3f} A"
 
 
-def test_9a_trip_acts_no_sooner_than_150_ns_after_the_gate_rises(nl):
-    """20 A already flowing at turn-on, every tolerance at its shortest: the drive lasts 150 ns or more."""
+def grounds(step_at: float) -> list[str]:
+    """GNDP at R401's pad 4 against this sheet's GNDP for a low corner: none, -50 mV throughout, and a -50 mV step
+    at step_at, the worst time found by scanning the step in 2.5 ns (1 ns for the blanking) steps."""
+    return ["0", f"{-GROUND}", f"PWL(0 0 {step_at} 0 {step_at + 1e-9} {-GROUND})"]
+
+
+BLANK_STEP = T0 + 153e-9                                    # s: the worst -50 mV step for the blanking
+ON_TIME_STEP = {False: T0 + 4.3025e-6, True: T0 + 8.8e-6}   # s: and for the on-time, without and with the jumper
+
+
+@pytest.mark.parametrize("ground", grounds(BLANK_STEP))
+def test_9a_trip_acts_no_sooner_than_150_ns_after_the_gate_rises(nl, ground):
+    """20 A already flowing at turn-on, every tolerance at its shortest, with or without the ground offset: the
+    drive lasts 150 ns or more."""
     m = run(nl, DRV, "3u", drives={"RUN_SET": SET, "GATE_P": GATE, "RUN_OFF": "0", "TEST_FITTED": "0"},
-            isense="20", c=corner(nl, "blank", -1))
+            isense="20", c=corner(nl, "blank", -1), ground=ground)
     assert m["t_off"] - m["t_on"] >= BLANK_MIN, f"{(m['t_off'] - m['t_on']) * 1e9:.1f} ns"
 
 
 @pytest.mark.parametrize("test,limits", [(False, ON_TIME), (True, TEST_ON_TIME)])
 def test_on_time_limit(nl, test, limits):
-    """The gate signal held high with no current: the drive ends at 4.3-4.9 µs, or 10 µs ± 8% with the jumper."""
+    """The gate signal held high with no current: the drive ends at 4.3-4.9 µs, or 10 µs ± 8% with the jumper.
+    The low corner also with the ground offset."""
+    cases = [(-1, g) for g in grounds(ON_TIME_STEP[test])] + [(1, "0")]
     widths = []
-    for s in (-1, 1):
+    for s, ground in cases:
         m = run(nl, DRV, "14u", drives={"RUN_SET": SET, "GATE_P": GATE, "RUN_OFF": "0",
-                                        "TEST_FITTED": "3.3" if test else "0"}, c=corner(nl, "timer", s))
+                                        "TEST_FITTED": "3.3" if test else "0"}, c=corner(nl, "timer", s),
+                ground=ground)
         widths.append(m["t_off"] - m["t_on"])
-    assert limits[0] <= widths[0] and widths[1] <= limits[1], [f"{w * 1e6:.3f}" for w in widths]
+    assert limits[0] <= min(widths[:-1]) and widths[-1] <= limits[1], [f"{w * 1e6:.4f}" for w in widths]
 
 
 def test_gate_drv_is_low_unless_run_and_the_gate_signal(nl):

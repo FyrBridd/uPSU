@@ -38,7 +38,7 @@ Parts and pages:
 Tolerances, 25 to 90 C (65 K): RT0603BRD (0.1%, 25 ppm/K) 0.26%; 0603WAF (1%, 100 ppm/K) 1.65%; 5% C0G (30 ppm/K)
 5.2%; 1% C0G 1.2%; R401 (1%, 50 ppm/K) 1.325%; REF3425 0.05% + 0.039% + 0.0035% + 0.003% = 0.096%.
 
-The 9 A trip (Ruling AM: 7.5-10.3 A at worst, at 1.61 and 5 A/µs)
+The 9 A trip (Rulings AM and AR: 7.5-10.3 A at worst at 1.61 A/µs; at 5 A/µs 10.3 A at most, the low end reported)
     ISENSE is 10 mV/A across R401, between ISENSE and ISENSE_RTN, which run as a pair of tracks from R401's sense
     pads, 50 mOhm each at most (a line for the layout task). The threshold divider, the filter, U301's ground sense
     GND_S and its output capacitor C302 all return to ISENSE_RTN, so V_PEAK and ISENSE_F are both measured from
@@ -58,7 +58,9 @@ The 9 A trip (Ruling AM: 7.5-10.3 A at worst, at 1.61 and 5 A/µs)
     float up through R303 and the trip would never act.
     A step in that ground difference also moves VREF_P against GNDP, which the ramp and its dividers use: 50 mV
     0.5 µs before the on-time limit moves the limit by 0.11 µs (simulated, 4.48-4.70 µs at nominal). A steady
-    difference does not move it, as the ramp and its levels are both shares of VREF_P.
+    difference does not move it, as the ramp and its levels are both shares of VREF_P. At the low corners, with
+    -50 mV steady or as a step at the worst time (scanned): on-time 4.304 µs at least (step 2.5 ns before the
+    corner's own end; limit 4.3), with the jumper 9.386 µs (9.2), blanking 154.0 ns (150).
     Threshold, VREF_P over R303 (107k) and R304 (5.76k) || R305 (11k), the switch U306 on while no jumper is fitted:
         5.76k || 11k = 3.780k; 2.5 V x 3.780 / (107 + 3.780) = 85.31 mV, 8.531 A. With the jumper U306 is off:
         2.5 x 5.76 / 112.76 = 127.70 mV, 12.77 A.
@@ -68,22 +70,26 @@ The 9 A trip (Ruling AM: 7.5-10.3 A at worst, at 1.61 and 5 A/µs)
     Comparator error, IN- passing IN+: offset 4 mV plus the common-mode term |1.65 - 0.085| V x 10^(-56/20) =
         2.48 mV, so +-6.48 mV. Half the hysteresis makes the output fall later: 1.2 mV is typical only, so the
         low corner takes none and the high corner +0.6 mV.
+    R401's own inductance, 1 nH (RLP25FEGR010 model), adds L x di/dt to ISENSE while the current rises: 1.61 mV
+        at 1.61 A/µs, 5 mV at 5 A/µs. Ruling AR takes it as 1 nH at the low corner and none at the high corner.
     High corner: VREF 2.50239 V, R303 -0.26%, R304 and R305 +0.26%, Ron 9.8 Ohm: V_PEAK 85.85 mV; + 6.48 + 0.6
         = 92.93 mV; R401 9.8675 mOhm: 9.418 A static. Delays: filter 35.3 ns (1.0165k x 34.7 pF), TLV3201 55,
         SN74LVC1G74 8.2, SN74LVC1G11 6.2, UCC27517A 26: 130.7 ns.
         At 1.61 A/µs: 9.418 + 1.61 x 0.1307 = 9.629 A. At 5 A/µs: 9.418 + 0.654 = 10.072 A (limit 10.3).
     Low corner: VREF 2.49761 V: V_PEAK 84.80 mV; - 6.48 + 0 = 78.32 mV; R401 10.1325 mOhm: 7.730 A. Delays:
-        30.8 + 3 + 1.7 + 1.3 + 4 = 40.8 ns. At 1.61 A/µs: 7.795 A; at 5 A/µs: 7.933 A (limit 7.5).
-    Simulated (the drawn sheet, same corners): 7.801-9.634 A at 1.61 A/µs, 7.949-10.092 A at 5 A/µs.
+        30.8 + 3 + 1.7 + 1.3 + 4 = 40.8 ns. At 1.61 A/µs: 7.795 A, less 1.61 mV / 10.1325 mOhm = 0.159 A for the
+        inductance: 7.636 A (limit 7.5). At 5 A/µs: 7.933 - 0.493 = 7.440 A (reported, not limited).
+    Simulated (the drawn sheet, same corners, 1 nH at the low corner): 7.642-9.634 A at 1.61 A/µs, 7.459-10.092 A
+        at 5 A/µs.
     Why 85 mV and not the 90 mV of the first design (Ruling AN): with these delays 90 mV would end at 10.55 A at
         5 A/µs, 0.25 A over the window's upper end; 85.3 mV leaves at least 0.30 A at the low end, 0.23 A at the top.
-    With the test jumper (13 A: 11.96-14.04 A at 1.61 A/µs; 11.96-14.5 A at 5 A/µs):
+    With the test jumper (13 A nominal; Ruling AR: 11.5-14.04 A at 1.61 A/µs, 11.5-14.5 A at 5 A/µs):
         high 128.47 + 6.41 + 0.6 = 135.48 mV, 13.730 A: 13.940 A at 1.61, 14.383 A at 5 A/µs;
-        low 126.95 - 6.41 + 0 = 120.54 mV, 11.896 A: 11.962 A at 1.61, 12.100 A at 5 A/µs.
-        Simulated: 11.960-13.953 A and 12.109-14.409 A. The low end at 1.61 A/µs is under 12.0 A, inside the
-        11.96 A limit by 2 mA or less.
-    Not in these sums (Ruling AM's list): R401's own inductance. 1 nH adds L x di/dt, 1.6 mV at 1.61 A/µs and
-        5 mV at 5 A/µs, which lowers every trip by 0.16 or 0.49 A.
+        low 126.95 - 6.41 + 0 = 120.54 mV, 11.896 A: 11.962 A at 1.61, 12.100 A at 5 A/µs; less the inductance,
+        11.803 A and 11.606 A.
+        Simulated: 11.801-13.953 A and 11.619-14.408 A.
+        For the bench: on a worst-case board the 13 A backstop can end a pulse at about 11.8 A, so "pulses to 12 A"
+        in the saturation test (design section 9) may read 11.8 A; that still passes the 0.32 T point.
     Budget in the form of the first pass's budget.py, as a share of the threshold at 5 A/µs: comparator -6.48
         to +7.08 mV, -7.6% to +8.3% of 85.3 mV; R401 1.325%; reference and divider 0.096% + 0.26% x 2 = 0.62%;
         static -9.5% to +10.2%; the delay spread (130.7 - 40.8) ns x 5 A/µs = 0.45 A, 5.3% of 8.53 A.
