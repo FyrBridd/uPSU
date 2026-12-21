@@ -20,7 +20,7 @@ ucc27524a,UCC27524ADR,C185857,Driver_FET:UCC27524D,upsu:SOIC-8_TI_D,Dual 5 A low
 tmux1101,TMUX1101DBVR,C1852057,Analog_Switch:TMUX1101DBV,Package_TO_SOT_SMD:SOT-23-5,"Low-leakage SPST switch, on while SEL is high; 1.08-5.5 V; off leakage at most 0.3 nA to 85 °C",6,,,1.45
 tlv3201,TLV3201AIDBVR,C105188,upsu:TLV3201,Package_TO_SOT_SMD:SOT-23-5,40 ns push-pull comparator,7,,,1.45
 tlv3501,TLV3501AIDBVR,C193413,Comparator:TLV3501AIDBV,Package_TO_SOT_SMD:SOT-23-6,4.5 ns push-pull comparator with shutdown,5.5,,,1.45
-lm339,LM339DR,C7948,Comparator:LM339,upsu:SOIC-14_TI_D,Quad open-collector comparator,36,,"C74559 LM339ADR, the A grade with lower offset",1.75
+lm2901av,LM2901AVQDRQ1,C2878677,Comparator:LM339,upsu:SOIC-14_TI_D,"Quad open-collector comparator, the LM339's pins; A grade: 4 mV offset from -40 to 125 C",36,,"C133810 LM2901AVQPWRQ1 (TSSOP-14, another land); C2867581 LM2901AVQDR",1.75
 bsp129,BSP129H6327,C79340,upsu:BSP129,upsu:SOT-223_Infineon,"Depletion-mode N-channel MOSFET, 240 V; 1.09 W on a minimal footprint",240,1.09,,1.7
 bcp56,"BCP56,115",C22239,Transistor_BJT:BCP56,upsu:SOT-223_Nexperia,"NPN transistor, 80 V, 1 A; 0.65 W on the standard footprint",80,0.65,,1.8
 smcj20a,SMCJ20A,C224043,Device:D_Zener,upsu:D_SMC_Littelfuse,"TVS diode, 20 V stand-off, 1500 W pulse; 1.5 W by design section 4.3",20,1.5,,2.62
@@ -111,3 +111,16 @@ r10r_0603,0603WAF100JT5E,C22859,Device:R,Resistor_SMD:R_0603_1608Metric,"10 Ohm 
 c2n2_np0_0603,CC0603FRNPO9BN222,C576780,Device:C,Capacitor_SMD:C_0603_1608Metric,"2.2 nF 1% 50 V NP0 0603, 30 ppm/K",50,,,0.9
 c33p_np0_0603,CC0603JRNPO9BN330,C107047,Device:C,Capacitor_SMD:C_0603_1608Metric,33 pF 5% 50 V NP0 0603,50,,,0.9
 c1n_2kv_1206,1206B102K202NT,C9196,Device:C,Capacitor_SMD:C_1206_3216Metric,"1 nF 10% 2 kV X7R 1206, across the barrier; 1.8 mm between its pads",2000,,,1.6
+bss131,BSS131H6327,C151498,Transistor_FET:BSS138,Package_TO_SOT_SMD:SOT-23,"N-channel MOSFET, 240 V, logic level, the BSS138's pins",240,,,1.1
+bss138,BSS138LT1G,C82045,Transistor_FET:BSS138,Package_TO_SOT_SMD:SOT-23,"N-channel MOSFET, 50 V, VGS(th) 0.5-1.5 V",50,,,1.11
+bat54s,BAT54SLT1G,C19726,Diode:BAT54S,Package_TO_SOT_SMD:SOT-23,"Two Schottky diodes in series, 30 V, 0.24 V at most at 0.1 mA each",30,,,1.11
+bzt52c10,BZT52C10-7-F,C155227,Device:D_Zener,Diode_SMD:D_SOD-123,"Zener diode, 9.4-10.6 V, 370 mW",10.6,,,1.35
+c100p_np0_0603,CC0603FRNPO9BN101,C513648,Device:C,Capacitor_SMD:C_0603_1608Metric,"100 pF 1% 50 V NP0 0603, 30 ppm/K",50,,,0.9
+r44k2_01_0603,RT0603BRD0744K2L,C861410,Device:R,Resistor_SMD:R_0603_1608Metric,"44.2 kOhm 0.1% 0603 thin film, 25 ppm/K, 100 mW",75,,,0.55
+r41k2_01_0603,RT0603BRD0741K2L,C705776,Device:R,Resistor_SMD:R_0603_1608Metric,"41.2 kOhm 0.1% 0603 thin film, 25 ppm/K, 100 mW",75,,,0.55
+r280r_01_0603,RT0603BRD07280RL,C861277,Device:R,Resistor_SMD:R_0603_1608Metric,"280 Ohm 0.1% 0603 thin film, 25 ppm/K, 100 mW",75,,,0.55
+r3k4_01_0603,RT0603BRD073K4L,C861379,Device:R,Resistor_SMD:R_0603_1608Metric,"3.4 kOhm 0.1% 0603 thin film, 25 ppm/K, 100 mW",75,,,0.55
+r64k9_01_0603,RT0603BRD0764K9L,C861510,Device:R,Resistor_SMD:R_0603_1608Metric,"64.9 kOhm 0.1% 0603 thin film, 25 ppm/K, 100 mW",75,,,0.55
+r4k99_01_0603,RT0603BRD074K99L,C723532,Device:R,Resistor_SMD:R_0603_1608Metric,"4.99 kOhm 0.1% 0603 thin film, 25 ppm/K, 100 mW",75,,,0.55
+r3k32_01_0603,RT0603BRD073K32L,C861376,Device:R,Resistor_SMD:R_0603_1608Metric,"3.32 kOhm 0.1% 0603 thin film, 25 ppm/K, 100 mW",75,,,0.55
+r1k_01_0603,RT0603BRD071KL,C110776,Device:R,Resistor_SMD:R_0603_1608Metric,"1 kOhm 0.1% 0603 thin film, 25 ppm/K, 100 mW",75,,,0.55

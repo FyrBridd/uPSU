@@ -53,10 +53,10 @@ Roff out gnd 1meg
 * 0 unless a test sets it. The ESD diodes from S and D to VDD and GND are modelled, as with VDD absent they
 * carry D's current. Below 1.08 V of VDD the switch is taken as off (an assumption; the datasheet does not cover
 * it). Not modelled: the 20 ns tTRAN.
-.subckt TMUX1101 d s gnd sel vdd ron=9.5 ileak=0 vth=1.35
+.subckt TMUX1101 d s gnd sel vdd ron=9.5 ileak=0 vth=1.35 tt=1n
 Bselr selr 0 V=V(sel,gnd)
 Asel [selr] [dsel] tmux_sel
-.model tmux_sel adc_bridge(in_low={vth-0.5m} in_high={vth+0.5m})
+.model tmux_sel adc_bridge(in_low={vth-0.5m} in_high={vth+0.5m} rise_delay={tt} fall_delay={tt})
 Asw [dsel] [sw0] tmux_on
 .model tmux_on dac_bridge(out_low=0 out_high=1 t_rise=1n t_fall=1n)
 Bon on 0 V=V(sw0)*min(max((V(vdd,gnd)-0.58)/0.5,0),1)
@@ -488,4 +488,127 @@ Rofc outc gnd2 1meg
 Rofd outd gnd2 1meg
 Rofe oute gnd1 1meg
 Roff outf gnd1 1meg
+.ends
+
+* LM2901AV quad comparator, open collector. TI SLCS142F (LM2901-Q1 family, May 2021). Page 3: SOIC-14 pins 1 1OUT,
+* 2 2OUT, 3 VCC, 4 2IN-, 5 2IN+, 6 1IN-, 7 1IN+, 8 3IN-, 9 3IN+, 10 4IN-, 11 4IN+, 12 GND, 13 4OUT, 14 3OUT.
+* Page 6, A suffix: offset 2 mV at 25 C, 4 mV from -40 to 125 C (at 0 V common mode; no CMRR figure); input offset
+* current 200 nA and bias current 500 nA at most, out of the inputs; common mode 0 to VCC - 2 V; VOL 400 mV at
+* 4 mA; 2.5 mA for all four at most; response 1.3 us typical at 5 mV overdrive, 0.3 us for a large step, no maximum.
+* Each output sinks through 100 Ohm (400 mV at 4 mA) while its IN- is above IN+ plus vos, and is open otherwise.
+* vos1-vos4: each comparator's offset; ib: the bias current out of each input; ios: the IN+ input's extra current
+* out (the offset current, of either sign). tpd: from the input crossing to the output's edge. Outside the common
+* mode range (both inputs above VCC - 2 V) or below 2 V of supply the output is taken as open, which is the side
+* the trips would rather not rely on. Not modelled: input clamps (page 6 note 4: either input may go to 30 V).
+.subckt LM2901AV out1 out2 vcc in2n in2p in1n in1p in3n in3p in4n in4p gnd out4 out3 vos1=1m vos2=1m vos3=1m
++ vos4=1m ib=25n ios=0 tpd=1.3u vmin=2
+Rq vcc gnd 10k
+Ip1 gnd in1p {ib+ios}
+In1 gnd in1n {ib}
+Ip2 gnd in2p {ib+ios}
+In2 gnd in2n {ib}
+Ip3 gnd in3p {ib+ios}
+In3 gnd in3n {ib}
+Ip4 gnd in4p {ib+ios}
+In4 gnd in4n {ib}
+Rp1 in1p gnd 1e12
+Rn1 in1n gnd 1e12
+Rp2 in2p gnd 1e12
+Rn2 in2n gnd 1e12
+Rp3 in3p gnd 1e12
+Rn3 in3n gnd 1e12
+Rp4 in4p gnd 1e12
+Rn4 in4n gnd 1e12
+* 1 when the output sinks
+Bpw pw 0 V=0.5+0.5*tanh(20*(V(vcc,gnd)-{vmin}))
+Bs1 s1 0 V=V(pw)*(0.5+0.5*tanh(1e4*(V(in1n,in1p)-{vos1})))*(0.5+0.5*tanh(20*(V(vcc,gnd)-2-min(V(in1n,gnd),V(in1p,gnd)))))
+Bs2 s2 0 V=V(pw)*(0.5+0.5*tanh(1e4*(V(in2n,in2p)-{vos2})))*(0.5+0.5*tanh(20*(V(vcc,gnd)-2-min(V(in2n,gnd),V(in2p,gnd)))))
+Bs3 s3 0 V=V(pw)*(0.5+0.5*tanh(1e4*(V(in3n,in3p)-{vos3})))*(0.5+0.5*tanh(20*(V(vcc,gnd)-2-min(V(in3n,gnd),V(in3p,gnd)))))
+Bs4 s4 0 V=V(pw)*(0.5+0.5*tanh(1e4*(V(in4n,in4p)-{vos4})))*(0.5+0.5*tanh(20*(V(vcc,gnd)-2-min(V(in4n,gnd),V(in4p,gnd)))))
+Ain [s1 s2 s3 s4] [d1 d2 d3 d4] lm2901_in
+.model lm2901_in adc_bridge(in_low=0.45 in_high=0.55 rise_delay={tpd} fall_delay={tpd})
+Aout [d1 d2 d3 d4] [k1 k2 k3 k4] lm2901_out
+.model lm2901_out dac_bridge(out_low=0 out_high=1 t_rise=20n t_fall=20n)
+Bk1 out1 gnd I=V(k1)*max(V(out1,gnd),0)/100
+Bk2 out2 gnd I=V(k2)*max(V(out2,gnd),0)/100
+Bk3 out3 gnd I=V(k3)*max(V(out3,gnd),0)/100
+Bk4 out4 gnd I=V(k4)*max(V(out4,gnd),0)/100
+Co1 out1 gnd 5p
+Co2 out2 gnd 5p
+Co3 out3 gnd 5p
+Co4 out4 gnd 5p
+Ro1 out1 gnd 1e9
+Ro2 out2 gnd 1e9
+Ro3 out3 gnd 1e9
+Ro4 out4 gnd 1e9
+.ends
+
+* TLV3501 comparator, push-pull, with shutdown. TI SBOS321E (April 2016). Page 3: pins 1 -IN, 2 V-, 3 +IN, 4 V+,
+* 5 OUT, 6 SHDN. Page 5: offset 6.5 mV at most at 25 C (5 uV/C typical), hysteresis 6 mV typical, bias 10 pA,
+* common mode (V-) - 0.2 V to (V+) + 0.2 V, 30 mV from the rails at 1 mA (30 Ohm), 5 mA at most; enabled while SHDN
+* is more than 1.7 V below V+, off within 0.9 V of it. Page 6: delay 4.5 ns typical, 6.4 ns most at 20 mV overdrive,
+* 12 ns over temperature at 5 mV. vos, hyst and tpd as for the TLV3201. Not modelled: the input clamp diodes to
+* both supplies (page 4), so that a test sees the voltage the parts outside it leave at the inputs.
+.subckt TLV3501 inn vneg inp vpos out shdn vos=1m hyst=6m tpd=4.5n vmin=2.2
+Rinp inp vneg 1e13
+Rinn inn vneg 1e13
+Rsh shdn vneg 1e12
+Rq vpos vneg 1k
+Bd d 0 V=0.5+0.5*tanh(1e5*(V(inp,inn)-vos+hyst*(V(st)-0.5)))
+Ad [d] [dd] tlv3501_in
+Ao [dd] [st] tlv3501_out
+.model tlv3501_in adc_bridge(in_low=0.45 in_high=0.55 rise_delay={tpd-1n} fall_delay={tpd-1n})
+.model tlv3501_out dac_bridge(out_low=0 out_high=1 t_rise=0.5n t_fall=0.5n)
+Bp p 0 V=min(max((V(vpos,vneg)-{vmin}+0.5)/0.5,0),1)*(0.5-0.5*tanh(20*(V(shdn,vneg)-V(vpos,vneg)+1.3)))
+Bsrc vpos out I=max(V(p)*(V(st)*V(vpos,vneg)-V(out,vneg))/30,0)
+Bsnk out vneg I=max(V(p)*(V(out,vneg)-V(st)*V(vpos,vneg))/30,0)
+Cout out vneg 5p
+Roff out vneg 1meg
+.ends
+
+* Small N-channel MOSFETs, SOT-23: pins 1 G, 2 S, 3 D. The channel carries the datasheet's threshold current at
+* VGS = VDS = vth, falls by e for each 100 mV below it (subthreshold, about 230 mV a decade) and reaches rds about
+* 1 V above it; the gate is taken against the lower of drain and source, as the parts are symmetric. Its current
+* grows with VDS, which in saturation overstates it: a source follower sits higher than the real part's. ileak
+* flows from drain to source while off. Coss and Ciss at their most.
+* BSS131, Infineon Rev 2.6: 240 V; page 2: VGS(th) 0.8-1.8 V; ID(off) 0.01 uA at 240 V and 25 C, 5 uA at 150 C;
+* RDS(on) 20 Ohm at most at VGS 4.5 V; page 3: Ciss 77 pF, Coss 10 pF, Crss 4.2 pF at most. VGS(th) is
+* given at 56 uA: 8e-4 of VDS / rds at VDS = 1.4 V.
+.subckt BSS131 g s d vth=1.4 rds=20 ileak=0
+Bch d s I=V(d,s)/{rds}*8e-4*exp(min((min(V(g,s),V(g,d))-{vth})/0.1,40))/(1+8e-4*exp(min((min(V(g,s),V(g,d))-{vth})/0.1,40)))
+Ilk d s {ileak}
+Dbody s d bss131_body
+Cgd g d 4.2p
+Cgs g s 73p
+Cds d s 6p
+Rgs g s 1e9
+.model bss131_body D(IS=1e-12 N=1 RS=1 TT=40n)
+.ends
+* BSS138LT1G, onsemi BSS138LT1/D Rev 8: 50 V; page 2: VGS(th) 0.5-1.5 V; IDSS 0.5 uA at 50 V and 25 C, 5 uA at
+* 150 C; rDS(on) 10 Ohm at most at VGS 2.75 V; Ciss 50 pF, Coss 25 pF, Crss 5 pF at most. VGS(th) is
+* given at 1 mA: 1e-2 of VDS / rds at VDS = 1 V.
+.subckt BSS138 g s d vth=1.0 rds=10 ileak=0
+Bch d s I=V(d,s)/{rds}*1e-2*exp(min((min(V(g,s),V(g,d))-{vth})/0.1,40))/(1+1e-2*exp(min((min(V(g,s),V(g,d))-{vth})/0.1,40)))
+Ilk d s {ileak}
+Dbody s d bss138_body
+Cgd g d 5p
+Cgs g s 45p
+Cds d s 20p
+Rgs g s 1e9
+.model bss138_body D(IS=1e-12 N=1 RS=1 TT=20n)
+.ends
+
+* BAT54SLT1G, two Schottky diodes in series, onsemi BAT54SLT1/D Rev 15: pins 1 anode, 2 cathode, 3 the cathode of
+* the first and anode of the second (page 1). Page 2, each, 25 C, at most: 0.24 V at 0.1 mA, 0.32 V at 1 mA, 0.40 V
+* at 10 mA, which IS 0.1 uA and N 1.352 meet exactly; 10 pF at 1 V; 2 uA at 25 V.
+.subckt BAT54S a k ka
+D1 a ka bat54s
+D2 ka k bat54s
+.model bat54s D(IS=1e-7 N=1.352 RS=1 CJO=15p VJ=0.5 M=0.5 BV=30 IBV=10u)
+.ends
+* BZT52C10 Zener diode, Diodes DS18004 Rev 38-2: pins 1 K, 2 A. Page 2: 9.4-10.6 V at 5 mA, 20 Ohm; 0.2 uA at 7 V.
+* bv: the corner's breakdown.
+.subckt BZT52C10 k a bv=10
+D1 a k bzt52c10
+.model bzt52c10 D(IS=1e-12 N=1 RS=20 BV={bv} IBV=5m NBV=3 CJO=50p)
 .ends
