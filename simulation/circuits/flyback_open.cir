@@ -15,12 +15,14 @@ Vtie tie 0 0
 Atie [tie] [dtie] toline
 .model toline adc_bridge(in_low=0.4 in_high=0.6)
 Actrl [dtie] [dgate dsr] null controller
-.model controller d_cosim simulation="@shim@" delay=1e-10 sim_args=["duty=@duty@"]
+.model controller d_cosim simulation="@shim@" delay=1e-10 sim_args=["duty=@duty@" "after=@after@" "before=@before@"]
 Agate [dgate dsr] [gate srg] tolevel
 .model tolevel dac_bridge(out_low=0 out_high=1 t_rise=10n t_fall=10n)
 Esr sr com srg 0 1
 .tran 50n 15m uic
 .control
+* the rectifier body diode's current, for its loss
+save @d.xpow.dsr[id]
 run
 let vm=v(mid)-v(com)
 let pin=v(in)*i(Viin)
@@ -64,6 +66,11 @@ meas tran icer_rms rms icer from=14.9m to=15m
 meas tran icin1_rms rms i(v.xpow.vcin1) from=14.9m to=15m
 meas tran isn_rms rms isn from=14.9m to=15m
 meas tran p_clamp avg pcl from=14.9m to=15m
+* Q402's loss: its channel (Vsr reads it, positive the wrong way) and its body diode
+let pch=vsec*i(v.xpow.vsr)
+let pbd=-vsec*@d.xpow.dsr[id]
+meas tran q402_ch avg pch from=13m to=15m
+meas tran q402_bd avg pbd from=13m to=15m
 quit
 .endc
 .end

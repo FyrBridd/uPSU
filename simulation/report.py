@@ -20,7 +20,12 @@ BEGIN, END = "<!-- table begins -->", "<!-- table ends -->"
 # Any other expected failure counts as a failure.
 OPEN = {"test_channel.test_full_voltage_from_every_source[5-3-0.319-60]":
         "with R102 in the model, the firmware's input hold acts on the load step's 7.4% fall of VIN and MID sags to 31.6 V, "
-        "so the output setting, kept 1.7 V below MID, falls with it for about 20 ms; handed to the firmware plan"}
+        "so the output setting, kept 1.7 V below MID, falls with it for about 20 ms; handed to the firmware plan",
+        **{f"test_power_stage.test_efficiency_meets_the_design_limits[{v}]":
+           "the interlock on the channel board makes the dead times, 272 ns after the gate and 211 ns before it at "
+           "nominal (455 and 306 ns at worst), and Q402's body diode carries for them; at the worst pair the stage "
+           f"reads {worst}; no timer can reach the limit, so the choice is the owner's (Ruling AS)"
+           for v, worst in ((20, "89.48%"), (28, "91.15%"))}}
 
 
 class Row(NamedTuple):
@@ -66,10 +71,10 @@ ROWS = [
     Row("30 V to 0.5 V, no load", "Highest input, from 20 V", "test_channel.test_fall_time", "vin_pk", "<=", 20.5, "V"),
     Row("Source overload at 5 V", "Lowest input", "test_channel.test_source_overload", "vin_min", ">=", 4.5, "V"),
     Row("Source overload at 5 V", "Input current", "test_channel.test_source_overload", "iin_avg", "<=", 1.5, "A"),
-    Row("Efficiency, 30 V at 1.5 A", "From 20 V, flyback VIN to MID", "test_power_stage.test_full_load_ripple_and_efficiency[20-0.9]", "efficiency", ">=", .90, "%", 100),
-    Row("Efficiency, 30 V at 1.5 A", "From 28 V, flyback VIN to MID", "test_power_stage.test_full_load_ripple_and_efficiency[28-0.915]", "efficiency", ">=", .915, "%", 100),
-    Row("Input sheet loss, 30 V at 1.5 A", "From 20 V: L101, R102, fuse and reverse protection", "test_power_stage.test_full_load_ripple_and_efficiency[20-0.9]", "input_sheet_w", "<=", .35, "W"),
-    Row("Input sheet loss, 30 V at 1.5 A", "From 28 V: L101, R102, fuse and reverse protection", "test_power_stage.test_full_load_ripple_and_efficiency[28-0.915]", "input_sheet_w", "<=", .35, "W"),
+    Row("Efficiency, 30 V at 1.5 A", "From 20 V, flyback VIN to MID", "test_power_stage.test_efficiency_meets_the_design_limits[20]", "efficiency", ">=", .90, "%", 100),
+    Row("Efficiency, 30 V at 1.5 A", "From 28 V, flyback VIN to MID", "test_power_stage.test_efficiency_meets_the_design_limits[28]", "efficiency", ">=", .915, "%", 100),
+    Row("Input sheet loss, 30 V at 1.5 A", "From 20 V: L101, R102, fuse and reverse protection", "test_power_stage.test_full_load_ripple_and_efficiency[20-nominal]", "input_sheet_w", "<=", .35, "W"),
+    Row("Input sheet loss, 30 V at 1.5 A", "From 28 V: L101, R102, fuse and reverse protection", "test_power_stage.test_full_load_ripple_and_efficiency[28-nominal]", "input_sheet_w", "<=", .35, "W"),
     Row("Primary clamp", "Heat at full power, worst of 9 V, 20 V and 29.4 V in", "test_power_stage.test_stress_on_parts", "p_clamp", "<=", 1.8, "W", cases=3),
     Row("Isolated rails lost", "Highest output, MID at 32 V and nothing connected", "test_linear.test_output_stays_off_when_the_isolated_rails_are_lost[1-True]", "vout_pk", "<=", 1, "V"),
     Row("Wrong voltage", "Highest output, 3.3 V set and 4.13 V trip", "test_faults.test_firmware_forces_wrong_voltage", "vout_pk", "<=", 4.63, "V"),

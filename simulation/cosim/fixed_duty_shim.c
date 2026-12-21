@@ -1,17 +1,23 @@
 /* SPDX-FileCopyrightText: 2026 The μPSU contributors
  * SPDX-License-Identifier: GPL-3.0-or-later */
 /* Drives the power stage at a fixed duty, with no control loop.
- * Argument: "duty=0.49". Outputs: gate, rectifier gate. One unused input. */
+ * Arguments: "duty=0.49", and the dead times "after=" (gate off to rectifier on) and "before=" (rectifier off
+ * to gate on), s. Outputs: gate, rectifier gate. One unused input. */
 #include <stdlib.h>
 #include <string.h>
 #include "ngspice/cmtypes.h"
 #include "ngspice/cosim.h"
 
 #define PERIOD 5e-6
-#define DEAD 50e-9
+/* The dead times the drawn interlock (hardware/channel/trips_output.kicad_sch) makes at GATE_DRV and RECT_DRV with
+ * the models' own delays and the link at 70 ns, from commands 50 ns apart: measured on the drawn chain (task 13,
+ * fix round 1). Both drivers are the same model, so these are the dead times at the MOSFETs too.
+ * tests/test_power_stage.py checks them against the drawn circuit's hand sums. */
+#define AFTER 271.7e-9
+#define BEFORE 210.7e-9
 
 enum { GATE, SR, N_OUT };
-typedef struct { int phase; double next, start, duty; } shim_t;
+typedef struct { int phase; double next, start, duty, after, before; } shim_t;
 
 static void set_output(struct co_info *info, unsigned pin, int high)
 {
@@ -33,11 +39,11 @@ static void on_step(struct co_info *info)
         set_output(info, GATE, 1);
         break;
     case 1:
-        s->next += DEAD;
+        s->next += s->after;
         set_output(info, GATE, 0);
         break;
     case 2:
-        s->next = s->start + PERIOD - DEAD;
+        s->next = s->start + PERIOD - s->before;
         set_output(info, SR, 1);
         break;
     default:
@@ -53,8 +59,12 @@ void Cosim_setup(struct co_info *info)
 {
     shim_t *s = calloc(1, sizeof *s);
     s->next = 1e-6;
+    s->after = AFTER;
+    s->before = BEFORE;
     for (unsigned i = 0; i < info->sim_argc; i++)
         if (!strncmp(info->sim_argv[i], "duty=", 5)) s->duty = atof(info->sim_argv[i] + 5);
+        else if (!strncmp(info->sim_argv[i], "after=", 6)) s->after = atof(info->sim_argv[i] + 6);
+        else if (!strncmp(info->sim_argv[i], "before=", 7)) s->before = atof(info->sim_argv[i] + 7);
     info->handle = s;
     info->in_count = 1;
     info->out_count = N_OUT;
