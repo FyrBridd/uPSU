@@ -1,0 +1,466 @@
+# SPDX-FileCopyrightText: 2026 The μPSU contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The trips_input sheet: the input side's hardware trips (design section 4.4) and the RUN latch.
+
+The netlist checks find each block by its wiring. The simulations run the drawn sheet through spice.subckt with
+ideal sources: ISENSE is the primary current times R401 (10 mΩ, between ISENSE and ISENSE_RTN), GATE_P comes
+from the isolator through 50 Ω, and the primary controller's pins drive through 50 Ω.
+
+Worst cases (Ruling AM): every tolerance is taken the way that makes the result highest ("hi") or lowest ("lo").
+The 9 A and 13 A trips take R401 (1% and 50 ppm/K over 65 K), the comparator's offset over temperature with the
+common-mode term, its hysteresis (1.2 mV, typical only), the 0.1% divider resistors with their drift, the
+reference, the filter, and every delay from the comparator to the gate driver's output, at 1.61 A/µs (29.4 V
+into 18.3 µH) and at 5 A/µs. The current at which the gate drive ends is the current when GATE_DRV falls, plus
+the slope times the UCC27517A's delay, which is on the flyback sheet. The same sums are done by hand from the
+drawn values in peak_sum(), and asserted too. R401's own inductance is not in either (Ruling AM's list); the
+report gives its effect.
+"""
+import math
+import re
+
+import pytest
+
+import kicad
+import netlist
+import sim
+import spice
+from netlist import kind, si
+from test_hw_input import PARTS, ROOT
+
+SHEET = ROOT / "hardware" / "channel" / "trips_input.kicad_sch"
+PORTS = ["3V3P", "GNDP", "ISENSE", "ISENSE_RTN", "GATE_P", "GATE_DRV", "RUN_SET", "RUN_OFF", "BUTTON_N",
+         "TEST_PULSE", "TEST_FITTED", "RUN", "OUTPUT_ENABLE_P"]
+HIER = [p for p in PORTS if p not in ("3V3P", "GNDP")]
+# the signals inside the trips, each with a test point
+TRIP_NETS = ["VREF_P", "V_PEAK", "ISENSE_F", "PEAK_OK", "RAMP", "TIMEOUT", "BLANK_DONE", "PULSE_OK", "GATE_SRC",
+             "GATE_DRV", "RUN", "CLR_N"]
+PULL_MAX = 100e3        # pins.md: at most 100 kΩ to the safe level
+PULLS = {"RUN_SET": "GNDP", "TEST_PULSE": "GNDP", "TEST_FITTED": "GNDP", "RUN_OFF": "3V3P", "BUTTON_N": "3V3P"}
+DECOUPLING = 100e-9
+LOW = 0.1               # V: low in the simulations
+DRIVE_OHMS = 50         # the isolator's and the Nucleo's outputs
+
+# Ruling AM's limits
+SLOWEST, FASTEST = 1.61, 5.0        # A/µs: 29.4 V into 18.3 µH; the fastest it allows
+TRIP_9A = (7.5, 10.3)               # A at either slope
+TRIP_13A = {SLOWEST: (11.96, 14.04), FASTEST: (11.96, 14.5)}
+BLANK_MIN = 150e-9                  # s
+ON_TIME = (4.3e-6, 4.9e-6)          # s; the firmware's longest pulse is 4.25 µs
+TEST_ON_TIME = (9.2e-6, 10.8e-6)    # s: 10 µs ± 8%
+
+# Tolerances; temperatures 25 to 90 °C (65 K)
+DT = 65
+RT = 0.001 + 25e-6 * DT             # RT0603BRD: 0.1%, 25 ppm/K (Yageo RT_L)
+RF = 0.01 + 100e-6 * DT             # 0603WAF: 1%, 100 ppm/K (UNI-ROYAL 0603WAF)
+CF = 0.05 + 30e-6 * DT              # CC0603JRNPO: 5% C0G, 30 ppm/K
+CT = 0.01 + 30e-6 * DT              # CC0603FRNPO: 1% C0G, 30 ppm/K
+SHUNT = 0.01 + 50e-6 * DT           # R401, RLP25FEGR010: 1%, 50 ppm/K
+REF = 0.0005 + 6e-6 * DT + 35e-6 + 30e-6    # REF3425, SBAS804G p. 6: 0.05%, 6 ppm/K, 35 ppm drift, 30 ppm hysteresis
+VOS = 4e-3                          # TLV3201, SBOS561C p. 6: 4 mV over -40 to 125 °C at VCM = VCC/2
+CMRR = 10 ** (-56 / 20)             # p. 6: 56 dB at least, VCC 2.7 V (60 dB at 5 V)
+HYST = 1.2e-3                       # p. 6: typical only
+RON = (1e-3, 9.8)                   # TMUX1102 on-resistance, SCDS410D p. 6: at most 9.8 Ω at 3.3 V, 125 °C
+TPD = {   # (least, most) delays, s
+    "tlv3201": (3e-9, 55e-9),       # SBOS561C p. 6: 55 ns most over temperature; no least, 3 ns taken
+    "lvc74": (1.7e-9, 8.2e-9),      # SCES794G p. 7, 3.3 V, to 125 °C: PRE or CLR 1.7-7.9, CLK to Q-bar 2.6-8.2
+    "lvc11": (1.3e-9, 6.2e-9),      # SCES487J p. 6, 3.3 V, to 125 °C
+    "tmux": (1e-9, 22e-9),          # SCDS410D p. 7: tTRAN at most 22 ns
+    "ucc": (4e-9, 26e-9),           # SLUSBQ0C p. 7: tD1 4-26 ns (VDD 4.5 V; 23 ns at 12 V)
+}
+
+
+@pytest.fixture(scope="module")
+def nl():
+    return netlist.read(SHEET)
+
+
+def ins_of(part) -> set:
+    return {part.pins[p] for p in ("1", "3", "6")}
+
+
+def driver(nl, net: str, mpn: str, pin: str):
+    """The part of that MPN whose pin is on the net."""
+    found = [p for p in nl.parts.values() if p.mpn.startswith(mpn) and p.pins.get(pin) == nl.name(net)]
+    assert len(found) == 1, f"{net}: {[p.ref for p in found]}"
+    return found[0]
+
+
+def comparator(nl, inn: str):
+    """The TLV3201 whose IN- (pin 4) is on the net."""
+    return driver(nl, inn, "TLV3201", "4")
+
+
+def switch(nl, d: str):
+    """The TMUX1102 whose D (pin 1) is on the net."""
+    return driver(nl, d, "TMUX1102", "1")
+
+
+def resistor(nl, a, b):
+    found = [p for p in nl.between(a, b) if kind(p) == "R"]
+    assert len(found) == 1, f"{a}-{b}: {[p.ref for p in found]}"
+    return found[0]
+
+
+def capacitor(nl, a, b):
+    found = [p for p in nl.between(a, b) if kind(p) == "C"]
+    assert len(found) == 1, f"{a}-{b}: {[p.ref for p in found]}"
+    return found[0]
+
+
+def roles(nl) -> dict:
+    """The timing and threshold parts, found by their nets."""
+    r = {"pk_top": resistor(nl, "VREF_P", "V_PEAK"), "pk_bot": resistor(nl, "V_PEAK", "ISENSE_RTN"),
+         "pk_x": resistor(nl, "V_PEAK", "V_PEAK_SW"), "filt_r": resistor(nl, "ISENSE", "ISENSE_F"),
+         "filt_c": capacitor(nl, "ISENSE_F", "ISENSE_RTN"), "ramp_r": resistor(nl, "VREF_P", "RAMP"),
+         "ramp_c": capacitor(nl, "RAMP", "GNDP"), "to_top": resistor(nl, "VREF_P", "V_TIMER"),
+         "to_bot": resistor(nl, "V_TIMER", "GNDP"), "to_x": resistor(nl, "V_TIMER", "V_TIMER_SW"),
+         "bl_top": resistor(nl, "VREF_P", "V_BLANK"), "bl_bot": resistor(nl, "V_BLANK", "GNDP")}
+    return r
+
+
+def val(part) -> float:
+    return si(part.value, "Ω" if kind(part) == "R" else "F")
+
+
+def vos_max(v: float) -> float:
+    """The offset over temperature plus the common-mode term at input level v (offset given at VCC/2)."""
+    return VOS + abs(1.65 - v) * CMRR
+
+
+def parallel(a, b):
+    return a * b / (a + b)
+
+
+# ----------------------------------------------------------------------------------------------- the sums
+
+
+def peak_sum(nl, slope: float, s: int, test: bool) -> float:
+    """The current, A, at which the gate drive ends, by hand: s = +1 every tolerance high, -1 low."""
+    v = {k: val(p) for k, p in roles(nl).items()}
+    vref = 2.5 * (1 + s * REF)
+    top, bot = v["pk_top"] * (1 - s * RT), v["pk_bot"] * (1 + s * RT)
+    if not test:
+        bot = parallel(bot, v["pk_x"] * (1 + s * RT) + RON[s > 0])
+    vp = vref * bot / (top + bot)
+    vth = vp + HYST / 2 + s * vos_max(vp)
+    shunt = 0.01 * (1 - s * SHUNT)
+    tau = v["filt_r"] * (1 + s * RF) * v["filt_c"] * (1 + s * CF)     # a ramp lags its RC filter by tau
+    delay = tau + sum(TPD[k][s > 0] for k in ("tlv3201", "lvc74", "lvc11", "ucc"))
+    return vth / shunt + slope * 1e6 * delay
+
+
+def ramp_time(nl, s: int, level_top: str, level_bot: str, x: str | None) -> float:
+    """From the gate signal to the end of the drive, by hand, when the ramp passes a divider's level: s = +1 the
+    longest, -1 the shortest. The ramp charges from what the switch's Ron leaves towards VREF_P."""
+    v = {k: val(p) for k, p in roles(nl).items()}
+    tau = v["ramp_r"] * (1 + s * RT) * (v["ramp_c"] * (1 + s * CT) + 10e-12)    # 10 pF: the switch's D
+    top, bot = v[level_top] * (1 - s * RT), v[level_bot] * (1 + s * RT)
+    if x:
+        bot = parallel(bot, v[x] * (1 + s * RT) + RON[s > 0])
+    k = bot / (top + bot)
+    level = k + (HYST / 2 + s * vos_max(2.5 * k)) / 2.5        # as a share of VREF_P
+    start = 0 if s > 0 else RON[1] / (v["ramp_r"] + RON[1])
+    return (tau * math.log((1 - start) / (1 - level))
+            + sum(TPD[k][s > 0] for k in ("tmux", "tlv3201", "lvc74")))
+
+
+@pytest.mark.parametrize("slope", [SLOWEST, FASTEST])
+def test_9a_trip_sums_are_inside_the_window(nl, slope):
+    lo, hi = peak_sum(nl, slope, -1, False), peak_sum(nl, slope, 1, False)
+    assert TRIP_9A[0] <= lo and hi <= TRIP_9A[1], f"{lo:.3f}-{hi:.3f} A"
+
+
+@pytest.mark.parametrize("slope", [SLOWEST, FASTEST])
+def test_13a_trip_sums_are_inside_the_window(nl, slope):
+    lo, hi = peak_sum(nl, slope, -1, True), peak_sum(nl, slope, 1, True)
+    assert TRIP_13A[slope][0] <= lo and hi <= TRIP_13A[slope][1], f"{lo:.3f}-{hi:.3f} A"
+
+
+def test_timer_sums_are_inside_their_windows(nl):
+    for x, (least, most) in (("to_x", ON_TIME), (None, TEST_ON_TIME)):
+        lo, hi = ramp_time(nl, -1, "to_top", "to_bot", x), ramp_time(nl, 1, "to_top", "to_bot", x)
+        assert least <= lo and hi <= most, f"{x}: {lo * 1e6:.3f}-{hi * 1e6:.3f} µs"
+    assert ramp_time(nl, -1, "bl_top", "bl_bot", None) >= BLANK_MIN
+
+
+# ----------------------------------------------------------------------------------------------- the netlist
+
+
+def test_references_are_3xx_and_parts_are_listed(nl):
+    for part in nl.parts.values():
+        assert re.fullmatch(r"[A-Z]+3\d\d", part.ref), part.ref
+        if part.symbol != "Connector:TestPoint":
+            assert part.mpn in PARTS, f"{part.ref}: {part.mpn!r} is not in parts.csv"
+
+
+def test_erc_reports_only_the_ports():
+    """Alone, the sheet has no parent for its ports. Besides those, KiCad reports only what follows from that: U308's
+    input fed from GATE_P alone is not driven (the isolator drives it, on the link sheet), and a port that meets a
+    single pin here is isolated. As on the link sheet, KiCad leaves some unconnected ports out (ISENSE's), so the
+    ports it names are checked to be ports, not to be all of them."""
+    found = kicad.erc(SHEET)
+    ports = [re.fullmatch(r"Hierarchical label '(\S+)' in root sheet cannot be connected to non-existent parent sheet",
+                          v.description) for v in found]
+    assert {m[1] for m in ports if m} <= set(HIER)
+    known = sorted((v.type, re.sub(r" at \(.*\)$", "", v.where)) for v, m in zip(found, ports) if not m)
+    assert known == sorted([("pin_not_driven", "/: Symbol U308 Pin 6 [Input, Line]")]
+                           + [("isolated_pin_label", f"/: Hierarchical Label '{n}'")
+                              for n in ("ISENSE", "GATE_P", "OUTPUT_ENABLE_P")])
+
+
+def test_every_trip_signal_has_a_test_point(nl):
+    for net in TRIP_NETS:
+        assert any(nl.parts[ref].symbol == "Connector:TestPoint" for ref, _ in nl.net(net)), net
+
+
+def test_reference_is_its_own_and_decoupled(nl):
+    """REF3425 (SBAS804G p. 4: 1 GND_F, 2 GND_S, 3 EN, 4 IN, 5 OUT_S, 6 OUT_F): on 3V3P, enabled, sensed at the part;
+    0.1 µF at its input and output (pp. 6, 19)."""
+    u = nl.one("REF3425")
+    assert [u.pins[n] for n in "123456"] == [nl.name(n) for n in ("GNDP", "GNDP", "3V3P", "3V3P", "VREF_P",
+                                                                   "VREF_P")]
+    assert sum(val(p) for p in nl.between("VREF_P", "GNDP") if kind(p) == "C") >= DECOUPLING
+
+
+def test_every_ic_is_on_3v3p_and_decoupled(nl):
+    ics = [p for p in nl.parts.values() if p.ref.startswith("U")]
+    vcc = {"TLV3201": "5", "TMUX1102": "5", "SN74LVC1G74": "8", "SN74LVC1G04": "5", "SN74LVC1G02": "5",
+           "SN74LVC1G11": "5", "SN74LVC1G0832": "5", "TPS3809": "3", "REF3425": "4"}
+    for u in ics:
+        pin = next(v for k, v in vcc.items() if u.mpn.startswith(k))
+        assert u.pins[pin] == nl.name("3V3P"), u.ref
+    caps = [p for p in nl.between("3V3P", "GNDP") if kind(p) == "C" and val(p) >= DECOUPLING]
+    assert len(caps) >= len(ics), f"{len(caps)} capacitors for {len(ics)} parts"
+
+
+def test_peak_comparator_reads_isense_against_its_own_return(nl):
+    """The 9 A comparator sees ISENSE through its filter; its divider and filter return to ISENSE_RTN, which meets
+    GNDP at one 0 Ω link only."""
+    u = comparator(nl, "ISENSE_F")
+    assert (u.pins["3"], u.pins["1"], u.pins["2"]) == (nl.name("V_PEAK"), nl.name("PEAK_OK"), nl.name("GNDP"))
+    r = roles(nl)
+    sw = switch(nl, "V_PEAK_SW")
+    assert (sw.pins["2"], sw.pins["4"]) == (nl.name("ISENSE_RTN"), nl.name("TEST_FITTED"))
+    on_rtn = {ref for ref, _ in nl.net("ISENSE_RTN")}
+    tie = [p for p in nl.between("ISENSE_RTN", "GNDP")]
+    assert len(tie) == 1 and kind(tie[0]) == "R" and val(tie[0]) == 0
+    assert on_rtn == {r["pk_bot"].ref, r["filt_c"].ref, sw.ref, tie[0].ref}
+
+
+def test_gate_drv_needs_run_the_gate_signal_and_both_pulse_latches(nl):
+    """GATE_DRV = GATE_SRC and RUN and PULSE_OK. GATE_SRC = GATE_P, or TEST_PULSE while TEST_FITTED. PULSE_OK is the
+    stop latch's Q-bar: preset by the 9 A comparator, clocked by the timer, cleared until the blanking ends."""
+    g = driver(nl, "GATE_DRV", "SN74LVC1G11", "4")
+    assert ins_of(g) == {nl.name(n) for n in ("GATE_SRC", "RUN", "PULSE_OK")}
+    src = driver(nl, "GATE_SRC", "SN74LVC1G0832", "4")      # Y = A.B + C (SCES606E p. 1)
+    assert src.pins["6"] == nl.name("GATE_P")
+    assert {src.pins["1"], src.pins["3"]} == {nl.name("TEST_PULSE"), nl.name("TEST_FITTED")}
+    stop = driver(nl, "PULSE_OK", "SN74LVC1G74", "3")
+    assert [stop.pins[n] for n in ("7", "1", "2", "6")] == [nl.name(n) for n in ("PEAK_OK", "TIMEOUT", "3V3P",
+                                                                                 "BLANK_DONE")]
+    timer, blank = comparator(nl, "V_TIMER"), comparator(nl, "V_BLANK")
+    assert (timer.pins["3"], timer.pins["1"]) == (nl.name("RAMP"), nl.name("TIMEOUT"))
+    assert (blank.pins["3"], blank.pins["1"]) == (nl.name("RAMP"), nl.name("BLANK_DONE"))
+    ramp = switch(nl, "RAMP")       # discharges the ramp while the gate signal is low (on while SEL is low)
+    assert (ramp.pins["2"], ramp.pins["4"]) == (nl.name("GNDP"), nl.name("GATE_SRC"))
+    to = switch(nl, "V_TIMER_SW")
+    assert (to.pins["2"], to.pins["4"]) == (nl.name("GNDP"), nl.name("TEST_FITTED"))
+
+
+def test_run_latch_is_set_by_an_edge_and_cleared_by_button_run_off_and_supervisor(nl):
+    run = driver(nl, "RUN", "SN74LVC1G74", "5")
+    assert [run.pins[n] for n in ("1", "2", "7")] == [nl.name(n) for n in ("RUN_SET", "3V3P", "3V3P")]
+    clr = driver(nl, run.pins["6"], "SN74LVC1G11", "4")
+    inv = driver(nl, "RUN_OFF", "SN74LVC1G04", "2")
+    sup = nl.one("TPS3809")
+    assert sup.pins["3"] == nl.name("3V3P")
+    assert ins_of(clr) == {nl.name("BUTTON_N"), inv.pins["4"], sup.pins["2"]}
+    oe = driver(nl, "OUTPUT_ENABLE_P", "SN74LVC1G02", "4")      # NOR: RUN and no jumper
+    assert {oe.pins["1"], oe.pins["2"]} == {run.pins["3"], nl.name("TEST_FITTED")}
+
+
+def test_inputs_rest_at_their_safe_level(nl):
+    for net, rail in PULLS.items():
+        found = [p for p in nl.between(net, rail) if kind(p) == "R"]
+        assert len(found) == 1 and val(found[0]) <= PULL_MAX, f"{net}: {[p.ref for p in found]}"
+
+
+def test_controller_pins_cannot_power_3v3p(nl):
+    """With 3V3P off and the Nucleo's pins high, current reaches 3V3P only through the pull-ups to it and the logic
+    inputs' Ioff (10 µA each at most, SCES794G p. 5 and the like; TMUX1102 SEL 0.05 µA, SCDS410D p. 6). The link
+    sheet adds RX_P's 100 kΩ pull-up and three 74LVC3G17 inputs. The bleed keeps 3V3P below 1.1 V, where the
+    supervisor's RESET is no longer driven and no logic works (TPS3809 p. 5; LVC from 1.65 V)."""
+    pins = {"RUN_SET", "RUN_OFF", "TEST_PULSE", "TEST_FITTED", "BUTTON_N"}
+    pullups = sum(3.3 / val(p) for net in pins for p in nl.between(net, "3V3P") if kind(p) == "R")
+    ioff = sum(10e-6 for net in pins for ref, _ in nl.net(net) if nl.parts[ref].mpn.startswith("SN74LVC"))
+    link = 3.3 / 100e3 + 3 * 10e-6
+    bleed = [p for p in nl.between("3V3P", "GNDP") if kind(p) == "R"]
+    assert len(bleed) == 1
+    assert (pullups + ioff + link + 0.2e-6) * val(bleed[0]) <= 1.1 * 0.5
+
+
+# ----------------------------------------------------------------------------------------------- simulations
+
+
+def corner(nl, block: str, s: int) -> dict:
+    """Params and scale factors for one block's corner: s = +1 high (later, longer), -1 low."""
+    r = roles(nl)
+    hi = s > 0
+    stop = driver(nl, "PULSE_OK", "SN74LVC1G74", "3")
+    gate = driver(nl, "GATE_DRV", "SN74LVC1G11", "4")
+    params = {stop.ref: f"tpd={TPD['lvc74'][hi]}", gate.ref: f"tpd={TPD['lvc11'][hi]}"}
+    scale = {}
+    if block == "peak":
+        vp = 2.5 * parallel(val(r["pk_bot"]), val(r["pk_x"])) / (val(r["pk_top"]) + parallel(val(r["pk_bot"]),
+                                                                                         val(r["pk_x"])))
+        # the output falls when IN- passes IN+ less vos plus half the hysteresis
+        params[comparator(nl, "ISENSE_F").ref] = f"vos={-s * vos_max(vp)} tpd={TPD['tlv3201'][hi]}"
+        params[nl.one("REF3425").ref] = f"vref={2.5 * (1 + s * REF)}"
+        params[switch(nl, "V_PEAK_SW").ref] = f"ron={RON[hi]}"
+        scale = {r["pk_top"].ref: 1 - s * RT, r["pk_bot"].ref: 1 + s * RT, r["pk_x"].ref: 1 + s * RT,
+                 r["filt_r"].ref: 1 + s * RF, r["filt_c"].ref: 1 + s * CF}
+    else:
+        top, bot, cmp_net = ("to_top", "to_bot", "V_TIMER") if block == "timer" else ("bl_top", "bl_bot", "V_BLANK")
+        k = val(r[bot]) / (val(r[top]) + val(r[bot]))
+        # the output rises when IN+ passes IN- plus vos and half the hysteresis
+        params[comparator(nl, cmp_net).ref] = f"vos={s * vos_max(2.5 * k)} tpd={TPD['tlv3201'][hi]}"
+        params[switch(nl, "RAMP").ref] = f"ron={RON[not hi]} tt={TPD['tmux'][hi]}"
+        params[switch(nl, "V_TIMER_SW").ref] = f"ron={RON[hi]}"
+        scale = {r["ramp_r"].ref: 1 + s * RT, r["ramp_c"].ref: 1 + s * CT, r[top].ref: 1 - s * RT,
+                 r[bot].ref: 1 + s * RT, r["to_x"].ref: 1 + s * RT}
+    return {"params": params, "scale": scale}
+
+
+def run(nl, measures: str, stop: str, supply="3.3", drives=None, isense="0", shunt=0.01, extra="", c=None,
+        params=None, tmax="1n") -> dict:
+    """drives: a port to a source's wave, through DRIVE_OHMS; isense: the primary current, A, as an expression of
+    time. c: a corner from corner()."""
+    c = c or {"params": {}, "scale": {}}
+    text = spice.subckt(nl, "trips_input", PORTS, {**c["params"], **(params or {})})
+
+    def fix(m):
+        return f"{m[1]}{float(m[3]) * c['scale'][m[2]]!r}" if m[2] in c["scale"] else m[0]
+    text = re.sub(r"^([RC]_(\w+) \S+ \S+ )(\S+)$", fix, text, flags=re.M)
+    nodes = {"3V3P": "v3p", "GNDP": "0"}
+    lines = [f"X1 {' '.join(nodes.get(p, p.lower()) for p in PORTS)} trips_input", f"V3p v3p 0 {supply}",
+             f"Bsh isense isense_rtn V={shunt}*({isense})"]
+    for net, wave in (drives or {}).items():
+        lines += [f"Vd_{net} d_{net.lower()} 0 {wave}", f"Rd_{net} d_{net.lower()} {net.lower()} {DRIVE_OHMS}"]
+    lines += [f"Rl_{n} {n.lower()} 0 1e9" for n in ("GATE_DRV", "RUN", "OUTPUT_ENABLE_P")]
+    return sim.run("drawn", None, {"lib": spice.MODELS, "subckt": text, "circuit": "\n".join(lines + [extra]),
+                                   "step": "1n", "stop": f"{stop} 0 {tmax}", "measures": measures}).meas
+
+
+T0 = 1e-6                                   # s: the gate signal rises here
+SET = "PWL(0 0 0.2u 0 0.202u 3.3 0.5u 3.3 0.502u 0)"     # RUN_SET: one rising edge, before T0
+GATE = f"PWL(0 0 {T0} 0 {T0 + 2e-9} 3.3)"                # held high: only the trips end the drive
+DRV = "meas tran t_on when v(gate_drv)=1.65 rise=1\nmeas tran t_off when v(gate_drv)=1.65 fall=1"
+
+
+def current(at: float, slope: float) -> str:
+    """The primary current, A: from the gate's rise, reaching `at` 1 µs later, rising at slope A/µs."""
+    return f"(time>{T0})*max(0,{at}+{slope * 1e6}*(time-{T0 + 1e-6}))*min(max((time-{T0})/1n,0),1)"
+
+
+def ends(nl, slope: float, s: int, test: bool) -> float:
+    """The simulated current, A, at which the gate drive ends."""
+    start = TRIP_13A[slope][0] - 0.5 if test else TRIP_9A[0] - 0.5
+    m = run(nl, DRV, "14u" if test else "7u", drives={"RUN_SET": SET, "GATE_P": GATE, "RUN_OFF": "0",
+                                                     "TEST_FITTED": "3.3" if test else "0"},
+            isense=current(start, slope), shunt=0.01 * (1 - s * SHUNT), c=corner(nl, "peak", s))
+    assert T0 < m["t_on"] < T0 + 30e-9
+    return start + slope * 1e6 * (m["t_off"] - T0 - 1e-6) + slope * 1e6 * TPD["ucc"][s > 0]
+
+
+@pytest.mark.parametrize("slope", [SLOWEST, FASTEST])
+def test_9a_trip_at_the_worst_case(nl, slope):
+    lo, hi = ends(nl, slope, -1, False), ends(nl, slope, 1, False)
+    assert TRIP_9A[0] <= lo and hi <= TRIP_9A[1], f"{lo:.3f}-{hi:.3f} A"
+
+
+@pytest.mark.parametrize("slope", [SLOWEST, FASTEST])
+def test_13a_trip_with_the_test_jumper(nl, slope):
+    lo, hi = ends(nl, slope, -1, True), ends(nl, slope, 1, True)
+    assert TRIP_13A[slope][0] <= lo and hi <= TRIP_13A[slope][1], f"{lo:.3f}-{hi:.3f} A"
+
+
+def test_9a_trip_acts_no_sooner_than_150_ns_after_the_gate_rises(nl):
+    """20 A already flowing at turn-on, every tolerance at its shortest: the drive lasts 150 ns or more."""
+    m = run(nl, DRV, "3u", drives={"RUN_SET": SET, "GATE_P": GATE, "RUN_OFF": "0", "TEST_FITTED": "0"},
+            isense="20", c=corner(nl, "blank", -1))
+    assert m["t_off"] - m["t_on"] >= BLANK_MIN, f"{(m['t_off'] - m['t_on']) * 1e9:.1f} ns"
+
+
+@pytest.mark.parametrize("test,limits", [(False, ON_TIME), (True, TEST_ON_TIME)])
+def test_on_time_limit(nl, test, limits):
+    """The gate signal held high with no current: the drive ends at 4.3-4.9 µs, or 10 µs ± 8% with the jumper."""
+    widths = []
+    for s in (-1, 1):
+        m = run(nl, DRV, "14u", drives={"RUN_SET": SET, "GATE_P": GATE, "RUN_OFF": "0",
+                                        "TEST_FITTED": "3.3" if test else "0"}, c=corner(nl, "timer", s))
+        widths.append(m["t_off"] - m["t_on"])
+    assert limits[0] <= widths[0] and widths[1] <= limits[1], [f"{w * 1e6:.3f}" for w in widths]
+
+
+def test_gate_drv_is_low_unless_run_and_the_gate_signal(nl):
+    """1-2 µs: the gate signal without RUN. 3 µs: RUN set. 5-6 µs: both, so the drive passes. 7 µs: RUN_OFF.
+    8-9 µs: the gate signal again."""
+    gate = "PWL(0 0 1u 0 1.002u 3.3 2u 3.3 2.002u 0 5u 0 5.002u 3.3 6u 3.3 6.002u 0 8u 0 8.002u 3.3 9u 3.3 9.002u 0)"
+    m = run(nl, "meas tran a max v(gate_drv) from=0 to=4.9u\nmeas tran b max v(gate_drv) from=5.1u to=5.9u\n"
+                "meas tran c max v(gate_drv) from=6.1u to=10u\nmeas tran run_after max v(run) from=7.1u to=10u",
+            "10u", drives={"RUN_SET": "PWL(0 0 3u 0 3.002u 3.3)", "GATE_P": gate,
+                           "RUN_OFF": "PWL(0 0 7u 0 7.002u 3.3)", "TEST_FITTED": "0"})
+    assert m["a"] < LOW and m["b"] > 3.0 and m["c"] < LOW and m["run_after"] < LOW
+
+
+@pytest.mark.parametrize("fitted", [True, False])
+def test_test_pulse_reaches_gate_drv_only_with_the_jumper(nl, fitted):
+    m = run(nl, "meas tran pulse max v(gate_drv) from=1.1u to=2.9u\nmeas tran oe avg v(output_enable_p) from=1u to=3u",
+            "4u", drives={"RUN_SET": SET, "GATE_P": "0", "RUN_OFF": "0", "TEST_FITTED": "3.3" if fitted else "0",
+                          "TEST_PULSE": "PWL(0 0 1u 0 1.002u 3.3 3u 3.3 3.002u 0)"})
+    if fitted:
+        assert m["pulse"] > 3.0 and m["oe"] < LOW
+    else:
+        assert m["pulse"] < LOW and m["oe"] > 3.0
+
+
+def test_output_enable_p_follows_run(nl):
+    m = run(nl, "meas tran before max v(output_enable_p) from=0 to=0.19u\nmeas tran after min v(output_enable_p) "
+                "from=0.3u to=1u", "1u", drives={"RUN_SET": SET, "RUN_OFF": "0", "TEST_FITTED": "0"})
+    assert m["before"] < LOW and m["after"] > 3.0
+
+
+@pytest.mark.parametrize("rise", [1e-6, 10e-3, 1.0])
+@pytest.mark.parametrize("held", [0.0, 3.3])
+def test_run_latch_is_cleared_after_3v3p_rises(nl, rise, held):
+    """3V3P rises from 0 over 1 µs, 10 ms or 1 s; the latch starts set; RUN_OFF low and RUN_SET held at 0 or 3.3 V
+    by the Nucleo on its own supply; the button not pressed. RUN is low from the end of the rise until well after
+    the supervisor lets go (120-280 ms, TPS3809 p. 6)."""
+    end = 10e-6 + rise
+    m = run(nl, f"meas tran run max v(run) from={end + 1e-6} to={end + 0.35}", f"{end + 0.35}",
+            supply=f"PWL(0 0 10u 0 {end} 3.3)", drives={"RUN_SET": str(held), "RUN_OFF": "0", "TEST_FITTED": "0"},
+            params={driver(nl, "RUN", "SN74LVC1G74", "5").ref: "q0=1"}, tmax=f"{max(rise / 200, 1e-6)}")
+    assert m["run"] < LOW
+
+
+def test_run_latch_is_cleared_by_a_sag_to_2v(nl):
+    """Set at 0.2 µs; 3V3P falls to 2 V over 10 µs at 20 µs, stays 100 µs and returns."""
+    m = run(nl, "meas tran set_ min v(run) from=1u to=19u\nmeas tran run max v(run) from=145u to=0.4",
+            "0.4", supply="PWL(0 3.3 20u 3.3 30u 2 130u 2 140u 3.3)",
+            drives={"RUN_SET": SET, "RUN_OFF": "0", "TEST_FITTED": "0"}, tmax="1u")
+    assert m["set_"] > 3.0 and m["run"] < LOW
+
+
+def test_button_clears_run_with_run_set_held_high(nl):
+    """RUN_SET rises at 1 µs and stays high; the button pulls BUTTON_N low from 5 to 15 µs."""
+    extra = "Sb button_n 0 cb 0 swb\nVcb cb 0 PWL(0 0 5u 0 5.01u 1 15u 1 15.01u 0)\n.model swb sw vt=0.5 ron=10 roff=1e9"
+    m = run(nl, "meas tran set_ min v(run) from=2u to=4.9u\nmeas tran run max v(run) from=6u to=30u", "30u",
+            drives={"RUN_SET": "PWL(0 0 1u 0 1.002u 3.3)", "RUN_OFF": "0", "TEST_FITTED": "0"}, extra=extra)
+    assert m["set_"] > 3.0 and m["run"] < LOW
+
+
+def test_only_a_rising_edge_of_run_set_sets_run(nl):
+    """RUN_SET high from the start: RUN stays low. It falls at 5 µs and rises at 10 µs: RUN goes high."""
+    m = run(nl, "meas tran held max v(run) from=0 to=9.9u\nmeas tran edge min v(run) from=10.1u to=12u", "12u",
+            drives={"RUN_SET": "PWL(0 3.3 5u 3.3 5.002u 0 10u 0 10.002u 3.3)", "RUN_OFF": "0", "TEST_FITTED": "0"})
+    assert m["held"] < LOW and m["edge"] > 3.0

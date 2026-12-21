@@ -1,0 +1,459 @@
+# SPDX-FileCopyrightText: 2026 The μPSU contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Draws hardware/channel/trips_input.kicad_sch: the input side's trips and the RUN latch (design section 4.4). Run
+with the project's Python; it needs KiCad 10 or Docker. Everything here is on 3V3P and GNDP; tests in
+tests/test_hw_trips_input.py.
+
+What it does. GATE_SRC = GATE_P, or TEST_PULSE while the test jumper is fitted (U308, Y = A.B + C). GATE_DRV =
+GATE_SRC and RUN and PULSE_OK (U310). PULSE_OK is the stop latch U309's Q-bar: its PRE-bar is PEAK_OK, low at 9 A;
+its clock is TIMEOUT, which rises at the on-time limit; its CLR-bar is BLANK_DONE, low until the blanking ends. So
+the latch is held clear (Q-bar high) from the end of one pulse until 150 ns into the next, and with PRE-bar and
+CLR-bar both low Q-bar stays high (SCES794G p. 10, Table 8-1): the 9 A comparator is ignored for that time. After
+it, 9 A presets the latch and the on-time limit clocks it, and either ends the pulse until GATE_SRC falls.
+
+Parts and pages:
+    REF3425, TI SBAS804G: pins p. 4; 2.5 V +-0.05% at 25 C, 6 ppm/K most, 35 ppm long-term drift and 30 ppm
+        thermal hysteresis (p. 6); stable with 0.1-10 µF (p. 6); 0.1 µF at the input (p. 19); 95 µA most (p. 7);
+        dropout 100 mV most at no load, on with EN above 1.6 V (p. 7). EN to IN. C301 in, C302 out.
+    TLV3201, TI SBOS561C: offset 4 mV most over -40 to 125 C at VCM = VCC/2 (pp. 5, 6); CMRR 56 dB least at 2.7 V,
+        60 dB at 5 V (pp. 5, 6); hysteresis 1.2 mV typical only; delay 55 ns most over temperature, at 20 mV and
+        100 mV overdrive (pp. 5, 6), with no least given; 65 µA most (p. 5); 2.7-5.5 V. Input bias 5 nA most
+        (p. 5): 26 µV in 5.3 kOhm, left out.
+    TMUX1102, TI SCDS410D: on while SEL is low; 9.8 Ohm most at 3.3 V to 125 C (p. 6); off leakage 0.2 nA to
+        85 C (p. 6); tTRAN 22 ns most (p. 7); SEL takes -0.5 to 6 V whatever VDD is (p. 4), 0.05 µA (p. 6).
+    SN74LVC1G74, TI SCES794G: at 3.3 V to 125 C, CLK to Q 2.2-7.9 ns, to Q-bar 2.6-8.2 ns, PRE or CLR to either
+        1.7-7.9 ns (p. 7). SN74LVC1G11 (SCES487J p. 6): 1.3-6.2 ns. SN74LVC1G0832 (SCES606E p. 6): 1.8-5.9 ns.
+        SN74LVC1G04 (SCES214AF p. 7), SN74LVC1G02 (SCES213Y p. 6). Every LVC input takes 6.5 V with VCC at 0 and
+        passes at most 10 µA then (Ioff, in each datasheet's electrical table); 10 µA most supply current each.
+    TPS3809K33, TI SLVS228D: falling threshold 2.87-2.99 V, 40 mV hysteresis (p. 5); RESET low from VDD 1.1 V;
+        td 120-280 ms (p. 6); tPHL 10 µs most for a fall to VIT - 0.2 V (p. 6); 25 µA most (p. 6); power-up
+        reset given for rises no faster than 15 µs/V (p. 6, note 1).
+    UCC27517A (flyback sheet), TI SLUSBQ0C: IN+ high above 2.4 V most, low below 1.0 V least (p. 6); tD1 4-26 ns
+        (p. 7, 4.5 V; 23 ns at 12 V); input pins are not limited by VDD (p. 5), and a floating input holds the
+        output low (p. 1). The LVC output gives at least VCC - 0.1 V = 3.13 V high and 0.1 V low at 100 µA (p. 5),
+        so 3.3 V logic drives it with margin, and with 3V3P off the driver stays off.
+
+Tolerances, 25 to 90 C (65 K): RT0603BRD (0.1%, 25 ppm/K) 0.26%; 0603WAF (1%, 100 ppm/K) 1.65%; 5% C0G (30 ppm/K)
+5.2%; 1% C0G 1.2%; R401 (1%, 50 ppm/K) 1.325%; REF3425 0.05% + 0.039% + 0.0035% + 0.003% = 0.096%.
+
+The 9 A trip (Ruling AM: 7.5-10.3 A at worst, at 1.61 and 5 A/µs)
+    ISENSE is 10 mV/A across R401, between ISENSE and ISENSE_RTN. ISENSE_RTN meets GNDP only through R301 (0 Ohm),
+    to be placed at U302's GND pin; the threshold divider and the filter return to ISENSE_RTN, so the drop in GNDP
+    does not add to the 90 mV.
+    Threshold, VREF_P over R303 (107k) and R304 (5.76k) || R305 (11k), the switch U306 on while no jumper is fitted:
+        5.76k || 11k = 3.780k; 2.5 V x 3.780 / (107 + 3.780) = 85.31 mV, 8.531 A. With the jumper U306 is off:
+        2.5 x 5.76 / 112.76 = 127.70 mV, 12.77 A.
+    Filter: R302 1k (1%) and C303 33 pF (5% C0G) to ISENSE_RTN, tau = 33 ns. A ramp lags its RC filter by tau.
+        R302 also limits the current into the comparator's input clamps when ISENSE swings to -6.4 V at turn-off:
+        6.4 mA, below the 10 mA the clamps take (SBOS561C p. 4).
+    Comparator error, IN- passing IN+: offset 4 mV plus the common-mode term |1.65 - 0.085| V x 10^(-56/20) =
+        2.48 mV, so +-6.48 mV; half the hysteresis, +0.6 mV, makes the output fall later.
+    High corner: VREF 2.50239 V, R303 -0.26%, R304 and R305 +0.26%, Ron 9.8 Ohm: V_PEAK 85.85 mV; + 6.48 + 0.6
+        = 92.93 mV; R401 9.8675 mOhm: 9.418 A static. Delays: filter 35.3 ns (1.0165k x 34.7 pF), TLV3201 55,
+        SN74LVC1G74 8.2, SN74LVC1G11 6.2, UCC27517A 26: 130.7 ns.
+        At 1.61 A/µs: 9.418 + 1.61 x 0.1307 = 9.629 A. At 5 A/µs: 9.418 + 0.654 = 10.072 A (limit 10.3).
+    Low corner: VREF 2.49761 V: V_PEAK 84.80 mV; - 6.48 + 0.6 = 78.92 mV; R401 10.1325 mOhm: 7.789 A. Delays:
+        30.8 + 3 + 1.7 + 1.3 + 4 = 40.8 ns. At 1.61 A/µs: 7.854 A; at 5 A/µs: 7.993 A (limit 7.5).
+    Simulated (the drawn sheet, same corners): 7.860-9.634 A at 1.61 A/µs, 8.009-10.092 A at 5 A/µs.
+    With the test jumper (13 A: 11.96-14.04 A at 1.61 A/µs; 11.96-14.5 A at 5 A/µs):
+        high 128.47 + 6.41 + 0.6 = 135.48 mV, 13.730 A: 13.940 A at 1.61, 14.383 A at 5 A/µs;
+        low 126.95 - 6.41 + 0.6 = 121.14 mV, 11.955 A: 12.021 A at 1.61, 12.159 A at 5 A/µs.
+        Simulated: 12.019-13.953 A and 12.169-14.409 A.
+    Not in these sums (Ruling AM's list): R401's own inductance. 1 nH adds L x di/dt, 1.6 mV at 1.61 A/µs and
+        5 mV at 5 A/µs, which lowers every trip by 0.16 or 0.49 A.
+    Budget in the form of the first pass's budget.py, as a share of the threshold at 5 A/µs: comparator
+        (6.48 + 0.6) / 85.3 = 8.3%; R401 1.325%; reference and divider 0.096% + 0.26% x 2 = 0.62%; static
+        +-10.2%; the delay spread (130.7 - 40.8) ns x 5 A/µs = 0.45 A, 5.3% of 8.53 A.
+
+Ramp, on-time limit and blanking
+    R306 3.01k (0.1%) from VREF_P charges C304 2.2 nF (1% C0G) while GATE_SRC is high; U305 holds it at zero
+    (Ron 9.8 Ohm most: 8 mV) while GATE_SRC is low. With U305's D, 10 pF (SCDS410D p. 6), tau = 6.652 µs.
+    The ramp reaches a share k of VREF_P after tau x ln(1 / (1 - k)).
+    On-time: R307 15k over R308 52.3k || R309 20.5k (U307 on while no jumper): 14.73k / 29.73k = 0.4954,
+        V_TIMER 1.2385 V, 4.550 µs. Jumper: 52.3 / 67.3 = 0.7771, 1.9428 V, 9.986 µs.
+        Error: offset 4 mV + |1.65 - 1.24| x 10^(-56/20) = 4.65 mV, and 0.6 mV of hysteresis; delays U305
+        1-22 ns, TLV3201 3-55 ns, SN74LVC1G74 CLK to Q-bar 2.2-8.2 ns. GATE_DRV's own gate delay is on both edges.
+        Worst: 4.431-4.749 µs (limit 4.3-4.9; the firmware's longest pulse is 4.25 µs); jumper 9.753-10.306 µs
+        (9.2-10.8). Simulated: 4.433-4.749 µs and 9.755-10.307 µs.
+    Blanking: R310 107k over R311 3.16k: 0.02868, V_BLANK 71.7 mV, 193.6 ns, plus delays. Offset 4 + 2.48 mV is
+        +-9% of 71.7 mV. Worst: 158.3-302.4 ns (at least 150 ns). Simulated, with 20 A flowing at turn-on:
+        160.0-304.6 ns. Task 13's trips.inc takes 150 ns plus a 30 ns gate delay; its upper end is not limited.
+    In 150 ns T1's current rises by at most 0.75 A at 5 A/µs (section 4.4: about 0.2 A at 1.61 A/µs).
+
+RUN latch
+    U311 (SN74LVC1G74): D and PRE-bar high, CLK = RUN_SET, so only a rising edge sets it and a controller stuck
+    high cannot hold it set. CLR-bar = U313 (SN74LVC1G11) of BUTTON_N, RESET of U314 (TPS3809K33 on 3V3P) and
+    RUN_OFF through U312 (SN74LVC1G04). Q is RUN; Q-bar with TEST_FITTED gives OUTPUT_ENABLE_P = RUN and no jumper
+    (U315, SN74LVC1G02). Nothing says what state a flip-flop starts in, so the tests start it set.
+    3V3P has no power-good and can dip. U314 holds RESET low from VDD 1.1 V until 120 ms or more after VDD passes
+    2.93 V, and pulls it low within 10 µs of a sag below 2.87 V. A rise faster than 15 µs/V is outside its
+    datasheet's power-up figure; the tests rise in 1 µs too, and the latch is cleared for the 120 ms anyway. Any
+    edge RUN_SET makes while 3V3P rises comes inside that time.
+    Inputs from the controller rest at their safe level when it is absent or in reset (pins.md: at most 100 kOhm):
+    RUN_SET, TEST_PULSE, TEST_FITTED to GNDP (R312-R314); RUN_OFF and BUTTON_N to 3V3P (R315, R316), so the latch
+    is cleared. 100 kOhm against the STM32's 150 nA leakage is 15 mV.
+
+Back-powering (3V3P off, the Nucleo on its own USB with its pins high)
+    The models have no input clamps, so this is by hand. Every pin the Nucleo drives meets a resistor, an LVC
+    input (Ioff 10 µA most with VCC at 0) or a TMUX1102 SEL (0.05 µA). Into 3V3P, taking every Ioff as reaching it:
+        R315, R316 to 3V3P: 2 x 3.3 V / 100k = 66 µA; LVC inputs on RUN_SET (U311), RUN_OFF (U312), TEST_PULSE
+        (U308), TEST_FITTED (U308, U315), BUTTON_N (U313): 6 x 10 µA = 60 µA; SEL of U306, U307 0.1 µA; the link
+        sheet's R505 (33 µA) and U502's three inputs (30 µA). Total 189 µA. R317 (2.2k) holds 3V3P at 0.42 V,
+        below the 1.1 V where U314 starts and the 1.65 V the logic needs.
+    The other way: RUN goes to the Nucleo's CN4-15 from 3V3P logic; an STM32G431 pin takes 4 V with VDD at 0
+    (DS12589 Table 14, p. 69), and the controller's pins see at most 3V3P, the TPS70933's 3.3 V, below 3.6 V.
+    GATE_DRV into the UCC27517A: see above.
+
+Loads
+    3V3P: REF3425 95 µA and its load (dividers 22.6 + 84 + 22.7 µA, ramp 0.83 mA while the gate is off) 1.06 mA;
+    TLV3201 3 x 65 µA; TMUX1102 3 x 1 µA; TPS3809 25 µA; seven LVC parts 7 x 10 µA; R315 or R316 33 µA each while
+    their pin is low; R317 1.5 mA. About 3.0 mA. With the link sheet's 9.5 mA, 12.5 mA of the TPS70933's 50 mA.
+    10V: nothing on this sheet.
+"""
+import pathlib
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "hardware" / "tools"))
+
+import sheet  # noqa: E402
+
+s = sheet.Sheet("Trips, input side: 9 A, on-time, blanking and the RUN latch")
+flags = iter(range(1, 10))
+tps = iter(range(301, 330))
+
+
+def g(at, rot=270):
+    s.power("GNDP", at, rot=rot)
+
+
+def p3(at, rot=90):
+    s.power("3V3P", at, rot=rot)
+
+
+def flag(at):
+    s.part("power:PWR_FLAG", f"#FLG03{next(flags):02d}", "PWR_FLAG", at)
+
+
+def path(*points, dots=()):
+    """A wire through the points, broken and given a junction at each of dots, which must lie on it."""
+    points = list(points)
+    for at in dots:
+        for i, (a, b) in enumerate(zip(points, points[1:])):
+            if at not in (a, b) and min(a[0], b[0]) <= at[0] <= max(a[0], b[0]) \
+                    and min(a[1], b[1]) <= at[1] <= max(a[1], b[1]):
+                points.insert(i + 1, at)
+                break
+        else:
+            assert at in points, f"{at} is not on the wire"
+    s.wire(*points)
+    for at in dots:
+        s.junction(at)
+
+
+def tp(at, rise=5.08):
+    """A test point on a short wire up (or, with rise negative, down) from `at`, a junction or a wire's end."""
+    end = (at[0], round(at[1] - rise, 2))
+    s.wire(at, end)
+    s.part("Connector:TestPoint", f"TP{next(tps)}", "", end, rot=0 if rise > 0 else 180)
+
+
+def up(pin, length=2.54):
+    """The pin's wire up to 3V3P."""
+    end = (pin[0], round(pin[1] - length, 2))
+    s.wire(pin, end)
+    p3(end)
+
+
+def down(pin, length=2.54):
+    """The pin's wire down to GNDP."""
+    end = (pin[0], round(pin[1] + length, 2))
+    s.wire(pin, end)
+    g(end)
+
+
+def left(pin, net, kind="local", length=5.08, shape="input"):
+    """The pin's wire left to a label: local, port or power."""
+    end = (round(pin[0] - length, 2), pin[1])
+    s.wire(pin, end)
+    if kind == "local":
+        s.local(net, end, rot=180)
+    elif kind == "port":
+        s.port(net, end, rot=180, shape=shape)
+    else:
+        s.power(net, end, rot=180)
+    return end
+
+
+def label_down(pin, net, dx=-2.54, length=5.08):
+    """The pin's wire a step to the side, then down to a local label whose text runs downwards."""
+    corner = (round(pin[0] + dx, 2), pin[1])
+    end = (corner[0], round(pin[1] + length, 2))
+    s.wire(pin, corner, end)
+    s.local(net, end, rot=270)
+
+
+def label_up(pin, net, length=5.08):
+    end = (pin[0], round(pin[1] - length, 2))
+    s.wire(pin, end)
+    s.local(net, end, rot=90)
+
+
+def R(ref, value, at, key, rot=0):
+    return s.part("Device:R", ref, value, at, rot=rot, part=key)
+
+
+def C(ref, value, at, key, rot=0):
+    return s.part("Device:C", ref, value, at, rot=rot, part=key)
+
+
+def ends(part):
+    """A horizontal two-pin part's (left, right) pin ends."""
+    a, b = part["1"], part["2"]
+    return (a, b) if a[0] < b[0] else (b, a)
+
+
+s.note("Trips, input side (design 4.4): nothing here needs firmware", (25.4, 22.86), size=2)
+
+# ------------------------------------------------------------------------------------------- the reference
+s.note("Reference: the trips' own 2.5 V (REF3425)", (25.4, 35.56))
+ref = s.part("upsu:REF3425", "U301", "REF3425", (63.5, 55.88), part="ref3425")
+path((38.1, 50.8), ref["IN"], dots=[(45.72, 50.8), (40.64, 50.8)])
+p3((38.1, 50.8), rot=180)
+path(ref["EN"], (45.72, ref["EN"][1]), (45.72, 50.8))
+c = C("C301", "100n", (40.64, 54.61), "c100n_0603")
+down(c["2"])
+path(ref["OUT_F"], (101.6, 50.8), dots=[(78.74, 50.8), (83.82, 50.8), (91.44, 50.8)])
+path(ref["OUT_S"], (78.74, ref["OUT_S"][1]), (78.74, 50.8))
+c = C("C302", "100n", (83.82, 54.61), "c100n_0603")
+down(c["2"])
+s.local("VREF_P", (101.6, 50.8))
+tp((91.44, 50.8))
+path(ref["GND_F"], (63.5, 68.58))
+path(ref["GND_S"], (66.04, 68.58), (63.5, 68.58))
+g((63.5, 68.58))
+
+# ------------------------------------------------------------------------------------------- input pulls
+s.note("Inputs from the primary controller rest where they are safe", (124.46, 35.56))
+for i, (net, ref_, rail) in enumerate((("RUN_SET", "R312", "GNDP"), ("TEST_PULSE", "R313", "GNDP"),
+                                       ("TEST_FITTED", "R314", "GNDP"), ("RUN_OFF", "R315", "3V3P"),
+                                       ("BUTTON_N", "R316", "3V3P"))):
+    y = 43.18 + 7.62 * i
+    s.port(net, (144.78, y), rot=180, shape="input")
+    r = R(ref_, "100k", (162.56, y), "r100k_0603", rot=90)
+    a, b = ends(r)
+    path((144.78, y), a)
+    path(b, (171.45, y))
+    s.power(rail, (171.45, y))
+
+# ------------------------------------------------------------------------------------------- supplies
+s.note("3V3P: one 100 nF beside each part's supply pin (C305 at U302, C306 at U303 and so on to C318 at U315)",
+       (200.66, 35.56))
+caps = [f"C{n}" for n in range(305, 319)]
+xs = [208.28 + 10.16 * i for i in range(len(caps) + 1)]
+path((200.66, 45.72), (363.22, 45.72), dots=[(x, 45.72) for x in xs])
+path((200.66, 60.96), (363.22, 60.96), dots=[(x, 60.96) for x in xs])
+p3((200.66, 45.72), rot=180)
+g((200.66, 60.96), rot=180)
+for x, ref_ in zip(xs, caps):
+    c = C(ref_, "100n", (x, 53.34), "c100n_0603")
+    path((x, 45.72), c["1"])
+    path(c["2"], (x, 60.96))
+r = R("R317", "2.2k", (xs[-1], 53.34), "r2k2_0603")
+path((xs[-1], 45.72), r["1"])
+path(r["2"], (xs[-1], 60.96))
+flag((363.22, 45.72))
+flag((363.22, 60.96))
+s.note("R317: holds 3V3P below 0.5 V when it is off and\nthe controller's pins are high (sums in trips_input.py)",
+       (299.72, 68.58))
+
+# ------------------------------------------------------------------------------------------- the 9 A trip
+s.note("9 A: ISENSE (10 mV/A) against 85 mV; 128 mV with the test jumper", (25.4, 96.52))
+cmp_pk = s.part("upsu:TLV3201", "U302", "TLV3201", (109.22, 119.38), part="tlv3201")
+up(cmp_pk["VCC"])
+down(cmp_pk["GND"])
+# the threshold: VREF_P / R303 / V_PEAK / R304 to ISENSE_RTN, and R305 through U306 while no jumper is fitted
+path((66.04, 116.84), cmp_pk["IN+"], dots=[(71.12, 116.84), (76.2, 116.84), (86.36, 116.84), (93.98, 116.84)])
+s.local("V_PEAK", (71.12, 116.84), rot=90)
+tp((93.98, 116.84))
+r = R("R303", "107k", (76.2, 113.03), "r107k_01_0603")
+path(r["1"], (76.2, 106.68))
+s.local("VREF_P", (76.2, 106.68), rot=90)
+r = R("R304", "5.76k", (86.36, 120.65), "r5k76_01_0603")
+path(r["2"], (86.36, 127.0))
+s.port("ISENSE_RTN", (86.36, 127.0), rot=270)
+r = R("R305", "11k", (66.04, 120.65), "r11k_01_0603")
+sw_pk = s.part("Analog_Switch:TMUX1102DBV", "U306", "TMUX1102", (48.26, 129.54), part="tmux1102")
+path(r["2"], (66.04, 129.54), sw_pk["1"])
+s.local("V_PEAK_SW", (66.04, 129.54))
+left(sw_pk["2"], "ISENSE_RTN", "port", shape="passive")
+SEL = sw_pk["4"]
+path(SEL, (38.1, SEL[1]), (38.1, 137.16), (33.02, 137.16))
+s.port("TEST_FITTED", (33.02, 137.16), rot=180, shape="input")
+up(sw_pk["5"])
+down(sw_pk["3"])
+# ISENSE through its filter, from below
+s.port("ISENSE", (25.4, 152.4), rot=180, shape="input")
+r = R("R302", "1k", (45.72, 152.4), "r1k_0603", rot=90)
+a, b = ends(r)
+path((25.4, 152.4), a)
+path(b, (96.52, 152.4), (96.52, 119.38), cmp_pk["IN-"], dots=[(88.9, 152.4), (96.52, 134.62), (96.52, 144.78)])
+s.local("ISENSE_F", (96.52, 134.62))
+path((96.52, 144.78), (101.6, 144.78))
+s.part("Connector:TestPoint", f"TP{next(tps)}", "", (101.6, 144.78))
+c = C("C303", "33p", (88.9, 156.21), "c33p_np0_0603")
+path(c["2"], (88.9, 162.56))
+s.port("ISENSE_RTN", (88.9, 162.56), rot=270)
+# the one place ISENSE_RTN meets GNDP
+s.port("ISENSE_RTN", (25.4, 175.26), rot=180)
+r = R("R301", "0", (30.48, 179.07), "r0_0603")
+path((25.4, 175.26), r["1"])
+down(r["2"])
+s.note("R301: the only place where ISENSE_RTN meets GNDP.\nPlace it at U302's GND pin.", (38.1, 182.88))
+# the comparator's output
+path(cmp_pk["OUT"], (134.62, cmp_pk["OUT"][1]), dots=[(124.46, cmp_pk["OUT"][1])])
+s.local("PEAK_OK", (134.62, cmp_pk["OUT"][1]))
+tp((124.46, cmp_pk["OUT"][1]))
+
+# ------------------------------------------------------------------------------------------- ramp, on-time, blanking
+s.note("Ramp from each rise of GATE_SRC; the on-time limit and the blanking compare it with VREF_P's dividers",
+       (152.4, 88.9))
+sw_r = s.part("Analog_Switch:TMUX1102DBV", "U305", "TMUX1102", (172.72, 111.76), part="tmux1102")
+left(sw_r["2"], "GNDP", "power", length=7.62)
+SEL = sw_r["4"]
+path(SEL, (162.56, SEL[1]), (162.56, 119.38), (157.48, 119.38))
+s.local("GATE_SRC", (157.48, 119.38), rot=180)
+up(sw_r["5"])
+down(sw_r["3"])
+# the ramp: R306 from VREF_P into C304, held at zero by U305 while GATE_SRC is low
+RAMP_Y, BUS_X = 111.76, 233.68
+cmp_to = s.part("upsu:TLV3201", "U303", "TLV3201", (251.46, 114.3), part="tlv3201")
+cmp_bl = s.part("upsu:TLV3201", "U304", "TLV3201", (251.46, 154.94), part="tlv3201")
+path(sw_r["1"], cmp_to["IN+"], dots=[(190.5, RAMP_Y), (198.12, RAMP_Y), (205.74, RAMP_Y), (215.9, RAMP_Y),
+                                     (BUS_X, RAMP_Y)])
+path((BUS_X, RAMP_Y), (BUS_X, cmp_bl["IN+"][1]), cmp_bl["IN+"])
+r = R("R306", "3.01k", (190.5, 107.95), "r3k01_01_0603")
+path(r["1"], (190.5, 101.6))
+s.local("VREF_P", (190.5, 101.6), rot=90)
+c = C("C304", "2.2n", (198.12, 115.57), "c2n2_np0_0603")
+down(c["2"])
+tp((205.74, RAMP_Y))
+s.local("RAMP", (215.9, RAMP_Y), rot=90)
+for u, net, out in ((cmp_to, "V_TIMER", "TIMEOUT"), (cmp_bl, "V_BLANK", "BLANK_DONE")):
+    up(u["VCC"])
+    down(u["GND"])
+    label_down(u["IN-"], net, dx=-2.54, length=5.08)
+    o = u["OUT"]
+    path(o, (274.32, o[1]), dots=[(266.7, o[1])])
+    s.local(out, (274.32, o[1]))
+    tp((266.7, o[1]))
+# the on-time divider: R307 over R308, with R309 across R308 through U307 while no jumper is fitted
+VT_Y = 139.7
+path((200.66, VT_Y), (223.52, VT_Y), dots=[(208.28, VT_Y), (218.44, VT_Y)])
+s.local("V_TIMER", (223.52, VT_Y), rot=90)
+r = R("R307", "15k", (208.28, 135.89), "r15k_01_0603")
+path(r["1"], (208.28, 129.54))
+s.local("VREF_P", (208.28, 129.54), rot=90)
+r = R("R308", "52.3k", (218.44, 143.51), "r52k3_01_0603")
+down(r["2"])
+r = R("R309", "20.5k", (200.66, 143.51), "r20k5_01_0603")
+sw_t = s.part("Analog_Switch:TMUX1102DBV", "U307", "TMUX1102", (193.04, 157.48), part="tmux1102")
+path(r["2"], (200.66, sw_t["1"][1]))
+s.local("V_TIMER_SW", (200.66, sw_t["1"][1]))
+left(sw_t["2"], "GNDP", "power", length=5.08)
+SEL = sw_t["4"]
+path(SEL, (182.88, SEL[1]), (182.88, 165.1), (177.8, 165.1))
+s.port("TEST_FITTED", (177.8, 165.1), rot=180, shape="input")
+up(sw_t["5"])
+down(sw_t["3"])
+# the blanking divider
+VB_Y = 175.26
+r = R("R310", "107k", (208.28, 171.45), "r107k_01_0603")
+path(r["1"], (208.28, 165.1))
+s.local("VREF_P", (208.28, 165.1), rot=90)
+path(r["2"], (220.98, VB_Y), dots=[(215.9, VB_Y)])
+s.local("V_BLANK", (220.98, VB_Y))
+r = R("R311", "3.16k", (215.9, 179.07), "r3k16_01_0603")
+down(r["2"])
+
+# ------------------------------------------------------------------------------------------- pulse logic
+s.note("Pulse: GATE_DRV = GATE_SRC and RUN and PULSE_OK.\nU309 stops the pulse at 9 A (after the blanking) "
+       "or at the on-time limit,\nand is cleared until the blanking ends.", (292.1, 83.82))
+src = s.part("74xGxx:74LVC1G0832", "U308", "SN74LVC1G0832", (322.58, 111.76), part="sn74lvc1g0832")
+left(src["1"], "TEST_PULSE", "port")
+left(src["3"], "TEST_FITTED", "port")
+left(src["6"], "GATE_P", "port")
+up(src["5"])
+down(src["2"])
+gate = s.part("74xGxx:74LVC1G11", "U310", "SN74LVC1G11", (381.0, 127.0), part="sn74lvc1g11")
+up(gate["5"])
+down(gate["2"])
+path(src["4"], (355.6, src["4"][1]), (355.6, gate["6"][1]), gate["6"], dots=[(349.25, src["4"][1])])
+tp((349.25, src["4"][1]), rise=-5.08)
+s.local("GATE_SRC", (355.6, src["4"][1]))
+left(gate["1"], "RUN", "port", length=7.62, shape="output")
+path(gate["4"], (403.86, gate["4"][1]), dots=[(396.24, gate["4"][1])])
+s.port("GATE_DRV", (403.86, gate["4"][1]), shape="output")
+tp((396.24, gate["4"][1]), rise=-5.08)
+stop = s.part("74xGxx:74AUC1G74", "U309", "SN74LVC1G74", (337.82, 147.32), part="sn74lvc1g74")
+left(stop["D"], "3V3P", "power")
+left(stop["C"], "TIMEOUT")
+label_up(stop["~{PRE}"], "PEAK_OK")
+up(stop["VCC"])
+end = (stop["~{CLR}"][0], round(stop["~{CLR}"][1] + 5.08, 2))
+s.wire(stop["~{CLR}"], end)
+s.local("BLANK_DONE", end, rot=270)
+down(stop["GND"])
+s.no_connect(stop["Q"])
+qn = stop["~{Q}"]
+path(qn, (360.68, qn[1]), (360.68, gate["3"][1]), gate["3"], dots=[(355.6, qn[1])])
+tp((355.6, qn[1]))
+s.local("PULSE_OK", (360.68, qn[1]))
+
+# ------------------------------------------------------------------------------------------- the RUN latch
+s.note("RUN latch: set only by a rising edge of RUN_SET; cleared by BUTTON_N low, RUN_OFF high, or 3V3P\n"
+       "below 2.93 V and for 120-280 ms after (U314). OUTPUT_ENABLE_P is RUN with no test jumper.", (25.4, 203.2))
+inv = s.part("74xGxx:74LVC1G04", "U312", "SN74LVC1G04", (190.5, 215.9), part="sn74lvc1g04")
+left(inv["2"], "RUN_OFF", "port")
+s.no_connect(inv["1"])
+up(inv["5"])
+down(inv["3"])
+sup = s.part("Power_Supervisor:LM809", "U314", "TPS3809K33", (190.5, 248.92), part="tps3809k33")
+up(sup["VCC"])
+down(sup["GND"])
+clr = s.part("74xGxx:74LVC1G11", "U313", "SN74LVC1G11", (226.06, 233.68), part="sn74lvc1g11")
+up(clr["5"])
+down(clr["2"])
+path(inv["4"], (205.74, inv["4"][1]), (205.74, clr["6"][1]), clr["6"])
+rst = sup["~{RESET}"]
+path(rst, (203.2, rst[1]), (203.2, clr["1"][1]), clr["1"])
+b = clr["3"]
+path(b, (208.28, b[1]), (208.28, 256.54))
+s.port("BUTTON_N", (208.28, 256.54), rot=270, shape="input")
+run = s.part("74xGxx:74AUC1G74", "U311", "SN74LVC1G74", (281.94, 220.98), part="sn74lvc1g74")
+left(run["D"], "3V3P", "power")
+left(run["C"], "RUN_SET", "port", length=7.62)
+pre, vcc = run["~{PRE}"], run["VCC"]
+path(pre, (pre[0], 205.74), (vcc[0], 205.74))
+path(vcc, (vcc[0], 203.2), dots=[(vcc[0], 205.74)])
+p3((vcc[0], 203.2))
+down(run["GND"])
+o = clr["4"]
+path(o, (246.38, o[1]), (246.38, 238.76), (run["~{CLR}"][0], 238.76), run["~{CLR}"], dots=[(246.38, 236.22)])
+s.local("CLR_N", (259.08, 238.76))
+path((246.38, 236.22), (243.84, 236.22))
+s.part("Connector:TestPoint", f"TP{next(tps)}", "", (243.84, 236.22))
+q = run["Q"]
+path(q, (312.42, q[1]), dots=[(302.26, q[1])])
+s.port("RUN", (312.42, q[1]), shape="output")
+tp((302.26, q[1]))
+oe = s.part("74xGxx:74LVC1G02", "U315", "SN74LVC1G02", (335.28, 231.14), part="sn74lvc1g02")
+up(oe["5"])
+down(oe["3"])
+qn = run["~{Q}"]
+path(qn, (307.34, qn[1]), (307.34, oe["1"][1]), oe["1"])
+left(oe["2"], "TEST_FITTED", "port", length=7.62)
+path(oe["4"], (358.14, oe["4"][1]))
+s.port("OUTPUT_ENABLE_P", (358.14, oe["4"][1]), shape="output")
+
+s.save(ROOT / "hardware" / "channel" / "trips_input.kicad_sch")

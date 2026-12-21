@@ -272,16 +272,20 @@ Roff rst gnd 1meg
 * 6 CLR-bar, 7 PRE-bar, 8 VCC. Page 7, 3.3 V, -40 to 125 C: CLK to Q 2.2-7.9 ns, to Q-bar 2.6-8.2 ns; PRE or CLR to
 * Q or Q-bar 1.7-7.9 ns. Page 10, Table 8-1: PRE low sets, CLR low clears, both low give Q and Q-bar both high; a
 * rising CLK takes D. q0: the state it starts in, which a test sets to 1 to start it set.
+* Below vmin the inputs do nothing: the state is kept, CLR and PRE do not act and CLK is taken as low, so that a
+* clock already high when VCC reaches vmin counts as a rising edge. Nothing in the datasheet says what the state is
+* after power-up, so a test must allow for either.
 .subckt SN74LVC1G74 clk d qn gnd q clrn pren vcc tpd=4n vmin=1.65 q0=0
 Rclk clk gnd 1e12
 Rd d gnd 1e12
 Rclr clrn gnd 1e12
 Rpre pren gnd 1e12
 Rq vcc gnd 1meg
-Bclk iclk 0 V=0.5+0.5*tanh(100*(V(clk,gnd)-0.5*V(vcc,gnd)))
+Bpg pg 0 V=0.5+0.5*tanh(100*(V(vcc,gnd)-{vmin}))
+Bclk iclk 0 V=V(pg)*(0.5+0.5*tanh(100*(V(clk,gnd)-0.5*V(vcc,gnd))))
 Bd id 0 V=0.5+0.5*tanh(100*(V(d,gnd)-0.5*V(vcc,gnd)))
-Bclr iclr 0 V=0.5+0.5*tanh(100*(V(clrn,gnd)-0.5*V(vcc,gnd)))
-Bpre ipre 0 V=0.5+0.5*tanh(100*(V(pren,gnd)-0.5*V(vcc,gnd)))
+Bclr iclr 0 V=1-V(pg)*(0.5-0.5*tanh(100*(V(clrn,gnd)-0.5*V(vcc,gnd))))
+Bpre ipre 0 V=1-V(pg)*(0.5-0.5*tanh(100*(V(pren,gnd)-0.5*V(vcc,gnd))))
 Ain [iclk id iclr ipre] [dclk dd dclr dpre] lvc74_in
 .model lvc74_in adc_bridge(in_low=0.45 in_high=0.55)
 * PRE sets only while CLR is high; CLR clears; both low force both outputs high
