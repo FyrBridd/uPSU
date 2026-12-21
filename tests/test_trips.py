@@ -1,6 +1,10 @@
 # SPDX-FileCopyrightText: 2026 The μPSU contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Hardware trips: these must work with the firmware stopped or wrong."""
+"""Hardware trips: these must work with the firmware stopped or wrong.
+
+Each test runs twice: on models/trips.inc ("model") and on the drawn trips_input and trips_output sheets
+("drawn", which needs KiCad; tests/test_hw_trips_output.py wraps them with the model's ports and a 70 ns link).
+Where the drawn case's timing differs, the test says why."""
 import pytest
 
 import sim
@@ -9,16 +13,42 @@ QUIET = dict(mid="32", out="3.3", thr="4.13", ipri="0", vsw="-32.05", gate="PULS
              sr="PULSE(0 1 3.6u 10n 10n 2.3u 5u)", reset="0")
 
 
-def trips(measures, stop="400u", **inputs):
-    return sim.run("trips_check", None, {**QUIET, "measures": measures, "stop": stop, **inputs}).meas
+class Model:
+    name = "model"
+    quiet = {}
+    sr_share = .46
+    delay = 0.0
+
+    @staticmethod
+    def run(measures, stop, inputs):
+        return sim.run("trips_check", None, {**inputs, "measures": measures, "stop": stop}).meas
 
 
-def test_normal_operation_passes_both_drives():
-    m = trips("""
+@pytest.fixture(scope="module", params=["model", pytest.param("drawn", marks=pytest.mark.kicad)])
+def circuit(request):
+    if request.param == "model":
+        return Model()
+    import test_hw_trips_output     # imports KiCad's tools, so only here
+    return test_hw_trips_output.drawn_circuit()
+
+
+def trips(circuit, measures, stop="400u", **inputs):
+    return circuit.run(measures, stop, {**QUIET, **circuit.quiet, **inputs})
+
+
+def at(circuit, t: float) -> str:
+    """A time in a source, moved by the drawn case's delay from GATE_CMD to the gate drive, for a current that must
+    meet the gate's edges as it does in the model."""
+    return f"{t + circuit.delay!r}"
+
+
+def test_normal_operation_passes_both_drives(circuit):
+    m = trips(circuit, """
 meas tran gate avg v(gate_out) from=100u to=200u
 meas tran sr avg v(sr_out) from=100u to=200u
 meas tran tripped max v(tripped) from=0 to=400u""", ipri="PULSE(0 6 1u 2.5u 10n 1n 5u)", vsw="PULSE(-32.05 33 1u 10n 10n 2.5u 5u)")
-    assert m["gate"] == pytest.approx(.5, abs=.01) and m["sr"] == pytest.approx(.46, abs=.02)
+    # drawn: the rectifier's command is moved inside the interlock's dead times (test_hw_trips_output.Drawn)
+    assert m["gate"] == pytest.approx(.5, abs=.01) and m["sr"] == pytest.approx(circuit.sr_share, abs=.02)
     assert m["tripped"] < .1
 
 
@@ -31,9 +61,9 @@ FAULTS = {
 
 
 @pytest.mark.parametrize("case", FAULTS)
-def test_trip_latches_in_time(case):
+def test_trip_latches_in_time(circuit, case):
     inputs, crossed = FAULTS[case]
-    m = trips(f"""
+    m = trips(circuit, f"""
 meas tran t_gate when v(gate_out)=0.5 fall=last
 meas tran t_kill_on when v(kill)=0.5 rise=1
 meas tran still_tripped min v(tripped) from=210u to=400u
@@ -44,16 +74,16 @@ print t_kill""", **inputs)
     assert m["t_gate_off"] <= 5e-6 and 0 < m["t_kill"] <= 5e-6 and m["still_tripped"] > .9
 
 
-def test_lost_threshold_signal_trips():
-    m = trips("""
+def test_lost_threshold_signal_trips(circuit):
+    m = trips(circuit, """
 meas tran t_kill_on when v(kill)=0.5 rise=1
 meas tran t_gate when v(gate_out)=0.5 fall=last
 meas tran gate_end max v(gate_out) from=1m to=2m""", thr="PWL(0 4.13 200u 4.13 201u 0)", stop="2m")
     assert 200e-6 < m["t_kill_on"] <= 1.2e-3 and m["gate_end"] < .1  # filter decays from 4.13 to 3.3 V
 
 
-def test_reset_clears_the_latch():
-    m = trips("""
+def test_reset_clears_the_latch(circuit):
+    m = trips(circuit, """
 meas tran during min v(tripped) from=210u to=250u
 meas tran after max v(tripped) from=270u to=400u
 meas tran gate avg v(gate_out) from=300u to=400u""",
@@ -61,15 +91,15 @@ meas tran gate avg v(gate_out) from=300u to=400u""",
     assert m["during"] > .9 and m["after"] < .1 and m["gate"] == pytest.approx(.5, abs=.01)
 
 
-def test_reset_cannot_hide_a_fault_that_is_still_there():
-    m = trips("meas tran tripped min v(tripped) from=270u to=400u",
+def test_reset_cannot_hide_a_fault_that_is_still_there(circuit):
+    m = trips(circuit, "meas tran tripped min v(tripped) from=270u to=400u",
               mid="PWL(0 32 200u 32 201u 36)", reset="PULSE(0 1 260u 10n 10n 5u 1)")
     assert m["tripped"] > .9
 
 
-def test_stuck_reset_does_not_disable_the_trips():
+def test_stuck_reset_does_not_disable_the_trips(circuit):
     """The firmware drives reset, so it must not be able to hold the trips off."""
-    m = trips("""
+    m = trips(circuit, """
 meas tran gate_before avg v(gate_out) from=100u to=200u
 meas tran tripped min v(tripped) from=210u to=400u
 meas tran gate_after max v(gate_out) from=210u to=400u""",
@@ -87,33 +117,40 @@ let width=t_off-t_on
 print width"""
 
 
-def test_peak_current_limit():
+def test_peak_current_limit(circuit):
     """Each cycle, and not latched."""
-    ramp = "PULSE(0 20 1u 4u 10n 1n 5u)"  # 5 A/us
-    m = trips(WIDTH, gate="PULSE(0 1 1u 10n 10n 4u 5u)", ipri=ramp)
+    # drawn: the ramp starts with the gate drive, which the link and the logic delay from the command
+    ramp = f"PULSE(0 20 {at(circuit, 1e-6)} 4u 10n 1n 5u)"  # 5 A/us
+    m = trips(circuit, WIDTH, gate="PULSE(0 1 1u 10n 10n 4u 5u)", ipri=ramp)
+    sim.note("peak_current", m["width"] * 5e6)
     assert 8.5 <= m["width"] * 5e6 <= 9.5 and m["pulses"] > .3 and m["tripped"] < .1
 
 
-def test_turn_on_spike_does_not_end_the_pulse():
+def test_turn_on_spike_does_not_end_the_pulse(circuit):
     """The current resistor's inductance adds up to 8 A for the first 100 ns."""
-    m = trips(WIDTH, gate="PULSE(0 1 1u 10n 10n 2.5u 5u)", ipri="PULSE(0 12 1.03u 5n 5n 100n 5u)")
+    # drawn: the spike follows the gate drive's edge, as above
+    m = trips(circuit, WIDTH, gate="PULSE(0 1 1u 10n 10n 2.5u 5u)",
+              ipri=f"PULSE(0 12 {at(circuit, 1.03e-6)} 5n 5n 100n 5u)")
     assert m["width"] == pytest.approx(2.5e-6, abs=.05e-6)
 
 
-def test_current_already_high_at_turn_on_is_still_stopped():
-    m = trips(WIDTH, gate="PULSE(0 1 1u 10n 10n 2.5u 5u)", ipri="12")
+def test_current_already_high_at_turn_on_is_still_stopped(circuit):
+    m = trips(circuit, WIDTH, gate="PULSE(0 1 1u 10n 10n 2.5u 5u)", ipri="12")
     assert 150e-9 <= m["width"] <= 300e-9
 
 
-def test_turn_off_spikes_do_not_end_the_next_pulse():
+def test_turn_off_spikes_do_not_end_the_next_pulse(circuit):
     """After the gate falls the current resistor rings: +220 A, then -640 A, for 11 ns."""
-    spikes = "PWL(0 0 3.53u 0 3.531u 220 3.536u 220 3.537u -640 3.542u -640 3.543u 0 5u 0 r=0)"  # every 5 us
-    m = trips(WIDTH, gate="PULSE(0 1 1u 10n 10n 2.5u 5u)", ipri=spikes)
+    # drawn: the spikes follow the gate drive's edge, as above
+    t0 = 3.53e-6 + circuit.delay
+    spikes = (f"PWL(0 0 {t0!r} 0 {t0 + 1e-9!r} 220 {t0 + 6e-9!r} 220 {t0 + 7e-9!r} -640 {t0 + 12e-9!r} -640 "
+              f"{t0 + 13e-9!r} 0 5u 0 r=0)")  # every 5 us
+    m = trips(circuit, WIDTH, gate="PULSE(0 1 1u 10n 10n 2.5u 5u)", ipri=spikes)
     assert m["width"] == pytest.approx(2.5e-6, abs=.05e-6) and m["pulses"] > .3 and m["tripped"] < .1
 
 
-def test_stuck_gate_gives_one_short_pulse():
-    m = trips("""
+def test_stuck_gate_gives_one_short_pulse(circuit):
+    m = trips(circuit, """
 meas tran t_on when v(gate_out)=0.5 rise=1
 meas tran t_off when v(gate_out)=0.5 fall=1
 meas tran later max v(gate_out) from=20u to=400u
@@ -122,8 +159,8 @@ print width""", gate="PULSE(0 1 1u 10n 10n 1 2)", sr="0")
     assert m["width"] <= 4.7e-6 and m["later"] < .1
 
 
-def test_stuck_rectifier_gives_one_short_pulse():
-    m = trips("""
+def test_stuck_rectifier_gives_one_short_pulse(circuit):
+    m = trips(circuit, """
 meas tran t_on when v(sr_out)=0.5 rise=1
 meas tran t_off when v(sr_out)=0.5 fall=1
 meas tran later max v(sr_out) from=20u to=400u
@@ -132,9 +169,9 @@ print width""", gate="0", sr="PULSE(0 1 1u 10n 10n 1 2)", vsw="-32.05")
     assert m["width"] <= 5e-6 and m["later"] < .1
 
 
-def test_rectifier_stops_at_zero_current():
+def test_rectifier_stops_at_zero_current(circuit):
     """The winding end rises from -50 mV to 0 V as the current falls to zero, 1 us after turn-on."""
-    m = trips("""
+    m = trips(circuit, """
 meas tran t_on when v(sr_out)=0.5 rise=20
 meas tran t_off when v(sr_out)=0.5 fall=20
 let width=t_off-t_on
@@ -142,8 +179,8 @@ print width""", vsw="PULSE(-32.05 -31.95 4.1u 1u 10n 0.5u 5u)")
     assert .3e-6 <= m["width"] <= 1.2e-6
 
 
-def test_gate_and_rectifier_never_overlap():
-    m = trips("""
+def test_gate_and_rectifier_never_overlap(circuit):
+    m = trips(circuit, """
 let both=v(gate_out)*v(sr_out)
 meas tran overlap max both from=0 to=400u""", gate="PULSE(0 1 1u 10n 10n 3u 5u)", sr="PULSE(0 1 2u 10n 10n 4.9u 5u)",
               vsw="-32.05")

@@ -43,7 +43,7 @@ Every signal whose `safe` is `low` or `high` gets a resistor to that level, on t
 
 These pins are TT_a, not 5 V tolerant (DS12288 Rev 6 and DS12589 Rev 6, Table 12). Their nets stay within 0 to 3.3 V, or are clamped:
 
-- Channel: `VSW` (PA0; it also swings below zero), `MID` (PA1), `RX` (PA3), `BOARD_TEMP` (PA4), `REG_TEMP` (PA5), `THR` (PB0), `OUT` (PB1), `VREF` (PB2), `LOAD_STEP` (PB10), `TRIPPED` (PB11; the LM339's open-collector output is pulled up to 3.3 V, not 5 V), `GATE_CMD` (PB12), `RECT_CMD` (PB13), `IMON` (PB15). The spares PA6, PA7 and PB14 are TT_a too.
+- Channel: `VSW` (PA0; it also swings below zero), `MID` (PA1), `RX` (PA3), `BOARD_TEMP` (PA4), `REG_TEMP` (PA5), `THR` (PB0), `OUT` (PB1), `VREF` (PB2), `LOAD_STEP` (PB10), `TRIPPED` (PB11; driven by the trip latch, an SN74LVC1G74 on the channel's 3V3), `GATE_CMD` (PB12), `RECT_CMD` (PB13), `IMON` (PB15). The spares PA6, PA7 and PB14 are TT_a too.
 - Primary: `TRIP_PWM_P` (PA0), `BUTTON_N` (PA1), `TEST_FITTED` (PA4), `FAN_TEMP` (PA7), `HK_OFF` (PB0), and `SDA` and `SCL`, which reach PA5 and PA6 through SB2 and SB3. A2 and A7 are unused.
 
 ## For the sheets and firmware

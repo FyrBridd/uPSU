@@ -575,7 +575,7 @@ Roff out vneg 1meg
 * RDS(on) 20 Ohm at most at VGS 4.5 V; page 3: Ciss 77 pF, Coss 10 pF, Crss 4.2 pF at most. VGS(th) is
 * given at 56 uA: 8e-4 of VDS / rds at VDS = 1.4 V.
 .subckt BSS131 g s d vth=1.4 rds=20 ileak=0
-Bch d s I=V(d,s)/{rds}*8e-4*exp(min((min(V(g,s),V(g,d))-{vth})/0.1,40))/(1+8e-4*exp(min((min(V(g,s),V(g,d))-{vth})/0.1,40)))
+Bch d s I=V(d,s)/{rds}*8e-4*exp(min((max(V(g,s),V(g,d))-{vth})/0.1,40))/(1+8e-4*exp(min((max(V(g,s),V(g,d))-{vth})/0.1,40)))
 Ilk d s {ileak}
 Dbody s d bss131_body
 Cgd g d 4.2p
@@ -588,7 +588,7 @@ Rgs g s 1e9
 * 150 C; rDS(on) 10 Ohm at most at VGS 2.75 V; Ciss 50 pF, Coss 25 pF, Crss 5 pF at most. VGS(th) is
 * given at 1 mA: 1e-2 of VDS / rds at VDS = 1 V.
 .subckt BSS138 g s d vth=1.0 rds=10 ileak=0
-Bch d s I=V(d,s)/{rds}*1e-2*exp(min((min(V(g,s),V(g,d))-{vth})/0.1,40))/(1+1e-2*exp(min((min(V(g,s),V(g,d))-{vth})/0.1,40)))
+Bch d s I=V(d,s)/{rds}*1e-2*exp(min((max(V(g,s),V(g,d))-{vth})/0.1,40))/(1+1e-2*exp(min((max(V(g,s),V(g,d))-{vth})/0.1,40)))
 Ilk d s {ileak}
 Dbody s d bss138_body
 Cgd g d 5p
