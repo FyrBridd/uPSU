@@ -15,7 +15,8 @@ Parts and pages:
     REF3425, TI SBAS804G: pins p. 4; 2.5 V +-0.05% at 25 C, 6 ppm/K most, 35 ppm long-term drift and 30 ppm
         thermal hysteresis (p. 6); stable with 0.1-10 µF (p. 6); 0.1 µF at the input (p. 19); 95 µA most (p. 7);
         dropout 100 mV most at no load, on with EN above 1.6 V (p. 7). EN to IN. C301 in, to GNDP; C302 out, to
-        ISENSE_RTN. GND_F (its current) to GNDP, GND_S (its ground sense) to ISENSE_RTN: see the 9 A trip.
+        ISENSE_RTN. GND_F (its current) to GNDP, GND_S (its ground sense) to ISENSE_RTN: see the 9 A trip. C321
+        (not fitted, Ruling AQ) is a place for C302 from VREF_P to GNDP instead, if the bench finds ringing.
     TLV3201, TI SBOS561C: offset 4 mV most over -40 to 125 C at VCM = VCC/2 (pp. 5, 6); CMRR 56 dB least at 2.7 V,
         60 dB at 5 V (pp. 5, 6); hysteresis 1.2 mV typical only; delay 55 ns most over temperature, at 20 mV and
         100 mV overdrive (pp. 5, 6), with no least given; 65 µA most (p. 5); 2.7-5.5 V. Input bias 5 nA most
@@ -115,19 +116,26 @@ RUN latch
     The TLV3201 is off below 2.7 V (SBOS561C p. 11) and RESET can take up to 10 µs to follow a fast fall of 3V3P
     below 2.87 V; for that time the trips do not work while RUN may still be set. It needs 3V3P to collapse while
     10V stays up.
-    How fast 3V3P can rise. U103 (TPS70933, input sheet) limits its current to 500 mA at most (SBVS186H p. 5); its
-    start-up time, 200 µs typical and 600 µs at most (p. 5), has no least. The least capacitance on 3V3P: C114,
-    4.7 µF less 10%, the input sheet's 68% for DC bias and 15% for X5R's temperature, 1.15 µF; 19 x 100 nF X7R
-    (input sheet 1, this sheet 15, link 3) less 10%, 5% for DC bias and 15% for temperature, 1.38 µF; 2.53 µF in
-    all. So 3V3P can rise at up to 0.2 V/µs, 5.1 µs/V, when U103 restarts with 10V up (after its thermal shutdown,
-    or a short on 3V3P); from 10V's own start it follows 10V's soft start, about 0.5 ms/V.
-    That is faster than the 15 µs/V for which the TPS3809 gives RESET low from VDD 1.1 V (SLVS228D pp. 5-6, note
-    1), so RESET, and with it the latch's state, is not given for the 8 µs or so in which 3V3P passes from 1.65 V,
-    where LVC logic starts, to 3.19 V. td (120-280 ms) is given for VDD at VIT- + 0.2 V or above with no condition
-    on how it got there (p. 6), and 3V3P (3.234 V at least) is above 3.19 V, so RESET clears the latch for 120 ms
-    from the end of any rise. The SN74LVC1G74 gives no limit on its supply's rise (SCES794G p. 6 limits only input
-    edges). The tests rise in 17 µs (the fastest real rise), 10 ms and 1 s, and in 1 µs as a margin case beyond
-    both datasheets.
+    How fast 3V3P can rise (Ruling AP). The TPS3809 gives RESET low from VDD 1.1 V only for rises of 15 µs/V or
+    slower (SLVS228D pp. 5-6, note 1). U103 (TPS70933, input sheet) limits its current to 500 mA at most (SBVS186H
+    p. 5); its start-up time, 200 µs typical and 600 µs at most (p. 5), has no least, so with 10V up (a restart
+    after its thermal shutdown or a short on 3V3P) the rise is set by 500 mA into 3V3P's capacitance. C319 and
+    C320 (10 µF 50 V X5R 1210, beside U314) are there for that. The least capacitance, each part less 10%, its DC
+    bias and 15% for temperature: C319, C320 2 x 10 µF x 0.9 x 0.428 (Samsung's curve at 29.4 V; more is left at
+    3.3 V) x 0.85 = 6.55 µF; C114 4.7 µF x 0.9 x 0.32 x 0.85 = 1.15 µF; 19 x 100 nF X7R (input sheet 1, this sheet
+    15, link 3) x 0.9 x 0.95 x 0.85 = 1.38 µF; 9.08 µF in all: 18.2 µs/V, a 60 µs rise at the fastest
+    (test_3v3p_rises_no_faster_than_the_supervisor_is_given_for).
+    The TPS70933 is stable with 1.5-47 µF effective and 0-0.2 Ohm ESR (SBVS186H p. 14, section 8.1.1); the most
+    on 3V3P, every part 10% high and nothing lost, is 29.3 µF. Start-up with 10V up: charging 29.3 µF to 3.3 V
+    takes 0.19 ms at 500 mA and 0.48 ms at the least current limit, 200 mA, so the current limit may set the
+    start-up rather than tSTR (600 µs most, given with a 47 Ohm load: p. 5, note 2). The charge, 97 µC, comes
+    from 10V's output capacitors (47 µF + 10 µF): a dip of about 1.7 V before its converter answers. From 10V's
+    own start 3V3P follows 10V's soft start, 29.3 µF x 2.1 V/ms, about 62 mA.
+    td (120-280 ms) is given for VDD at VIT- + 0.2 V or above (p. 6), and 3V3P (3.234 V at least) is above 3.19
+    V, so RESET clears the latch for 120 ms from the end of the rise. The SN74LVC1G74 gives no limit on its
+    supply's rise (SCES794G p. 6 limits only input edges).
+    The tests rise in 49.5 µs (15 µs/V), 10 ms and 1 s, inside the datasheets; and in 17 µs (the least
+    capacitance before C319 and C320) and 1 µs, margin cases beyond the TPS3809's datasheet.
     Inputs from the controller rest at their safe level when it is absent or in reset (pins.md: at most 100 kOhm):
     RUN_SET, TEST_PULSE, TEST_FITTED to GNDP (R312-R314); RUN_OFF and BUTTON_N to 3V3P (R315, R316), so the latch
     is cleared. 100 kOhm against the STM32's 150 nA leakage is 15 mV.
@@ -152,6 +160,7 @@ Loads
     3V3P: REF3425 95 µA and its load (dividers 22.6 + 84 + 22.7 µA, ramp 0.83 mA while the gate is off) 1.06 mA;
     TLV3201 3 x 65 µA; TMUX1102 3 x 1 µA; TPS3809 25 µA; seven LVC parts 7 x 10 µA; R315 or R316 33 µA each while
     their pin is low; R317 1.5 mA. About 3.0 mA. With the link sheet's 9.5 mA, 12.5 mA of the TPS70933's 50 mA.
+    C319 and C320 add only their leakage.
     10V: nothing on this sheet.
 """
 import pathlib
@@ -267,7 +276,7 @@ p3((38.1, 50.8), rot=180)
 path(ref["EN"], (45.72, ref["EN"][1]), (45.72, 50.8))
 c = C("C301", "100n", (40.64, 54.61), "c100n_0603")
 down(c["2"])
-path(ref["OUT_F"], (101.6, 50.8), dots=[(78.74, 50.8), (83.82, 50.8), (91.44, 50.8)])
+path(ref["OUT_F"], (101.6, 50.8), dots=[(78.74, 50.8), (83.82, 50.8), (91.44, 50.8), (96.52, 50.8)])
 path(ref["OUT_S"], (78.74, ref["OUT_S"][1]), (78.74, 50.8))
 c = C("C302", "100n", (83.82, 54.61), "c100n_0603")
 path(c["2"], (83.82, 60.96))
@@ -278,7 +287,10 @@ path(ref["GND_F"], (63.5, 68.58))
 g((63.5, 68.58))
 path(ref["GND_S"], (66.04, 66.04), (73.66, 66.04), (73.66, 71.12))
 s.port("ISENSE_RTN", (73.66, 71.12), rot=270, shape="passive")
-s.note("U301's ground sense is on\nISENSE_RTN: VREF_P is 2.5 V\nabove R401's own return", (91.44, 66.04))
+c = s.part("Device:C", "C321", "100n", (96.52, 54.61), part="c100n_0603", dnp=True)
+down(c["2"])
+s.note("U301's ground sense is on\nISENSE_RTN: VREF_P is 2.5 V\nabove R401's own return.\n"
+       "C321 not fitted: C302's other place", (101.6, 66.04))
 
 # ------------------------------------------------------------------------------------------- input pulls
 s.note("Inputs from the primary controller rest where they are safe", (124.46, 35.56))
@@ -470,6 +482,11 @@ down(inv["3"])
 sup = s.part("Power_Supervisor:LM809", "U314", "TPS3809K33", (190.5, 248.92), part="tps3809k33")
 up(sup["VCC"])
 down(sup["GND"])
+for ref_, x in (("C319", 152.4), ("C320", 162.56)):
+    c = C(ref_, "10u", (x, 248.92), "c10u_1210")
+    up(c["1"])
+    down(c["2"])
+s.note("C319, C320: 3V3P rises at 15 µs/V or slower,\nas U314's power-up reset needs", (139.7, 264.16))
 clr = s.part("74xGxx:74LVC1G11", "U313", "SN74LVC1G11", (226.06, 233.68), part="sn74lvc1g11")
 up(clr["5"])
 down(clr["2"])

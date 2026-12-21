@@ -30,6 +30,7 @@ import sim
 import spice
 from netlist import kind, si
 from test_hw_input import PARTS, ROOT
+from test_hw_input import SHEET as INPUT_SHEET
 from test_hw_link import SHEET as LINK_SHEET
 from test_hw_pins import PINS
 
@@ -239,6 +240,11 @@ def test_reference_is_its_own_and_decoupled(nl):
                                                                    "VREF_P")]
     assert sum(val(p) for p in nl.between("3V3P", "GNDP") if kind(p) == "C") >= DECOUPLING
     assert sum(val(p) for p in nl.between("VREF_P", "ISENSE_RTN") if kind(p) == "C") >= DECOUPLING
+    # Ruling AQ: a spare position from the output to GNDP, not fitted, like C302, so the bench can move its return
+    c302 = capacitor(nl, "VREF_P", "ISENSE_RTN")
+    spare = [p for p in nl.parts.values() if p.dnp and kind(p) == "C"
+             and sorted(p.pins.values()) == sorted([nl.name("VREF_P"), nl.name("GNDP")])]
+    assert len(spare) == 1 and (spare[0].mpn, spare[0].value) == (c302.mpn, c302.value), [p.ref for p in spare]
 
 
 def test_every_ic_is_on_3v3p_and_decoupled(nl):
@@ -340,6 +346,32 @@ def test_controller_pins_cannot_power_3v3p(nl):
     bleed = [p for p in nl.between("3V3P", "GNDP") if kind(p) == "R"]
     assert len(bleed) == 1
     assert current * val(bleed[0]) * (1 + RF) <= 1.1 * 0.5, f"{current * 1e6:.1f} µA"
+
+
+I_LIMIT = 0.5           # A: the TPS70933's current limit at most (SBVS186H p. 5)
+RISE_SLOWEST = 15e-6    # s/V: the TPS3809's power-up reset is given for rises this slow or slower (SLVS228D p. 6)
+C_STABLE = 47e-6        # F: the TPS70933 is stable with 1.5-47 µF effective (SBVS186H p. 14)
+# Each capacitor on 3V3P at its least: less its tolerance, its DC bias at 3.3 V and its temperature
+C_LEAST = {
+    "CC0603KRX7R9BB104": 0.9 * 0.95 * 0.85,     # 100 nF 50 V X7R: 5% for DC bias at 3.3 V (assumed), 15% X7R
+    "CL21A475KAQNNNE": 0.9 * 0.32 * 0.85,       # 4.7 µF 25 V X5R: the input sheet's 68% for DC bias (assumed)
+    "CL32A106KBJNNNE": 0.9 * 0.4281 * 0.85,     # 10 µF 50 V X5R: Samsung leaves 42.81% at 29.4 V, so more at 3.3 V
+}
+
+
+def test_3v3p_rises_no_faster_than_the_supervisor_is_given_for(nl):
+    """Ruling AP: the TPS70933's largest current limit into the least capacitance on 3V3P (the input, trips_input
+    and link sheets) gives a rise of 15 µs/V or slower, inside the TPS3809's power-up reset. The most capacitance,
+    each part 10% high and nothing lost, stays within what the TPS70933 is stable with."""
+    least = most = 0.0
+    for sheet in (nl, netlist.read(LINK_SHEET), netlist.read(INPUT_SHEET)):
+        for p in sheet.parts.values():
+            if kind(p) == "C" and not p.dnp and sheet.name("3V3P") in p.pins.values():
+                assert sorted(p.pins.values()) == sorted([sheet.name("3V3P"), sheet.name("GNDP")]), p.ref
+                least += val(p) * C_LEAST[p.mpn]
+                most += val(p) * 1.1
+    assert least / I_LIMIT >= RISE_SLOWEST, f"{least * 1e6:.2f} µF: {least / I_LIMIT * 1e6:.1f} µs/V"
+    assert most <= C_STABLE, f"{most * 1e6:.1f} µF"
 
 
 # ----------------------------------------------------------------------------------------------- simulations
@@ -519,14 +551,16 @@ def test_output_enable_p_follows_run(nl):
     assert m["before"] < LOW and m["after"] > 3.0
 
 
-@pytest.mark.parametrize("rise", [1e-6, 17e-6, 10e-3, 1.0])
+@pytest.mark.parametrize("rise", [1e-6, 17e-6, 3.3 * RISE_SLOWEST, 10e-3, 1.0])
 @pytest.mark.parametrize("held", [0.0, 3.3])
 def test_run_latch_is_cleared_after_3v3p_rises(nl, rise, held):
-    """3V3P rises from 0 over 17 µs (500 mA, the TPS70933's largest current limit, into the least 2.53 µF on 3V3P:
-    trips_input.py), 10 ms or 1 s, and over 1 µs as a margin case beyond the TPS3809's and SN74LVC1G74's
-    datasheets; the latch starts set; RUN_OFF low and RUN_SET held at 0 or 3.3 V by the Nucleo on its own supply;
-    the button not pressed. RUN is low from the end of the rise until well after the supervisor lets go (120-280
-    ms, TPS3809 p. 6)."""
+    """3V3P rises from 0 to 3.3 V; the latch starts set; RUN_OFF low and RUN_SET held at 0 or 3.3 V by the Nucleo
+    on its own supply; the button not pressed. RUN is low from the end of the rise until well after the supervisor
+    lets go (120-280 ms, TPS3809 p. 6).
+    Inside the datasheets (the TPS3809's 15 µs/V or slower, SLVS228D p. 6 note 1): 49.5 µs, the fastest that
+    test_3v3p_rises_no_faster_than_the_supervisor_is_given_for allows (the netlists give 60 µs at the least), 10 ms
+    and 1 s. Margin cases beyond the TPS3809's datasheet, where its reset is not given: 17 µs (the least
+    capacitance before C319 and C320) and 1 µs."""
     end = 10e-6 + rise
     m = run(nl, f"meas tran run max v(run) from={end + 1e-6} to={end + 0.35}", f"{end + 0.35}",
             supply=f"PWL(0 0 10u 0 {end} 3.3)", drives={"RUN_SET": str(held), "RUN_OFF": "0", "TEST_FITTED": "0"},

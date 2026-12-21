@@ -2765,17 +2765,6 @@
 		)
 		(uuid "088a5a07-62ef-51d0-b6eb-3fd87e292527")
 	)
-	(text "U301's ground sense is on\nISENSE_RTN: VREF_P is 2.5 V\nabove R401's own return"
-		(exclude_from_sim no)
-		(at 91.44 66.04 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "0bae7490-d0a2-52ea-a900-49adeb6c9940")
-	)
 	(text "3V3P: one 100 nF beside each part's supply pin (C305 at U302, C306 at U303 and so on to C318 at U315)"
 		(exclude_from_sim no)
 		(at 200.66 35.56 0)
@@ -2808,6 +2797,17 @@
 			(justify left)
 		)
 		(uuid "38025b4f-ac49-5f63-8d53-6ba75d42ef84")
+	)
+	(text "C319, C320: 3V3P rises at 15 µs/V or slower,\nas U314's power-up reset needs"
+		(exclude_from_sim no)
+		(at 139.7 264.16 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "8cc19ccf-bb5f-589c-823e-782c9687aad6")
 	)
 	(text "Trips, input side (design 4.4): nothing here needs firmware"
 		(exclude_from_sim no)
@@ -2863,6 +2863,17 @@
 			(justify left)
 		)
 		(uuid "f1a5f050-00d4-5807-8a89-d3cb9fd1b54b")
+	)
+	(text "U301's ground sense is on\nISENSE_RTN: VREF_P is 2.5 V\nabove R401's own return.\nC321 not fitted: C302's other place"
+		(exclude_from_sim no)
+		(at 101.6 66.04 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "f275f7b4-82bb-5cac-bb6a-96a8c5ebe171")
 	)
 	(text "Inputs from the primary controller rest where they are safe"
 		(exclude_from_sim no)
@@ -3042,6 +3053,12 @@
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "6582c683-e620-5a2b-95cc-503c796a0e48")
+	)
+	(junction
+		(at 96.52 50.8)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "692ccdd3-5e6e-5f76-bcfc-2b48d8448cb7")
 	)
 	(junction
 		(at 215.9 111.76)
@@ -3439,6 +3456,16 @@
 	)
 	(wire
 		(pts
+			(xy 162.56 252.73) (xy 162.56 255.27)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "140f9d9a-75e8-5d2d-bd59-3a570cf00e5d")
+	)
+	(wire
+		(pts
 			(xy 66.04 66.04) (xy 73.66 66.04)
 		)
 		(stroke
@@ -3549,6 +3576,16 @@
 	)
 	(wire
 		(pts
+			(xy 96.52 50.8) (xy 101.6 50.8)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "205c83e4-33be-579c-9cab-8a127ade6269")
+	)
+	(wire
+		(pts
 			(xy 38.1 132.08) (xy 38.1 137.16)
 		)
 		(stroke
@@ -3636,6 +3673,16 @@
 			(type default)
 		)
 		(uuid "2cfa9fee-c35e-579a-842a-5e5d2929c41d")
+	)
+	(wire
+		(pts
+			(xy 96.52 58.42) (xy 96.52 60.96)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "2fa58fd5-135b-5197-93b7-2d2c3f7bcf94")
 	)
 	(wire
 		(pts
@@ -4049,6 +4096,16 @@
 	)
 	(wire
 		(pts
+			(xy 91.44 50.8) (xy 96.52 50.8)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "5e1ffb65-42f9-5ae3-a727-dc99a195664c")
+	)
+	(wire
+		(pts
 			(xy 71.12 116.84) (xy 76.2 116.84)
 		)
 		(stroke
@@ -4199,6 +4256,16 @@
 	)
 	(wire
 		(pts
+			(xy 162.56 245.11) (xy 162.56 242.57)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "73c73972-5820-536a-92c8-97e17029d764")
+	)
+	(wire
+		(pts
 			(xy 349.25 111.76) (xy 355.6 111.76)
 		)
 		(stroke
@@ -4269,16 +4336,6 @@
 	)
 	(wire
 		(pts
-			(xy 91.44 50.8) (xy 101.6 50.8)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "7a247755-82c5-5ee8-b00c-6f68b917bfca")
-	)
-	(wire
-		(pts
 			(xy 299.72 45.72) (xy 299.72 49.53)
 		)
 		(stroke
@@ -4286,6 +4343,16 @@
 			(type default)
 		)
 		(uuid "7ac7fd15-e5a8-5371-bd71-a7cf11a6bc09")
+	)
+	(wire
+		(pts
+			(xy 152.4 245.11) (xy 152.4 242.57)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "7ce6adea-7eb0-5fad-85c6-93a9a7bafcb6")
 	)
 	(wire
 		(pts
@@ -4906,6 +4973,16 @@
 			(type default)
 		)
 		(uuid "bf62827c-ed5f-5062-919c-acc90e4e9956")
+	)
+	(wire
+		(pts
+			(xy 152.4 252.73) (xy 152.4 255.27)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "bf86de48-8409-5c83-9494-402d6efa4466")
 	)
 	(wire
 		(pts
@@ -5905,6 +5982,50 @@
 			)
 		)
 	)
+	(global_label "GNDP"
+		(shape passive)
+		(at 152.4 255.27 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "20d547f6-d31b-5286-937d-7118a83ab160")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 152.4 255.27 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "GNDP"
+		(shape passive)
+		(at 96.52 60.96 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "2170d821-8f1b-5f85-86f0-3a2401fe0179")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 96.52 60.96 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
 	(global_label "3V3P"
 		(shape passive)
 		(at 226.06 220.98 90)
@@ -5961,6 +6082,28 @@
 		(uuid "330a5bc4-6e69-5d92-a4d6-6741923b655c")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 180.34 157.48 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "3V3P"
+		(shape passive)
+		(at 152.4 242.57 90)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "3d900be2-fb84-5c03-8b3c-f2b828fa2f75")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 152.4 242.57 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6545,6 +6688,28 @@
 	)
 	(global_label "GNDP"
 		(shape passive)
+		(at 162.56 255.27 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "b5b6f7b1-bf50-58ff-89f5-2b8bc138f7be")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 162.56 255.27 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "GNDP"
+		(shape passive)
 		(at 185.42 228.6 270)
 		(effects
 			(font
@@ -6797,6 +6962,28 @@
 		(uuid "f68c71c3-de6d-52b7-aa32-59b5e30c9b51")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 335.28 218.44 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "3V3P"
+		(shape passive)
+		(at 162.56 242.57 90)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "f728a6c3-fd37-5979-b676-575f2b8e0ff2")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 162.56 242.57 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7527,6 +7714,109 @@
 			(project ""
 				(path "/907f071b-9d34-50b7-8a9d-64ffe1f8c828"
 					(reference "R307")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 96.52 54.61 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp yes)
+		(uuid "142ba2dc-b622-5344-a97b-405ed40bb7af")
+		(property "Reference" "C321"
+			(at 99.822 53.34 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "100n"
+			(at 99.822 55.88 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 96.52 54.61 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 96.52 54.61 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Unpolarized capacitor"
+			(at 96.52 54.61 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "CC0603KRX7R9BB104"
+			(at 96.52 54.61 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C14663"
+			(at 96.52 54.61 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "2039d132-0ad8-53e7-949a-045812626c2a")
+		)
+		(pin "2"
+			(uuid "d18bf707-fcb9-51f4-a881-8c3a22efb9e3")
+		)
+		(instances
+			(project ""
+				(path "/907f071b-9d34-50b7-8a9d-64ffe1f8c828"
+					(reference "C321")
 					(unit 1)
 				)
 			)
@@ -10511,6 +10801,109 @@
 	)
 	(symbol
 		(lib_id "Device:C")
+		(at 152.4 248.92 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "5f5dbd35-3ccb-5355-9127-dcdd972787a9")
+		(property "Reference" "C319"
+			(at 155.702 247.65 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "10u"
+			(at 155.702 250.19 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric"
+			(at 152.4 248.92 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 152.4 248.92 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Unpolarized capacitor"
+			(at 152.4 248.92 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "CL32A106KBJNNNE"
+			(at 152.4 248.92 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C380537"
+			(at 152.4 248.92 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "23dd711b-71a7-57cd-b0e6-8ceab08fd8ba")
+		)
+		(pin "2"
+			(uuid "6ddbc3b2-aea5-5c82-8dea-83bd64be0ece")
+		)
+		(instances
+			(project ""
+				(path "/907f071b-9d34-50b7-8a9d-64ffe1f8c828"
+					(reference "C319")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
 		(at 238.76 53.34 0)
 		(unit 1)
 		(body_style 1)
@@ -12576,6 +12969,109 @@
 			(project ""
 				(path "/907f071b-9d34-50b7-8a9d-64ffe1f8c828"
 					(reference "R306")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 162.56 248.92 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "ddca8308-0697-56d6-a896-82c86eedf235")
+		(property "Reference" "C320"
+			(at 165.862 247.65 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "10u"
+			(at 165.862 250.19 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric"
+			(at 162.56 248.92 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 162.56 248.92 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Unpolarized capacitor"
+			(at 162.56 248.92 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "CL32A106KBJNNNE"
+			(at 162.56 248.92 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C380537"
+			(at 162.56 248.92 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "664e7edc-077b-5441-aac9-88904e580bef")
+		)
+		(pin "2"
+			(uuid "2fe8b4bf-22fd-5247-ae45-1da53ad9875f")
+		)
+		(instances
+			(project ""
+				(path "/907f071b-9d34-50b7-8a9d-64ffe1f8c828"
+					(reference "C320")
 					(unit 1)
 				)
 			)
