@@ -10,7 +10,7 @@ Where a test has several cases, the table shows the worst one. `simulation/repor
 
 <!-- table begins -->
 
-256 tests passed, 0 failed, 0 skipped, 1 known open.
+270 tests passed, 0 failed, 0 skipped, 3 known open.
 
 | Test | Measured | Limit | Result | Margin | |
 |---|---|---|---|---|---|
@@ -37,11 +37,11 @@ Where a test has several cases, the table shows the worst one. `simulation/repor
 | 30 V to 0.5 V, no load | Highest input, from 20 V | ≤ 20.5 V | 19.95 V | 0.549 V | Pass |
 | Source overload at 5 V | Lowest input | ≥ 4.5 V | 4.93 V | 0.426 V | Pass |
 | Source overload at 5 V | Input current | ≤ 1.5 A | 0.469 A | 1.03 A | Pass |
-| Efficiency, 30 V at 1.5 A | From 20 V, flyback VIN to MID | ≥ 90 % | 90.09 % | 0.0869 % | Pass |
-| Efficiency, 30 V at 1.5 A | From 28 V, flyback VIN to MID | ≥ 91.5 % | 91.7 % | 0.198 % | Pass |
-| Input sheet loss, 30 V at 1.5 A | From 20 V: L101, R102, fuse and reverse protection | ≤ 0.35 W | 0.313 W | 0.0372 W | Pass |
-| Input sheet loss, 30 V at 1.5 A | From 28 V: L101, R102, fuse and reverse protection | ≤ 0.35 W | 0.171 W | 0.179 W | Pass |
-| Primary clamp | Heat at full power, worst of 9 V, 20 V and 29.4 V in | ≤ 1.8 W | 1.65 W | 0.155 W | Pass |
+| Efficiency, 30 V at 1.5 A | From 20 V, flyback VIN to MID | ≥ 90 % | 89.73 % | -0.265 % | **Open** |
+| Efficiency, 30 V at 1.5 A | From 28 V, flyback VIN to MID | ≥ 91.5 % | 91.38 % | -0.119 % | **Open** |
+| Input sheet loss, 30 V at 1.5 A | From 20 V: L101, R102, fuse and reverse protection | ≤ 0.35 W | 0.311 W | 0.039 W | Pass |
+| Input sheet loss, 30 V at 1.5 A | From 28 V: L101, R102, fuse and reverse protection | ≤ 0.35 W | 0.17 W | 0.18 W | Pass |
+| Primary clamp | Heat at full power, worst of 9 V, 20 V and 29.4 V in | ≤ 1.8 W | 1.63 W | 0.165 W | Pass |
 | Isolated rails lost | Highest output, MID at 32 V and nothing connected | ≤ 1 V | 0.317 V | 0.683 V | Pass |
 | Wrong voltage | Highest output, 3.3 V set and 4.13 V trip | ≤ 4.63 V | 4.15 V | 0.485 V | Pass |
 | Wrong voltage | Output afterwards | ≤ 0.5 V | -0.0264 V | 0.526 V | Pass |
@@ -60,6 +60,10 @@ Where a test has several cases, the table shows the worst one. `simulation/repor
 | LT3081 model | Short-circuit current at 30 V, ratio to the datasheet | 0.9 to 1.1 | 0.993 | 0.0927 | Pass |
 
 **Open**, Full voltage, 5 V, 3 A source: output at 0.29 A: with R102 in the model, the firmware's input hold acts on the load step's 7.4% fall of VIN and MID sags to 31.6 V, so the output setting, kept 1.7 V below MID, falls with it for about 20 ms; handed to the firmware plan.
+
+**Open**, Efficiency, 30 V at 1.5 A, From 20 V, flyback VIN to MID: the interlock on the channel board makes the dead times, 272 ns after the gate and 211 ns before it at nominal (455 and 306 ns at worst), and Q402's body diode carries for them; at the worst pair the stage reads 89.48%; no timer can reach the limit, so the choice is the owner's (Ruling AS).
+
+**Open**, Efficiency, 30 V at 1.5 A, From 28 V, flyback VIN to MID: the interlock on the channel board makes the dead times, 272 ns after the gate and 211 ns before it at nominal (455 and 306 ns at worst), and Q402's body diode carries for them; at the worst pair the stage reads 91.15%; no timer can reach the limit, so the choice is the owner's (Ruling AS).
 
 <!-- table ends -->
 
