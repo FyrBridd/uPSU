@@ -20,25 +20,33 @@ INF from side 2 to OUTE and OUTF on side 1. Side 1 is the input side, 3V3P and G
 Back-powering. A strongly driven input can power an unpowered VCCI through the input's clamp (p. 29, note 2). The
 primary controller (the Nucleo) may run from its own USB while the board is unpowered, so its three pins (RX_P,
 TRIP_PWM_P, BOOT0_P) reach the isolator only through U502, an SN74LVC3G17 on 3V3P (TI SCES470F): its inputs take
-up to 6.5 V with VCC at 0 (p. 4) and pass at most 10 µA (Ioff, p. 5), and its outputs are then low. OUTPUT_ENABLE_P
-comes from the trip logic on 3V3P itself. On side 2, GATE_OUT and TX come from parts on 3V3, VCC2's own rail.
-The other way, TX_P (OUTF) drives the Nucleo's PA10 and GATE_P the trip logic on the same 3V3P: an STM32G431 pin
-takes up to 4 V with its VDD at 0 (TT pins, DS12589 Table 14, p. 69) and no current is injected below that (Table 15,
-p. 70), so 3.3 V into an unpowered Nucleo needs no resistor. The current that does reach 3V3P while it is off (pull-
-ups and Ioff) is added up, with trips_input's, in hardware/channel/draw/trips_input.py.
+up to 6.5 V with VCC at 0 (p. 4) and pass at most 10 µA (Ioff, p. 5); its outputs are then high-impedance, and
+the isolator's inputs default low (p. 29). OUTPUT_ENABLE_P comes from the trip logic on 3V3P itself. On side 2,
+GATE_OUT and TX come from parts on 3V3, VCC2's own rail.
+The other way, TX_P goes to the Nucleo's PA10, on which its loader holds a pull-up (pins.csv; 25-55 kOhm, DS12288
+p. 128). Straight from OUTF, that pull-up would hold OUTF above VCC1 + 0.5 V while 3V3P is off (absolute maximum,
+p. 6) and feed 3V3P through its clamp. So OUTF reaches TX_P through U503, an SN74LVC1G11 on 3V3P with its three
+inputs joined (Y = A, SCES487J p. 3): its output takes up to 6.5 V with VCC at 0 and passes at most 10 µA (Ioff,
+pp. 4-5). With 3V3P up and the Nucleo off, U503 drives PA10 at 3.3 V: an STM32G431 pin takes up to 4 V with its
+VDD at 0 (TT pins, DS12589 Table 14, p. 69) and no current is injected below that (Table 15, p. 70), so it needs
+no resistor; the same holds for GATE_P, which only meets the trip logic on 3V3P. The current that does reach 3V3P
+while it is off (pull-ups and Ioff) is added up from both sheets' netlists by
+tests/test_hw_trips_input.py::test_controller_pins_cannot_power_3v3p (sums in hardware/channel/draw/trips_input.py).
+    U503: VCC 1.65-5.5 V, 100 nF (C505); at most 10 µA (p. 5). Delay 1.3-6.2 ns at 3.3 V to 125 C (p. 6).
     U502: VCC 1.65-5.5 V, 100 nF (C503); at most 10 µA (p. 5). Schmitt inputs, rising 1.5-1.87 V and falling
     0.84-1.14 V at 3 V (p. 5), against the Nucleo's 2.4 V high and 0.4 V low. Delay 1.2-5.4 ns at 3.3 V (p. 6).
     Its inputs are held when the Nucleo is absent or in reset: TRIP_PWM_P and BOOT0_P to GNDP (R506, R507, 100 kOhm,
     their safe level low, pins.md: at most 100 kOhm on the side that receives it), RX_P to 3V3P (R505, the UART's idle
     level; any, pins.csv). 100 kOhm against the Nucleo's 150 nA of leakage (DS12288 p. 128) is 15 mV.
-    So a signal takes at most 5.4 + 17 = 22.4 ns to cross; Task 13 allows 70 ns for the link.
+    So a signal takes at most 5.4 + 17 = 22.4 ns to cross, TX 17 + 6.2 = 23.2 ns; Task 13 allows 70 ns for the
+    link.
 
 Barrier capacitor: C504, 1 nF 2 kV X7R 1206 (FH 1206B102K202NT), from GNDP to COM, drawn but not fitted (section 4.2;
 fitted only if the board's EMC asks for it). Its pads are 1.8 mm apart (C_1206_3216Metric), above the 1.5 mm surface
 spacing the board needs; 2 kV against the 500 V test.
 
-Loads: 3V3P 9.4 mA (U501) + 10 µA (U502) + 33 µA (R505, while RX_P is low) = 9.5 mA at most. 3V3 7.5 mA (U501) and
-up to 0.1 mA in R502-R504. Nothing from 10V.
+Loads: 3V3P 9.4 mA (U501) + 2 x 10 µA (U502, U503) + 33 µA (R505, while RX_P is low) = 9.5 mA at most. 3V3
+7.5 mA (U501) and up to 0.1 mA in R502-R504. Nothing from 10V.
 """
 import pathlib
 import sys
@@ -115,8 +123,20 @@ path(iso["OUTE"], (PORT_L, iso["OUTE"][1]), dots=[(101.6, iso["OUTE"][1])])
 s.port("GATE_P", (PORT_L, iso["OUTE"][1]), rot=180, shape="output")
 r = s.part("Device:R", "R501", "100k", (101.6, iso["OUTE"][1] + 3.81), part="r100k_0603")
 gnd(r["2"])
-path(iso["OUTF"], (187.96, iso["OUTF"][1]), (187.96, 132.08), (PORT_L, 132.08))
-s.port("TX_P", (PORT_L, 132.08), rot=180, shape="output")
+# TX_P through U503 (SN74LVC1G11, its three inputs joined: Y = A), whose output has Ioff, so that the Nucleo's
+# pull-up on TX_P cannot reach OUTF while 3V3P is off
+tx = s.part("74xGxx:74LVC1G11", "U503", "SN74LVC1G11", (167.64, 137.16), mirror="y", part="sn74lvc1g11")
+path(iso["OUTF"], (187.96, iso["OUTF"][1]), (187.96, tx["1"][1]), tx["1"], dots=[(185.42, tx["1"][1])])
+path(tx["6"], (185.42, tx["6"][1]), (185.42, tx["1"][1]))
+path((185.42, tx["1"][1]), (185.42, tx["3"][1]), tx["3"])
+path(tx["4"], (PORT_L, tx["4"][1]))
+s.port("TX_P", (PORT_L, tx["4"][1]), rot=180, shape="output")
+path(tx["VCC"], (tx["VCC"][0], 124.46))
+path((165.1, 124.46), (170.18, 124.46), dots=[(tx["VCC"][0], 124.46)])
+s.power("3V3P", (170.18, 124.46), rot=0)
+c = s.part("Device:C", "C505", "100n", (161.29, 124.46), rot=90, part="c100n_0603")
+gnd(c["1"] if c["1"][0] < c["2"][0] else c["2"], rot=180)
+gnd(tx["GND"], rot=270)
 
 # supplies of side 1: VCC1 up to 3V3P with C501; GND1 down to GNDP
 v1, g1 = iso["1"], iso["8"]
@@ -144,7 +164,7 @@ flag((g2[0], 142.24))
 cb = s.part("Device:C", "C504", "1n", (203.2, 147.32), rot=90, part="c1n_2kv_1206", dnp=True)
 path((g1[0], 147.32), cb["1"])
 path(cb["2"], (g2[0], 147.32))
-s.note("C504: not fitted; across the barrier", (160.02, 154.94))
+s.note("C504: not fitted; across the barrier", (175.26, 157.48))
 
 # side 2 outputs, each down its own column to a row with its pull-down; the topmost pin takes the rightmost column
 outs = [("RX", "OUTA", None, None), ("TRIP_PWM", "OUTB", 233.68, 129.54), ("OUTPUT_ENABLE", "OUTC", 228.6, 142.24),
@@ -179,6 +199,7 @@ gnd((BUF_X, 177.8), rot=270)
 path((BUF_X, 175.26), (BUF_X + 5.08, 175.26))
 flag((BUF_X + 5.08, 175.26))
 s.note("U502: the Nucleo's pins reach the isolator only through it,\n"
-       "so that they cannot power 3V3P through the isolator's inputs.", (96.52, 190.5))
+       "so that they cannot power 3V3P through the isolator's inputs.\n"
+       "U503: likewise TX_P, which the Nucleo's loader pulls up.", (96.52, 190.5))
 
 s.save(ROOT / "hardware" / "channel" / "link.kicad_sch")

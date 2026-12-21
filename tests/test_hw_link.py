@@ -44,12 +44,15 @@ def iso(nl):
 
 
 def buffered(nl, net: str) -> str:
-    """The net an input reaches through a buffer of the SN74LVC3G17, or the net itself."""
+    """The net a signal reaches through a buffer: a unit of the SN74LVC3G17, or an SN74LVC1G11 with its three inputs
+    joined (Y = A.B.C, SCES487J p. 3: 1 A, 3 B, 4 Y, 6 C); or the net itself."""
     for p in nl.parts.values():
         if p.mpn.startswith("SN74LVC3G17"):
             for a, y in (("1", "7"), ("3", "5"), ("6", "2")):        # 1A-1Y, 2A-2Y, 3A-3Y (SCES470F p. 3)
                 if p.pins.get(a) == nl.name(net):
                     return p.pins[y]
+        if p.mpn.startswith("SN74LVC1G11") and {p.pins[n] for n in "136"} == {nl.name(net)}:
+            return p.pins["4"]
     return nl.name(net)
 
 
@@ -88,7 +91,9 @@ def test_each_signal_crosses_on_one_channel_of_its_direction(nl):
         assert len(ins) == 1, f"{p_net}: reaches IN{ins}"
         letter = ins[0]
         assert letter in (FORWARD if forward else REVERSE), f"{p_net} is on channel {letter}"
-        assert nl.on(u, f"OUT{letter}") == nl.name(i_net if forward else p_net), f"{p_net}: channel {letter}'s output"
+        out = nl.on(u, f"OUT{letter}")
+        assert (out if forward else buffered(nl, out)) == nl.name(i_net if forward else p_net), \
+            f"{p_net}: channel {letter}'s output"
         used.append(letter)
     assert sorted(used) == list("ABCDEF")
 
@@ -103,6 +108,10 @@ def test_supplies_are_the_two_sides_and_decoupled(nl):
         assert sum(si(p.value, "F") for p in caps) >= DECOUPLING, f"{vcc}: {[p.ref for p in caps]}"
     buf = nl.one("SN74LVC3G17")
     assert (buf.pins["8"], buf.pins["4"]) == (nl.name("3V3P"), nl.name("GNDP"))
+    tx = nl.one("SN74LVC1G11")         # SCES487J p. 3: 2 GND, 5 VCC
+    assert (tx.pins["5"], tx.pins["2"]) == (nl.name("3V3P"), nl.name("GNDP"))
+    caps = [p for p in nl.between("3V3P", "GNDP") if kind(p) == "C" and si(p.value, "F") >= DECOUPLING]
+    assert len(caps) >= 3, [p.ref for p in caps]       # one at each of U501's VCC1, U502 and U503
 
 
 def test_barrier_capacitor_is_drawn_and_not_fitted(nl):
@@ -112,7 +121,8 @@ def test_barrier_capacitor_is_drawn_and_not_fitted(nl):
     assert len(found) == 1 and found[0].dnp and kind(found[0]) == "C", [p.ref for p in found]
     assert float(PARTS[found[0].mpn]["max_v"]) >= 1000
     side1 = {nl.name(n) for n in ("3V3P", "GNDP", "RX_P", "TRIP_PWM_P", "BOOT0_P", "OUTPUT_ENABLE_P", "GATE_P",
-                                  "TX_P")} | {buffered(nl, n) for n in FROM_NUCLEO}
+                                  "TX_P")} | {buffered(nl, n) for n in FROM_NUCLEO} \
+        | {nl.on(iso(nl), f"OUT{x}") for x in REVERSE}
     for p in nl.parts.values():
         if p is not iso(nl) and p is not found[0]:
             nets = set(p.pins.values())
@@ -126,13 +136,14 @@ def test_each_output_rests_at_its_safe_level(nl):
 
 
 def test_controller_pins_reach_only_parts_that_take_them_unpowered(nl):
-    """The ISO7762F's inputs would power an unpowered VCC1 through their clamps (SLLSER1H p. 29, note 2), so the
-    primary controller's pins reach it only through the SN74LVC3G17, whose inputs take 6.5 V with VCC at 0 and
-    pass at most 10 µA (SCES470F pp. 4-5), and resistors."""
-    for net in FROM_NUCLEO:
+    """The ISO7762F's pins would power an unpowered VCC1 through their clamps (SLLSER1H p. 29, note 2; p. 6: at most
+    VCC1 + 0.5 V), so the primary controller's pins, the three it drives and TX_P, on which its loader holds a
+    pull-up (pins.csv), reach it only through LVC parts on 3V3P, whose pins take 6.5 V with VCC at 0 and pass at
+    most 10 µA (Ioff: SCES470F pp. 4-5, SCES487J pp. 4-5), and resistors."""
+    for net in FROM_NUCLEO + ["TX_P"]:
         for ref, pin in nl.net(net):
             part = nl.parts[ref]
-            assert kind(part) == "R" or (part.mpn.startswith("SN74LVC3G17") and pin in ("1", "3", "6")), f"{net}: {ref}"
+            assert kind(part) == "R" or part.mpn.startswith("SN74LVC"), f"{net}: {ref} pin {pin}"
 
 
 # ----------------------------------------------------------------------------------------------- simulations

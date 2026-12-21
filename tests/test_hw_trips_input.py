@@ -17,6 +17,7 @@ the slope times the UCC27517A's delay, which is on the flyback sheet. The same s
 drawn values in peak_sum(), and asserted too. R401's own inductance is not in either (Ruling AM's list); the
 report gives its effect.
 """
+import csv
 import math
 import re
 
@@ -28,6 +29,8 @@ import sim
 import spice
 from netlist import kind, si
 from test_hw_input import PARTS, ROOT
+from test_hw_link import SHEET as LINK_SHEET
+from test_hw_pins import PINS
 
 SHEET = ROOT / "hardware" / "channel" / "trips_input.kicad_sch"
 PORTS = ["3V3P", "GNDP", "ISENSE", "ISENSE_RTN", "GATE_P", "GATE_DRV", "RUN_SET", "RUN_OFF", "BUTTON_N",
@@ -298,17 +301,39 @@ def test_inputs_rest_at_their_safe_level(nl):
 
 
 def test_controller_pins_cannot_power_3v3p(nl):
-    """With 3V3P off and the Nucleo's pins high, current reaches 3V3P only through the pull-ups to it and the logic
-    inputs' Ioff (10 µA each at most, SCES794G p. 5 and the like; TMUX1102 SEL 0.05 µA, SCDS410D p. 6). The link
-    sheet adds RX_P's 100 kΩ pull-up and three 74LVC3G17 inputs. The bleed keeps 3V3P below 1.1 V, where the
+    """With 3V3P at 0 V and the Nucleo on its own USB, every primary controller pin on this sheet or the link sheet
+    is taken as high at 3.3 V, or pulled up (pins.csv: TX_P has the loader's pull-up, 25 kΩ at least, DS12288
+    p. 128). Each such pin may meet only a resistor, an LVC pin (it takes 6.5 V with VCC at 0 and passes at most
+    10 µA, Ioff, SCES794G p. 5 and the like) or a TMUX1102 SEL (-0.5 to 6 V whatever VDD is, 0.05 µA, SCDS410D
+    pp. 4, 6): nothing else is inside its absolute maximum with its supply at 0. Taking every such current as
+    reaching 3V3P, the bleed R317 at its tolerance's high end keeps 3V3P below 0.55 V, under the 1.1 V where the
     supervisor's RESET is no longer driven and no logic works (TPS3809 p. 5; LVC from 1.65 V)."""
-    pins = {"RUN_SET", "RUN_OFF", "TEST_PULSE", "TEST_FITTED", "BUTTON_N"}
-    pullups = sum(3.3 / val(p) for net in pins for p in nl.between(net, "3V3P") if kind(p) == "R")
-    ioff = sum(10e-6 for net in pins for ref, _ in nl.net(net) if nl.parts[ref].mpn.startswith("SN74LVC"))
-    link = 3.3 / 100e3 + 3 * 10e-6
+    link = netlist.read(LINK_SHEET)
+    primary = {row["signal"] for row in csv.DictReader(PINS.open()) if row["board"] == "primary"}
+    current = 0.0
+    for sheet in (nl, link):
+        rail = sheet.name("3V3P")
+        for net in sorted(primary):
+            try:
+                on_net = sheet.net(net)
+            except KeyError:        # not on this sheet
+                continue
+            for ref, pin in on_net:
+                part = sheet.parts[ref]
+                if part.symbol == "Connector:TestPoint":
+                    continue
+                if kind(part) == "R":
+                    other = next(v for k, v in part.pins.items() if k != pin)
+                    current += 3.3 / (val(part) * (1 - RF)) if other == rail else 0
+                elif part.mpn.startswith("SN74LVC"):
+                    current += 10e-6
+                elif part.mpn.startswith("TMUX1102") and pin == "4":
+                    current += 0.05e-6
+                else:
+                    raise AssertionError(f"{net} meets {ref} pin {pin} ({part.mpn})")
     bleed = [p for p in nl.between("3V3P", "GNDP") if kind(p) == "R"]
     assert len(bleed) == 1
-    assert (pullups + ioff + link + 0.2e-6) * val(bleed[0]) <= 1.1 * 0.5
+    assert current * val(bleed[0]) * (1 + RF) <= 1.1 * 0.5, f"{current * 1e6:.1f} µA"
 
 
 # ----------------------------------------------------------------------------------------------- simulations

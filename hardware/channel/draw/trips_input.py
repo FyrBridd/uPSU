@@ -111,13 +111,18 @@ RUN latch
     RUN_SET, TEST_PULSE, TEST_FITTED to GNDP (R312-R314); RUN_OFF and BUTTON_N to 3V3P (R315, R316), so the latch
     is cleared. 100 kOhm against the STM32's 150 nA leakage is 15 mV.
 
-Back-powering (3V3P off, the Nucleo on its own USB with its pins high)
-    The models have no input clamps, so this is by hand. Every pin the Nucleo drives meets a resistor, an LVC
-    input (Ioff 10 µA most with VCC at 0) or a TMUX1102 SEL (0.05 µA). Into 3V3P, taking every Ioff as reaching it:
-        R315, R316 to 3V3P: 2 x 3.3 V / 100k = 66 µA; LVC inputs on RUN_SET (U311), RUN_OFF (U312), TEST_PULSE
-        (U308), TEST_FITTED (U308, U315), BUTTON_N (U313): 6 x 10 µA = 60 µA; SEL of U306, U307 0.1 µA; the link
-        sheet's R505 (33 µA) and U502's three inputs (30 µA). Total 189 µA. R317 (2.2k) holds 3V3P at 0.42 V,
-        below the 1.1 V where U314 starts and the 1.65 V the logic needs.
+Back-powering (3V3P at 0 V, the Nucleo on its own USB)
+    The models have no input clamps, so this is a count, made by test_controller_pins_cannot_power_3v3p from the
+    netlists of this sheet and the link sheet. Every primary controller pin on them (pins.csv) is taken as high at
+    3.3 V, or pulled up: the loader holds a pull-up on TX_P, 25 kOhm at least (DS12288 p. 128). Each meets only a
+    resistor, an LVC pin (6.5 V with VCC at 0, Ioff 10 µA at most) or a TMUX1102 SEL (0.05 µA); the ISO7762F's
+    pins, which would go above VCC1 + 0.5 V (SLLSER1H p. 6), are reached only through LVC parts on the link sheet,
+    TX_P through U503 there. Into 3V3P, taking every Ioff as reaching it and the pull-ups 1.65% low:
+        R315, R316 to 3V3P and the link sheet's R505: 3 x 33.6 µA = 100.7 µA; LVC pins on RUN_SET (U311), RUN_OFF
+        (U312), TEST_PULSE (U308), TEST_FITTED (U308, U315), BUTTON_N (U313) and RUN (U310, U311): 8 x 10 µA;
+        on the link sheet U502's three inputs and U503's output: 4 x 10 µA; SEL of U306 and U307: 0.1 µA. Total
+        220.8 µA. R317 (2.2k, 1.65% high) holds 3V3P at 0.49 V at most, under the test's 0.55 V, the 1.1 V where
+        U314 starts and the 1.65 V the logic needs.
     The other way: RUN goes to the Nucleo's CN4-15 from 3V3P logic; an STM32G431 pin takes 4 V with VDD at 0
     (DS12589 Table 14, p. 69), and the controller's pins see at most 3V3P, the TPS70933's 3.3 V, below 3.6 V.
     GATE_DRV into the UCC27517A: see above.
