@@ -124,6 +124,14 @@ def test_page_marks_the_known_case_open_with_its_note(results):
     assert report.OPEN[KNOWN] in text
 
 
+def test_each_open_note_is_its_own_paragraph(results):
+    second = "test_power_stage.test_efficiency_meets_the_design_limits[20]"
+    results[second] = (results[KNOWN][0], {"efficiency": 0.897})
+    text, _ = report.table(results)
+    notes = [x for x in text.split("\n\n") if x.startswith("**Open**")]
+    assert len(notes) == 2 and all("\n" not in x for x in notes)
+
+
 def test_later_run_replaces_whole_test_files():
     old = {"test_a.x": ("failed", {}), "test_a.renamed": ("failed", {}), "test_b.y": ("passed", {})}
     assert report.merge([old, {"test_a.x": ("passed", {})}]) == {"test_a.x": ("passed", {}), "test_b.y": ("passed", {})}

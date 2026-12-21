@@ -154,7 +154,7 @@ def table(results: dict) -> tuple[str, bool]:
                      f"{'Pass' if r.passed else '**Open**' if r.open else '**Not run**' if r.result == 'not run' else '**FAIL**'} |")
         notes += [f"**Open**, {row.case}, {row.what}: {OPEN[name]}." for name in OPEN if r.open and matches(row, name)]
         everything &= r.passed or r.open
-    return "\n".join(lines + ([""] + notes if notes else [])), everything
+    return "\n".join(lines + [f"\n{note}" for note in notes]), everything
 
 
 def run_tests() -> pathlib.Path:
