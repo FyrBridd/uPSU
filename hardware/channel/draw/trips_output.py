@@ -159,13 +159,16 @@ Zero current
 Back-powering (one side or one rail off)
     The models have no input clamps, so this is a count. Every controller pin here (GATE_CMD, RECT_CMD, TRIP_RESET,
     TRIPPED, THR) meets only resistors, capacitors and LVC pins on 3V3, the controller's own rail: none can feed
-    3V3. THR is fed from VREF_T through R703: 25.4 µA at most into PB0 while 3V3 is still off at start-up (+9V3
-    comes first), against 3V3's own loads. FAULT_N's pull-up and the LM2901AV's open-collector outputs cannot source;
-    its inputs take 36 V with VCC at 0. +5V reaches only Q703's gate (R734); -5V only R732 (4.7 MOhm). With 3V3 off,
-    Q701's gate is at COM, so VSW_S stays at COM (R729) and D701's upper diode carries only Coss's charge. GATE_OUT
-    and the other outputs drive the ISO7762F (link sheet) and the UCC27517A (takes -6 to 20 V whatever its VDD),
-    both on the same 3V3. Only one side powered: GATE_OUT is low (U719 unpowered, the isolator's F default), and
-    KILL holds the output off from MID.
+    3V3. While 3V3 is off and VREF_T up (+9V3 comes first), the isolator's TRIP_PWM output is undetermined (SLLSER1H
+    p. 29) and the link sheet's R502 (100 kOhm to COM) holds it: 0.45 V with U702's 5 µA of input leakage, under its
+    0.7 V low level, so THR_PWM, THR_F and THR stay at COM and nothing flows into PB0. PB0 is TT_a: no positive
+    injection below 4 V, 2 µA of leakage at most above its VDD (DS12589 Rev 6 pp. 70, 111). R502 loads the isolator
+    by 33 µA, and U702 rebuffers from VREF_T, so it adds nothing to the threshold's sum. FAULT_N's pull-up and the
+    LM2901AV's open-collector outputs cannot source; its inputs take 36 V with VCC at 0. +5V reaches only Q703's
+    gate (R734); -5V only R732 (4.7 MOhm). With 3V3 off, Q701's gate is at COM, so VSW_S stays at COM (R729) and
+    D701's upper diode carries only Coss's charge. GATE_OUT and the other outputs drive the ISO7762F (link sheet)
+    and the UCC27517A (takes -6 to 20 V whatever its VDD), both on the same 3V3. Only one side powered: GATE_OUT is
+    low (U719 unpowered, the isolator's F default), and KILL holds the output off from MID.
 
 Loads
     3V3: TLV3501 5 mA; four TLV3201 0.26 mA; 13 LVC parts, four switches and U704 0.16 mA; HALF 0.11 mA, V_RBLANK

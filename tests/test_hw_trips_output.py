@@ -387,9 +387,9 @@ def test_references_are_7xx_and_parts_are_listed(nl):
 
 def test_erc_reports_only_the_ports():
     """Alone, the sheet has no parent for its ports. Besides those, KiCad reports only what follows from that: the
-    two LVC inputs fed from a port alone (TRIP_PWM at U702, OUTPUT_ENABLE at U705; the link sheet drives them) are
-    not driven, and a port that meets a single pin here is isolated. As on the other sheets, the ports KiCad names
-    are checked to be ports, not to be all of them."""
+    two LVC inputs fed from a port alone (TRIP_PWM at U702, OUTPUT_ENABLE at U705; the link sheet drives them and
+    holds them low with R502 and R503) are not driven, and a port that meets a single pin here is isolated. As on
+    the other sheets, the ports KiCad names are checked to be ports, not to be all of them."""
     found = kicad.erc(SHEET)
     ports = [re.fullmatch(r"Hierarchical label '(\S+)' in root sheet cannot be connected to non-existent parent sheet",
                           v.description) for v in found]
@@ -1139,6 +1139,54 @@ def test_gate_stays_off_after_3v3p_dips_until_reset(nl, dip):
     assert m["m_before"] > 1.0 and m["t_trip"] < 100e-6, f"{m['t_trip'] * 1e6:.1f} µs"
     assert m["m_tripped"] > 3.0 and m["m_gate_out"] < LOW and m["m_gate_drv"] < LOW
     assert m["m_oe"] > 3.0 and m["m_after"] > 1.0
+
+
+# ------------------------------------------------------------------ 3V3 off with VREF_T up
+
+
+def test_trip_pwm_is_held_by_the_link(nl):
+    """TRIP_PWM's only pull is on the link sheet (R502, 100 kΩ to COM): the isolator's side 2 output is undetermined
+    while 3V3 is off (SLLSER1H p. 29), and U702 runs from VREF_T, which +9V3 brings up first."""
+    nl_link = read(LINK_SHEET)
+    pulls = [p for p in nl_link.between("TRIP_PWM", "COM") if kind(p) == "R"]
+    assert len(pulls) == 1 and val(pulls[0]) <= PULL_MAX
+
+
+@pytest.mark.parametrize("v3p", [0, 3.3])
+def test_thr_is_defined_while_3v3_is_off(nl, v3p):
+    """3V3 at 0 and +9V3 up, so VREF_T is up and U702 powered; the primary side off, or on and sending TRIP_PWM_P
+    for 33 V. With the link sheet's R502 (100 kΩ) and U702's input leakage at its most, 5 µA out of the pin
+    (SN74LVC1G11, SCES487J p. 5), TRIP_PWM stays below U702's 0.7 V low level at 2.3-2.7 V (p. 4), so THR_PWM, THR_F
+    and THR stay at COM. PB0 (TT_a) can take no positive injection below 4 V and leaks at most 150 nA with its
+    input at or below VDD (DS12589 Rev 6, Tables 15 and 53, pp. 70 and 111): with THR at COM nothing flows."""
+    nl_link = read(LINK_SHEET)
+    text = spice.subckt(nl, "trips_output", PORTS) + "\n" + spice.subckt(nl_link, "link", LINK_PORTS)
+    nodes = {p: SUPPLY_NODES.get(p, p.lower().replace("-", "m").replace("+", "p")) for p in PORTS}
+    n_link = {"3V3P": "v3p", "GNDP": "0", "3V3": "v3v3", "COM": "0", "GATE_OUT": "gate_out",
+              "OUTPUT_ENABLE": "output_enable", "TRIP_PWM": "trip_pwm", "TRIP_PWM_P": "pwm_p"}
+    lines = [f"X1 {' '.join(nodes[p] for p in PORTS)} trips_output",
+             f"X3 {' '.join(n_link.get(p, 'l_' + p.lower()) for p in LINK_PORTS)} link",
+             f"V3p v3p 0 {v3p}", f"Vpw d_pw 0 {pwm(33) if v3p else 0}", "Rpw d_pw pwm_p 50",
+             "Vl_rx l_rx_p 0 0", "Vl_boot l_boot0_p 0 0", "Rl_tx l_tx_p 0 1e9", "Rl_rxi l_rx 0 1e9",
+             "Rl_boot l_boot0 0 1e9", "Vl_tx l_tx 0 0", "Rl_gp l_gate_p 0 1e9", "Vl_oep l_output_enable_p 0 0",
+             "I_leak 0 trip_pwm 5u"]
+    for rail, wave in {**SUPPLY_DEFAULT, "3V3": "0"}.items():
+        lines.append(f"V_{nodes[rail]} {nodes[rail]} 0 {wave}")
+    lines += ["V_mid mid 0 32", "V_out out 0 0", "V_vsw vsw 0 0", "Vd_rst trip_reset 0 0", "Vd_g gate_cmd 0 0",
+              "Vd_r rect_cmd 0 0", LOADS.replace("Cl_gate gate_out 0 5p\nRl_gate gate_out 0 1e9\n", ""),
+              thr_ic(nl, 0)]
+    m = sim.run("drawn", None, {"lib": spice.MODELS, "subckt": text, "circuit": "\n".join(lines), "step": "10n",
+                                "stop": "400u 0 50n",
+                                "measures": f"meas tran m_pwm max v(trip_pwm) from=10u to=400u\n"
+                                            f"meas tran m_thr_pwm max v({node(nl, 'THR_PWM')}) from=10u to=400u\n"
+                                            f"meas tran m_thr_f max v({node(nl, 'THR_F')}) from=10u to=400u\n"
+                                            f"meas tran m_thr max v(thr) from=10u to=400u\n"
+                                            f"meas tran m_vref min v({node(nl, 'VREF_T')}) from=10u to=400u"},
+                timeout_s=1800).meas
+    for k in ("m_pwm", "m_thr_pwm", "m_thr_f", "m_thr", "m_vref"):
+        sim.note(k, m[k])
+    assert m["m_vref"] > 2.4, "VREF_T is not up"
+    assert m["m_pwm"] < 0.7 and m["m_thr_pwm"] < LOW and m["m_thr_f"] < LOW and m["m_thr"] < LOW
 
 
 # ------------------------------------------------------------------ for tests/test_trips.py
