@@ -12,6 +12,7 @@ import csv
 import functools
 import math
 import pathlib
+import random
 import re
 
 import numpy as np
@@ -37,8 +38,8 @@ LINK_PORTS = ["3V3P", "GNDP", "RX_P", "TRIP_PWM_P", "BOOT0_P", "OUTPUT_ENABLE_P"
 # the signals inside the trips, each with a test point
 TRIP_NETS = ["VREF_T", "MID_S", "OUT_S33", "OUT_S", "THR_F", "P9_S", "FAULT_N", "TRIP_SET_N", "POR_N", "TRIPPED",
              "TRIP_OK", "KILL", "HALF", "GATE_HOLD", "GATE_TMR", "GATE_CHG", "GC_OK", "RECT_HOLD", "RECT_TMR",
-             "RECT_CHG", "RC_OK", "RECT_REQ", "RECT_DLY", "RECT_RAMP", "RECT_TIMEOUT", "RECT_BLANK_DONE", "RECT_OK",
-             "VSW_C", "ZC_N", "GATE_OUT", "RECT_DRV"]
+             "RECT_CHG", "RC_OK", "RECT_REQ", "RECT_RC", "RECT_DLY", "RECT_RAMP", "RECT_TIMEOUT", "RECT_BLANK_DONE",
+             "RECT_OK", "VSW_C", "ZC_N", "GATE_OUT", "RECT_DRV"]
 PULL_MAX = 100e3        # pins.md: at most 100 kΩ to the safe level
 PULLS = {"GATE_CMD": "COM", "RECT_CMD": "COM", "TRIP_RESET": "COM"}
 CONTROLLER = ["GATE_CMD", "RECT_CMD", "TRIP_RESET", "TRIPPED", "THR"]       # the channel controller's pins here
@@ -87,6 +88,9 @@ V3V3 = (3.248, 3.377)               # V: the channel's 3V3
 # SN74LVC3G17 rising threshold, SCES470F p. 5: 1.5-1.87 V at VCC 3 V, 2.16-2.74 V at 4.5 V. The least is taken as
 # 1.5 V (it rises with VCC), the most as the line between the two rows at 3V3's least
 VT_PLUS = (1.5 / V3V3[1], (1.87 + (2.74 - 1.87) * (V3V3[0] - 3) / 1.5) / V3V3[0])
+VT_MINUS = (0.84 / V3V3[1], (1.14 + (1.79 - 1.14) * (V3V3[0] - 3) / 1.5) / V3V3[0])    # falling: 0.84-1.14, 1.41-1.79
+TICK = 1 / 170e6                    # s: the channel controller's timers (STM32G431 at 170 MHz), the finest step
+                                    # between its commands
 PARASITIC = (6e-12, 16e-12)         # F on each timer: the switch's S, 6 pF (SCDS410D p. 6, in its model), and the
                                     # TLV3201's input and the layout, 0-10 pF more
 RAMP_PARASITIC = (10e-12, 20e-12)   # F on the ramp: the TMUX1102's D, 10 pF (in its model), and the two comparators'
@@ -222,12 +226,42 @@ def timer_sum(nl, rkey: str, ckey: str, s: int) -> float:
 
 
 def rect_delay(nl, s: int) -> float:
-    """From RECT_REQ rising to RECT_DLY rising at U713: the RC to the SN74LVC3G17's rising threshold, and the
-    buffer. The high corner adds the driver's output resistance and 10 pF of input and layout."""
+    """From RECT_REQ rising to RECT_DLY rising at U713: U726 letting go, the RC from empty to the SN74LVC3G17's
+    rising threshold, and the buffer. U726's S adds 6 pF, U725's input and the layout 0-10 pF more, and the high
+    corner the driver's output resistance."""
     v = {k: val(p) for k, p in roles(nl).items()}
     hi = s > 0
-    tau = (v["dly_r"] * (1 + s * RF) + (LVC_ROH if hi else 0)) * (v["dly_c"] * (1 + s * CT) + (10e-12 if hi else 0))
-    return tau * math.log(1 / (1 - VT_PLUS[hi])) + TPD["lvc17"][hi]
+    sw = rect_switch(nl)
+    # with U726: its S (6 pF, in its model) on RECT_RC, and it lets go of C717 only its delay after RECT_REQ rises
+    added = PARASITIC[hi] if sw else (10e-12 if hi else 0)
+    tau = (v["dly_r"] * (1 + s * RF) + (LVC_ROH if hi else 0)) * (v["dly_c"] * (1 + s * CT) + added)
+    return tau * math.log(1 / (1 - VT_PLUS[hi])) + TPD["lvc17"][hi] + (TPD["tmux"][hi] if sw else 0)
+
+
+def rect_switch(nl):
+    """The switch that empties RECT_RC while RECT_REQ is low, if there is one."""
+    found = [p for p in nl.parts.values() if p.mpn.startswith("TMUX1102") and p.pins.get("2") == nl.name("RECT_RC")]
+    return found[0] if found else None
+
+
+def rc_ok_return_full(nl) -> float:
+    """The least time from RECT_REQ falling to RC_OK rising: U714, U715, the rectifier timer (at its quickest) and
+    U718. Before this the gate cannot follow a new RECT_REQ."""
+    return TPD["lvc04"][0] + TPD["lvc74"][0] + timer_sum(nl, "r_r", "r_c", -1) + TPD["lvc11"][0]
+
+
+def rect_rc_left(nl, t: float) -> float:
+    """RECT_RC's most volts t after RECT_REQ falls from a long request, at the slow corner: with the switch, it
+    closes after its longest delay and empties C717 through its most Ron; without it, C717 runs down through R736
+    and the driver's output resistance alone."""
+    v = {k: val(p) for k, p in roles(nl).items()}
+    sw = rect_switch(nl)
+    c = v["dly_c"] * (1 + CT) + (PARASITIC[1] if sw else 10e-12)
+    r_down = v["dly_r"] * (1 + RF) + LVC_ROL
+    if sw is None:
+        return V3V3[1] * math.exp(-t / (r_down * c))
+    t_on = max(t - TPD["tmux"][1], 0.0)
+    return V3V3[1] * math.exp(-t / (r_down * c)) * math.exp(-t_on / (RON[1] * c))
 
 
 def race_window() -> float:
@@ -239,6 +273,17 @@ def race_window() -> float:
     cut = TPD["lvc04"][1] + TPD["lvc11"][1]
     again = TPD["lvc04"][1] + TPD["lvc74"][1] + 2 * TPD["lvc11"][1]
     return seen + max(cut, again)
+
+
+def rect_delay_from(nl, v0: float) -> float:
+    """rect_delay at the quick corner with RECT_RC starting at v0 volts, not at none."""
+    v = {k: val(p) for k, p in roles(nl).items()}
+    sw = rect_switch(nl)
+    tau = v["dly_r"] * (1 - RF) * (v["dly_c"] * (1 - CT) + (PARASITIC[0] if sw else 0))
+    vtp = VT_PLUS[0] * V3V3[1]
+    if v0 >= vtp:
+        return 0.0
+    return tau * math.log((V3V3[1] - v0) / (V3V3[1] - vtp)) + TPD["lvc17"][0] + (TPD["tmux"][0] if sw else 0)
 
 
 def interlock_sums(nl, s: int) -> tuple[float, float]:
@@ -310,6 +355,18 @@ def test_rectifier_delay_outlasts_any_race(nl):
     """RECT_DRV needs RECT_REQ to have been high for RECT_DLY's delay: a RECT_REQ the gate cuts short never drives
     the rectifier, and one long enough to has already held GATE_OUT off through RC_OK."""
     assert rect_delay(nl, -1) > race_window(), f"{rect_delay(nl, -1) * 1e9:.1f} ns, {race_window() * 1e9:.1f} ns"
+
+
+def test_rectifier_delay_starts_from_empty(nl):
+    """A new RECT_REQ the gate can race comes once RC_OK is back, or up to U714 and U718's delay before (it has
+    not yet pulled RC_OK low). By then RECT_RC must have run down far enough that RECT_DLY has fallen and the delay
+    from there still outlasts any race."""
+    t = rc_ok_return_full(nl) - (TPD["lvc04"][1] + TPD["lvc11"][1])
+    left = rect_rc_left(nl, t)
+    sim.note("rect_rc_left", left)
+    assert left < VT_MINUS[0] * V3V3[0], f"{left:.3f} V at {t * 1e9:.1f} ns"
+    d = rect_delay_from(nl, left)
+    assert d > race_window(), f"{d * 1e9:.1f} ns from {left:.3f} V, {race_window() * 1e9:.1f} ns"
 
 
 def test_rectifier_timer_sums_are_inside_their_windows(nl):
@@ -456,6 +513,10 @@ def test_gate_and_rectifier_logic(nl):
     assert [zc.pins[n] for n in "1267"] == [nl.name(n) for n in ("RECT_TIMEOUT", "3V3", "RECT_BLANK_DONE", "ZC_N")]
     ramp = driver(nl, "RECT_RAMP", "TMUX1102", "1")
     assert (ramp.pins["2"], ramp.pins["4"]) == (nl.name("COM"), nl.name("RECT_DLY"))
+    # RECT_RC emptied while RECT_REQ is low: a TMUX1102 is on while SEL is low (SCDS410D p. 4)
+    empty = rect_switch(nl)
+    assert empty is not None, "nothing empties RECT_RC"
+    assert [empty.pins[n] for n in "1345"] == [nl.name(n) for n in ("COM", "COM", "RECT_REQ", "3V3")]
 
 
 def test_zero_current_comparator_reads_vsw_through_its_clamp(nl):
@@ -546,7 +607,6 @@ LOADS = ("Cl_gate gate_out 0 5p\nRl_gate gate_out 0 1e9\nCl_rect rect_drv 0 5p\n
 def corner(nl, block: str, s: int) -> dict:
     """Params and scale factors for one block's corner: s = +1 high (later, longer, trips higher), -1 low."""
     r = roles(nl)
-    hi = s > 0
     lm = nl.one("LM2901AV")
     params, scale = {}, {}
     if block in ("MID", "OUT", "THR"):
@@ -563,26 +623,53 @@ def corner(nl, block: str, s: int) -> dict:
         else:
             scale[r["mid_ref" if block == "MID" else "o33_ref"].ref] = 1 + s * RT
     elif block in ("gate", "rect", "ramp"):
-        for p in nl.parts.values():
-            if p.mpn.startswith("SN74LVC1G11"):
-                params[p.ref] = f"tpd={TPD['lvc11'][hi]}"
-            elif p.mpn.startswith("SN74LVC1G74"):
-                params[p.ref] = f"tpd={TPD['lvc74'][hi]}"
-            elif p.mpn.startswith("SN74LVC1G04"):
-                params[p.ref] = f"tpd={TPD['lvc04'][hi]}"
-            elif p.mpn.startswith("TMUX110"):
-                params[p.ref] = f"ron={RON[not hi]} tt={TPD['tmux'][hi]}"
-            elif p.mpn.startswith("TLV3201"):
-                params[p.ref] = f"vos={s * VOS} hyst={HYST if hi else 0} tpd={TPD['tlv3201'][hi]}"
-            elif p.mpn.startswith("SN74LVC3G17"):
-                params[p.ref] = f"tpd={TPD['lvc17'][hi]} vtp={VT_PLUS[hi]}"
-        scale = {r[k].ref: 1 + s * RT for k in ("g_r", "r_r", "ramp_r", "half_bot", "bl_bot")}
-        scale |= {r[k].ref: 1 - s * RT for k in ("half_top", "bl_top")}
-        # the models hold 6 pF at each switch's S already; the high corner adds the other 10 pF to the timers
-        scale |= {r[k].ref: 1 + s * CT + (PARASITIC[1] - PARASITIC[0]) / val(r[k]) * hi for k in ("g_c", "r_c")}
-        scale[r["ramp_c"].ref] = 1 + s * CT + 10e-12 / val(r["ramp_c"]) * hi
-        scale[r["dly_r"].ref] = 1 + s * RF + LVC_ROH / val(r["dly_r"]) * hi
-        scale[r["dly_c"].ref] = 1 + s * CT + 10e-12 / val(r["dly_c"]) * hi
+        return mixed(nl, **{k: s for k in MIXED})
+    return {"params": params, "scale": scale}
+
+
+# the parts of the interlock whose tolerances mixed() sets independently: the logic's delays, each timer's path
+# (its RC, switch and comparator), HALF, the on-time ramp, RECT_DLY's RC and switch, and U725's two thresholds
+MIXED = ("logic", "gate", "rect", "half", "ramp", "dly", "vtp", "vtn")
+
+
+def mixed(nl, logic: int, gate: int, rect: int, half: int, ramp: int, dly: int, vtp: int, vtn: int) -> dict:
+    """Params and scale factors with each of MIXED at its own end: +1 later or longer (for half and the
+    thresholds, higher), -1 the other way."""
+    r = roles(nl)
+    params, scale = {}, {}
+    # a switch or comparator is in the path of the timer node on its S or D, or on its IN+ or IN-
+    path = {nl.name(net): s for net, s in (("GATE_TMR", gate), ("RECT_TMR", rect), ("RECT_RAMP", ramp),
+                                            ("RECT_RC", dly))}
+    path_rc = nl.name("RECT_RC")
+    lo = logic > 0
+    for p in nl.parts.values():
+        if p.mpn.startswith("SN74LVC1G11"):
+            params[p.ref] = f"tpd={TPD['lvc11'][lo]}"
+        elif p.mpn.startswith("SN74LVC1G74"):
+            params[p.ref] = f"tpd={TPD['lvc74'][lo]}"
+        elif p.mpn.startswith("SN74LVC1G04"):
+            params[p.ref] = f"tpd={TPD['lvc04'][lo]}"
+        elif p.mpn.startswith("TMUX110") and p.pins.get("2") == path_rc:
+            params[p.ref] = f"ron={RON[dly > 0]} tt={TPD['tmux'][dly > 0]}"     # +1: empties RECT_RC slowest
+        elif p.mpn.startswith("TMUX110"):
+            s = next(path[p.pins[n]] for n in "12" if p.pins.get(n) in path)
+            params[p.ref] = f"ron={RON[s < 0]} tt={TPD['tmux'][s > 0]}"
+        elif p.mpn.startswith("TLV3201"):
+            s = next(path[p.pins[n]] for n in "34" if p.pins.get(n) in path)
+            params[p.ref] = f"vos={s * VOS} hyst={HYST if s > 0 else 0} tpd={TPD['tlv3201'][s > 0]}"
+        elif p.mpn.startswith("SN74LVC3G17"):
+            params[p.ref] = f"tpd={TPD['lvc17'][dly > 0]} vtp={VT_PLUS[vtp > 0]} vtn={VT_MINUS[vtn > 0]}"
+    for k, s in (("g_r", gate), ("r_r", rect), ("ramp_r", ramp), ("bl_bot", ramp)):
+        scale[r[k].ref] = 1 + s * RT
+    scale[r["bl_top"].ref] = 1 - ramp * RT
+    scale[r["half_bot"].ref] = 1 + half * RT
+    scale[r["half_top"].ref] = 1 - half * RT
+    # the models hold 6 pF at each switch's S already; the high end adds the other 10 pF
+    for k, s in (("g_c", gate), ("r_c", rect)):
+        scale[r[k].ref] = 1 + s * CT + (PARASITIC[1] - PARASITIC[0]) / val(r[k]) * (s > 0)
+    scale[r["ramp_c"].ref] = 1 + ramp * CT + 10e-12 / val(r["ramp_c"]) * (ramp > 0)
+    scale[r["dly_r"].ref] = 1 + dly * RF + LVC_ROH / val(r["dly_r"]) * (dly > 0)
+    scale[r["dly_c"].ref] = 1 + dly * CT + 10e-12 / val(r["dly_c"]) * (dly > 0)
     return {"params": params, "scale": scale}
 
 
@@ -913,6 +1000,89 @@ def test_interlock_keeps_100ns_between_the_gate_and_the_rectifier(nl, link_delay
     assert least >= INTERLOCK, f"{least * 1e9:.1f} ns at {where * 1e6:.3f} µs"
 
 
+# each corner of MIXED that leads somewhere different: the least and most of everything; RECT_RC emptying slowest
+# (slow drain, low VT-) with the logic slow, as in the review, and quick; the logic slow against everything else
+# quick; the RC refilling from where it was with the gate's timer long; and two splits
+CORNERS = {
+    "least": dict(logic=-1, gate=-1, rect=-1, half=-1, ramp=-1, dly=-1, vtp=-1, vtn=-1),
+    "most": dict(logic=1, gate=1, rect=1, half=1, ramp=1, dly=1, vtp=1, vtn=1),
+    "drain": dict(logic=1, gate=-1, rect=-1, half=-1, ramp=-1, dly=1, vtp=-1, vtn=-1),
+    "drain_quick": dict(logic=-1, gate=-1, rect=-1, half=-1, ramp=-1, dly=1, vtp=-1, vtn=-1),
+    "race": dict(logic=1, gate=-1, rect=-1, half=-1, ramp=-1, dly=-1, vtp=-1, vtn=-1),
+    "refill": dict(logic=1, gate=1, rect=-1, half=-1, ramp=-1, dly=1, vtp=1, vtn=-1),
+    "late": dict(logic=-1, gate=1, rect=1, half=1, ramp=1, dly=1, vtp=1, vtn=1),
+    "split": dict(logic=1, gate=-1, rect=1, half=1, ramp=1, dly=-1, vtp=-1, vtn=1),
+}
+
+
+def sequences(family: str) -> tuple[str, str, float]:
+    """GATE_CMD and RECT_CMD for one family of command sequences, at the firmware's resolution where it matters.
+    rerect: a 1 µs RECT_CMD, low for 6 ns to 250 ns, high again, and GATE_CMD from 10 ns before that to 15 ns after
+    (or not until 1 µs). regate: a 1 µs GATE_CMD, low for 6 ns to 300 ns, high again, with RECT_CMD rising in the
+    gap. random: both commands changing at random ticks, overlapping and together."""
+    g, r = [(0, 0)], [(0, 0)]
+
+    def pulse(seq, t0, t1):
+        seq += [(t0, 0), (t0 + 2e-9, 3.3), (t1, 3.3), (t1 + 2e-9, 0)]
+    t = 2e-6
+    if family == "rerect":
+        for space in (TICK, 20e-9, 40e-9, 60e-9, 80e-9, 90e-9, 100e-9, 110e-9, 120e-9, 140e-9, 180e-9, 250e-9):
+            for skew in (-10e-9, -3e-9, 0, 3e-9, 6e-9, 9e-9, 15e-9, 1e-6):
+                again = t + 1e-6 + space
+                pulse(r, t, t + 1e-6)
+                pulse(r, again, again + 0.5e-6)
+                pulse(g, again + skew, again + skew + 1e-6)
+                t += 3.2e-6
+    elif family == "regate":
+        for space in (TICK, 2 * TICK, 20e-9, 50e-9, 100e-9, 150e-9, 200e-9, 300e-9):
+            for when in (0, TICK, 0.5, 1):         # RECT_CMD's rise after the first GATE_CMD's fall: s or a share
+                again = t + 1e-6 + space
+                pulse(g, t, t + 1e-6)
+                pulse(g, again, again + 1e-6)
+                rise = t + 1e-6 + (when * space if when in (0.5, 1) else when)
+                pulse(r, rise, rise + 1.5e-6)
+                t += 4e-6
+    else:
+        rng = random.Random(13)
+        ends = []
+        for seq in (g, r):
+            s, level = t, 0.0
+            while s < 40e-6:            # each level held 1 to 170 ticks
+                s += rng.choice((1, 1, 2, 3, 5, 8, 13, 20, 40, 80, 170)) * TICK
+                seq += [(s, level), (s + 2e-9, 3.3 - level)]
+                level = 3.3 - level
+            if level:
+                seq += [(s + 1e-6, 3.3), (s + 1e-6 + 2e-9, 0)]
+            ends.append(s + 1e-6)
+        t = max(ends)
+    wave = lambda seq: "PWL(" + " ".join(f"{a!r} {b}" for a, b in seq) + ")"    # noqa: E731
+    return wave(g), wave(r), t + 1e-6
+
+
+@pytest.mark.parametrize("family", ["rerect", "regate", "random"])
+@pytest.mark.parametrize("link_delay", LINK)
+@pytest.mark.parametrize("name", list(CORNERS))
+def test_interlock_holds_for_requests_again(nl, name, link_delay, family):
+    """As above, with each part of the interlock at its own end (CORNERS), and commands that come again soon after
+    they end: RECT_RC must start each delay from empty, or a runt of RECT_DRV leaves too little time before the gate."""
+    k = CORNERS[name]
+    text, lines = chain(nl, link_delay, mixed(nl, **k), input_corner=k["logic"] > 0)
+    g, r, stop = sequences(family)
+    lines += [f"Vg d_gate 0 {g}", f"Rg d_gate gate_cmd {DRIVE_OHMS}", f"Vr d_rect 0 {r}",
+              f"Rr d_rect rect_cmd {DRIVE_OHMS}"]
+    res = sim.run("drawn", None, {"lib": spice.MODELS, "subckt": text, "circuit": "\n".join(lines), "step": "1n",
+                                  "stop": f"{stop!r} 0 2n",
+                                  "measures": "set wr_vecnames\nset wr_singlescale\n"
+                                              "wrdata waves.txt v(gate_drv) v(rect_drv)"}, timeout_s=3600)
+    w = res.waves
+    gate_on, gate_off = edges(w["time"], w["v(gate_drv)"])
+    rect_on, rect_off = edges(w["time"], w["v(rect_drv)"])
+    assert len(gate_on) >= 10 and len(rect_on) >= 5
+    least, where = gap(gate_on, gate_off, rect_on, rect_off)
+    sim.note("interlock_least", least)
+    assert least >= INTERLOCK, f"{least * 1e9:.1f} ns at {where * 1e6:.3f} µs"
+
+
 # ------------------------------------------------------------------ 3V3P dips, with the link
 
 
@@ -1028,9 +1198,9 @@ class Drawn:
     """tests/test_trips.py's circuit fixture for the drawn sheets.
 
     The rectifier's command in QUIET leaves 100 ns either side of the gate's; the interlock here holds the
-    rectifier off for its dead times, up to 0.45 µs after the gate and 0.18 µs before it (sums above), which the
+    rectifier off for its dead times, up to 0.48 µs after the gate and 0.18 µs before it (sums above), which the
     model leaves out. So the drawn case's rectifier command starts at 3.9 µs and ends at 5.8 µs, and the share of
-    the time it is on is 1.91 / 5, less RECT_DLY's 0.06 µs (within the test's 0.02). delay: from GATE_CMD to
+    the time it is on is 1.91 / 5, less RECT_DLY's 0.07 µs (within the test's 0.02). delay: from GATE_CMD to
     gate_out, measured once; the tests that place a current on the gate's edges move it by this."""
     name = "drawn"
     quiet = {"sr": "PULSE(0 1 3.9u 10n 10n 1.9u 5u)"}
