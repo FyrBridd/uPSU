@@ -65,23 +65,27 @@ The 9 A trip (Ruling AM: 7.5-10.3 A at worst, at 1.61 and 5 A/µs)
         R302 also limits the current into the comparator's input clamps when ISENSE swings to -6.4 V at turn-off:
         6.4 mA, below the 10 mA the clamps take (SBOS561C p. 4).
     Comparator error, IN- passing IN+: offset 4 mV plus the common-mode term |1.65 - 0.085| V x 10^(-56/20) =
-        2.48 mV, so +-6.48 mV; half the hysteresis, +0.6 mV, makes the output fall later.
+        2.48 mV, so +-6.48 mV. Half the hysteresis makes the output fall later: 1.2 mV is typical only, so the
+        low corner takes none and the high corner +0.6 mV.
     High corner: VREF 2.50239 V, R303 -0.26%, R304 and R305 +0.26%, Ron 9.8 Ohm: V_PEAK 85.85 mV; + 6.48 + 0.6
         = 92.93 mV; R401 9.8675 mOhm: 9.418 A static. Delays: filter 35.3 ns (1.0165k x 34.7 pF), TLV3201 55,
         SN74LVC1G74 8.2, SN74LVC1G11 6.2, UCC27517A 26: 130.7 ns.
         At 1.61 A/µs: 9.418 + 1.61 x 0.1307 = 9.629 A. At 5 A/µs: 9.418 + 0.654 = 10.072 A (limit 10.3).
-    Low corner: VREF 2.49761 V: V_PEAK 84.80 mV; - 6.48 + 0.6 = 78.92 mV; R401 10.1325 mOhm: 7.789 A. Delays:
-        30.8 + 3 + 1.7 + 1.3 + 4 = 40.8 ns. At 1.61 A/µs: 7.854 A; at 5 A/µs: 7.993 A (limit 7.5).
-    Simulated (the drawn sheet, same corners): 7.860-9.634 A at 1.61 A/µs, 8.009-10.092 A at 5 A/µs.
+    Low corner: VREF 2.49761 V: V_PEAK 84.80 mV; - 6.48 + 0 = 78.32 mV; R401 10.1325 mOhm: 7.730 A. Delays:
+        30.8 + 3 + 1.7 + 1.3 + 4 = 40.8 ns. At 1.61 A/µs: 7.795 A; at 5 A/µs: 7.933 A (limit 7.5).
+    Simulated (the drawn sheet, same corners): 7.801-9.634 A at 1.61 A/µs, 7.949-10.092 A at 5 A/µs.
+    Why 85 mV and not the 90 mV of the first design (Ruling AN): with these delays 90 mV would end at 10.55 A at
+        5 A/µs, 0.25 A over the window's upper end; 85.3 mV leaves at least 0.30 A at the low end, 0.23 A at the top.
     With the test jumper (13 A: 11.96-14.04 A at 1.61 A/µs; 11.96-14.5 A at 5 A/µs):
         high 128.47 + 6.41 + 0.6 = 135.48 mV, 13.730 A: 13.940 A at 1.61, 14.383 A at 5 A/µs;
-        low 126.95 - 6.41 + 0.6 = 121.14 mV, 11.955 A: 12.021 A at 1.61, 12.159 A at 5 A/µs.
-        Simulated: 12.019-13.953 A and 12.169-14.409 A.
+        low 126.95 - 6.41 + 0 = 120.54 mV, 11.896 A: 11.962 A at 1.61, 12.100 A at 5 A/µs.
+        Simulated: 11.960-13.953 A and 12.109-14.409 A. The low end at 1.61 A/µs is under 12.0 A, inside the
+        11.96 A limit by 2 mA or less.
     Not in these sums (Ruling AM's list): R401's own inductance. 1 nH adds L x di/dt, 1.6 mV at 1.61 A/µs and
         5 mV at 5 A/µs, which lowers every trip by 0.16 or 0.49 A.
-    Budget in the form of the first pass's budget.py, as a share of the threshold at 5 A/µs: comparator
-        (6.48 + 0.6) / 85.3 = 8.3%; R401 1.325%; reference and divider 0.096% + 0.26% x 2 = 0.62%; static
-        +-10.2%; the delay spread (130.7 - 40.8) ns x 5 A/µs = 0.45 A, 5.3% of 8.53 A.
+    Budget in the form of the first pass's budget.py, as a share of the threshold at 5 A/µs: comparator -6.48
+        to +7.08 mV, -7.6% to +8.3% of 85.3 mV; R401 1.325%; reference and divider 0.096% + 0.26% x 2 = 0.62%;
+        static -9.5% to +10.2%; the delay spread (130.7 - 40.8) ns x 5 A/µs = 0.45 A, 5.3% of 8.53 A.
 
 Ramp, on-time limit and blanking
     R306 3.01k (0.1%) from VREF_P charges C304 2.2 nF (1% C0G) while GATE_SRC is high; U305 holds it at zero
@@ -89,13 +93,15 @@ Ramp, on-time limit and blanking
     The ramp reaches a share k of VREF_P after tau x ln(1 / (1 - k)).
     On-time: R307 15k over R308 52.3k || R309 20.5k (U307 on while no jumper): 14.73k / 29.73k = 0.4954,
         V_TIMER 1.2385 V, 4.550 µs. Jumper: 52.3 / 67.3 = 0.7771, 1.9428 V, 9.986 µs.
-        Error: offset 4 mV + |1.65 - 1.24| x 10^(-56/20) = 4.65 mV, and 0.6 mV of hysteresis; delays U305
-        1-22 ns, TLV3201 3-55 ns, SN74LVC1G74 CLK to Q-bar 2.2-8.2 ns. GATE_DRV's own gate delay is on both edges.
-        Worst: 4.431-4.749 µs (limit 4.3-4.9; the firmware's longest pulse is 4.25 µs); jumper 9.753-10.306 µs
-        (9.2-10.8). Simulated: 4.433-4.749 µs and 9.755-10.307 µs.
+        Error: offset 4 mV + |1.65 - 1.24| x 10^(-56/20) = 4.65 mV, and half the hysteresis, none at the short
+        end and 0.6 mV at the long end; delays U305 1-22 ns, TLV3201 3-55 ns, SN74LVC1G74 CLK to Q-bar
+        2.2-8.2 ns. GATE_DRV's own gate delay is on both edges.
+        Worst: 4.427-4.748 µs (limit 4.3-4.9; the firmware's longest pulse is 4.25 µs); jumper 9.746-10.306 µs
+        (9.2-10.8). Simulated: 4.430-4.749 µs and 9.748-10.307 µs.
     Blanking: R310 107k over R311 3.16k: 0.02868, V_BLANK 71.7 mV, 193.6 ns, plus delays. Offset 4 + 2.50 mV is
-        +-9% of 71.7 mV. Worst: 158.3-302.4 ns (at least 150 ns). Simulated, with 20 A flowing at turn-on:
-        160.0-304.6 ns. Task 13's trips.inc takes 150 ns plus a 30 ns gate delay; its upper end is not limited.
+        +-9% of 71.7 mV; hysteresis none at the short end, 0.6 mV at the long end. Worst: 156.7-302.4 ns (at
+        least 150 ns). Simulated, with 20 A flowing at turn-on: 158.0-304.6 ns. Task 13's trips.inc takes 150 ns
+        plus a 30 ns gate delay; its upper end is not limited.
     In 150 ns T1's current rises by at most 0.75 A at 5 A/µs (section 4.4: about 0.2 A at 1.61 A/µs).
 
 RUN latch
@@ -104,9 +110,24 @@ RUN latch
     RUN_OFF through U312 (SN74LVC1G04). Q is RUN; Q-bar with TEST_FITTED gives OUTPUT_ENABLE_P = RUN and no jumper
     (U315, SN74LVC1G02). Nothing says what state a flip-flop starts in, so the tests start it set.
     3V3P has no power-good and can dip. U314 holds RESET low from VDD 1.1 V until 120 ms or more after VDD passes
-    2.93 V, and pulls it low within 10 µs of a sag below 2.87 V. A rise faster than 15 µs/V is outside its
-    datasheet's power-up figure; the tests rise in 1 µs too, and the latch is cleared for the 120 ms anyway. Any
-    edge RUN_SET makes while 3V3P rises comes inside that time.
+    2.93 V, and pulls it low within 10 µs of a sag below 2.87 V. Any edge RUN_SET makes while 3V3P rises comes
+    inside the 120 ms.
+    The TLV3201 is off below 2.7 V (SBOS561C p. 11) and RESET can take up to 10 µs to follow a fast fall of 3V3P
+    below 2.87 V; for that time the trips do not work while RUN may still be set. It needs 3V3P to collapse while
+    10V stays up.
+    How fast 3V3P can rise. U103 (TPS70933, input sheet) limits its current to 500 mA at most (SBVS186H p. 5); its
+    start-up time, 200 µs typical and 600 µs at most (p. 5), has no least. The least capacitance on 3V3P: C114,
+    4.7 µF less 10%, the input sheet's 68% for DC bias and 15% for X5R's temperature, 1.15 µF; 19 x 100 nF X7R
+    (input sheet 1, this sheet 15, link 3) less 10%, 5% for DC bias and 15% for temperature, 1.38 µF; 2.53 µF in
+    all. So 3V3P can rise at up to 0.2 V/µs, 5.1 µs/V, when U103 restarts with 10V up (after its thermal shutdown,
+    or a short on 3V3P); from 10V's own start it follows 10V's soft start, about 0.5 ms/V.
+    That is faster than the 15 µs/V for which the TPS3809 gives RESET low from VDD 1.1 V (SLVS228D pp. 5-6, note
+    1), so RESET, and with it the latch's state, is not given for the 8 µs or so in which 3V3P passes from 1.65 V,
+    where LVC logic starts, to 3.19 V. td (120-280 ms) is given for VDD at VIT- + 0.2 V or above with no condition
+    on how it got there (p. 6), and 3V3P (3.234 V at least) is above 3.19 V, so RESET clears the latch for 120 ms
+    from the end of any rise. The SN74LVC1G74 gives no limit on its supply's rise (SCES794G p. 6 limits only input
+    edges). The tests rise in 17 µs (the fastest real rise), 10 ms and 1 s, and in 1 µs as a margin case beyond
+    both datasheets.
     Inputs from the controller rest at their safe level when it is absent or in reset (pins.md: at most 100 kOhm):
     RUN_SET, TEST_PULSE, TEST_FITTED to GNDP (R312-R314); RUN_OFF and BUTTON_N to 3V3P (R315, R316), so the latch
     is cleared. 100 kOhm against the STM32's 150 nA leakage is 15 mV.

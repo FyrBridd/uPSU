@@ -10,7 +10,8 @@ controller's pins drive through 50 Ω.
 
 Worst cases (Ruling AM): every tolerance is taken the way that makes the result highest ("hi") or lowest ("lo").
 The 9 A and 13 A trips take R401 (1% and 50 ppm/K over 65 K), the comparator's offset over temperature with the
-common-mode term, its hysteresis (1.2 mV, typical only), the 0.1% divider resistors with their drift, the
+common-mode term, its hysteresis (1.2 mV typical, which is no guarantee: none at the low end, all of it at the
+high end), the 0.1% divider resistors with their drift, the
 reference, the filter, and every delay from the comparator to the gate driver's output, at 1.61 A/µs (29.4 V
 into 18.3 µH) and at 5 A/µs. The current at which the gate drive ends is the current when GATE_DRV falls, plus
 the slope times the UCC27517A's delay, which is on the flyback sheet. The same sums are done by hand from the
@@ -63,7 +64,7 @@ SHUNT = 0.01 + 50e-6 * DT           # R401, RLP25FEGR010: 1%, 50 ppm/K
 REF = 0.0005 + 6e-6 * DT + 35e-6 + 30e-6    # REF3425, SBAS804G p. 6: 0.05%, 6 ppm/K, 35 ppm drift, 30 ppm hysteresis
 VOS = 4e-3                          # TLV3201, SBOS561C p. 6: 4 mV over -40 to 125 °C at VCM = VCC/2
 CMRR = 10 ** (-56 / 20)             # p. 6: 56 dB at least, VCC 2.7 V (60 dB at 5 V)
-HYST = 1.2e-3                       # p. 6: typical only
+HYST = 1.2e-3                       # p. 6: typical only, so 0 at the low end and this at the high end
 RON = (1e-3, 9.8)                   # TMUX1102 on-resistance, SCDS410D p. 6: at most 9.8 Ω at 3.3 V, 125 °C
 # R401's return, modelled in every simulation: R401's own metal from its sense pad 3 to its GNDP pad 4 (about
 # 1 mΩ, TRLP-250S008F p. 3), and each sense track from R401 to this sheet at most TRACK (the layout task's limit)
@@ -138,6 +139,11 @@ def vos_max(v: float) -> float:
     return VOS + abs(1.65 - v) * CMRR
 
 
+def hyst(s: int) -> float:
+    """The TLV3201's hysteresis at a corner: its typical value is no guarantee, so none at the low end."""
+    return HYST if s > 0 else 0.0
+
+
 def parallel(a, b):
     return a * b / (a + b)
 
@@ -153,7 +159,7 @@ def peak_sum(nl, slope: float, s: int, test: bool) -> float:
     if not test:
         bot = parallel(bot, v["pk_x"] * (1 + s * RT) + RON[s > 0])
     vp = vref * bot / (top + bot)
-    vth = vp + HYST / 2 + s * vos_max(vp)
+    vth = vp + hyst(s) / 2 + s * vos_max(vp)
     shunt = 0.01 * (1 - s * SHUNT)
     tau = v["filt_r"] * (1 + s * RF) * v["filt_c"] * (1 + s * CF)     # a ramp lags its RC filter by tau
     delay = tau + sum(TPD[k][s > 0] for k in ("tlv3201", "lvc74", "lvc11", "ucc"))
@@ -169,7 +175,7 @@ def ramp_time(nl, s: int, level_top: str, level_bot: str, x: str | None) -> floa
     if x:
         bot = parallel(bot, v[x] * (1 + s * RT) + RON[s > 0])
     k = bot / (top + bot)
-    level = k + (HYST / 2 + s * vos_max(2.5 * k)) / 2.5        # as a share of VREF_P
+    level = k + (hyst(s) / 2 + s * vos_max(2.5 * k)) / 2.5     # as a share of VREF_P
     start = 0 if s > 0 else RON[1] / (v["ramp_r"] + RON[1])
     return (tau * math.log((1 - start) / (1 - level))
             + sum(TPD[k][s > 0] for k in ("tmux", "tlv3201", "lvc74")))
@@ -351,7 +357,7 @@ def corner(nl, block: str, s: int) -> dict:
         vp = 2.5 * parallel(val(r["pk_bot"]), val(r["pk_x"])) / (val(r["pk_top"]) + parallel(val(r["pk_bot"]),
                                                                                          val(r["pk_x"])))
         # the output falls when IN- passes IN+ less vos plus half the hysteresis
-        params[comparator(nl, "ISENSE_F").ref] = f"vos={-s * vos_max(vp)} tpd={TPD['tlv3201'][hi]}"
+        params[comparator(nl, "ISENSE_F").ref] = f"vos={-s * vos_max(vp)} hyst={hyst(s)} tpd={TPD['tlv3201'][hi]}"
         params[nl.one("REF3425").ref] = f"vref={2.5 * (1 + s * REF)}"
         params[switch(nl, "V_PEAK_SW").ref] = f"ron={RON[hi]}"
         scale = {r["pk_top"].ref: 1 - s * RT, r["pk_bot"].ref: 1 + s * RT, r["pk_x"].ref: 1 + s * RT,
@@ -360,7 +366,7 @@ def corner(nl, block: str, s: int) -> dict:
         top, bot, cmp_net = ("to_top", "to_bot", "V_TIMER") if block == "timer" else ("bl_top", "bl_bot", "V_BLANK")
         k = val(r[bot]) / (val(r[top]) + val(r[bot]))
         # the output rises when IN+ passes IN- plus vos and half the hysteresis
-        params[comparator(nl, cmp_net).ref] = f"vos={s * vos_max(2.5 * k)} tpd={TPD['tlv3201'][hi]}"
+        params[comparator(nl, cmp_net).ref] = f"vos={s * vos_max(2.5 * k)} hyst={hyst(s)} tpd={TPD['tlv3201'][hi]}"
         params[switch(nl, "RAMP").ref] = f"ron={RON[not hi]} tt={TPD['tmux'][hi]}"
         params[switch(nl, "V_TIMER_SW").ref] = f"ron={RON[hi]}"
         scale = {r["ramp_r"].ref: 1 + s * RT, r["ramp_c"].ref: 1 + s * CT, r[top].ref: 1 - s * RT,
@@ -513,12 +519,14 @@ def test_output_enable_p_follows_run(nl):
     assert m["before"] < LOW and m["after"] > 3.0
 
 
-@pytest.mark.parametrize("rise", [1e-6, 10e-3, 1.0])
+@pytest.mark.parametrize("rise", [1e-6, 17e-6, 10e-3, 1.0])
 @pytest.mark.parametrize("held", [0.0, 3.3])
 def test_run_latch_is_cleared_after_3v3p_rises(nl, rise, held):
-    """3V3P rises from 0 over 1 µs, 10 ms or 1 s; the latch starts set; RUN_OFF low and RUN_SET held at 0 or 3.3 V
-    by the Nucleo on its own supply; the button not pressed. RUN is low from the end of the rise until well after
-    the supervisor lets go (120-280 ms, TPS3809 p. 6)."""
+    """3V3P rises from 0 over 17 µs (500 mA, the TPS70933's largest current limit, into the least 2.53 µF on 3V3P:
+    trips_input.py), 10 ms or 1 s, and over 1 µs as a margin case beyond the TPS3809's and SN74LVC1G74's
+    datasheets; the latch starts set; RUN_OFF low and RUN_SET held at 0 or 3.3 V by the Nucleo on its own supply;
+    the button not pressed. RUN is low from the end of the rise until well after the supervisor lets go (120-280
+    ms, TPS3809 p. 6)."""
     end = 10e-6 + rise
     m = run(nl, f"meas tran run max v(run) from={end + 1e-6} to={end + 0.35}", f"{end + 0.35}",
             supply=f"PWL(0 0 10u 0 {end} 3.3)", drives={"RUN_SET": str(held), "RUN_OFF": "0", "TEST_FITTED": "0"},
