@@ -4,9 +4,10 @@
 
 Checked here: KiCad's ERC on the whole board; every port joins the sheets that share it; only the barrier's parts join
 the input side to the isolated side; every fitted part can be ordered or is fitted by hand; no part runs above 80% of
-its voltage rating or 60% of its power rating; the shared supplies carry no more than their sources can give; and no
-supply can be lifted by another through a signal. The sheets' own tests hold the detailed sums; this file adds what
-only the whole board shows, and cites those tests where it takes a figure from them.
+its voltage rating or 60% of its power rating; the shared supplies carry no more than their sources can give; no
+supply can be lifted by another through a signal; the parts fit the floor plan (hardware/tools/fit.py); and bom.csv
+is the schematic's parts list. The sheets' own tests hold the detailed sums; this file adds what only the whole
+board shows, and cites those tests where it takes a figure from them. Known open cases are marked xfail, strictly.
 """
 import collections
 import csv
@@ -17,6 +18,8 @@ import re
 import numpy as np
 import pytest
 
+import bom
+import fit
 import kicad
 import netlist
 from netlist import kind, si
@@ -920,3 +923,59 @@ def test_nothing_lifts_a_lost_plus_5v(nl):
     lifted = (thevenin - ESD_VF) * rl / (rl + rth)
     current = (thevenin - ESD_VF - lifted) / rth
     assert current <= 0, f"{current * 1e6:.0f} µA into +5V: {lifted:.2f} V, Q703's gate {lifted * 100 / 110:.2f} V"
+
+
+# ------------------------------------------------------------------------------------------------------------ fit
+
+CHANNEL_WIDTH = 50.0        # mm across the channel area (design section 6)
+FIT_OPEN = {
+    "back": "known open: the back needs 2,747 mm² of its 2 x 1,100 (125%): the input side's flyback parts 1,272, "
+            "the 10 V rail 613, trips_input 528, the bridge driver 333 (task 16 report)",
+    "front": "known open: the front needs 6,754 mm² of its 2 x 2,100 (161%): flyback's isolated side 2,221, linear "
+             "2,070, trips_output 1,115, control 1,011, housekeeping's rails 338 (task 16 report)",
+}
+
+
+@pytest.fixture(scope="module")
+def fitted_plan(nl):
+    return fit.report(nl, side(nl))
+
+
+def test_fit_counts_every_fitted_part_once(nl, fitted_plan):
+    placed = [r for reg in fitted_plan.by_region.values() for r in reg.on_top + reg.below]
+    expected = [p.ref for p in fitted(nl) if p.symbol != "Connector:TestPoint"]
+    assert sorted(set(placed)) == sorted(expected)
+    assert len(placed) == len(expected) + len(fit.BOTH_SIDES)
+
+
+@pytest.mark.parametrize("name", [pytest.param(r, marks=pytest.mark.xfail(strict=True, reason=FIT_OPEN[r]))
+                                  if r in FIT_OPEN else r for r in fit.CAPACITY])
+def test_each_region_fits_on_each_side(fitted_plan, name):
+    """Tall and high-current parts on top, the rest below until the bottom is full (hardware/tools/fit.py)."""
+    r = fitted_plan.by_region[name]
+    assert r.top <= r.capacity and r.bottom <= r.capacity, \
+        f"{name}: top {r.top:.0f} and bottom {r.bottom:.0f} mm² of {r.capacity:.0f}"
+
+
+def test_t2_and_the_isolator_fit_beside_t1(nl):
+    """The barrier crosses T1 where its core is widest, and T2 and the isolator straddle it beside T1, their two
+    rows of pads either side of it, so each takes its short side across the channel. T1 sits off-centre to share
+    the 50 mm (notes: the isolator's side has room to spare)."""
+    t1, t2, iso = (fit.courtyard(nl.parts[r].footprint) for r in ("T401", "T601", "U501"))
+    for part, (w, h) in (("T601", t2), ("U501", iso)):
+        assert w > h, f"{part}: its rows of pads are not along x"
+    assert t1[1] + t2[1] + iso[1] <= CHANNEL_WIDTH, f"{t1[1]:.2f} + {t2[1]:.2f} + {iso[1]:.2f} mm"
+
+
+# ------------------------------------------------------------------------------------------------------ parts list
+
+
+def test_parts_list_is_the_schematics(nl):
+    """hardware/channel/bom.csv as hardware/tools/bom.py writes it from the board's netlist."""
+    assert bom.BOM.read_text() == bom.text(nl), "run .venv/bin/python hardware/tools/bom.py"
+
+
+def test_parts_list_notes_the_stock_of_every_scarce_part(nl):
+    rows = {r["mpn"]: r for r in csv.DictReader(bom.BOM.open(newline="")) if r["fitted"] != "no"}
+    for mpn in bom.STOCK:
+        assert rows[mpn]["stock"].startswith(bom.STOCK_DATE), mpn
