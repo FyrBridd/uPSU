@@ -186,8 +186,7 @@ sys.path.insert(0, str(ROOT / "hardware" / "tools"))
 
 import sheet  # noqa: E402
 
-s = sheet.Sheet("Trips, isolated side: levels, latch, KILL, interlock, rectifier", paper="A2")
-flags = iter(range(1, 20))
+s = sheet.Sheet("Trips, isolated side: levels, latch, KILL, interlock, rectifier", paper="A1")
 tps = iter(range(701, 760))
 
 SHAPES = {"COM": "passive", "+9V3": "passive", "+5V": "passive", "-5V": "passive", "3V3": "passive",
@@ -197,14 +196,13 @@ SHAPES = {"COM": "passive", "+9V3": "passive", "+5V": "passive", "-5V": "passive
 ROT = {"r": 0, "u": 90, "l": 180, "d": 270}
 STEP = {"r": (1, 0), "u": (0, -1), "l": (-1, 0), "d": (0, 1)}
 
-# the cells: ICs at their centres, passives in a column through the centre
-X = [40.64 + 63.5 * i for i in range(9)]
-Y = [93.98 + 53.34 * j for j in range(6)]
-SUPPLIES = {"3V3", "COM", "+9V3", "VREF_T", "+5V", "-5V"}
+
+def mv(p, dx=0.0, dy=0.0):
+    return round(p[0] + dx, 2), round(p[1] + dy, 2)
 
 
 def label(net, at, d):
-    """A port for the sheet's ports, else a local label, at a wire's end that runs in direction d."""
+    """A port for a net that leaves the sheet, a local label otherwise; its text runs in direction d."""
     if net in SHAPES:
         s.port(net, at, rot=ROT[d], shape=SHAPES[net])
     else:
@@ -212,64 +210,55 @@ def label(net, at, d):
 
 
 def stub(pin, net, d, length=2.54):
-    dx, dy = STEP[d]
-    end = (round(pin[0] + dx * length, 2), round(pin[1] + dy * length, 2))
+    """The pin's wire in direction d to its net's label."""
+    end = mv(pin, STEP[d][0] * length, STEP[d][1] * length)
     s.wire(pin, end)
     label(net, end, d)
+    return end
 
 
-def side(pin, at):
-    dx, dy = pin[0] - at[0], pin[1] - at[1]
-    if abs(dx) >= abs(dy):
-        return "r" if dx > 0 else "l"
-    return "d" if dy > 0 else "u"
-
-
-def bent(pin, net, d, at):
-    """A pin above or below the body: a short wire out, then sideways away from the centre to a label that reads
-    across the page."""
-    dx, dy = STEP[d]
-    corner = (pin[0], round(pin[1] + dy * 2.54, 2))
-    way = "l" if pin[0] <= at[0] else "r"
-    end = (round(corner[0] + STEP[way][0] * 5.08, 2), corner[1])
-    s.wire(pin, corner, end)
-    label(net, end, way)
-
-
-def place(lib, ref, value, at, key, nets, rot=0, unit=1, mirror=None):
-    """A part whose every pin in nets runs a short wire away from the body to its net's label; None: unconnected.
-    Signals above or below the body turn to read across the page; supplies there run straight."""
-    p = s.part(lib, ref, value, at, rot=rot, unit=unit, mirror=mirror, part=key)
-    for pin, net in nets.items():
-        c = p[pin]
-        d = side(c, at)
-        if net is None:
-            s.no_connect(c)
-        elif d in "ud" and net not in SUPPLIES:
-            bent(c, net, d, at)
+def path(*points, dots=()):
+    """A wire through the points, broken and given a junction at each of dots, which must lie on it."""
+    points = [mv(p) for p in points]
+    dots = [mv(p) for p in dots]
+    for at in dots:
+        for i, (a, b) in enumerate(zip(points, points[1:])):
+            if at not in (a, b) and min(a[0], b[0]) <= at[0] <= max(a[0], b[0]) \
+                    and min(a[1], b[1]) <= at[1] <= max(a[1], b[1]):
+                points.insert(i + 1, at)
+                break
         else:
-            stub(c, net, d)
+            assert at in points, f"{at} is not on the wire"
+    s.wire(*points)
+    for at in dots:
+        s.junction(at)
+
+
+def two(ref, value, key, p1, d="d"):
+    """A resistor or capacitor with pin 1 at p1 and pin 2 7.62 mm away in direction d."""
+    lib = {"R": "Device:R", "C": "Device:C"}[ref[0]]
+    p = s.part(lib, ref, value, mv(p1, STEP[d][0] * 3.81, STEP[d][1] * 3.81),
+               rot={"d": 0, "u": 180, "r": 90, "l": 270}[d], part=key)
+    assert p["1"] == mv(p1), (ref, p["1"], p1)
     return p
 
 
-def passives(x, y, items):
-    """Two-pin parts across a column at x, one under another from y, each from a net on its left to one on its
-    right: (ref, value, key, left net, right net). Device:R or Device:C by the reference."""
-    for i, (ref, value, key, a, b) in enumerate(items):
-        lib = "Device:R" if ref.startswith("R") else "Device:C"
-        place(lib, ref, value, (x, round(y + 10.16 * i, 2)), key, {"1": a, "2": b}, rot=90)
+def to_ground(ref, value, key, p1):
+    """A capacitor or resistor hanging from p1 down to COM."""
+    p = two(ref, value, key, p1)
+    stub(p["2"], "COM", "d")
+    return p
 
 
-def note(text, at):
-    s.note(text, at)
+def hung(top, ref, value, key, p1):
+    """A resistor hanging from its supply's port down to p1."""
+    stub(mv(p1, 0, -7.62), top, "u")
+    return two(ref, value, key, mv(p1, 0, -7.62))
 
 
-def flag(net, at):
-    """PWR_FLAG on a supply that only ports bring here."""
-    end = (at[0], round(at[1] + 2.54, 2))
-    s.part("power:PWR_FLAG", f"#FLG07{next(flags):02d}", "PWR_FLAG", at)
-    s.wire(at, end)
-    label(net, end, "d")
+def flag(ref, at):
+    """PWR_FLAG on a supply's wire, which must break at at."""
+    s.part("power:PWR_FLAG", ref, "PWR_FLAG", at)
 
 
 def tp(net, at):
@@ -278,199 +267,432 @@ def tp(net, at):
     stub(at, net, "d", 2.54)
 
 
-def lvc11(ref, at, a, b, c, y, vcc="3V3"):
-    return place("74xGxx:74LVC1G11", ref, "SN74LVC1G11", at, "sn74lvc1g11",
-                 {"1": a, "3": b, "6": c, "4": y, "5": vcc, "2": "COM"})
+def dec(pin, cap, net="3V3", dx=10.16, rise=20.32):
+    """The supply pin's riser up to its net, and its 100 nF beside it, from the riser to COM."""
+    top, j = mv(pin, 0, -rise), mv(pin, 0, -rise + 5.08)
+    path(pin, top, dots=[j])
+    label(net, top, "u")
+    s.wire(j, mv(j, dx))
+    c = two(cap, "100n", "c100n_0603", mv(j, dx))
+    stub(c["2"], "COM", "r" if dx > 0 else "l")
+    return c
 
 
-def lvc04(ref, at, a, y):
-    return place("74xGxx:74LVC1G04", ref, "SN74LVC1G04", at, "sn74lvc1g04",
-                 {"1": None, "2": a, "4": y, "5": "3V3", "3": "COM"})
+def gnd(pin):
+    stub(pin, "COM", "d")
 
 
-def lvc74(ref, at, clk, d, pre, clr, q, qn):
-    return place("74xGxx:74AUC1G74", ref, "SN74LVC1G74", at, "sn74lvc1g74",
-                 {"C": clk, "D": d, "~{PRE}": pre, "~{CLR}": clr, "Q": q, "~{Q}": qn, "VCC": "3V3", "GND": "COM"})
+def and3(ref, at, cap, vcc="3V3"):
+    """An SN74LVC1G11 with its 100 nF; inputs 6, 1, 3 on the left from the top, output 4."""
+    u = s.part("74xGxx:74LVC1G11", ref, "SN74LVC1G11", at, part="sn74lvc1g11")
+    dec(u["5"], cap, vcc)
+    gnd(u["2"])
+    return u
 
 
-def tlv3201(ref, at, inp, inn, out):
-    return place("upsu:TLV3201", ref, "TLV3201", at, "tlv3201",
-                 {"IN+": inp, "IN-": inn, "OUT": out, "VCC": "3V3", "GND": "COM"})
+def inv(ref, at, cap):
+    u = s.part("74xGxx:74LVC1G04", ref, "SN74LVC1G04", at, part="sn74lvc1g04")
+    s.no_connect(u["1"])
+    dec(u["5"], cap)
+    gnd(u["3"])
+    return u
 
 
-def tmux(ref, at, which, d, s_, sel):
-    key = which.lower()
-    return place(f"Analog_Switch:{which}DBV", ref, which, at, key, {"1": d, "2": s_, "4": sel, "5": "3V3", "3": "COM"})
+def ff(ref, at, cap):
+    u = s.part("74xGxx:74AUC1G74", ref, "SN74LVC1G74", at, part="sn74lvc1g74")
+    dec(u["VCC"], cap)
+    gnd(u["GND"])
+    return u
+
+
+def cmp(ref, at, cap):
+    u = s.part("upsu:TLV3201", ref, "TLV3201", at, part="tlv3201")
+    dec(u["VCC"], cap)
+    gnd(u["GND"])
+    return u
+
+
+def switch(ref, at, which, cap, mirror=None, rise=20.32):
+    u = s.part(f"Analog_Switch:{which}DBV", ref, which, at, mirror=mirror, part=which.lower())
+    dec(u["5"], cap, rise=rise)
+    gnd(u["3"])
+    return u
 
 
 s.note("Trips, isolated side (design 4.4): nothing here needs firmware. Every net that leaves is a port; "
        "COM is the isolated side's ground.", (25.4, 22.86), size=2)
-
-# ------------------------------------------------------------------------------------------- supplies
-note("3V3: one 100 nF beside each part's supply pin (C721 at U704, C722 at U705 and so on to C743 at U726).\n"
-     "+9V3: C701 at U701's input, C710 at U703. VREF_T: C702 (1 µF) at U701's output, C703 at U702.", (25.4, 30.48))
-caps = [f"C{n}" for n in range(721, 744)]
-xs = [33.02 + 10.16 * i for i in range(len(caps))]
-s.wire((27.94, 43.18), (xs[-1], 43.18))
-s.wire((27.94, 58.42), (xs[-1], 58.42))
-for x in xs[:-1]:
-    s.junction((x, 43.18))
-    s.junction((x, 58.42))
-label("3V3", (27.94, 43.18), "l")
-label("COM", (27.94, 58.42), "l")
-for x, ref in zip(xs, caps):
-    c = s.part("Device:C", ref, "100n", (x, 50.8), part="c100n_0603")
-    s.wire((x, 43.18), c["1"])
-    s.wire(c["2"], (x, 58.42))
-for i, (ref, value, key, top) in enumerate((("C701", "100n", "c100n_0603", "+9V3"),
-                                            ("C710", "100n", "c100n_0603", "+9V3"),
-                                            ("C702", "1u", "c1u_0603", "VREF_T"),
-                                            ("C703", "100n", "c100n_0603", "VREF_T"))):
-    place("Device:C", ref, value, (266.7 + 10.16 * i, 50.8), key, {"1": top, "2": "COM"})
-flag("3V3", (304.8, 40.64))
-flag("COM", (320.04, 40.64))
-flag("+9V3", (335.28, 40.64))
+s.note("3V3: one 100 nF beside each part's supply pin (C721 at U704, C722 at U705 and so on to C743 at U726).\n"
+       "+9V3: C701 at U701's input, C710 at U703. VREF_T: C702 (1 µF) at U701's output, C703 at U702.", (25.4, 30.48))
 
 # ------------------------------------------------------------------------------------------- test points
 TEST_POINTS = ["VREF_T", "MID_S", "OUT_S33", "OUT_S", "THR_F", "P9_S", "FAULT_N", "TRIP_SET_N", "POR_N", "TRIPPED",
                "TRIP_OK", "KILL", "HALF", "GATE_HOLD", "GATE_TMR", "GATE_CHG", "GC_OK", "RECT_HOLD", "RECT_TMR",
                "RECT_CHG", "RC_OK", "RECT_REQ", "RECT_RC", "RECT_DLY", "RECT_RAMP", "RECT_TIMEOUT", "RECT_BLANK_DONE",
                "RECT_OK", "VSW_C", "ZC_N", "GATE_OUT", "RECT_DRV"]
-note("Test points, one on every trip signal", (353.06, 30.48))
+s.note("Test points, one on every trip signal", (640.08, 30.48))
 for i, net in enumerate(TEST_POINTS):
-    tp(net, (355.6 + 6.35 * i, 43.18))
+    tp(net, (642.62 + 10.16 * (i % 16), 43.18 + 38.1 * (i // 16)))
 
 # ------------------------------------------------------------------------------------------- reference, threshold
-note("The trips' own 2.5 V (REF3425; nothing here meets VREF) and TRIP_PWM,\nswitched between COM and VREF_T by U702, "
-     "filtered to THR_F (470 µs + 470 µs)", (X[0] - 15.24, Y[0] - 27.94))
-place("upsu:REF3425", "U701", "REF3425", (X[0], Y[0]), "ref3425",
-      {"IN": "+9V3", "EN": "+9V3", "GND_F": "COM", "GND_S": "COM", "OUT_F": "VREF_T", "OUT_S": "VREF_T"})
-lvc11("U702", (X[1], Y[0]), "TRIP_PWM", "VREF_T", "VREF_T", "THR_PWM", vcc="VREF_T")
-passives(X[2], Y[0] - 15.24, [("R701", "4.7k", "r4k7_0603", "THR_PWM", "THR_1"),
-                              ("C704", "100n", "c100n_0603", "THR_1", "COM"),
-                              ("R702", "1k", "r1k_0603", "THR_1", "THR_F"),
-                              ("C705", "470n", "c470n_0603", "THR_F", "COM")])
-passives(X[3], Y[0] - 15.24, [("R703", "100k", "r100k_0603", "THR_PWM", "THR"),
-                              ("C706", "100n", "c100n_0603", "THR", "COM"),
-                              ("R706", "3.16k", "r3k16_01_0603", "VREF_T", "MID_REF"),
-                              ("R710", "3.16k", "r3k16_01_0603", "VREF_T", "OUT33_REF")])
+s.note("The trips' own 2.5 V (REF3425; nothing here meets VREF) and TRIP_PWM,\nswitched between COM and VREF_T by U702, "
+       "filtered to THR_F (470 µs + 470 µs)", (25.4, 48.26))
+u = s.part("upsu:REF3425", "U701", "REF3425", (63.5, 76.2), part="ref3425")
+y = 71.12
+path((27.94, y), u["IN"], dots=[(33.02, y), (38.1, y), (48.26, y)])
+label("+9V3", (27.94, y), "l")
+flag("#FLG0703", (33.02, y))
+path(u["EN"], mv(u["EN"], -2.54), (48.26, y))
+c = two("C701", "100n", "c100n_0603", (38.1, y))
+yg = 91.44
+path(c["2"], (38.1, yg))
+path(u["GND_F"], (63.5, yg))
+path(u["GND_S"], (66.04, yg), (30.48, yg), dots=[(63.5, yg), (38.1, yg), (48.26, yg)])
+label("COM", (30.48, yg), "l")
+flag("#FLG0702", (48.26, yg))
+path(u["OUT_S"], mv(u["OUT_S"], 2.54), mv(u["OUT_F"], 2.54))
+b = s.part("74xGxx:74LVC1G11", "U702", "SN74LVC1G11", (132.08, 76.2), part="sn74lvc1g11")
+path(u["OUT_F"], b["6"], dots=[mv(u["OUT_F"], 2.54), (86.36, y)])
+to_ground("C702", "1u", "c1u_0603", (86.36, y))
+s.local("VREF_T", (96.52, y))
+stub(b["1"], "TRIP_PWM", "l", 7.62)
+stub(b["3"], "VREF_T", "l")
+dec(b["5"], "C703", "VREF_T")
+gnd(b["2"])
+o = b["4"]
+path(o, (162.56, o[1]), dots=[(149.86, o[1])])
+s.local("THR_PWM", (152.4, o[1]))
+r = two("R701", "4.7k", "r4k7_0603", (162.56, o[1]), "r")
+path(r["2"], (182.88, o[1]), dots=[(175.26, o[1])])
+s.local("THR_1", (176.53, o[1]))
+to_ground("C704", "100n", "c100n_0603", (175.26, o[1]))
+r = two("R702", "1k", "r1k_0603", (182.88, o[1]), "r")
+path(r["2"], (210.82, o[1]), dots=[(198.12, o[1])])
+to_ground("C705", "470n", "c470n_0603", (198.12, o[1]))
+label("THR_F", (210.82, o[1]), "r")
+y = 101.6
+path((149.86, o[1]), (149.86, y), (157.48, y))
+r = two("R703", "100k", "r100k_0603", (157.48, y), "r")
+path(r["2"], (182.88, y), dots=[(172.72, y)])
+to_ground("C706", "100n", "c100n_0603", (172.72, y))
+label("THR", (182.88, y), "r")
 
 # ------------------------------------------------------------------------------------------- fixed trips
-note("Dividers for MID over 35 V, OUT over 33 V, OUT over THR and +9V3 under 6.2 V (0.1%);\n"
-     "MID_REF and OUT33_REF match the dividers' resistance, so the bias currents cancel", (X[4] - 15.24, Y[0] - 27.94))
-passives(X[4], Y[0] - 15.24, [("R704", "44.2k", "r44k2_01_0603", "MID", "MID_S"),
-                              ("R705", "3.4k", "r3k4_01_0603", "MID_S", "COM"),
-                              ("C707", "100p", "c100p_np0_0603", "MID_S", "COM")])
-passives(X[5], Y[0] - 15.24, [("R707", "41.2k", "r41k2_01_0603", "OUT", "OUT_S33T"),
-                              ("R708", "280", "r280r_01_0603", "OUT_S33T", "OUT_S33"),
-                              ("R709", "3.4k", "r3k4_01_0603", "OUT_S33", "COM"),
-                              ("C708", "100p", "c100p_np0_0603", "OUT_S33", "COM")])
-passives(X[6], Y[0] - 15.24, [("R711", "64.9k", "r64k9_01_0603", "OUT", "OUT_D"),
-                              ("R712", "4.99k", "r4k99_01_0603", "OUT_D", "COM"),
-                              ("R713", "1k", "r1k_01_0603", "OUT_D", "OUT_S"),
-                              ("C709", "100p", "c100p_np0_0603", "OUT_S", "COM")])
-passives(X[7], Y[0] - 15.24, [("R714", "22.1k", "r22k1_01_0603", "+9V3", "P9_S"),
-                              ("R715", "15k", "r15k_01_0603", "P9_S", "COM"),
-                              ("R716", "10k", "r10k_0603", "3V3", "FAULT_N")])
-note("U703 (LM2901AV, on +9V3): open collector, 4 mV over temperature (the offset is x14 at MID and OUT); any "
-     "comparator pulls FAULT_N low", (X[0] - 15.24, Y[1] - 22.86))
-LM = {"1": "FAULT_N", "2": "FAULT_N", "13": "FAULT_N", "14": "FAULT_N", "6": "MID_S", "7": "MID_REF",
-      "4": "OUT_S33", "5": "OUT33_REF", "8": "OUT_S", "9": "THR_F", "10": "VREF_T", "11": "P9_S", "3": "+9V3",
-      "12": "COM"}
-for unit, x in zip(range(1, 6), X[:5]):
-    p = s.part("Comparator:LM339", "U703", "LM2901AV", (x, Y[1]), unit=unit, part="lm2901av")
-    for pin in p.pins:
-        stub(p[pin], LM[pin], side(p[pin], (x, Y[1])))
+s.note("Dividers for MID over 35 V, OUT over 33 V, OUT over THR and +9V3 under 6.2 V (0.1%);\n"
+       "MID_REF and OUT33_REF match the dividers' resistance, so the bias currents cancel", (220.98, 48.26))
+s.note("U703 (LM2901AV, on +9V3): open collector, 4 mV over temperature (the offset is x14 at MID and OUT); any "
+       "comparator pulls FAULT_N low", (220.98, 55.88))
+XD, XC, XB = 241.3, 304.8, 320.04      # the dividers, the comparators, FAULT_N
 
-# ------------------------------------------------------------------------------------------- KILL
-note("KILL from MID: high unless both TRIP_OK and +5V hold it low,\nso with 3V3 or +5V missing it holds SET down; "
-     "D702 keeps it under 10.6 V", (X[5] - 15.24, Y[1] - 22.86))
-passives(X[5], Y[1] - 10.16, [("R733", "39k", "r39k_0603", "MID", "KILL"),
-                              ("R734", "10k", "r10k_0603", "+5V", "KILL_5V"),
-                              ("R735", "100k", "r100k_0603", "KILL_5V", "COM")])
-place("Device:D_Zener", "D702", "BZT52C10", (X[6] - 7.62, Y[1]), "bzt52c10", {"1": "KILL", "2": "COM"}, rot=270)
-place("Transistor_FET:BSS138", "Q702", "BSS138", (X[7] - 12.7, Y[1] - 7.62), "bss138",
-      {"G": "TRIP_OK", "D": "KILL", "S": "KILL_M"})
-place("Transistor_FET:BSS138", "Q703", "BSS138", (X[8] - 12.7, Y[1] + 7.62), "bss138",
-      {"G": "KILL_5V", "D": "KILL_M", "S": "COM"})
+
+def comparator(unit, yc):
+    p = s.part("Comparator:LM339", "U703", "LM2901AV", (XC, yc), unit=unit, part="lm2901av")
+    s.wire(p[{1: "2", 2: "1", 3: "13", 4: "14"}[unit]], (XB, yc))
+    return p
+
+
+def reference(ref, plus, net):
+    """VREF_T through ref to the + input, its own name on the wire."""
+    y = plus[1] - 5.08
+    r = two(ref, "3.16k", "r3k16_01_0603", (264.16, y), "r")
+    stub(r["1"], "VREF_T", "l")
+    path(r["2"], (292.1, y), (292.1, plus[1]), plus)
+    s.local(net, (274.32, y))
+
+
+# MID over 35 V: U703B
+yc = 88.9
+p = comparator(2, yc)
+ym = p["6"][1]
+r = hung("MID", "R704", "44.2k", "r44k2_01_0603", (XD, ym))
+to_ground("R705", "3.4k", "r3k4_01_0603", (XD, ym))
+path((XD, ym), p["6"], dots=[(XD, ym), (XD + 10.16, ym)])
+to_ground("C707", "100p", "c100p_np0_0603", (XD + 10.16, ym))
+s.local("MID_S", (XD + 15.24, ym))
+reference("R706", p["7"], "MID_REF")
+# OUT over 33 V: U703A
+yc = 137.16
+p = comparator(1, yc)
+ym = p["4"][1]
+stub((XD, ym - 17.78), "OUT", "u")
+r = two("R707", "41.2k", "r41k2_01_0603", (XD, ym - 17.78))
+s.wire(r["2"], (XD, ym - 7.62))
+s.local("OUT_S33T", (XD, ym - 8.89), rot=180)
+two("R708", "280", "r280r_01_0603", (XD, ym - 7.62))
+to_ground("R709", "3.4k", "r3k4_01_0603", (XD, ym))
+path((XD, ym), p["4"], dots=[(XD, ym), (XD + 10.16, ym)])
+to_ground("C708", "100p", "c100p_np0_0603", (XD + 10.16, ym))
+s.local("OUT_S33", (XD + 15.24, ym))
+reference("R710", p["5"], "OUT33_REF")
+# OUT over THR: U703D
+yc = 172.72
+p = comparator(4, yc)
+ym = p["8"][1]
+hung("OUT", "R711", "64.9k", "r64k9_01_0603", (XD, ym))
+to_ground("R712", "4.99k", "r4k99_01_0603", (XD, ym))
+path((XD, ym), (XD + 17.78, ym), dots=[(XD, ym)])
+s.local("OUT_D", (XD + 10.16, ym))
+r = two("R713", "1k", "r1k_01_0603", (XD + 17.78, ym), "r")
+path(r["2"], p["8"], dots=[(XD + 33.02, ym)])
+to_ground("C709", "100p", "c100p_np0_0603", (XD + 33.02, ym))
+s.local("OUT_S", (XD + 38.1, ym))
+stub(p["9"], "THR_F", "l")
+# +9V3 under 6.2 V: U703C, the divider on +
+yc = 213.36
+p = comparator(3, yc)
+ym = p["11"][1]
+hung("+9V3", "R714", "22.1k", "r22k1_01_0603", (XD, ym))
+to_ground("R715", "15k", "r15k_01_0603", (XD, ym))
+path((XD, ym), p["11"], dots=[(XD, ym)])
+s.local("P9_S", (XD + 15.24, ym))
+stub(p["10"], "VREF_T", "l")
+# FAULT_N: the open collectors together, R716 to 3V3
+r = hung("3V3", "R716", "10k", "r10k_0603", (XB, 83.82))
+path(r["2"], (XB, 213.36), dots=[(XB, 88.9), (XB, 111.76), (XB, 137.16), (XB, 172.72)])
+path((XB, 111.76), (330.2, 111.76))
+s.local("FAULT_N", (330.2, 111.76))
+p = s.part("Comparator:LM339", "U703", "LM2901AV", (345.44, 160.02), unit=5, part="lm2901av")
+dec(p["3"], "C710", "+9V3")
+gnd(p["12"])
 
 # ------------------------------------------------------------------------------------------- the trip latch
-note("Trip latch: set while FAULT_N, OUTPUT_ENABLE or POR_N is low; cleared only by a rising edge of TRIP_RESET with "
-     "none of them low.\nTRIP_OK (Q-bar) holds GATE_OUT, the rectifier and KILL off.", (X[0] - 15.24, Y[2] - 27.94))
-place("Power_Supervisor:LM809", "U704", "TPS3809K33", (X[0], Y[2]), "tps3809k33",
-      {"VCC": "3V3", "GND": "COM", "~{RESET}": "POR_N"})
-lvc11("U705", (X[1], Y[2]), "FAULT_N", "OUTPUT_ENABLE", "POR_N", "TRIP_SET_N")
-lvc74("U706", (X[2] + 7.62, Y[2]), "TRIP_RESET", "COM", "TRIP_SET_N", "3V3", "TRIPPED", "TRIP_OK")
-passives(X[4], Y[2] - 15.24, [("R717", "100k", "r100k_0603", "TRIP_OK", "COM"),
-                              ("R718", "100k", "r100k_0603", "GATE_CMD", "COM"),
-                              ("R719", "100k", "r100k_0603", "RECT_CMD", "COM"),
-                              ("R720", "100k", "r100k_0603", "TRIP_RESET", "COM")])
-note("The controller's inputs rest low (100k);\nTRIP_OK is low with 3V3 off", (X[5] - 12.7, Y[2] - 2.54))
+s.note("Trip latch: set while FAULT_N, OUTPUT_ENABLE or POR_N is low; cleared only by a rising edge of TRIP_RESET with "
+       "none of them low.\nTRIP_OK (Q-bar) holds GATE_OUT, the rectifier and KILL off.", (381.0, 48.26))
+u = s.part("Power_Supervisor:LM809", "U704", "TPS3809K33", (393.7, 91.44), part="tps3809k33")
+v = u["VCC"]
+path(v, mv(v, 0, -15.24), dots=[mv(v, 0, -10.16)])
+label("3V3", mv(v, 0, -15.24), "u")
+path(mv(v, 0, -10.16), mv(v, 10.16, -10.16), dots=[mv(v, 5.08, -10.16)])
+flag("#FLG0701", mv(v, 5.08, -10.16))
+c = two("C721", "100n", "c100n_0603", mv(v, 10.16, -10.16))
+stub(c["2"], "COM", "r")
+gnd(u["GND"])
+a = and3("U705", (444.5, 96.52), "C722")
+s.wire(u["~{RESET}"], a["6"])
+s.local("POR_N", (406.4, a["6"][1]))
+stub(a["1"], "FAULT_N", "l")
+stub(a["3"], "OUTPUT_ENABLE", "l")
+f = ff("U706", (500.38, 101.6), "C723")
+path(a["4"], (469.9, a["4"][1]), (469.9, 81.28), mv(f["~{PRE}"], 0, -7.62), f["~{PRE}"])
+s.local("TRIP_SET_N", (472.44, 81.28))
+stub(f["D"], "COM", "l")
+y = f["C"][1]
+path((467.36, y), f["C"], dots=[(477.52, y)])
+label("TRIP_RESET", (467.36, y), "l")
+to_ground("R720", "100k", "r100k_0603", (477.52, y))
+path(f["~{CLR}"], mv(f["~{CLR}"], 0, 2.54), mv(f["~{CLR}"], -5.08, 2.54))
+label("3V3", mv(f["~{CLR}"], -5.08, 2.54), "l")
+stub(f["Q"], "TRIPPED", "r", 20.32)
+y = f["~{Q}"][1]
+path(f["~{Q}"], (543.56, y), dots=[(523.24, y)])
+to_ground("R717", "100k", "r100k_0603", (523.24, y))
+s.local("TRIP_OK", (543.56, y))
+s.note("The controller's inputs rest low (100k);\nTRIP_OK is low with 3V3 off", (467.36, 134.62))
+
+# ------------------------------------------------------------------------------------------- KILL
+s.note("KILL from MID: high unless both TRIP_OK and +5V hold it low,\nso with 3V3 or +5V missing it holds SET down; "
+       "D702 keeps it under 10.6 V", (561.34, 119.38))
+xk, yk = 594.36, 152.4
+xq = xk + 20.32
+hung("MID", "R733", "39k", "r39k_0603", (xk, yk))
+d = s.part("Device:D_Zener", "D702", "BZT52C10", (xk - 15.24, yk + 3.81), rot=270, part="bzt52c10")
+gnd(d["A"])
+path(d["K"], (xq + 30.48, yk), dots=[(xk, yk), (xq, yk)])
+label("KILL", (xq + 30.48, yk), "r")
+q = s.part("Transistor_FET:BSS138", "Q702", "BSS138", (xq + 2.54, yk + 5.08), mirror="y", part="bss138")
+stub(q["G"], "TRIP_OK", "r")
+q2 = s.part("Transistor_FET:BSS138", "Q703", "BSS138", (xq + 2.54, yk + 20.32), mirror="y", part="bss138")
+s.wire(q["S"], q2["D"])
+s.local("KILL_M", (xq, yk + 12.7), rot=180)
+gnd(q2["S"])
+xv = xq + 25.4
+hung("+5V", "R734", "10k", "r10k_0603", (xv, yk + 20.32))
+to_ground("R735", "100k", "r100k_0603", (xv, yk + 20.32))
+path(q2["G"], (xv, yk + 20.32), dots=[(xv, yk + 20.32)])
+s.local("KILL_5V", (xq + 12.7, yk + 20.32))
+
+
+# ------------------------------------------------------------------------------------------- the two timers
+def timer(y, names, refs, pull=None):
+    """One side of the interlock, on the line y: the request inverted (inv) presets the hold flip-flop (ff),
+    whose Q turns the switch (sw) on to hold the timer (r, c) empty; the comparator (cm) clears ff once the
+    timer is below HALF, and the AND gate (ok) says the timer has run. names: request, request_n, hold, hold_n,
+    timer, charged, ok, and the AND's top input; refs: inv, ff, sw, cm, ok, their caps, r and c."""
+    req, req_n, hold, hold_n, tmr, chg, ok, top = names
+    (ui, uf, us, uc, uo), caps, (rr, rv, rk), (cr, cv, ck) = refs
+    label(req, (35.56, y), "l")
+    i = inv(ui, (60.96, y), caps[0])
+    if pull:
+        path((35.56, y), i["2"], dots=[(38.1, y)])
+        to_ground(pull, "100k", "r100k_0603", (38.1, y))
+    else:
+        s.wire((35.56, y), i["2"])
+    f = ff(uf, (104.14, y + 5.08), caps[1])
+    o = i["4"]
+    path(o, (81.28, y), (81.28, y - 15.24), mv(f["~{PRE}"], 0, -7.62), f["~{PRE}"])
+    s.local(req_n, (83.82, y - 15.24))
+    path(f["D"], (88.9, y), (88.9, y + 12.7))
+    path(f["C"], (88.9, y + 10.16))
+    s.junction((88.9, y + 10.16))
+    label("COM", (88.9, y + 12.7), "d")
+    stub(f["~{Q}"], hold_n, "d")
+    w = switch(us, (144.78, y), "TMUX1101", caps[2], mirror="y")
+    path(w["1"], mv(w["1"], -2.54), mv(w["1"], -2.54, 2.54))
+    label("COM", mv(w["1"], -2.54, 2.54), "d")
+    xs = w["4"][0] + 5.08
+    path(f["Q"], (121.92, y), (121.92, y + 30.48), (xs, y + 30.48), (xs, w["4"][1]), w["4"])
+    s.local(hold, (124.46, y + 30.48))
+    c = cmp(uc, (205.74, y + 2.54), caps[3])
+    xn = 167.64
+    path(w["2"], c["IN+"], dots=[(xn, y)])
+    hung("3V3", rr, rv, rk, (xn, y))
+    to_ground(cr, cv, ck, (xn, y))
+    s.local(tmr, (w["2"][0] + 2.54, y))
+    stub(c["IN-"], "HALF", "l")
+    a = and3(uo, (266.7, y), caps[4])
+    xj = 220.98
+    path(c["OUT"], a["1"], dots=[(xj, y)])
+    path((xj, y), (xj, y + 35.56), (f["~{CLR}"][0], y + 35.56), f["~{CLR}"])
+    s.local(chg, (104.14, y + 35.56))
+    stub(a["3"], hold_n, "l")
+    stub(a["6"], top, "l")
+    return a
+
 
 # ------------------------------------------------------------------------------------------- interlock, gate side
-note("Interlock, gate side: from GATE_CMD falling, the rectifier waits for U709's timer (3.01k, 100 pF) to reach "
-     "HALF. U708 holds the timer empty after any GATE_CMD pulse, however short,\nuntil U710 sees it below HALF. "
-     "The gate has priority: RECT_REQ needs GATE_CMD low.", (X[0] - 15.24, Y[3] - 27.94))
-lvc04("U707", (X[0], Y[3]), "GATE_CMD", "GATE_CMD_N")
-lvc74("U708", (X[1], Y[3]), "COM", "COM", "GATE_CMD_N", "GATE_CHG", "GATE_HOLD", "GATE_HOLD_N")
-tmux("U709", (X[2], Y[3]), "TMUX1101", "COM", "GATE_TMR", "GATE_HOLD")
-passives(X[3], Y[3] - 15.24, [("R721", "3.01k", "r3k01_01_0603", "3V3", "GATE_TMR"),
-                              ("C711", "100p", "c100p_np0_0603", "GATE_TMR", "COM"),
-                              ("R723", "15k", "r15k_01_0603", "3V3", "HALF"),
-                              ("R724", "15k", "r15k_01_0603", "HALF", "COM")])
-tlv3201("U710", (X[4], Y[3]), "GATE_TMR", "HALF", "GATE_CHG")
-lvc11("U711", (X[5], Y[3]), "GATE_CHG", "GATE_HOLD_N", "TRIP_OK", "GC_OK")
-lvc11("U712", (X[6], Y[3]), "RECT_CMD", "GATE_CMD_N", "GC_OK", "RECT_REQ")
-lvc11("U713", (X[7], Y[3]), "RECT_REQ", "RECT_OK", "RECT_DLY", "RECT_DRV")
-lvc11("U719", (X[8], Y[3]), "GATE_CMD", "TRIP_OK", "RC_OK", "GATE_OUT")
+y2 = 284.48
+s.note("Interlock, gate side: from GATE_CMD falling, the rectifier waits for U709's timer (3.01k, 100 pF) to reach "
+       "HALF. U708 holds the timer empty after any GATE_CMD pulse, however short,\nuntil U710 sees it below HALF. "
+       "The gate has priority: RECT_REQ needs GATE_CMD low.", (25.4, 243.84))
+a = timer(y2, ("GATE_CMD", "GATE_CMD_N", "GATE_HOLD", "GATE_HOLD_N", "GATE_TMR", "GATE_CHG", "GC_OK", "TRIP_OK"),
+          (("U707", "U708", "U709", "U710", "U711"), ("C724", "C725", "C726", "C727", "C728"),
+           ("R721", "3.01k", "r3k01_01_0603"), ("C711", "100p", "c100p_np0_0603")), pull="R718")
+b = and3("U712", (345.44, y2 + 5.08), "C729")
+s.wire(a["4"], b["6"])
+s.local("GC_OK", (281.94, y2))
+y = b["1"][1]
+path((294.64, y), b["1"], dots=[(299.72, y)])
+label("RECT_CMD", (294.64, y), "l")
+to_ground("R719", "100k", "r100k_0603", (299.72, y))
+stub(b["3"], "GATE_CMD_N", "l")
+c = and3("U713", (414.02, y2 + 5.08), "C730")
+s.wire(b["4"], c["1"])
+s.local("RECT_REQ", (363.22, y))
+stub(c["6"], "RECT_DLY", "l")
+stub(c["3"], "RECT_OK", "l")
+stub(c["4"], "RECT_DRV", "r", 7.62)
+g = and3("U719", (487.68, y2), "C736")
+stub(g["6"], "RC_OK", "l")
+stub(g["1"], "GATE_CMD", "l")
+stub(g["3"], "TRIP_OK", "l")
+stub(g["4"], "GATE_OUT", "r", 7.62)
+# HALF, for U710, U717 and U721
+xh = 541.02
+hung("3V3", "R723", "15k", "r15k_01_0603", (xh, y2))
+to_ground("R724", "15k", "r15k_01_0603", (xh, y2))
+path((xh, y2), (xh + 10.16, y2), dots=[(xh, y2)])
+s.local("HALF", (xh + 10.16, y2))
 
 # ------------------------------------------------------------------------------------------- interlock, rectifier side
-note("Interlock, rectifier side: from RECT_REQ falling, the gate waits for U716's timer (1k, 100 pF) to reach HALF; "
-     "U715 as U708. The rectifier's own limits: U720's ramp (3.01k, 2.2 nF)\nfrom RECT_DLY rising ends it at the "
-     "on-time limit (U721) and blanks the zero-current comparator (U722).", (X[0] - 15.24, Y[4] - 27.94))
-lvc04("U714", (X[0], Y[4]), "RECT_REQ", "RECT_REQ_N")
-lvc74("U715", (X[1], Y[4]), "COM", "COM", "RECT_REQ_N", "RECT_CHG", "RECT_HOLD", "RECT_HOLD_N")
-tmux("U716", (X[2], Y[4]), "TMUX1101", "COM", "RECT_TMR", "RECT_HOLD")
-passives(X[3], Y[4] - 15.24, [("R722", "1k", "r1k_01_0603", "3V3", "RECT_TMR"),
-                              ("C712", "100p", "c100p_np0_0603", "RECT_TMR", "COM"),
-                              ("R725", "3.01k", "r3k01_01_0603", "3V3", "RECT_RAMP"),
-                              ("C713", "2.2n", "c2n2_np0_0603", "RECT_RAMP", "COM")])
-tlv3201("U717", (X[4], Y[4]), "RECT_TMR", "HALF", "RECT_CHG")
-lvc11("U718", (X[5], Y[4]), "RECT_CHG", "RECT_HOLD_N", "RECT_REQ_N", "RC_OK")
-tmux("U720", (X[6], Y[4]), "TMUX1102", "RECT_RAMP", "COM", "RECT_DLY")
-tlv3201("U721", (X[7], Y[4]), "RECT_RAMP", "HALF", "RECT_TIMEOUT")
-passives(X[8], Y[4] - 5.08, [("R726", "107k", "r107k_01_0603", "3V3", "V_RBLANK"),
-                             ("R727", "3.16k", "r3k16_01_0603", "V_RBLANK", "COM")])
+y3 = 384.81
+s.note("Interlock, rectifier side: from RECT_REQ falling, the gate waits for U716's timer (1k, 100 pF) to reach HALF; "
+       "U715 as U708. The rectifier's own limits: U720's ramp (3.01k, 2.2 nF)\nfrom RECT_DLY rising ends it at the "
+       "on-time limit (U721) and blanks the zero-current comparator (U722).", (25.4, 340.36))
+a = timer(y3, ("RECT_REQ", "RECT_REQ_N", "RECT_HOLD", "RECT_HOLD_N", "RECT_TMR", "RECT_CHG", "RC_OK", "RECT_REQ_N"),
+          (("U714", "U715", "U716", "U717", "U718"), ("C731", "C732", "C733", "C734", "C735"),
+           ("R722", "1k", "r1k_01_0603"), ("C712", "100p", "c100p_np0_0603")))
+stub(a["4"], "RC_OK", "r", 5.08)
+# the ramp from RECT_DLY rising, the on-time limit and the blanking
+XR = 340.36
+w = switch("U720", (XR, y3), "TMUX1102", "C737")
+stub(w["2"], "COM", "l", 5.08)
+stub(w["4"], "RECT_DLY", "l", 5.08)
+t = cmp("U721", (XR + 60.96, y3 + 2.54), "C738")
+xr, xjr = XR + 25.4, XR + 35.56
+path(w["1"], t["IN+"], dots=[(xr, y3), (xjr, y3)])
+hung("3V3", "R725", "3.01k", "r3k01_01_0603", (xr, y3))
+to_ground("C713", "2.2n", "c2n2_np0_0603", (xr, y3))
+s.local("RECT_RAMP", (XR + 10.16, y3))
+stub(t["IN-"], "HALF", "l")
+yb = y3 + 40.64
+k = cmp("U722", (XR + 73.66, yb), "C739")
+path((xjr, y3), (xjr, k["IN+"][1]), k["IN+"])
+xdv = XR + 15.24
+hung("3V3", "R726", "107k", "r107k_01_0603", (xdv, yb))
+to_ground("R727", "3.16k", "r3k16_01_0603", (xdv, yb))
+path((xdv, yb), k["IN-"], dots=[(xdv, yb)])
+s.local("V_RBLANK", (xdv + 7.62, yb))
+f = ff("U723", (XR + 111.76, y3), "C740")
+path(t["OUT"], (XR + 93.98, y3), (XR + 93.98, f["C"][1]), f["C"])
+s.local("RECT_TIMEOUT", (XR + 73.66, y3))
+path(f["D"], mv(f["D"], -2.54), mv(f["D"], -2.54, -2.54))
+label("3V3", mv(f["D"], -2.54, -2.54), "u")
+path(f["~{PRE}"], mv(f["~{PRE}"], 0, -5.08), mv(f["~{PRE}"], -5.08, -5.08))
+label("ZC_N", mv(f["~{PRE}"], -5.08, -5.08), "l")
+path(k["OUT"], (f["~{CLR}"][0], k["OUT"][1]), f["~{CLR}"])
+s.local("RECT_BLANK_DONE", (XR + 86.36, k["OUT"][1]))
+s.no_connect(f["Q"])
+stub(f["~{Q}"], "RECT_OK", "r", 5.08)
 
 # ------------------------------------------------------------------------------------------- zero current
-note("Zero current: the TLV3501 reads VSW through the BSS131 cascode (its gate at 3V3, so VSW_S stays below about "
-     "2.5 V with VSW up to 110 V) and the BAT54S clamp;\nZC_N falls once the drain rises past -3.2 mV. U723 stops "
-     "the rectifier at that, after the blanking, or at the on-time limit.", (X[0] - 15.24, Y[5] - 27.94))
-place("Transistor_FET:BSS138", "Q701", "BSS131", (X[0], Y[5]), "bss131", {"G": "VSW_G", "D": "VSW", "S": "VSW_S"})
-passives(X[1], Y[5] - 15.24, [("R728", "1k", "r1k_0603", "3V3", "VSW_G"),
-                              ("C714", "10n", "c10n_0603", "VSW_G", "COM"),
-                              ("C715", "1n", "c1n_np0_0603", "VSW_S", "COM"),
-                              ("R729", "100k", "r100k_0603", "VSW_S", "COM")])
-passives(X[2], Y[5] - 15.24, [("R730", "2.2k", "r2k2_0603", "VSW_S", "VSW_C")])
-place("Diode:BAT54S", "D701", "BAT54S", (X[2], Y[5] + 5.08), "bat54s", {"1": "COM", "2": "3V3", "3": "VSW_C"})
-passives(X[3], Y[5] - 15.24, [("R731", "3k", "r3k_0603", "ZC_REF", "COM"),
-                              ("R732", "4.7M", "r4m7_0603", "-5V", "ZC_REF"),
-                              ("C716", "10n", "c10n_0603", "ZC_REF", "COM")])
-place("Comparator:TLV3501AIDBV", "U724", "TLV3501", (X[4], Y[5]), "tlv3501",
-      {"1": "VSW_C", "3": "ZC_REF", "2": "COM", "4": "3V3", "5": "ZC_N", "6": "COM"})
-tlv3201("U722", (X[5], Y[5]), "RECT_RAMP", "V_RBLANK", "RECT_BLANK_DONE")
-lvc74("U723", (X[6] + 7.62, Y[5]), "RECT_TIMEOUT", "3V3", "ZC_N", "RECT_BLANK_DONE", None, "RECT_OK")
+s.note("Zero current: the TLV3501 reads VSW through the BSS131 cascode (its gate at 3V3, so VSW_S stays below about "
+       "2.5 V with VSW up to 110 V) and the BAT54S clamp;\nZC_N falls once the drain rises past -3.2 mV. U723 stops "
+       "the rectifier at that, after the blanking, or at the on-time limit.", (25.4, 449.58))
+y4 = 492.76
+q = s.part("Transistor_FET:BSS138", "Q701", "BSS131", (71.12, y4), part="bss131")
+stub(q["D"], "VSW", "u", 10.16)
+path(q["G"], (48.26, y4), dots=[(48.26, y4)])
+s.local("VSW_G", (55.88, y4))
+hung("3V3", "R728", "1k", "r1k_0603", (48.26, y4))
+to_ground("C714", "10n", "c10n_0603", (48.26, y4))
+ys = y4 + 12.7
+path(q["S"], (73.66, ys), (96.52, ys), dots=[(81.28, ys), (91.44, ys)])
+s.local("VSW_S", (73.66, y4 + 10.16), rot=180)
+to_ground("C715", "1n", "c1n_np0_0603", (81.28, ys))
+to_ground("R729", "100k", "r100k_0603", (91.44, ys))
+r = two("R730", "2.2k", "r2k2_0603", (96.52, ys), "r")
+z = s.part("Comparator:TLV3501AIDBV", "U724", "TLV3501", (160.02, ys - 2.54), part="tlv3501")
+path(r["2"], z["-"], dots=[(124.46, ys)])
+d = s.part("Diode:BAT54S", "D701", "BAT54S", (124.46, ys - 5.08), part="bat54s")
+s.local("VSW_C", (137.16, ys))
+path(d["K"], mv(d["K"], 2.54), mv(d["K"], 2.54, -5.08))
+label("3V3", mv(d["K"], 2.54, -5.08), "u")
+stub(d["A"], "COM", "l")
+yz = ys - 40.64
+path((121.92, yz), (152.4, yz), z["+"], dots=[(132.08, yz), (142.24, yz)])
+s.local("ZC_REF", (143.51, yz))
+r = two("R732", "4.7M", "r4m7_0603", (121.92, yz + 7.62), "u")
+stub(r["1"], "-5V", "d")
+to_ground("R731", "3k", "r3k_0603", (132.08, yz))
+to_ground("C716", "10n", "c10n_0603", (142.24, yz))
+path(z["V-"], mv(z["V-"], 0, 2.54), mv(z["SHDN"], 0, 2.54), z["SHDN"], dots=[mv(z["V-"], 0, 2.54)])
+gnd(mv(z["V-"], 0, 2.54))
+dec(z["V+"], "C741")
+stub(z["5"], "ZC_N", "r", 5.08)
 
 # ------------------------------------------------------------------------------------------- the rectifier's delay
-note("RECT_DLY: RECT_REQ through R736 and C717, 48-124 ns to U725's threshold.\nRECT_DRV needs it, so a RECT_REQ "
-     "the gate cuts short never reaches the rectifier.\nU726 empties C717 while RECT_REQ is low, so each delay starts "
-     "from none.", (X[6] - 15.24, Y[2] - 27.94))
-passives(X[6], Y[2] - 5.08, [("R736", "750", "r750r_0603", "RECT_REQ", "RECT_RC"),
-                             ("C717", "100p", "c100p_np0_0603", "RECT_RC", "COM")])
-tmux("U726", (X[6], Y[2] + 20.32), "TMUX1102", "COM", "RECT_RC", "RECT_REQ")
-for unit, at, nets in ((1, Y[2] - 12.7, {"1": "RECT_RC", "7": "RECT_DLY"}), (2, Y[2] + 7.62, {"6": "COM", "2": None}),
-                       (3, Y[2] + 27.94, {"3": "COM", "5": None})):
-    place("74xGxx:74LVC3G17", "U725", "SN74LVC3G17", (X[7], at), "sn74lvc3g17", nets, unit=unit)
-place("74xGxx:74LVC3G17", "U725", "SN74LVC3G17", (X[8], Y[2]), "sn74lvc3g17", {"VCC": "3V3", "GND": "COM"}, unit=4)
+s.note("RECT_DLY: RECT_REQ through R736 and C717, 48-124 ns to U725's threshold.\nRECT_DRV needs it, so a RECT_REQ "
+       "the gate cuts short never reaches the rectifier.\nU726 empties C717 while RECT_REQ is low, so each delay starts "
+       "from none.", (228.6, 449.58))
+x0, y5 = 228.6, 474.98
+label("RECT_REQ", (x0, y5), "l")
+r = two("R736", "750", "r750r_0603", (x0 + 12.7, y5), "r")
+path((x0, y5), r["1"], dots=[(x0 + 5.08, y5)])
+g = s.part("74xGxx:74LVC3G17", "U725", "SN74LVC3G17", (x0 + 73.66, y5), unit=1, part="sn74lvc3g17")
+path(r["2"], g["1"], dots=[(x0 + 27.94, y5), (x0 + 38.1, y5)])
+to_ground("C717", "100p", "c100p_np0_0603", (x0 + 27.94, y5))
+s.local("RECT_RC", (x0 + 40.64, y5))
+stub(g["7"], "RECT_DLY", "r", 5.08)
+w = switch("U726", (x0 + 45.72, y5 + 33.02), "TMUX1102", "C743", rise=15.24)
+path((x0 + 38.1, y5), w["2"])
+path((x0 + 5.08, y5), (x0 + 5.08, w["4"][1]), w["4"])
+stub(w["1"], "COM", "r")
+for unit, yy, i, o in ((2, y5 + 20.32, "6", "2"), (3, y5 + 40.64, "3", "5")):
+    g = s.part("74xGxx:74LVC3G17", "U725", "SN74LVC3G17", (x0 + 111.76, yy), unit=unit, part="sn74lvc3g17")
+    path(g[i], mv(g[i], -2.54), mv(g[i], -2.54, 2.54))
+    label("COM", mv(g[i], -2.54, 2.54), "d")
+    s.no_connect(g[o])
+g = s.part("74xGxx:74LVC3G17", "U725", "SN74LVC3G17", (x0 + 142.24, y5 + 20.32), unit=4, part="sn74lvc3g17")
+dec(g["VCC"], "C742")
+gnd(g["GND"])
 
 s.save(ROOT / "hardware" / "channel" / "trips_output.kicad_sch")
