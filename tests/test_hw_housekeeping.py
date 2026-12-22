@@ -12,6 +12,7 @@ import re
 
 import pytest
 
+import erc
 import kicad
 import netlist
 from netlist import kind, si
@@ -565,9 +566,10 @@ def test_references_are_6xx_and_parts_are_listed(nl):
         assert part.mpn in PARTS, f"{part.ref}: {part.mpn!r} is not in parts.csv"
 
 
-def test_erc_reports_only_the_ports():
-    """Alone, the sheet has no parent for its seven ports; KiCad reports nothing else."""
-    found = kicad.erc(SHEET)
+def test_erc_reports_only_the_ports(nl):
+    """Alone, the sheet has no parent for its seven ports; KiCad reports nothing else.
+    Power pins on a supply that another sheet drives are not driven here (tests/erc.py)."""
+    found = erc.alone(kicad.erc(SHEET), nl, own=("COM", "+9V3", "-9V3", "+5V", "-5V"))
     ports = [re.fullmatch(r"Hierarchical label '(\S+)' in root sheet cannot be connected to non-existent parent sheet",
                           v.description) for v in found]
     assert sorted(m[1] for m in ports if m) == sorted(PORTS)

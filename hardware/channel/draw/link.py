@@ -57,15 +57,10 @@ sys.path.insert(0, str(ROOT / "hardware" / "tools"))
 import sheet  # noqa: E402
 
 s = sheet.Sheet("Link: ISO7762F across the barrier")
-flags = iter(range(1, 10))
 
 
 def gnd(at, rot=0):
     s.power("GNDP", at, rot=rot)
-
-
-def flag(at):
-    s.part("power:PWR_FLAG", f"#FLG05{next(flags):02d}", "PWR_FLAG", at)
 
 
 def path(*points, dots=()):
@@ -150,15 +145,13 @@ gnd((g1[0], 137.16), rot=180)
 
 # supplies of side 2: VCC2 up to 3V3 with C502; GND2 down to COM
 v2, g2 = iso["16"], iso["9"]
-path(v2, (v2[0], 76.2), dots=[(v2[0], 80.01), (v2[0], 78.74)])
+path(v2, (v2[0], 76.2), dots=[(v2[0], 80.01)])
 s.port("3V3", (v2[0], 76.2), rot=90, shape="input")
-flag((v2[0], 78.74))
 c = s.part("Device:C", "C502", "100n", (213.36, 83.82), part="c100n_0603")
 path((v2[0], 80.01), c["1"])
 s.port("COM", c["2"], rot=270, shape="passive")
-path(g2, (g2[0], 147.32), dots=[(g2[0], 137.16), (g2[0], 142.24)])
+path(g2, (g2[0], 147.32), dots=[(g2[0], 137.16)])
 s.port("COM", (g2[0], 137.16), shape="passive")
-flag((g2[0], 142.24))
 
 # the barrier capacitor, not fitted
 cb = s.part("Device:C", "C504", "1n", (203.2, 147.32), rot=90, part="c1n_2kv_1206", dnp=True)
@@ -188,16 +181,13 @@ for net, pin, x, y in (("GATE_OUT", "INE", 218.44, 167.64), ("TX", "INF", 215.9,
 # U502's supply
 pw = s.part("74xGxx:74LVC3G17", "U502", "SN74LVC3G17", (BUF_X, 162.56), unit=4, part="sn74lvc3g17")
 path(pw["VCC"], (BUF_X, 147.32), (149.86, 147.32))
-path((BUF_X - 12.7, 147.32), (BUF_X, 147.32), dots=[(BUF_X - 5.08, 147.32)])
+path((BUF_X - 12.7, 147.32), (BUF_X, 147.32))
 s.junction((BUF_X, 147.32))
 s.power("3V3P", (BUF_X - 12.7, 147.32), rot=180)
-flag((BUF_X - 5.08, 147.32))
 c = s.part("Device:C", "C503", "100n", (149.86, 151.13), part="c100n_0603")
 gnd(c["2"])
-path(pw["GND"], (BUF_X, 177.8), dots=[(BUF_X, 175.26)])
+path(pw["GND"], (BUF_X, 177.8))
 gnd((BUF_X, 177.8), rot=270)
-path((BUF_X, 175.26), (BUF_X + 5.08, 175.26))
-flag((BUF_X + 5.08, 175.26))
 s.note("U502: the Nucleo's pins reach the isolator only through it,\n"
        "so that they cannot power 3V3P through the isolator's inputs.\n"
        "U503: likewise TX_P, which the Nucleo's loader pulls up.", (96.52, 190.5))

@@ -140,15 +140,36 @@ def test_a_missing_sheet_is_refused(parts, tmp_path):
         s.save(tmp_path / "root.kicad_sch")
     assert not (tmp_path / "root.kicad_sch").exists()
     leaf = divider(tmp_path, "leaf")
-    for name, child in (("mid", "leaf"), ("root", "mid")):
+    for name, child, ports in (("mid", "leaf", ["VIN", "COM"]), ("root", "mid", [])):
         s = sheet.Sheet(name)
-        s.child(f"{child}.kicad_sch", (50.8, 50.8), (25.4, 12.7), ["VIN", "COM"])
+        s.child(f"{child}.kicad_sch", (50.8, 50.8), (25.4, 12.7), ports)
         s.save(tmp_path / f"{name}.kicad_sch")
     leaf.unlink()
     with pytest.raises(FileNotFoundError, match="leaf.kicad_sch"):
         netlist.read(tmp_path / "root.kicad_sch")
     with pytest.raises(FileNotFoundError, match="leaf.kicad_sch"):
         kicad.erc(tmp_path / "root.kicad_sch")
+
+
+def test_routed_sheets_join_pin_to_pin(parts, tmp_path):
+    """Pins on either edge take their port's shape; route() joins them through lanes, and KiCad agrees."""
+    divider(tmp_path, "a")
+    divider(tmp_path, "b", first=101)
+    s = sheet.Sheet("Routed")
+    a = s.child("a.kicad_sch", (50.8, 50.8), (25.4, 12.7), [], ["VIN", "COM"])
+    b = s.child("b.kicad_sch", (127.0, 52.07), (25.4, 12.7), ["COM", "VIN"])
+    s.route({"VIN": [a["VIN"], b["VIN"]], "COM": [a["COM"], b["COM"]]}, [(76.2, 127.0)], top=38.1)
+    s.line((101.6, 25.4), (101.6, 76.2))
+    s.save(tmp_path / "routed.kicad_sch")
+    nl = netlist.read(tmp_path / "routed.kicad_sch")
+    assert nl.net("VIN") == {("R1", "1"), ("R3", "1"), ("R101", "1"), ("R103", "1")}
+    assert nl.net("COM") == {("R2", "2"), ("R3", "2"), ("R102", "2"), ("R103", "2")}
+    assert [v for v in kicad.erc(tmp_path / "routed.kicad_sch") if v.severity == "error"] == []
+    with pytest.raises(ValueError, match="touch"):
+        s.route({"X": [(76.2, 63.5), (127.0, 60.96)], "Y": [(76.2, 60.96), (127.0, 58.42)]}, [(76.2, 127.0)], top=38.1)
+    with pytest.raises(ValueError, match="no port NONE"):
+        s.child("a.kicad_sch", (50.8, 101.6), (25.4, 12.7), ["NONE"])
+        s.save(tmp_path / "wrong.kicad_sch")
 
 
 def test_saved_file_is_current_and_repeatable(drawn, tmp_path):

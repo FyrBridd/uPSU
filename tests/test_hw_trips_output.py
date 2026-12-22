@@ -18,6 +18,7 @@ import re
 import numpy as np
 import pytest
 
+import erc
 import kicad
 import netlist
 import sim
@@ -385,12 +386,13 @@ def test_references_are_7xx_and_parts_are_listed(nl):
             assert part.mpn in PARTS, f"{part.ref}: {part.mpn!r} is not in parts.csv"
 
 
-def test_erc_reports_only_the_ports():
+def test_erc_reports_only_the_ports(nl):
     """Alone, the sheet has no parent for its ports. Besides those, KiCad reports only what follows from that: the
     two LVC inputs fed from a port alone (TRIP_PWM at U702, OUTPUT_ENABLE at U705; the link sheet drives them and
     holds them low with R502 and R503) are not driven, and a port that meets a single pin here is isolated. As on
-    the other sheets, the ports KiCad names are checked to be ports, not to be all of them."""
-    found = kicad.erc(SHEET)
+    the other sheets, the ports KiCad names are checked to be ports, not to be all of them.
+    Power pins on a supply that another sheet drives are not driven here (tests/erc.py)."""
+    found = erc.alone(kicad.erc(SHEET), nl)
     ports = [re.fullmatch(r"Hierarchical label '(\S+)' in root sheet cannot be connected to non-existent parent sheet",
                           v.description) for v in found]
     assert {m[1] for m in ports if m} <= set(PORTS)

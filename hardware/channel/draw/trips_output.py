@@ -256,11 +256,6 @@ def hung(top, ref, value, key, p1):
     return two(ref, value, key, mv(p1, 0, -7.62))
 
 
-def flag(ref, at):
-    """PWR_FLAG on a supply's wire, which must break at at."""
-    s.part("power:PWR_FLAG", ref, "PWR_FLAG", at)
-
-
 def tp(net, at):
     """A test point with a short wire down to its net's label."""
     s.part("Connector:TestPoint", f"TP{next(tps)}", "", at)
@@ -338,17 +333,15 @@ s.note("The trips' own 2.5 V (REF3425; nothing here meets VREF) and TRIP_PWM,\ns
        "filtered to THR_F (470 µs + 470 µs)", (25.4, 48.26))
 u = s.part("upsu:REF3425", "U701", "REF3425", (63.5, 76.2), part="ref3425")
 y = 71.12
-path((27.94, y), u["IN"], dots=[(33.02, y), (38.1, y), (48.26, y)])
+path((27.94, y), u["IN"], dots=[(38.1, y), (48.26, y)])
 label("+9V3", (27.94, y), "l")
-flag("#FLG0703", (33.02, y))
 path(u["EN"], mv(u["EN"], -2.54), (48.26, y))
 c = two("C701", "100n", "c100n_0603", (38.1, y))
 yg = 91.44
 path(c["2"], (38.1, yg))
 path(u["GND_F"], (63.5, yg))
-path(u["GND_S"], (66.04, yg), (30.48, yg), dots=[(63.5, yg), (38.1, yg), (48.26, yg)])
+path(u["GND_S"], (66.04, yg), (30.48, yg), dots=[(63.5, yg), (38.1, yg)])
 label("COM", (30.48, yg), "l")
-flag("#FLG0702", (48.26, yg))
 path(u["OUT_S"], mv(u["OUT_S"], 2.54), mv(u["OUT_F"], 2.54))
 b = s.part("74xGxx:74LVC1G11", "U702", "SN74LVC1G11", (132.08, 76.2), part="sn74lvc1g11")
 path(u["OUT_F"], b["6"], dots=[mv(u["OUT_F"], 2.54), (86.36, y)])
@@ -461,8 +454,7 @@ u = s.part("Power_Supervisor:LM809", "U704", "TPS3809K33", (393.7, 91.44), part=
 v = u["VCC"]
 path(v, mv(v, 0, -15.24), dots=[mv(v, 0, -10.16)])
 label("3V3", mv(v, 0, -15.24), "u")
-path(mv(v, 0, -10.16), mv(v, 10.16, -10.16), dots=[mv(v, 5.08, -10.16)])
-flag("#FLG0701", mv(v, 5.08, -10.16))
+path(mv(v, 0, -10.16), mv(v, 10.16, -10.16))
 c = two("C721", "100n", "c100n_0603", mv(v, 10.16, -10.16))
 stub(c["2"], "COM", "r")
 gnd(u["GND"])

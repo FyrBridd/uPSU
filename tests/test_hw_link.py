@@ -9,6 +9,7 @@ import re
 
 import pytest
 
+import erc
 import kicad
 import netlist
 import sim
@@ -62,13 +63,14 @@ def test_references_are_5xx_and_parts_are_listed(nl):
         assert part.mpn in PARTS, f"{part.ref}: {part.mpn!r} is not in parts.csv"
 
 
-def test_erc_reports_only_the_ports():
+def test_erc_reports_only_the_ports(nl):
     """Alone, the sheet has no parent for its ports. Besides those, KiCad reports only what follows from that: the
     isolator inputs fed from a port alone are not driven, a port that meets a single pin here is isolated, and GND2
     is on COM, which is a port rather than a ground symbol (no global grounds on the isolated side). KiCad does not
     report every unconnected port (it leaves out BOOT0's, though not when R504 is removed), so the ports it names
-    are checked to be ports, not to be all of them."""
-    found = kicad.erc(SHEET)
+    are checked to be ports, not to be all of them.
+    Power pins on a supply that another sheet drives are not driven here (tests/erc.py)."""
+    found = erc.alone(kicad.erc(SHEET), nl)
     ports = [re.fullmatch(r"Hierarchical label '(\S+)' in root sheet cannot be connected to non-existent parent sheet",
                           v.description) for v in found]
     assert {m[1] for m in ports if m} <= set(HIER)

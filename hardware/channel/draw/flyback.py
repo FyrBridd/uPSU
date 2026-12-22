@@ -185,7 +185,6 @@ sys.path.insert(0, str(ROOT / "hardware" / "tools"))
 import sheet  # noqa: E402
 
 s = sheet.Sheet("Flyback: T1, primary MOSFET, rectifier, MID, bleed and ripple filter", paper="A2")
-flags = iter(range(1, 20))
 
 
 def gnd(at, rot=270):
@@ -194,10 +193,6 @@ def gnd(at, rot=270):
 
 def com(at, rot=270):
     s.local("COM", at, rot=rot)
-
-
-def flag(at):
-    s.part("power:PWR_FLAG", f"#FLG04{next(flags):02d}", "PWR_FLAG", at)
 
 
 def path(*points, dots=()):
@@ -285,9 +280,8 @@ V10_Y, DEC_GND = 71.12, 78.74
 s.part("Device:C", "C406", "100n", (35.56, 74.93), part="c100n_0603")
 s.part("Device:C", "C407", "1u", (48.26, 74.93), part="c1u_0603")
 s.power("10V", (22.86, V10_Y), rot=180)
-line(V10_Y, [22.86, 27.94, 35.56, 48.26, drv["VDD"][0]])
+line(V10_Y, [22.86, 35.56, 48.26, drv["VDD"][0]])
 path(drv["VDD"], (drv["VDD"][0], V10_Y))
-flag((27.94, V10_Y))
 line(DEC_GND, [30.48, 35.56, 48.26])
 gnd((30.48, DEC_GND), rot=180)
 r_in = s.part("Device:R", "R403", "100k", (38.1, 90.17), part="r100k_0603")
@@ -298,9 +292,8 @@ gnd(r_in["2"])
 GND_Y = 99.06
 path(drv["IN-"], (53.34, drv["IN-"][1]), (53.34, GND_Y))
 path(drv["GND"], (drv["GND"][0], GND_Y))
-line(GND_Y, [53.34, 60.96, drv["GND"][0], 76.2])
+line(GND_Y, [53.34, drv["GND"][0], 76.2])
 gnd((76.2, GND_Y), rot=0)
-flag((60.96, GND_Y))
 s.note("JP401, the T1 primary link, is open: close it\nwith solder once the rest of the board is tested.",
        (17.78, 119.38))
 
@@ -329,16 +322,14 @@ path(rdrv["IN-"], (228.6, rdrv["IN-"][1]), (228.6, COM_Y))
 path(rect["S"], (VSW_X, COM_Y))
 path(rdrv["GND"], (rdrv["GND"][0], COM_Y))
 path(r_snub["2"], (SNUB_X, COM_Y))
-line(COM_Y, [137.16, SNUB_X, 147.32, VSW_X, RG_X, rdrv["GND"][0], 228.6])
+line(COM_Y, [137.16, SNUB_X, VSW_X, RG_X, rdrv["GND"][0], 228.6])
 s.port("COM", (137.16, COM_Y), rot=180)
-flag((147.32, COM_Y))
 P9_Y, P9_PORT = 38.1, 254.0
 s.part("Device:C", "C409", "100n", (238.76, 41.91), part="c100n_0603")
 s.part("Device:C", "C410", "1u", (251.46, 41.91), part="c1u_0603")
 path(rdrv["VDD"], (rdrv["VDD"][0], P9_Y))
-line(P9_Y, [rdrv["VDD"][0], 220.98, 238.76, 251.46, P9_PORT])
+line(P9_Y, [rdrv["VDD"][0], 238.76, 251.46, P9_PORT])
 s.port("+9V3", (P9_PORT, P9_Y), shape="input")
-flag((220.98, P9_Y))
 line(45.72, [238.76, 251.46, 259.08])
 com((259.08, 45.72), rot=0)
 r_rin = s.part("Device:R", "R407", "100k", (236.22, 57.15), part="r100k_0603")
@@ -491,7 +482,7 @@ s.local("BLEED_DRV", (452.12, OK_Y))
 path(r_drv["2"], (473.71, OK_Y))
 s.local("BLEED_GATE", (473.71, OK_Y))
 
-# the comparators' and the switch's supplies: ports, flags and decoupling
+# the comparators' and the switch's supplies: ports and decoupling
 SUP_X = 497.84
 for i, (net, refs) in enumerate((("3V3", ("C433", "C435")), ("+5V", ("C434",)))):
     y = 109.22 + 20.32 * i
@@ -499,9 +490,8 @@ for i, (net, refs) in enumerate((("3V3", ("C433", "C435")), ("+5V", ("C434",))))
     for ref, x in zip(refs, xs):
         c = s.part("Device:C", ref, "100n", (x, y + 3.81), part="c100n_0603")
         com(c["2"])
-    line(y, [SUP_X, SUP_X + 7.62, *xs])
+    line(y, [SUP_X, *xs])
     s.port(net, (SUP_X, y), rot=180, shape="input")
-    flag((SUP_X + 7.62, y))
 s.note("C433 at U403's VCC, C434 at U404's,\nC435 at U405's VDD.", (SUP_X, 147.32))
 
 s.note("Layout: BLEED_T, C428-C432's top pads, R416's and R430's pads and the R415-R429-R430 string sit near\n"

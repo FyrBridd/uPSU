@@ -295,8 +295,9 @@ stub(u["3"], "COM", "d")
 stub(u["2"], "BOARD_TEMP", "r", 7.62)
 
 # ------------------------------------------------------------------------------------------- power flags
-# VDAC is driven by U905's OUT, a power output: no flag there
-for i, net in enumerate(("COM", "QGND", "3V3", "VDDA", "ADC_AVDD", "+9V3", "-9V3", "+5V", "-5V")):
+# VDAC is driven by U905's OUT, a power output: no flag there. COM, +9V3 and -9V3 are flagged on the housekeeping
+# sheet, and +5V and -5V are driven there by U604: on the whole board a second flag would be a second driver.
+for i, net in enumerate(("QGND", "3V3", "VDDA", "ADC_AVDD")):
     flag(net, (365.76 + 20.32 * i, 45.72))
 
 # ------------------------------------------------------------------------------------------- STM32

@@ -178,7 +178,6 @@ sys.path.insert(0, str(ROOT / "hardware" / "tools"))
 import sheet  # noqa: E402
 
 s = sheet.Sheet("Trips, input side: 9 A, on-time, blanking and the RUN latch")
-flags = iter(range(1, 10))
 tps = iter(range(301, 330))
 
 
@@ -188,10 +187,6 @@ def g(at, rot=270):
 
 def p3(at, rot=90):
     s.power("3V3P", at, rot=rot)
-
-
-def flag(at):
-    s.part("power:PWR_FLAG", f"#FLG03{next(flags):02d}", "PWR_FLAG", at)
 
 
 def path(*points, dots=()):
@@ -316,8 +311,8 @@ s.note("3V3P: one 100 nF beside each part's supply pin (C305 at U302, C306 at U3
        (200.66, 35.56))
 caps = [f"C{n}" for n in range(305, 319)]
 xs = [208.28 + 10.16 * i for i in range(len(caps) + 1)]
-path((200.66, 45.72), (363.22, 45.72), dots=[(x, 45.72) for x in xs])
-path((200.66, 60.96), (363.22, 60.96), dots=[(x, 60.96) for x in xs])
+path((200.66, 45.72), (xs[-1], 45.72), dots=[(x, 45.72) for x in xs[:-1]])
+path((200.66, 60.96), (xs[-1], 60.96), dots=[(x, 60.96) for x in xs[:-1]])
 p3((200.66, 45.72), rot=180)
 g((200.66, 60.96), rot=180)
 for x, ref_ in zip(xs, caps):
@@ -327,8 +322,6 @@ for x, ref_ in zip(xs, caps):
 r = R("R317", "2.2k", (xs[-1], 53.34), "r2k2_0603")
 path((xs[-1], 45.72), r["1"])
 path(r["2"], (xs[-1], 60.96))
-flag((363.22, 45.72))
-flag((363.22, 60.96))
 s.note("R317: holds 3V3P below 0.5 V when it is off and\nthe controller's pins are high (sums in trips_input.py)",
        (299.72, 68.58))
 

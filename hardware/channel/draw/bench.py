@@ -48,7 +48,6 @@ import sheet  # noqa: E402
 
 s = sheet.Sheet("Bench: output sockets, coax, load step, debug header", paper="A4")
 tps = iter(range(1001, 1060))
-flags = iter(range(1, 20))
 
 SHAPES = {"COM": "passive", "3V3": "passive", "+5V": "passive", "OUT": "passive", "OUT_RTN": "passive",
           "OUT_SENSE": "output",
@@ -103,11 +102,6 @@ def two(ref, value, key, p1, d="d"):
     return p
 
 
-def flag(at):
-    """A PWR_FLAG standing on a wire's end."""
-    s.part("power:PWR_FLAG", f"#FLG10{next(flags):02d}", "PWR_FLAG", at)
-
-
 def tp(net, at):
     s.part("Connector:TestPoint", f"TP{next(tps)}", "", at)
     stub(at, net, "d", 2.54)
@@ -149,12 +143,9 @@ path(vcc, (vcc[0], 50.8), dots=[(vcc[0], 55.88)])
 label("+5V", (vcc[0], 50.8), "u")
 c = two("C1001", "100n", "c100n_0603", (142.24, 55.88))
 stub(c["2"], "COM", "d")
-path((vcc[0], 55.88), (134.62, 55.88), dots=[c["1"]])
-flag((134.62, 55.88))
-path(gnd, (gnd[0], 96.52), dots=[(gnd[0], 93.98)])
+path((vcc[0], 55.88), c["1"])
+path(gnd, (gnd[0], 96.52))
 label("COM", (gnd[0], 96.52), "d")
-s.wire((gnd[0], 93.98), (160.02, 93.98))
-flag((160.02, 93.98))
 r = two("R1001", "100", "r100r_0603", (182.88, YL), "r")
 path(u["4"], (172.72, YL), r["1"])
 s.local("LS_DRV", (172.72, YL))

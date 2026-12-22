@@ -174,9 +174,8 @@ YD = 66.04
 d = s.part("Diode:BAS21", "D201", "BAS116", (49.53, YD), rot=180, part="bas116")
 assert d["1"] == (45.72, YD) and d["3"] == (53.34, YD), (d["1"], d["3"])
 s.no_connect(d["2"])
-path((25.4, YD), d["1"], dots=[(30.48, YD)])
+path((25.4, YD), d["1"])
 label("10V", (25.4, YD), "l")
-flag((30.48, YD))
 vin = u["CN3-1"]
 path(d["3"], (vin[0], YD), vin, dots=[(58.42, YD)])
 flag((58.42, YD))
@@ -246,13 +245,10 @@ g4 = s.part("74xGxx:74LVC3G17", "U203", "SN74LVC3G17", (375.92, 66.04), part="sn
 vcc, gnd = g4["8"], g4["4"]
 path(vcc, (vcc[0], 45.72), dots=[(vcc[0], 50.8)])
 label("3V3P", (vcc[0], 45.72), "u")
-path((vcc[0], 50.8), (355.6, 50.8), dots=[(363.22, 50.8)])
-flag((355.6, 50.8))
+path((vcc[0], 50.8), (363.22, 50.8))
 to_ground("C203", "100n", "c100n_0603", (363.22, 50.8))
-path(gnd, (gnd[0], 83.82), dots=[(gnd[0], 81.28)])
+path(gnd, (gnd[0], 83.82))
 label("GNDP", (gnd[0], 83.82), "d")
-s.wire((gnd[0], 81.28), (391.16, 81.28))
-flag((391.16, 81.28))
 
 # ------------------------------------------------------------------------------------------- indicators
 s.note("Indicators: green, amber, red, 1.3-7.8 mA each.\nLED_GREEN rests low through R205.", (170.18, 101.6))

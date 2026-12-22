@@ -18,6 +18,7 @@ import collections
 import copy
 import csv
 import functools
+import itertools
 import pathlib
 import re
 import uuid
@@ -141,6 +142,15 @@ def _on_grid(*points) -> list[tuple[float, float]]:
 def _parts(path: pathlib.Path) -> dict[str, dict]:
     with open(path, newline="") as f:
         return {row["key"]: row for row in csv.DictReader(f)}
+
+
+def _touch(a, b, c, d) -> bool:
+    """Whether two level or upright wires would join or short: they overlap along a line, or one ends on the
+    other. Two that only cross are not joined."""
+    def on(p, q, r):
+        return min(q[0], r[0]) <= p[0] <= max(q[0], r[0]) and min(q[1], r[1]) <= p[1] <= max(q[1], r[1])
+
+    return on(a, c, d) or on(b, c, d) or on(c, a, b) or on(d, a, b)
 
 
 class Placed:
@@ -300,14 +310,73 @@ class Sheet:
         self._add(("power", net, at), ["global_label", Q(net), ["shape", "passive"], ["at", *at, rot % 360],
                                        _effects(_justify(rot % 360)), ["uuid", None]])
 
-    def child(self, file: str, at, size, ports: list[str]) -> dict[str, tuple[float, float]]:
-        """A sheet symbol for the sheet in file, with its ports down the left edge. Returns where each port's wire ends."""
+    def child(self, file: str, at, size, ports: list[str], right: list[str] = ()) -> dict[str, tuple[float, float]]:
+        """A sheet symbol for the sheet in file, with ports down its left edge and those in right down its right
+        edge, one every 2.54 mm; "" leaves a row empty. Each pin takes the shape of its port in the file. Returns
+        where each port's wire ends."""
         (x, y), (w, h) = _on_grid(at, size)
-        if h < GRID * 2 * (len(ports) + 1):
-            raise ValueError(f"{file}: {h} mm is too short for {len(ports)} ports")
-        pins = {port: (x, round(y + 2 * GRID * (i + 1), 4)) for i, port in enumerate(ports)}
+        rows = max(len(ports), len(right))
+        if h < GRID * 2 * (rows + 1):
+            raise ValueError(f"{file}: {h} mm is too short for {rows} ports")
+        pins = {}
+        for edge, names in ((x, ports), (round(x + w, 4), right)):
+            for i, port in enumerate(names):
+                if port in pins:
+                    raise ValueError(f"{file}: port {port} is placed twice")
+                if port:
+                    pins[port] = (edge, round(y + 2 * GRID * (i + 1), 4))
         self._children.append((file, (x, y), (w, h), pins))
         return pins
+
+    def line(self, *points):
+        """A dashed line that joins nothing, such as the isolation barrier."""
+        points = _on_grid(*points)
+        self._add(("line", tuple(points)), ["polyline", ["pts", *(["xy", *p] for p in points)],
+                                            ["stroke", ["width", 0], ["type", "dash"]], ["fill", ["type", "none"]], ["uuid", None]])
+
+    def route(self, nets: dict[str, list], regions: list[tuple[float, float]], top: float, pitch: float = 2 * GRID):
+        """Wires each net's ends: sheet pins and ports at the edges of the regions, the gaps between columns of
+        sheets. In each region a net gets a vertical lane, pitch apart, and every end a horizontal wire to it; two
+        ends facing each other on one row are joined straight. A net in several regions joins its lanes along a
+        row of its own above the sheets, from top upwards. Wires meet only at their ends, with a junction where
+        three meet. Wires of two nets that would touch raise ValueError."""
+        wires, bridges, taken = [], 0, collections.Counter()
+        for net, ends in nets.items():
+            groups: dict[int, list] = {}
+            for end in _on_grid(*ends):
+                found = [i for i, (x0, x1) in enumerate(regions) if x0 <= end[0] <= x1]
+                if len(found) != 1:
+                    raise ValueError(f"{net}: {end} is in {len(found)} regions")
+                groups.setdefault(found[0], []).append(end)
+            if len(groups) == 1 and all(len(g) == 2 and g[0][1] == g[1][1] for g in groups.values()):
+                (a, b), = groups.values()
+                wires.append((net, a, b))
+                continue
+            row = round(top - bridges * pitch, 4) if len(groups) > 1 else None
+            bridges += row is not None
+            lanes = []
+            for i, group in sorted(groups.items()):
+                x0, x1 = regions[i]
+                x = round(x0 + (2 + taken[i]) * pitch, 4)
+                taken[i] += 1
+                if x > x1 - 2 * pitch:
+                    raise ValueError(f"no room for {net}'s lane between {x0} and {x1}")
+                lanes.append(x)
+                wires += [(net, end, (x, end[1])) for end in group]
+                ys = sorted({y for _, y in group} | ({row} if row is not None else set()))
+                wires += [(net, (x, a), (x, b)) for a, b in zip(ys, ys[1:])]
+            if row is not None:
+                wires += [(net, (a, row), (b, row)) for a, b in zip(lanes, lanes[1:])]
+        wires = [(n, a, b) for n, a, b in wires if a != b]
+        for (n, a, b), (m, c, d) in itertools.combinations(wires, 2):
+            if n != m and _touch(a, b, c, d):
+                raise ValueError(f"{n} and {m} touch: {a}-{b} and {c}-{d}")
+        ends = collections.Counter(p for _, a, b in wires for p in (a, b))
+        for n, a, b in wires:
+            self.wire(a, b)
+        for p, count in sorted(ends.items()):
+            if count >= 3:
+                self.junction(p)
 
     def note(self, text: str, at, size: float = 1.27):
         self._add(("note", text, tuple(at)), ["text", Q(text), ["exclude_from_sim", "no"], ["at", *at, 0], _effects("left", size=size), ["uuid", None]])
@@ -347,8 +416,13 @@ class Sheet:
                     ["uuid", make(("child", name))],
                     ["property", Q("Sheetname"), Q(name), ["at", x, y - 0.7116, 0], _effects("left bottom")],
                     ["property", Q("Sheetfile"), Q(file), ["at", x, y + h + 0.5846, 0], _effects("left top")]]
-            node += [["pin", Q(port), "passive", ["at", *at, 180], ["uuid", make(("child", name, port))], _effects("left")]
-                     for port, at in pins.items()]
+            shapes = dict(re.findall(r'\(hierarchical_label\s+"([^"]*)"\s+\(shape\s+(\w+)\)', (path.parent / file).read_text()))
+            for port, at in pins.items():
+                if port not in shapes:
+                    raise ValueError(f"{file} has no port {port}")
+                left = at[0] == x
+                node.append(["pin", Q(port), shapes[port], ["at", *at, 180 if left else 0], ["uuid", make(("child", name, port))],
+                             _effects("left" if left else "right")])
             node.append(["instances", ["project", Q(path.stem), ["path", Q(f"/{root}"), ["page", Q(str(page))]]]])
             items.append(node)
         tree = ["kicad_sch", ["version", FORMAT], ["generator", Q("eeschema")], ["generator_version", Q("9.0")], ["uuid", root],

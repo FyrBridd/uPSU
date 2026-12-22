@@ -81,6 +81,7 @@ class Netlist:
             for n in nodes:
                 pins.setdefault(n.get("ref"), {})[n.get("pin")] = self._names[name]
         symbols = {(s.get("lib"), s.get("part")): {p.get("num"): p.get("name") for p in s.iter("pin")} for s in root.iter("libpart")}
+        self.types = {(n.get("ref"), n.get("pin")): n.get("pintype", "") for nodes in nets.values() for n in nodes}
         self._numbers: dict[str, dict[str, set]] = {}     # ref to pin name to pin numbers
         self.parts: dict[str, Part] = {}
         for comp in root.iter("comp"):
@@ -109,6 +110,10 @@ class Netlist:
     def name(self, net: str) -> str:
         """The net's name as Part.pins gives it."""
         return self._net(net)
+
+    def names(self, part: Part) -> dict[str, str]:
+        """Each pin number of the part's symbol and its name."""
+        return {n: name for name, numbers in self._numbers.get(part.ref, {}).items() for n in numbers}
 
     def numbers(self, part: Part) -> set[str]:
         """Every pin number of the part's symbol, including those of units that are not placed."""
