@@ -55,10 +55,14 @@ SHAPES = {"COM": "passive", "3V3": "passive", "+5V": "passive", "OUT": "passive"
           "LOAD_STEP": "input", "SWDIO": "bidirectional", "SWCLK": "output", "NRST": "bidirectional"}
 ROT = {"r": 0, "u": 90, "l": 180, "d": 270}
 STEP = {"r": (1, 0), "u": (0, -1), "l": (-1, 0), "d": (0, 1)}
-SUPPLIES = {"COM", "3V3", "+5V", "OUT", "OUT_RTN"}
+
+
+def mv(p, dx=0.0, dy=0.0):
+    return round(p[0] + dx, 2), round(p[1] + dy, 2)
 
 
 def label(net, at, d):
+    """A port for a net that leaves the sheet, a local label otherwise; its text runs in direction d."""
     if net in SHAPES:
         s.port(net, at, rot=ROT[d], shape=SHAPES[net])
     else:
@@ -66,63 +70,42 @@ def label(net, at, d):
 
 
 def stub(pin, net, d, length=2.54):
-    dx, dy = STEP[d]
-    end = (round(pin[0] + dx * length, 2), round(pin[1] + dy * length, 2))
+    """The pin's wire in direction d to its net's label."""
+    end = mv(pin, STEP[d][0] * length, STEP[d][1] * length)
     s.wire(pin, end)
     label(net, end, d)
+    return end
 
 
-def side(pin, at):
-    dx, dy = pin[0] - at[0], pin[1] - at[1]
-    if abs(dx) >= abs(dy):
-        return "r" if dx > 0 else "l"
-    return "d" if dy > 0 else "u"
-
-
-def bent(pin, net, d, at, reach=5.08):
-    dx, dy = STEP[d]
-    corner = (pin[0], round(pin[1] + dy * 2.54, 2))
-    way = "l" if pin[0] <= at[0] else "r"
-    end = (round(corner[0] + STEP[way][0] * reach, 2), corner[1])
-    s.wire(pin, corner, end)
-    label(net, end, way)
-
-
-def place(lib, ref, value, at, key, nets, rot=0, mirror=None, length=2.54, lengths=None):
-    """Each pin in nets runs a short wire away from the body to its net's label; None: unconnected. lengths: a
-    wire's length by pin."""
-    p = s.part(lib, ref, value, at, rot=rot, mirror=mirror, part=key)
-    where = {pin: p[pin] for pin in nets}
-    xs, ys = [c[0] for c in where.values()], [c[1] for c in where.values()]
-    done = set()
-    for pin, net in nets.items():
-        c = where[pin]
-        if c in done:
-            continue
-        done.add(c)
-        edges = [e for e, on in (("l", c[0] == min(xs)), ("r", c[0] == max(xs)), ("u", c[1] == min(ys)),
-                                 ("d", c[1] == max(ys))) if on]
-        d = side(c, at) if len(edges) != 1 else edges[0]
-        if net is None:
-            s.no_connect(c)
-        elif d in "ud" and net not in SUPPLIES:
-            bent(c, net, d, at)
+def path(*points, dots=()):
+    """A wire through the points, broken and given a junction at each of dots, which must lie on it."""
+    points = [mv(p) for p in points]
+    dots = [mv(p) for p in dots]
+    for at in dots:
+        for i, (a, b) in enumerate(zip(points, points[1:])):
+            if at not in (a, b) and min(a[0], b[0]) <= at[0] <= max(a[0], b[0]) \
+                    and min(a[1], b[1]) <= at[1] <= max(a[1], b[1]):
+                points.insert(i + 1, at)
+                break
         else:
-            stub(c, net, d, (lengths or {}).get(pin, length))
+            assert at in points, f"{at} is not on the wire"
+    s.wire(*points)
+    for at in dots:
+        s.junction(at)
+
+
+def two(ref, value, key, p1, d="d"):
+    """A resistor or capacitor with pin 1 at p1 and pin 2 7.62 mm away in direction d."""
+    lib = {"R": "Device:R", "C": "Device:C"}[ref[0]]
+    p = s.part(lib, ref, value, mv(p1, STEP[d][0] * 3.81, STEP[d][1] * 3.81), rot={"d": 0, "u": 180, "r": 90, "l": 270}[d],
+               part=key)
+    assert p["1"] == mv(p1), (ref, p["1"], p1)
     return p
 
 
-def passives(x, y, items, step=10.16):
-    for i, (ref, value, key, a, b) in enumerate(items):
-        lib = {"R": "Device:R", "C": "Device:C"}[ref[0]]
-        place(lib, ref, value, (x, round(y + step * i, 2)), key, {"1": a, "2": b}, rot=90)
-
-
-def flag(net, at):
-    end = (at[0], round(at[1] + 2.54, 2))
+def flag(at):
+    """A PWR_FLAG standing on a wire's end."""
     s.part("power:PWR_FLAG", f"#FLG10{next(flags):02d}", "PWR_FLAG", at)
-    s.wire(at, end)
-    label(net, end, "d")
 
 
 def tp(net, at):
@@ -135,36 +118,81 @@ s.note("Bench (design 4.6, 6): sockets, coax, load step and debug header, all on
 
 # ------------------------------------------------------------------------------------------- sockets and coax
 s.note("Sockets: OUT_SENSE meets OUT only at NT1001,\non J1001's pad. Coax J1003 for noise.", (25.4, 33.02))
-place("Connector_Generic:Conn_01x01", "J1001", "OUT +", (38.1, 50.8), "fcr7350r", {"1": "OUT"}, mirror="y")
-place("Connector_Generic:Conn_01x01", "J1002", "OUT -", (38.1, 63.5), "fcr7350b", {"1": "OUT_RTN"}, mirror="y")
-place("Device:NetTie_2", "NT1001", "NetTie", (76.2, 50.8), "nettie", {"1": "OUT_SENSE", "2": "OUT"})
-place("Connector:Conn_Coaxial", "J1003", "SMA", (76.2, 66.04), "bwsma", {"1": "OUT", "2": "OUT_RTN"}, mirror="y")
+YO, YR = 53.34, 81.28
+j1 = s.part("Connector_Generic:Conn_01x01", "J1001", "OUT +", (101.6, YO), part="fcr7350r")
+j2 = s.part("Connector_Generic:Conn_01x01", "J1002", "OUT -", (101.6, YR), part="fcr7350b")
+nt = s.part("Device:NetTie_2", "NT1001", "NetTie", mv((86.36, YO), 0, -2.54), rot=270, part="nettie")
+assert nt["2"] == (86.36, YO) and nt["1"] == mv((86.36, YO), 0, -5.08), (nt["1"], nt["2"])
+cx = s.part("Connector:Conn_Coaxial", "J1003", "SMA", (83.82, 66.04), part="bwsma")
+path((33.02, YO), j1["1"], dots=[(50.8, YO), nt["2"]])
+label("OUT", (33.02, YO), "l")
+path(nt["1"], (86.36, 45.72), (33.02, 45.72))
+label("OUT_SENSE", (33.02, 45.72), "l")
+path((50.8, YO), (50.8, cx["1"][1]), cx["1"])
+path((33.02, YR), j2["1"], dots=[(cx["2"][0], YR)])
+label("OUT_RTN", (33.02, YR), "l")
+s.wire(cx["2"], (cx["2"][0], YR))
 
 # ------------------------------------------------------------------------------------------- load step
 s.note("Load step: an external resistor on J1004 from OUT to LS_D, switched by Q1001.\nU1001 drives its gate from "
        "+5V (4.73 V at least); R1002 holds LOAD_STEP low and R1003\nthe gate: off with the controller blank, in reset "
-       "or unpowered, and with +5V gone.\nD1001 takes the resistor's inductance.", (106.68, 33.02))
-place("74xGxx:74LVC1G34", "U1001", "SN74LV1T34", (111.76, 76.2), "sn74lv1t34",
-      {"1": None, "2": "LOAD_STEP", "3": "COM", "4": "LS_DRV", "5": "+5V"})
-for i, net in enumerate(("+5V", "COM")):
-    flag(net, (30.48 + 15.24 * i, 81.28))
-passives(149.86, 55.88, [("R1002", "100k", "r100k_0603", "LOAD_STEP", "COM"),
-                          ("R1003", "1M", "r1m_0603", "LS_G", "COM"),
-                          ("R1001", "100", "r100r_0603", "LS_DRV", "LS_G"),
-                          ("C1001", "100n", "c100n_0603", "+5V", "COM")])
-place("Transistor_FET:NTMFS016N06CT1G", "Q1001", "NTMFS5C628NL", (180.34, 63.5), "ntmfs5c628nl",
-      {"4": "LS_G", "5": "LS_D", "1": "OUT_RTN", "2": "OUT_RTN", "3": "OUT_RTN"})
-place("Connector:Screw_Terminal_01x02", "J1004", "LOAD", (218.44, 55.88), "kf301", {"1": "OUT", "2": "LS_D"},
-      lengths={"2": 12.7})
-place("Device:D", "D1001", "PMEG6020ER", (243.84, 55.88), "pmeg6020er", {"1": "OUT", "2": "LS_D"}, rot=90)
+       "or unpowered, and with +5V gone.\nD1001 takes the resistor's inductance.", (119.38, 33.02))
+YL = 78.74
+u = s.part("74xGxx:74LVC1G34", "U1001", "SN74LV1T34", (157.48, YL), part="sn74lv1t34")
+vcc, gnd = u["5"], u["3"]
+s.no_connect(u["1"])
+r = two("R1002", "100k", "r100k_0603", (132.08, YL))
+stub(r["2"], "COM", "d")
+path((124.46, YL), u["2"], dots=[r["1"]])
+label("LOAD_STEP", (124.46, YL), "l")
+path(vcc, (vcc[0], 50.8), dots=[(vcc[0], 55.88)])
+label("+5V", (vcc[0], 50.8), "u")
+c = two("C1001", "100n", "c100n_0603", (142.24, 55.88))
+stub(c["2"], "COM", "d")
+path((vcc[0], 55.88), (134.62, 55.88), dots=[c["1"]])
+flag((134.62, 55.88))
+path(gnd, (gnd[0], 96.52), dots=[(gnd[0], 93.98)])
+label("COM", (gnd[0], 96.52), "d")
+s.wire((gnd[0], 93.98), (160.02, 93.98))
+flag((160.02, 93.98))
+r = two("R1001", "100", "r100r_0603", (182.88, YL), "r")
+path(u["4"], (172.72, YL), r["1"])
+s.local("LS_DRV", (172.72, YL))
+q = s.part("Transistor_FET:NTMFS016N06CT1G", "Q1001", "NTMFS5C628NL", (213.36, YL), part="ntmfs5c628nl")
+r1003 = two("R1003", "1M", "r1m_0603", (195.58, YL))
+stub(r1003["2"], "COM", "d")
+path(r["2"], (198.12, YL), q["4"], dots=[r1003["1"]])
+s.local("LS_G", (198.12, YL))
+stub(q["1"], "OUT_RTN", "d")                    # sources 1, 2 and 3
+d = s.part("Device:D", "D1001", "PMEG6020ER", (228.6, 59.69), rot=270, part="pmeg6020er")
+assert d["1"] == (228.6, 55.88) and d["2"] == (228.6, 63.5), (d["1"], d["2"])
+j = s.part("Connector:Screw_Terminal_01x02", "J1004", "LOAD", (259.08, 60.96), part="kf301")
+assert j["1"] == (254.0, 60.96) and j["2"] == (254.0, 63.5), (j["1"], j["2"])
+path(q["5"], (215.9, 63.5), (218.44, 63.5), j["2"], dots=[d["2"]])
+s.local("LS_D", (218.44, 63.5))
+path(d["1"], (228.6, 50.8), (248.92, 50.8), (248.92, 60.96), j["1"], dots=[(238.76, 50.8)])
+stub((238.76, 50.8), "OUT", "u")
 
 # ------------------------------------------------------------------------------------------- debug header
 s.note("Debug header, ST-LINK/V2-ISOL 20-pin, SWD (UM1075 Table 5): grounds on 3, 5, 12, 18, 20; its SWIM\npins "
        "(10, 14) and its unconnected pins open. COM is the output's return, not the PC's ground.", (25.4, 101.6))
-DEBUG = {"1": "3V3", "2": "3V3", "7": "SWDIO", "9": "SWCLK", "15": "NRST",
-         **{n: "COM" for n in ("3", "5", "12", "18", "20")},
-         **{n: None for n in ("4", "6", "8", "10", "11", "13", "14", "16", "17", "19")}}
-place("Connector_Generic:Conn_02x10_Odd_Even", "J1005", "ST-LINK", (63.5, 142.24), "dc3_20", DEBUG)
+XJ, YJ = 50.8, 139.7
+h = s.part("Connector_Generic:Conn_02x10_Odd_Even", "J1005", "ST-LINK", (XJ, YJ), part="dc3_20")
+top = YJ - 20.32
+path(h["1"], (XJ - 7.62, h["1"][1]), (XJ - 7.62, top), (XJ + 10.16, top), (XJ + 10.16, h["2"][1]), h["2"],
+     dots=[(XJ + 2.54, top)])
+stub((XJ + 2.54, top), "3V3", "u")
+path(h["3"], (XJ - 12.7, h["3"][1]), (XJ - 12.7, h["5"][1]), h["5"])
+label("COM", (XJ - 12.7, h["3"][1]), "l")
+for n, net in (("7", "SWDIO"), ("9", "SWCLK"), ("15", "NRST")):
+    stub(h[n], net, "l", 5.08)
+xb = XJ + 12.7
+path(h["12"], (xb, h["12"][1]), (xb, h["20"][1] + 5.08), dots=[(xb, h["18"][1]), (xb, h["20"][1])])
+s.wire(h["18"], (xb, h["18"][1]))
+s.wire(h["20"], (xb, h["20"][1]))
+label("COM", (xb, h["20"][1] + 5.08), "d")
+for n in ("4", "6", "8", "10", "11", "13", "14", "16", "17", "19"):
+    s.no_connect(h[n])
 
 # ------------------------------------------------------------------------------------------- test points
 s.note("Test points.", (127.0, 116.84))
