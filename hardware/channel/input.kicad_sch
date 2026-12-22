@@ -3197,6 +3197,17 @@
 		)
 		(uuid "34ad9508-c152-56c6-a765-f9e4a16cb480")
 	)
+	(text "SDA and SCL are pulled up on the primary sheet,\nto the Nucleo's 3.3 V (Ruling AW)"
+		(exclude_from_sim no)
+		(at 17.78 106.68 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "596beccf-9dc5-5654-81e1-f6450ba50bd5")
+	)
 	(text "MODE at 0 V: no hiccup, no spread spectrum.\nUVLO on at 3.7-4.2 V, off at 3.3-3.9 V."
 		(exclude_from_sim no)
 		(at 190.5 152.4 0)
@@ -3275,12 +3286,6 @@
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "0ff704b6-1ebe-56f8-aaeb-aae5026e8ab9")
-	)
-	(junction
-		(at 25.4 121.92)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "13b851d1-a4ab-5408-bf17-a9957a4f3fe8")
 	)
 	(junction
 		(at 88.9 45.72)
@@ -3516,12 +3521,6 @@
 		(color 0 0 0 0)
 		(uuid "f039b72e-3a3d-57ef-98c2-e3c76e53dd33")
 	)
-	(junction
-		(at 43.18 119.38)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "f5bd5329-2f7a-5537-afb0-2f50e52f6a36")
-	)
 	(no_connect
 		(at 53.34 127)
 		(uuid "2ccc0704-c363-5df6-9b8f-10d7c1da4a76")
@@ -3746,16 +3745,6 @@
 	)
 	(wire
 		(pts
-			(xy 43.18 119.38) (xy 38.1 119.38)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "360ac836-81fa-5ac3-998f-cf6ef9428895")
-	)
-	(wire
-		(pts
 			(xy 316.23 55.88) (xy 316.23 111.76)
 		)
 		(stroke
@@ -3793,6 +3782,16 @@
 			(type default)
 		)
 		(uuid "3dd5aaca-7baf-505f-af98-18342585f5d7")
+	)
+	(wire
+		(pts
+			(xy 53.34 121.92) (xy 17.78 121.92)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "401417f8-4396-58f0-8f75-27da02e450ff")
 	)
 	(wire
 		(pts
@@ -3843,16 +3842,6 @@
 			(type default)
 		)
 		(uuid "4a0e4835-2a44-54c0-88b2-300fc215f958")
-	)
-	(wire
-		(pts
-			(xy 53.34 119.38) (xy 43.18 119.38)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "4bf3f18e-0137-5df2-82d9-a8fbe798db9d")
 	)
 	(wire
 		(pts
@@ -3996,6 +3985,16 @@
 	)
 	(wire
 		(pts
+			(xy 53.34 119.38) (xy 38.1 119.38)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "647e2a90-dd97-5ae5-b317-db99d4e3c4df")
+	)
+	(wire
+		(pts
 			(xy 63.5 76.2) (xy 55.88 76.2)
 		)
 		(stroke
@@ -4033,16 +4032,6 @@
 			(type default)
 		)
 		(uuid "6c989685-17fd-5a77-b1b9-3368d39b42a8")
-	)
-	(wire
-		(pts
-			(xy 25.4 121.92) (xy 17.78 121.92)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "6e106d0a-6558-5f45-a377-59f79ac409b8")
 	)
 	(wire
 		(pts
@@ -4093,16 +4082,6 @@
 			(type default)
 		)
 		(uuid "7d6424c5-425d-5253-8bf6-c4de604ea25f")
-	)
-	(wire
-		(pts
-			(xy 25.4 114.3) (xy 25.4 106.68)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "85080c03-4b1d-5a3c-a589-fab2d6a98e02")
 	)
 	(wire
 		(pts
@@ -4263,16 +4242,6 @@
 			(type default)
 		)
 		(uuid "9f64900c-76be-5fe1-af58-a622c761eb96")
-	)
-	(wire
-		(pts
-			(xy 43.18 111.76) (xy 43.18 106.68)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "a0e1a33d-26a3-573b-9fc1-4c5bc21e71de")
 	)
 	(wire
 		(pts
@@ -4566,16 +4535,6 @@
 	)
 	(wire
 		(pts
-			(xy 53.34 121.92) (xy 25.4 121.92)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "d381ee29-819c-50dc-90ff-0aebfc1116db")
-	)
-	(wire
-		(pts
 			(xy 256.54 124.46) (xy 248.92 124.46)
 		)
 		(stroke
@@ -4766,28 +4725,6 @@
 		(uuid "00c63664-7a81-5cb7-aac4-996f11f7520c")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 378.46 45.72 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-	)
-	(global_label "3V3P"
-		(shape passive)
-		(at 25.4 106.68 90)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "0eb8cf5b-e040-5fa7-b5c0-711d3c728df7")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 25.4 106.68 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5140,28 +5077,6 @@
 		(uuid "8b612200-10f8-58df-b822-6389e3bff3d7")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 36.83 53.34 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-	)
-	(global_label "3V3P"
-		(shape passive)
-		(at 43.18 106.68 90)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "9602e1b2-c331-5ef1-958b-21869065250b")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 43.18 106.68 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6818,109 +6733,6 @@
 		)
 	)
 	(symbol
-		(lib_id "Device:R")
-		(at 43.18 115.57 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "630b1ec9-1d85-588b-8301-c34ccac9d100")
-		(property "Reference" "R103"
-			(at 45.466 114.3 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "4k7"
-			(at 45.466 116.84 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
-			(at 43.18 115.57 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 43.18 115.57 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Resistor"
-			(at 43.18 115.57 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "MPN" "0603WAF4701T5E"
-			(at 43.18 115.57 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "LCSC" "C23162"
-			(at 43.18 115.57 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "579fd238-7f85-5ccf-8c65-bd960ae89d48")
-		)
-		(pin "2"
-			(uuid "d1c1a9be-c380-5c68-9b96-4a57f11e0a00")
-		)
-		(instances
-			(project ""
-				(path "/922ff8f5-8e24-5007-8b5b-2a43882b4587"
-					(reference "R103")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
 		(lib_id "Device:C")
 		(at 36.83 49.53 0)
 		(unit 1)
@@ -8571,109 +8383,6 @@
 			(project ""
 				(path "/922ff8f5-8e24-5007-8b5b-2a43882b4587"
 					(reference "U103")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "Device:R")
-		(at 25.4 118.11 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "af310aed-631e-559f-8640-af9b10c3555a")
-		(property "Reference" "R104"
-			(at 27.686 116.84 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "4k7"
-			(at 27.686 119.38 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
-			(at 25.4 118.11 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 25.4 118.11 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Resistor"
-			(at 25.4 118.11 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "MPN" "0603WAF4701T5E"
-			(at 25.4 118.11 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "LCSC" "C23162"
-			(at 25.4 118.11 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "5ad85b66-2812-577a-a494-0772171e175c")
-		)
-		(pin "2"
-			(uuid "44a6dbf3-79bd-544f-8564-094ca94a372e")
-		)
-		(instances
-			(project ""
-				(path "/922ff8f5-8e24-5007-8b5b-2a43882b4587"
-					(reference "R104")
 					(unit 1)
 				)
 			)

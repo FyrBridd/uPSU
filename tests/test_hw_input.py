@@ -65,6 +65,11 @@ SHUNT_TCR, HOT_RISE = 200e-6, 75
 # p. 6: SDA and SCL high from 1.2 V. p. 17: A0 and A1 at GND give address 1000000.
 INA_SHUNT_MAX, INA_BUS_MAX, INA_ABS, INA_DIFF = 163.84e-3, 85.0, (-0.3, 85.0), 40.0
 INA_VS, INA_VIH = (2.7, 5.5), 1.2
+# Ruling AW: SDA and SCL are pulled up on the primary sheet, to the Nucleo's own 3.3 V, so that the Nucleo on its USB
+# cannot lift an unpowered 3V3P through them. TI INA237 SBOSA20A (English), May 2022, p. 3: SDA and SCL take -0.3 to
+# 6 V whatever VS is (ALERT is VS + 0.3 V at most, and is left open here); at most 5 mA into any pin.
+INA_DIGITAL_MAX, INA_PIN_CURRENT = 6.0, 5e-3
+NUCLEO_3V3_MAX = 3.6                 # V: the Nucleo's 3V3 at most (UM2397 Rev 2 Table 6, p. 13)
 V3V3P = (3.3 * 0.99, 3.3 * 1.01)     # TPS70933 output, ±1% (TI SBVS186G p. 6)
 
 # LM51581, TI SNVSBZ7 (October 2021).
@@ -324,14 +329,23 @@ def test_monitor_measures_after_fuse_and_mosfet(nl):
         assert nl.on(ina, pin) == nl.name("GNDP")
     assert nl.on(ina, "VS") == nl.name("3V3P")
     assert INA_VS[0] <= V3V3P[0] and V3V3P[1] <= INA_VS[1]
-    assert INA_VIH <= 0.7 * V3V3P[0], "I²C pulled up to 3V3P"
     assert any(kind(p) == "C" for p in nl.between("3V3P", "GNDP")), "VS needs its 0.1 µF (ZHCSNF5A p. 34)"
     for bus in ("SDA", "SCL"):
         assert nl.on(ina, bus) == nl.name(bus)
-        pull = one(nl.between(bus, "3V3P"), "R")
-        assert si(pull.value, "Ω") <= 4.7e3, "pins.md: at most 4.7 kOhm against the loader's pull-downs"
+    assert nl.on(ina, "3") not in (nl.name("SDA"), nl.name("SCL"), nl.name("3V3P"))     # ALERT, open
     assert VIN_MAX <= INA_BUS_MAX
     assert FUSE_RATING * span(shunt)[1] * (1 + SHUNT_TCR * HOT_RISE) <= INA_SHUNT_MAX
+
+
+def test_i2c_is_pulled_up_on_the_primary_sheet_only(nl):
+    """Ruling AW: SDA and SCL meet only the INA237 here; their pull-ups are on the primary sheet, to the Nucleo's
+    3.3 V (tests/test_hw_primary.py). The INA237's SDA and SCL take that 3.3 V with VS at 0 (SBOSA20A p. 3)."""
+    ina = nl.one("INA237")
+    for bus in ("SDA", "SCL"):
+        assert {ref for ref, _ in nl.net(bus)} == {ina.ref}, f"{bus} meets {sorted(nl.net(bus))}"
+        assert not nl.between(bus, "3V3P")
+    assert NUCLEO_3V3_MAX <= INA_DIGITAL_MAX
+    assert INA_VIH <= 0.7 * 3.0, "high from the Nucleo's 3.3 V at its least (3.0 V, UM2397 Table 6)"
 
 
 # --------------------------------------------------------------------------------------------------- 10 V rail
@@ -518,9 +532,13 @@ def test_references_are_1xx_and_parts_are_listed(nl):
 
 
 def test_erc_reports_only_the_ports():
-    """Alone, the sheet has no parent for its ports SDA and SCL; KiCad reports nothing else."""
+    """Alone, the sheet has no parent for its ports SDA and SCL. Since Ruling AW took their pull-ups to the primary
+    sheet, each port meets only the INA237's pin, which KiCad calls isolated, and nothing drives SCL, an input pin,
+    until the Nucleo's sheet joins it. KiCad reports nothing else."""
     found = kicad.erc(SHEET)
     ports = [re.fullmatch(r"Hierarchical label '(\w+)' in root sheet cannot be connected to non-existent parent sheet",
                           v.description) for v in found]
     assert sorted(m[1] for m in ports if m) == ["SCL", "SDA"]
-    assert [v for v, m in zip(found, ports) if not m] == []
+    rest = sorted((v.type, re.sub(r" at \(.*\)$", "", v.where)) for v, m in zip(found, ports) if not m)
+    assert rest == [("isolated_pin_label", "/: Hierarchical Label 'SCL'"), ("isolated_pin_label", "/: Hierarchical Label 'SDA'"),
+                    ("pin_not_driven", "/: Symbol U101 Pin 5 [SCL, Input, Line]")]

@@ -35,6 +35,9 @@ Input path at 2.6 A, hot and at its largest
     2.6^2 * 33.7m + 2.6 * 29m = 0.303 W <= 0.35 W, and 0.117 V lost.
     INA237 (ZHCSNF5A p. 5), changed from the INA226 (design section 12): bus 29.4 V <= 85 V;
     5 A * 10.25m = 51 mV <= 163.84 mV. VS from 3V3P, inside 2.7-5.5 V; address 0x40, A0 and A1 at GND (p. 17).
+    SDA and SCL have no pull-ups here (Ruling AW): the primary sheet pulls them up to the Nucleo's own 3.3 V, so a
+    Nucleo on its USB cannot lift an unpowered 3V3P through them. They take -0.3 to 6 V whatever VS is, and 5 mA
+    at most (SBOSA20A, the English edition, p. 3); ALERT, which takes only VS + 0.3 V, is left open.
 
 10 V rail: LM51581 (TI SNVSBZ7) as a SEPIC with a 1:1 coupled inductor
     FB: R110 = 27k, R111 = 3k: VOUT = 1.0 * (1 + 27/3) = 10.0 V (eq. 9, p. 24). With VREF 0.99-1.01 (p. 8)
@@ -157,8 +160,6 @@ s.note("C101 is the bulk capacitor,\nafter the MOSFET; R101 damps\nthe leads' ri
 s.note("Input current: INA237", (15.24, 83.82), size=2)
 ina = s.part("Sensor_Energy:INA237", "U101", "INA237", (63.5, 119.38), mirror="y", part="ina237")
 c_vs = s.part("Device:C", "C102", "100n", (68.58, 96.52), part="c100n_0603")
-r_sda = s.part("Device:R", "R103", "4k7", (43.18, 115.57), part="r4k7_0603")
-r_scl = s.part("Device:R", "R104", "4k7", (25.4, 118.11), part="r4k7_0603")
 # the high side of R102, after fuse and MOSFET, and VBUS beside it
 path((TAP_HI, RAIL), (TAP_HI, ina["Vbus"][1]), (TAP_HI, ina["Vin+"][1]), ina["Vin+"], dots=[(TAP_HI, ina["Vbus"][1])])
 path(ina["Vbus"], (TAP_HI, ina["Vbus"][1]))
@@ -173,13 +174,11 @@ path(ina["A1"], (50.8, ina["A1"][1]), (50.8, ina["A0"][1]), ina["A0"], dots=[(50
 path((50.8, ina["A1"][1]), (50.8, 109.22))
 gnd((50.8, 109.22), rot=90)
 s.no_connect(ina["~{Alert}"])
-path(ina["SDA"], r_sda["2"], (38.1, ina["SDA"][1]), dots=[r_sda["2"]])
+path(ina["SDA"], (38.1, ina["SDA"][1]))
 s.port("SDA", (38.1, ina["SDA"][1]), rot=180, shape="bidirectional")
-path(ina["SCL"], r_scl["2"], (17.78, ina["SCL"][1]), dots=[r_scl["2"]])
+path(ina["SCL"], (17.78, ina["SCL"][1]))
 s.port("SCL", (17.78, ina["SCL"][1]), rot=180, shape="input")
-for r in (r_sda, r_scl):
-    path(r["1"], (r["1"][0], 106.68))
-    s.power("3V3P", (r["1"][0], 106.68), rot=90)
+s.note("SDA and SCL are pulled up on the primary sheet,\nto the Nucleo's 3.3 V (Ruling AW)", (17.78, 106.68))
 
 # ---------------------------------------------------------------------------------------- 10 V rail
 s.note("10 V rail: LM51581 as a SEPIC, 4.5-29.4 V in, 0.3 A out", (162.56, 27.94), size=2)
