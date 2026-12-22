@@ -20,8 +20,8 @@ OWN = LIB / "upsu.kicad_sym"
 DESIGN = ROOT / "docs" / "superpowers" / "specs" / "2026-12-16-channel-board-design.md"
 PITCH = 0.5  # mm, the finest lead pitch we assemble
 
-# T1 is wound in the board's copper, so it has no footprint file yet. Task 16 draws it and removes this exception.
-NO_FOOTPRINT_YET = {"t1"}
+# Every part has its footprint file now; T1's is drawn by hardware/tools/t1_footprint.py (Task 16).
+NO_FOOTPRINT_YET: set[str] = set()
 
 # Parts that need no pin table: two-terminal parts that may be fitted either way round, and one-pin sockets.
 NON_POLAR = {"Device:L", "Device:R", "Device:C", "Device:Fuse", "Device:D_TVS", "Connector_Generic:Conn_01x01",

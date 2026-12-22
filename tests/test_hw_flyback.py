@@ -143,19 +143,14 @@ def test_references_are_4xx_and_parts_are_listed(nl):
 
 def test_erc_reports_only_the_ports():
     """Alone, the sheet has no parent for its ports; KiCad reports nothing else, except that the ports of ISENSE and
-    ISENSE_RTN each meet only R401 here, and that T1's footprint is not drawn yet (it is made with the board:
-    NO_FOOTPRINT_YET in tests/test_hw_parts.py). That exception ends by itself once the footprint exists."""
+    ISENSE_RTN each meet only R401 here. T1's footprint is drawn by hardware/tools/t1_footprint.py."""
     found = kicad.erc(SHEET)
     ports = [re.fullmatch(r"Hierarchical label '(\S+)' in root sheet cannot be connected to non-existent parent sheet",
                           v.description) for v in found]
     assert sorted(m[1] for m in ports if m) == sorted(PORTS)
-    t1 = ROOT / "hardware" / "lib" / "upsu.pretty" / "T1_E32-6-20.kicad_mod"
     known = [(v.type, re.sub(r" at \(.*\)$", "", v.where)) for v, m in zip(found, ports) if not m]
-    expected = [("isolated_pin_label", "/: Hierarchical Label 'ISENSE'"),
-                ("isolated_pin_label", "/: Hierarchical Label 'ISENSE_RTN'")]
-    if not t1.exists():
-        expected.append(("footprint_link_issues", "/: Symbol T401 [T1]"))
-    assert sorted(known) == sorted(expected)
+    assert sorted(known) == [("isolated_pin_label", "/: Hierarchical Label 'ISENSE'"),
+                             ("isolated_pin_label", "/: Hierarchical Label 'ISENSE_RTN'")]
 
 
 def test_values_are_those_of_section_4_3(nl):
