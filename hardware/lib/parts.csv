@@ -159,7 +159,7 @@ r20k_0603,0603WAF2002T5E,C4184,Device:R,Resistor_SMD:R_0603_1608Metric,"20 kOhm 
 r30k_0603,0603WAF3002T5E,C22984,Device:R,Resistor_SMD:R_0603_1608Metric,"30 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
 r300k_01b_0603,RT0603BRB07300KL,C860312,Device:R,Resistor_SMD:R_0603_1608Metric,"300 kOhm 0.1% 0603 thin film, 10 ppm/K, 100 mW",75,,,0.55
 bas116,"BAS116,215",C48502,Diode:BAS21,Package_TO_SOT_SMD:SOT-23,"Low-leakage diode, 85 V, 215 mA; VF at most 1.25 V at 150 mA; IR at most 80 nA at 75 V, 150 °C (Nexperia BAS116 pp. 2-3)",85,,,1.1
-ao3400a,AO3400A,C20917,Transistor_FET:AO3400A,Package_TO_SOT_SMD:SOT-23,"N-channel MOSFET, 30 V, VGS ±12 V; VGS(th) 0.65-1.45 V; 48 mOhm at most at VGS 2.5 V (AOS AO3400A Rev 3 pp. 1-2)",30,,,1.25
+ao3416,AO3416,C43307,Transistor_FET:AO3400A,Package_TO_SOT_SMD:SOT-23,"N-channel MOSFET, 20 V, VGS ±8 V; VGS(th) 0.4-1.1 V; 34 mOhm at most at VGS 1.8 V, IGSS 10 µA (AOS AO3416 Rev 5 pp. 1-2)",20,,,1.25
 tmp709,TMP709AIDBVR,C183087,upsu:TMP709,Package_TO_SOT_SMD:SOT-23-5,"Resistor-set temperature switch, open-drain active-low OT; ±3 °C from 60 to 100 °C; VCC 2.7-5.5 V (SBOS583B pp. 4-5)",6,,,1.45
 kt0603yg,KT-0603YG,C2289,Device:LED,LED_SMD:LED_0603_1608Metric,"LED, yellow-green, 0603; VF 1.8-2.4 V at 10 mA, 25 mA (KENTO KT-0603YG p. 3)",5,,,0.6
 kt0603y,KT-0603Y,C2287,Device:LED,LED_SMD:LED_0603_1608Metric,"LED, yellow (amber), 0603; VF 1.8-2.4 V at 10 mA, 25 mA (KENTO KT-0603Y p. 3)",5,,,0.6
@@ -171,3 +171,4 @@ r470r_0603,0603WAF4700T5E,C23179,Device:R,Resistor_SMD:R_0603_1608Metric,"470 Oh
 bwsma,BWSMA-KE-Z001,C496549,Connector:Conn_Coaxial,Connector_Coaxial:SMA_Amphenol_901-144_Vertical,"SMA socket, vertical, through hole, 50 Ohm: centre pin and four legs on a 5.08 mm square; 60 V AC (BAT Wireless p. 6)",60,,,13.5
 kf301,KF301-5.0-2P,C474881,Connector:Screw_Terminal_01x02,"TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2_1x02_P5.00mm_Horizontal","Screw terminal, 2 poles, 5.0 mm, 1.2 mm holes; 300 V, 16 A (KEFA KF301-5.0)",300,,,10.0
 dc3_20,DC3-2.54-20PAS,C2977593,Connector_Generic:Conn_02x10_Odd_Even,Connector_IDC:IDC-Header_2x10_P2.54mm_Vertical,"Boxed header 2 x 10, 2.54 mm, for an ST-LINK's 20-pin cable; 1.5 A, 500 V AC",500,,,8.6
+r200r_0603,0603WAF2000T5E,C8218,Device:R,Resistor_SMD:R_0603_1608Metric,"200 Ohm 1% 0603 thick film, 100 mW",75,,,0.55

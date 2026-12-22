@@ -6,8 +6,8 @@ thermostat, and the saturation test jumper with its warning light.
 
 The netlist checks find each block by its wiring and do every sum from the drawn values at its worst. The
 back-powering checks read the input, trips_input, link, housekeeping and primary sheets together. Datasheets:
-UM2397 Rev 2 (Nucleo-32); BAS116 (Nexperia, 5 August 2020); AO3400A (AOS Rev 3); TMP709 SBOS583B; KT-0603R, Y, YG
-(KENTO); TS665CJ; INA237 SBOSA20A; TPS3809 SLVS228D.
+UM2397 Rev 2 (Nucleo-32); BAS116 (Nexperia, 5 August 2020); AO3416 (AOS Rev 5); TMP709 SBOS583B; KT-0603R, Y, YG
+(KENTO); TS665CJ; INA237 SBOSA20A; TPS3809 SLVS228D; SN74LVC3G17 SCES470F; SN74LVC1G11 SCES487J.
 """
 import csv
 import math
@@ -42,12 +42,27 @@ NUC_VIN_MIN = 7.0                           # UM2397 Table 5 (p. 13): VIN 7-12 V
 # BAS116 (Nexperia, 5 August 2020): pins 1 A, 2 n.c., 3 K (p. 1); IF 215 mA (p. 2); VF at most 0.9 V at 1 mA and
 # 1.25 V at 150 mA, 25 °C (p. 3; it falls when hot); IR at most 80 nA at 75 V, 150 °C (p. 3), so at most that here
 BAS116_VF_1MA, BAS116_VF_150MA, BAS116_IR = 0.9, 1.25, 80e-9
-# AO3400A (AOS Rev 3): VGS(th) 0.65-1.45 V; RDS(on) at most 48 mOhm at VGS 2.5 V (p. 2); VDS 30 V (p. 1)
-AO3400A_VTH_MAX, AO3400A_VDS = 1.45, 30.0
+BAS116_VF_COLD = BAS116_VF_1MA + 0.05       # at 0 °C: about 2 mV/K more than at 25 °C (Fig. 2, p. 3)
+# The fan's MOSFET by MPN: (the least VGS its on-resistance is specified at, VGS(th) at most, VDS, gate leakage).
+# AO3416 (AOS Rev 5): RDS(on) at most 34 mOhm at VGS 1.8 V, VGS(th) 0.4-1.1 V, IGSS ±10 µA at ±8 V (p. 2);
+# VDS 20 V (p. 1). AO3400A (AOS Rev 3): 48 mOhm at VGS 2.5 V, VGS(th) at most 1.45 V, 100 nA (p. 2); 30 V (p. 1).
+FAN_FETS = {"AO3416": (1.8, 1.1, 20.0, 10e-6), "AO3400A": (2.5, 1.45, 30.0, 100e-9)}
+D205_VF = 0.53                              # PMEG6020ER at 2 A (primary.py), the fan's turn-off kick above 10V
 # LEDs (KENTO KT-0603R/Y/YG p. 3): VF 1.8-2.4 V at 10-20 mA, 25 mA continuous
 LED_VF_MAX, LED_IF_MAX = 2.4, 25e-3
 LED_I = (1e-3, 8e-3)                        # the indicators' current, at least visible and inside 8 mA a pin
 LVC_VIH = 2.0                               # SN74LVC1G at VCC 3.0-3.6 V (SCES487J p. 5 and the like)
+LVC_EDGE = 10e-9                            # s/V: the slowest input edge an LVC gate takes at 3.3 V (SCES487J p. 5)
+# SN74LVC3G17 (SCES470F p. 5): VT+ 1.5-1.87 V at VCC 3 V and 2.16-2.74 V at 4.5 V, its most taken on the line
+# between; VT- at least 0.84 V at 3 V; VOH at least 2.3 V at -24 mA, VCC 3 V, so at most 29 Ohm out.
+VT_PLUS = (1.5, 1.87 + (2.74 - 1.87) * (V3V3P[1] - 3.0) / 1.5)
+VT_MINUS_MIN = 0.84
+SCHMITT_ROUT = (3.0 - 2.3) / 24e-3
+BUTTON_N_LOAD = 50e-12                      # F: U313's 5 pF, the Nucleo's pin, a test point and the tracks
+BOUNCE, BUTTON_SLOW = 5e-3, 20e-3           # s: the contacts settle within 5 ms; a press is seen within 20 ms
+# A pin set as an output against the buffer: at most 20 mA, the STM32G431's IIO (DS12589 Rev 6, Table 15, p. 69),
+# and inside the SN74LVC3G17's ±50 mA continuous output current (SCES470F p. 4)
+NUC_IIO, LVC_IO = 20e-3, 50e-3
 # TMP709 SBOS583B: RSET(kOhm) = 0.0012 T^2 - 0.9308 T + 96.147 (p. 9); ±3 °C from 60 to 100 °C (p. 5);
 # HYST to VCC gives 10 °C (p. 9); OT leaks at most 1 µA (p. 5); ICC at most 55 µA (p. 5)
 TMP709_ACCURACY = 3.0
@@ -207,20 +222,50 @@ def test_safe_levels_hold_without_the_nucleo(sheets):
 
 
 def test_button_is_debounced_to_button_n(nl, sheets):
-    """The button pulls BUTTON_N to GNDP through 1 kOhm with 100 nF on BUTTON_N: it falls in 0.1 ms and, against
-    R316 (100 kOhm to 3V3P, trips_input sheet), rises in 10 ms, longer than the contacts bounce (5 ms)."""
+    """The button pulls an RC node to GNDP through 1 kOhm with 100 nF on the node, and a 100 kOhm pull-up to 3V3P
+    raises it when released. A Schmitt buffer, an SN74LVC3G17 on 3V3P, makes BUTTON_N from that slow edge, so that
+    U313 (an SN74LVC1G11 on the trips_input sheet, 10 ns/V at most) and the Nucleo's PA1 see a fast one.
+    Pressed: the node falls in 0.1 ms to 34 mV, under VT-. Released: it crosses VT+ 5.1-11.5 ms later, after the
+    contacts have settled. The buffer reaches BUTTON_N through a resistor: the Nucleo's PA1, set as an output against
+    it, then drives at most 20 mA, and the buffer's 29 Ohm with the resistor into 50 pF still moves BUTTON_N, at U313
+    and at PA1 alike, within 10 ns/V. BUTTON_N carries no capacitor on any sheet. With the Nucleo missing the
+    buffer, on 3V3P, still drives BUTTON_N high."""
     sw = [p for p in nl.parts.values() if p.symbol == "Switch:SW_Push"]
     assert len(sw) == 1
     nets = set(sw[0].pins.values())
     assert nl.name("GNDP") in nets
     contact = next(n for n in nets if n != nl.name("GNDP"))
-    r = one(nl, contact, "BUTTON_N")
-    c = caps(nl, "BUTTON_N", "GNDP")
+    r = [p for p in nl.parts.values() if kind(p) == "R" and contact in p.pins.values()]
+    assert len(r) == 1
+    node = next(n for n in r[0].pins.values() if n != contact)
+    buf = nl.one("SN74LVC3G17")
+    assert nl.on(buf, "VCC") == nl.name("3V3P") and nl.on(buf, "GND") == nl.name("GNDP")
+    gates = {"1": "7", "3": "5", "6": "2"}             # 1A-1Y, 2A-2Y, 3A-3Y (SCES470F p. 3)
+    used = [a for a in gates if buf.pins[a] == node]
+    assert len(used) == 1
+    rs = one(nl, buf.pins[gates[used[0]]], "BUTTON_N")
+    for a in gates:
+        if a != used[0]:
+            assert buf.pins[a] in (nl.name("GNDP"), nl.name("3V3P")), f"unused input {a} held"
+    c = caps(nl, node, "GNDP")
     assert len(c) == 1
-    pull = one(sheets["trips_input"], "BUTTON_N", "3V3P")
-    assert val(r) * c[0] * 1.1 <= 1e-3
-    assert val(pull) * (1 - RF) * c[0] * 0.9 >= 5e-3
-    assert V3V3P[1] * val(r) * (1 + RF) / (val(pull) * (1 - RF)) <= 0.1, "BUTTON_N low while pressed"
+    pull = one(nl, node, "3V3P")
+    rr, rc, rp = val(r[0]), c[0], val(pull)
+    assert rr * (1 + RF) * rc * 1.1 <= 1e-3
+    pressed = V3V3P[1] * rr * (1 + RF) / (rp * (1 - RF))
+    assert pressed <= VT_MINUS_MIN / 4, "the node well under VT- while pressed"
+    first = rp * (1 - RF) * rc * 0.9 * math.log((V3V3P[1] - pressed) / (V3V3P[1] - VT_PLUS[0]))
+    last = rp * (1 + RF) * rc * 1.1 * math.log(V3V3P[0] / (V3V3P[0] - VT_PLUS[1]))
+    assert BOUNCE <= first and last <= BUTTON_SLOW, f"{first * 1e3:.2f}-{last * 1e3:.2f} ms"
+    for sheet in sheets.values():
+        try:
+            sheet.net("BUTTON_N")
+        except KeyError:
+            continue
+        assert not [p for ref, _ in sheet.net("BUTTON_N") for p in [sheet.parts[ref]] if kind(p) == "C"]
+    assert 2.2 * (SCHMITT_ROUT + val(rs) * (1 + RF)) * BUTTON_N_LOAD / (0.8 * V3V3P[0]) <= LVC_EDGE
+    assert max(NUC_3V3[1], V3V3P[1]) / (val(rs) * (1 - RF)) <= min(NUC_IIO, LVC_IO)
+    assert one(sheets["trips_input"], "BUTTON_N", "3V3P")
 
 
 INDICATORS = {"LED_GREEN": "KT-0603YG", "LED_AMBER": "KT-0603Y", "LED_RED": "KT-0603R"}
@@ -248,10 +293,15 @@ def test_three_indicators(nl):
 
 
 def test_fan_runs_unless_the_nucleo_turns_it_off(nl):
-    """J: pin 1 on 10V, pin 2 on the AO3400A's drain, with a PMEG6020ER across the fan. FAN drives the gate through
-    a resistor, and is pulled up through a resistor and a BAS116 from 3V3P: with the Nucleo missing the gate sits
-    at 3.234 - 0.9 = 2.33 V at least (the BAS116 carries only the gate's leakage), past VGS(th)'s 1.45 V."""
-    q = nl.one("AO3400A")
+    """J: pin 1 on 10V, pin 2 on the MOSFET's drain, with a PMEG6020ER across the fan. FAN drives the gate through
+    a resistor, and is pulled up through a resistor and a BAS116 from 3V3P. With the Nucleo missing the gate sits at
+    3.234 V less the BAS116's 0.95 V (0 °C) less the gate's leakage through both resistors; that, and the Nucleo's
+    3.0 V less its leakage through one, must reach the VGS at which the MOSFET's on-resistance is specified."""
+    fets = [p for p in nl.parts.values()
+            if p.symbol.startswith("Transistor_FET:") and p.pins.get("3") == nl.name("FAN_D")]
+    assert len(fets) == 1
+    q = fets[0]
+    vgs, vth, vds, igss = next(v for m, v in FAN_FETS.items() if q.mpn.startswith(m))
     assert nl.on(q, "S") == nl.name("GNDP")
     gate, drain = nl.on(q, "G"), nl.on(q, "D")
     one(nl, "FAN", gate)
@@ -259,9 +309,13 @@ def test_fan_runs_unless_the_nucleo_turns_it_off(nl):
     assert len(fan) == 1 and (fan[0].pins["1"], fan[0].pins["2"]) == (nl.name("10V"), drain)
     diode(nl, "PMEG6020ER", drain, "10V")
     feed = diode(nl, "BAS116", "3V3P", nl.name("FAN_PU"))
-    assert val(one(nl, feed.pins["3"], "FAN")) <= PULL_MAX
-    assert V3V3P[0] - BAS116_VF_1MA >= AO3400A_VTH_MAX + 0.8
-    assert V10[1] <= AO3400A_VDS * 0.8
+    up, series = one(nl, feed.pins["3"], "FAN"), one(nl, "FAN", gate)
+    assert val(up) <= PULL_MAX
+    alone = V3V3P[0] - BAS116_VF_COLD - igss * (val(up) + val(series)) * (1 + RF)
+    driven = NUC_3V3[0] - igss * val(series) * (1 + RF)
+    assert min(alone, driven) >= vgs, f"gate {alone:.2f} V without the Nucleo, {driven:.2f} V with it; RDS at {vgs} V"
+    assert vth < vgs
+    assert V10[1] + D205_VF <= vds * 0.8
 
 
 def tmp709_trip(rset_ohms: float) -> float:
@@ -302,10 +356,11 @@ def test_test_jumper_sets_test_fitted_and_lights_a_warning(nl, sheets):
 
 
 def lift_current(sheets, high: set[str]) -> float:
-    """Current into an unpowered 3V3P from the primary controller's pins in high, each at 3.3 V. Each pin may meet
-    only parts that take it unpowered: a resistor (to 3V3P it adds 3.3 V / R; to a net a BAS116 feeds from 3V3P, the
-    diode's leakage; to anything else, nothing), a capacitor, an LVC pin, a TMUX1102 SEL, the INA237's bus pins or
-    the TMP709's OT, each with its leakage when it is supplied from 3V3P."""
+    """Current into an unpowered 3V3P from the primary controller's pins in high, each at 3.6 V. Each pin may meet
+    only parts that take it unpowered: a resistor (to 3V3P it adds 3.6 V / R; to a net a BAS116 feeds from 3V3P, the
+    diode's leakage; to a logic pin supplied from 3V3P, its leakage; to anything else, nothing), a capacitor, an LVC
+    pin, a TMUX1102 SEL, the INA237's bus pins or the TMP709's OT, each with its leakage when it is supplied from
+    3V3P."""
     current = 0.0
     for name, sheet in sheets.items():
         try:
@@ -313,6 +368,7 @@ def lift_current(sheets, high: set[str]) -> float:
         except KeyError:
             rail = None
         fed = {p.pins.get("3") for p in sheet.parts.values() if p.mpn.startswith("BAS116") and p.pins.get("1") == rail}
+        ground = sheet.name("GNDP")
         for net in sorted(high):
             try:
                 on_net = sheet.net(net)
@@ -324,7 +380,11 @@ def lift_current(sheets, high: set[str]) -> float:
                     continue
                 if kind(part) == "R":
                     other = next(v for k, v in part.pins.items() if k != pin)
-                    current += 3.3 / (val(part) * (1 - RF)) if other == rail else BAS116_IR if other in fed else 0
+                    to_rail = NUC_3V3[1] / (val(part) * (1 - RF))
+                    beyond = [sheet.parts[r] for r, _ in sheet.net(other)] if other not in (rail, ground) else []
+                    logic = sum(v for q in beyond for m, v in LEAK.items() if q.mpn.startswith(m)
+                                and rail in q.pins.values())
+                    current += to_rail if other == rail else BAS116_IR if other in fed else logic
                 elif kind(part) == "C":
                     continue
                 elif part.mpn.startswith("TMUX1102") and pin == "4":

@@ -19,21 +19,36 @@ I²C (Ruling AW): R201, R202, 4.7 kOhm from SDA and SCL to NUC_3V3. The loader's
     at least) oppose them, so 4.7 kOhm at most (pins.md): 3.0 V x 25 / 29.7 = 2.53 V, above 0.7 VDD. The INA237's
     pins take 3.6 V / 4.65 kOhm = 0.77 mA, inside 5 mA, with or without its supply (SBOSA20A p. 3).
 
-Button: SW201 (TS665CJ) pulls BUTTON_SW to GNDP; R203 = 1k to BUTTON_N, C201 = 100 nF from BUTTON_N to GNDP.
-    Pressed: BUTTON_N falls with 1k x 100n = 0.1 ms to 3.37 V x 1k / 99k = 34 mV. Released: R316 (100k to 3V3P,
-    trips_input sheet) raises it with 10 ms, longer than the contacts bounce. The latch's U313 and PA1 see a slow
-    edge; U313 only clears the latch, which a second clear repeats harmlessly.
+Button: SW201 (TS665CJ) pulls BUTTON_SW to GNDP; R203 = 1k to BUTTON_RC, C201 = 100 nF from BUTTON_RC to GNDP,
+    R214 = 100k from BUTTON_RC to 3V3P. U203 (SN74LVC3G17, Schmitt buffer, on 3V3P with C203) makes BUTTON_SH from
+    BUTTON_RC, and R215 = 200 Ohm takes it to BUTTON_N (U313 on the trips_input sheet and the Nucleo's PA1).
+    Pressed: BUTTON_RC falls with 1k x 100n = 0.1 ms to 3.37 V x 1.02k / 98.4k = 35 mV, under VT- (0.84 V at least,
+    SCES470F p. 5). Released: it rises with 100k x 100n = 10 ms and crosses VT+ (1.5 V at least; at most 1.87 V at
+    VCC 3 V and 2.74 V at 4.5 V, 2.08 V on that line at 3.366 V) 5.1-11.5 ms later: after the contacts have settled
+    (5 ms) and within 20 ms. Debounce as before, now with clean edges.
+    BUTTON_N's edge: U203's output is 29 Ohm at most (VOH 2.3 V at -24 mA, VCC 3 V), with R215 at most 232 Ohm;
+    into 50 pF (U313, PA1, tracks, a test point) 10-90% takes 25.5 ns, 9.9 ns/V over 2.59 V, inside the
+    SN74LVC1G11's 10 ns/V (SCES487J p. 5); PA1, an STM32 input with hysteresis, sees the same edge. No capacitor on
+    BUTTON_N.
+    R215 also bounds PA1 set as an output against U203: 3.6 V / 197 Ohm = 18.3 mA, inside the STM32G431's 20 mA
+    a pin (DS12589 Rev 6, Table 15, p. 69) and U203's 50 mA (SCES470F p. 4).
+    Safe level with the Nucleo missing: U203, on 3V3P, drives BUTTON_N high, and R316 (100k to 3V3P, trips_input)
+    still holds it if U203 is missing. Board unpowered, the Nucleo on its USB with PA1 high: U203's output takes
+    its Ioff, 10 µA at most, through R215, counted in (a) below. The spare gates' inputs (6, 3) are on GNDP.
 
 Indicators: green KT-0603YG (D202), amber KT-0603Y (D203), red KT-0603R (D204), each from its pin through 470 Ohm
     (R204, R206, R207) to GNDP. VF 1.8-2.4 V (KENTO p. 3): (3.0 - 2.4) / 478 = 1.3 mA at least, 3.6 / 462 = 7.8 mA
     at most. LED_GREEN rests low (pins.csv): R205, 10 kOhm to GNDP; nothing opposes it.
 
-Fan: J201 (JST XH): pin 1 10V, pin 2 FAN_D, the drain of Q201 (AO3400A, 30 V, AOS Rev 3) with its source on GNDP.
-    D205 (PMEG6020ER) takes the fan's turn-off current to 10V. FAN drives the gate through R208 = 10k. FAN rests
-    high (pins.csv): R209 = 10k from FAN_PU, which D206 (BAS116) feeds from 3V3P. With the Nucleo missing the gate
-    sits at 3.234 - 0.9 = 2.33 V at least (the diode passes only the gate's 100 nA), past VGS(th)'s 1.45 V, so the
-    fan runs. With FAN low: (3.37 - 0.3) / 9.9k = 0.31 mA from 3V3P. With the board unpowered and FAN high, D206 is
-    reversed and leaks at most 80 nA into 3V3P. VDS 30 V against 10.28 V and D205's 0.53 V.
+Fan: J201 (JST XH): pin 1 10V, pin 2 FAN_D, the drain of Q201 (AO3416, AOS Rev 5) with its source on GNDP.
+    The AO3416's on-resistance is specified down to VGS 1.8 V (34 mOhm at most at 5 A; 26 mOhm at 2.5 V), VGS(th)
+    0.4-1.1 V, IGSS 10 µA at most (p. 2); VDS 20 V, VGS ±8 V (p. 1). (The AO3400A it replaces is specified only
+    from 2.5 V.) D205 (PMEG6020ER) takes the fan's turn-off current to 10V. FAN drives the gate through R208 = 10k.
+    FAN rests high (pins.csv): R209 = 10k from FAN_PU, which D206 (BAS116) feeds from 3V3P. With the Nucleo missing
+    the gate sits at 3.234 - 0.95 (BAS116 at 0 °C) - 10 µA x 20.3k = 2.08 V at least, above 1.8 V, so the fan runs;
+    with the Nucleo driving FAN high, 3.0 - 10 µA x 10.2k = 2.90 V. With FAN low: (3.37 - 0.3) / 9.9k = 0.31 mA
+    from 3V3P. With the board unpowered and FAN high, D206 is reversed and leaks at most 80 nA into 3V3P. VDS 20 V
+    against 10.28 V and D205's 0.53 V: 54%.
 
 Thermostat: U202 (TMP709, SBOS583B) on 3V3P with C202 = 100 nF. SET to GNDP through R210, 44.2 kOhm 0.1%:
     RSET = 0.0012 T^2 - 0.9308 T + 96.147 (kOhm, p. 9) gives 60.5 °C, ±3 °C (p. 5): 57.5-63.5 °C, above the 55 °C
@@ -48,16 +63,17 @@ Test jumper (design 4.4): J202 joins 3V3P to TEST_J. R212 = 10k drives TEST_FITT
 
 Back-powering
     (a) The board unpowered, the Nucleo on its USB. Every pin the Nucleo drives meets here only resistors,
-    capacitors, an LED's resistor, the TMP709's OT (1 µA) and the BAS116s (80 nA each). With the other sheets
-    (tests/test_hw_primary.py): at most 224 µA into 3V3P with every pin high, 0.50 V on R317. NUC_3V3 feeds the
+    capacitors, an LED's resistor, the TMP709's OT (1 µA), U203's output through R215 (10 µA) and the BAS116s
+    (80 nA each). With the other sheets
+    (tests/test_hw_primary.py): at most 243 µA into 3V3P with every pin at 3.6 V, 0.54 V on R317. NUC_3V3 feeds the
     INA237's bus pins through R201 and R202, which take it whatever VS is. 10V: 2.4 mV at most (above).
     (b) The board powered, the Nucleo missing: every safe level holds through its resistor (FAN high, the fan on;
     LED_GREEN low; the others on the trips_input, link and housekeeping sheets). SDA, SCL and FAN_TEMP float with
     NUC_3V3 gone; nothing reads them then. A Nucleo fitted is powered whenever 10V is, from VIN.
 
 Loads: 3V3P: TMP709 55 µA at most (p. 5), 0.31 mA through R209 while FAN is low, 3.4 mA and 0.33 mA while the test
-    jumper is fitted. 10V: the Nucleo (tens of mA) and the fan through D201 and J201. Nothing from 3V3, +9V3, -9V3,
-    +5V or -5V.
+    jumper is fitted; U203 10 µA at most (SCES470F p. 5). 10V: the Nucleo (tens of mA) and the fan through D201
+    and J201. Nothing from 3V3, +9V3, -9V3, +5V or -5V.
 """
 import pathlib
 import sys
@@ -112,10 +128,10 @@ def bent(pin, net, d, at, reach=5.08):
     label(net, end, way)
 
 
-def place(lib, ref, value, at, key, nets, rot=0, mirror=None, length=2.54, local_length=None, lengths=None):
+def place(lib, ref, value, at, key, nets, rot=0, mirror=None, length=2.54, local_length=None, lengths=None, unit=1):
     """Each pin in nets runs a short wire away from the body to its net's label; None: unconnected. local_length:
     a longer wire to a local label, clear of a port's text on the pin beside it. lengths: a wire's length by pin."""
-    p = s.part(lib, ref, value, at, rot=rot, mirror=mirror, part=key)
+    p = s.part(lib, ref, value, at, rot=rot, mirror=mirror, part=key, unit=unit)
     where = {pin: p[pin] for pin in nets}
     xs, ys = [c[0] for c in where.values()], [c[1] for c in where.values()]
     done = set()
@@ -175,10 +191,19 @@ s.note("I²C pull-ups to the Nucleo's own 3.3 V\n(Ruling AW), not to 3V3P.", (93
 passives(104.14, 55.88, [("R201", "4.7k", "r4k7_0603", "SDA", "NUC_3V3"),
                          ("R202", "4.7k", "r4k7_0603", "SCL", "NUC_3V3")])
 
-s.note("Button: 1k and 100 nF; R316 (trips_input)\nraises BUTTON_N in 10 ms when released.", (154.94, 35.56))
+s.note("Button: 1k, 100 nF and 100k: in 0.1 ms, out 5.1-11.5 ms.\nU203 (Schmitt) and R215 give BUTTON_N fast "
+       "edges.", (154.94, 35.56))
 place("Switch:SW_Push", "SW201", "TS665CJ", (167.64, 55.88), "ts665cj", {"1": "BUTTON_SW", "2": "GNDP"})
-passives(210.82, 55.88, [("R203", "1k", "r1k_0603", "BUTTON_SW", "BUTTON_N"),
-                         ("C201", "100n", "c100n_0603", "BUTTON_N", "GNDP")])
+passives(210.82, 55.88, [("R203", "1k", "r1k_0603", "BUTTON_SW", "BUTTON_RC"),
+                         ("C201", "100n", "c100n_0603", "BUTTON_RC", "GNDP"),
+                         ("R214", "100k", "r100k_0603", "BUTTON_RC", "3V3P")])
+place("74xGxx:74LVC3G17", "U203", "SN74LVC3G17", (160.02, 93.98), "sn74lvc3g17", {"1": "BUTTON_RC", "7": "BUTTON_SH"})
+passives(210.82, 93.98, [("R215", "200", "r200r_0603", "BUTTON_SH", "BUTTON_N")])
+s.note("U203's spare gates, inputs on GNDP; its supply.", (337.82, 35.56))
+place("74xGxx:74LVC3G17", "U203", "SN74LVC3G17", (350.52, 55.88), "sn74lvc3g17", {"6": "GNDP", "2": None}, unit=2)
+place("74xGxx:74LVC3G17", "U203", "SN74LVC3G17", (350.52, 76.2), "sn74lvc3g17", {"3": "GNDP", "5": None}, unit=3)
+place("74xGxx:74LVC3G17", "U203", "SN74LVC3G17", (388.62, 63.5), "sn74lvc3g17", {"8": "3V3P", "4": "GNDP"}, unit=4)
+passives(388.62, 93.98, [("C203", "100n", "c100n_0603", "3V3P", "GNDP")])
 
 s.note("Indicators: green, amber, red, 1.3-7.8 mA each.\nLED_GREEN rests low through R205.", (238.76, 35.56))
 for i, (net, ref, r, mpn, key) in enumerate((("LED_GREEN", "D202", "R204", "KT-0603YG", "kt0603yg"),
@@ -205,7 +230,7 @@ s.note("Fan: Q201 switches the fan's return. FAN is pulled up from 3V3P\nthrough
 place("Connector_Generic:Conn_01x02", "J201", "FAN", (175.26, 137.16), "b2b_xh", {"1": "10V", "2": "FAN_D"},
       mirror="y", lengths={"1": 12.7})
 place("Device:D", "D205", "PMEG6020ER", (200.66, 137.16), "pmeg6020er", {"1": "10V", "2": "FAN_D"}, rot=90)
-place("Transistor_FET:AO3400A", "Q201", "AO3400A", (228.6, 137.16), "ao3400a",
+place("Transistor_FET:AO3400A", "Q201", "AO3416", (228.6, 137.16), "ao3416",
       {"1": "FAN_G", "2": "GNDP", "3": "FAN_D"})
 passives(175.26, 160.02, [("R208", "10k", "r10k_0603", "FAN", "FAN_G"), ("R209", "10k", "r10k_0603", "FAN_PU", "FAN")])
 place("Diode:BAS21", "D206", "BAS116", (213.36, 170.18), "bas116", {"1": "3V3P", "3": "FAN_PU", "2": None})
