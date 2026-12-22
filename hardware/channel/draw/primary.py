@@ -93,10 +93,15 @@ SHAPES = {"TX_P": "input", "RX_P": "output", "SDA": "bidirectional", "SCL": "out
 GLOBAL = {"3V3P", "GNDP", "10V"}
 ROT = {"r": 0, "u": 90, "l": 180, "d": 270}
 STEP = {"r": (1, 0), "u": (0, -1), "l": (-1, 0), "d": (0, 1)}
-SUPPLIES = GLOBAL | {"NUC_3V3", "NUC_VIN"}
+
+
+def mv(p, dx=0.0, dy=0.0):
+    return round(p[0] + dx, 2), round(p[1] + dy, 2)
 
 
 def label(net, at, d):
+    """A port for a net that leaves the sheet, a global label for the input side's rails, a local label otherwise;
+    its text runs in direction d."""
     if net in SHAPES:
         s.port(net, at, rot=ROT[d], shape=SHAPES[net])
     elif net in GLOBAL:
@@ -106,70 +111,49 @@ def label(net, at, d):
 
 
 def stub(pin, net, d, length=2.54):
-    dx, dy = STEP[d]
-    end = (round(pin[0] + dx * length, 2), round(pin[1] + dy * length, 2))
+    """The pin's wire in direction d to its net's label."""
+    end = mv(pin, STEP[d][0] * length, STEP[d][1] * length)
     s.wire(pin, end)
     label(net, end, d)
+    return end
 
 
-def side(pin, at):
-    dx, dy = pin[0] - at[0], pin[1] - at[1]
-    if abs(dx) >= abs(dy):
-        return "r" if dx > 0 else "l"
-    return "d" if dy > 0 else "u"
-
-
-def bent(pin, net, d, at, reach=5.08):
-    dx, dy = STEP[d]
-    corner = (pin[0], round(pin[1] + dy * 2.54, 2))
-    way = "l" if pin[0] <= at[0] else "r"
-    end = (round(corner[0] + STEP[way][0] * reach, 2), corner[1])
-    s.wire(pin, corner, end)
-    label(net, end, way)
-
-
-def place(lib, ref, value, at, key, nets, rot=0, mirror=None, length=2.54, local_length=None, lengths=None, unit=1):
-    """Each pin in nets runs a short wire away from the body to its net's label; None: unconnected. local_length:
-    a longer wire to a local label, clear of a port's text on the pin beside it. lengths: a wire's length by pin."""
-    p = s.part(lib, ref, value, at, rot=rot, mirror=mirror, part=key, unit=unit)
-    where = {pin: p[pin] for pin in nets}
-    xs, ys = [c[0] for c in where.values()], [c[1] for c in where.values()]
-    done = set()
-    for pin, net in nets.items():
-        c = where[pin]
-        if c in done:
-            continue
-        done.add(c)
-        edges = [e for e, on in (("l", c[0] == min(xs)), ("r", c[0] == max(xs)), ("u", c[1] == min(ys)),
-                                 ("d", c[1] == max(ys))) if on]
-        d = side(c, at) if len(edges) != 1 else edges[0]
-        if net is None:
-            s.no_connect(c)
-        elif d in "ud" and net not in SUPPLIES:
-            bent(c, net, d, at)
+def path(*points, dots=()):
+    """A wire through the points, broken and given a junction at each of dots, which must lie on it."""
+    points = [mv(p) for p in points]
+    dots = [mv(p) for p in dots]
+    for at in dots:
+        for i, (a, b) in enumerate(zip(points, points[1:])):
+            if at not in (a, b) and min(a[0], b[0]) <= at[0] <= max(a[0], b[0]) \
+                    and min(a[1], b[1]) <= at[1] <= max(a[1], b[1]):
+                points.insert(i + 1, at)
+                break
         else:
-            far = local_length if local_length and net not in SHAPES and net not in GLOBAL else length
-            stub(c, net, d, (lengths or {}).get(pin, far))
+            assert at in points, f"{at} is not on the wire"
+    s.wire(*points)
+    for at in dots:
+        s.junction(at)
+
+
+def two(ref, value, key, p1, d="d"):
+    """A resistor or capacitor with pin 1 at p1 and pin 2 7.62 mm away in direction d."""
+    lib = {"R": "Device:R", "C": "Device:C"}[ref[0]]
+    p = s.part(lib, ref, value, mv(p1, STEP[d][0] * 3.81, STEP[d][1] * 3.81), rot={"d": 0, "u": 180, "r": 90, "l": 270}[d],
+               part=key)
+    assert p["1"] == mv(p1), (ref, p["1"], p1)
     return p
 
 
-def passives(x, y, items, step=10.16):
-    """Two-pin parts across a column at x, one under another from y: (ref, value, key, left net, right net)."""
-    for i, (ref, value, key, a, b) in enumerate(items):
-        lib = {"R": "Device:R", "C": "Device:C"}[ref[0]]
-        place(lib, ref, value, (x, round(y + step * i, 2)), key, {"1": a, "2": b}, rot=90)
+def to_ground(ref, value, key, p1):
+    """A capacitor or resistor hanging from p1 down to GNDP."""
+    p = two(ref, value, key, p1)
+    stub(p["2"], "GNDP", "d")
+    return p
 
 
-def led(ref, mpn, key, at, anode):
-    """An LED from anode (pin 2) to GNDP (pin 1, K), drawn left to right."""
-    place("Device:LED", ref, mpn, at, key, {"2": anode, "1": "GNDP"}, rot=180, lengths={"1": 15.24})
-
-
-def flag(net, at):
-    end = (at[0], round(at[1] + 2.54, 2))
+def flag(at):
+    """A PWR_FLAG standing on a wire, at a junction or the wire's end."""
     s.part("power:PWR_FLAG", f"#FLG02{next(flags):02d}", "PWR_FLAG", at)
-    s.wire(at, end)
-    label(net, end, "d")
 
 
 def tp(net, at):
@@ -180,78 +164,180 @@ def tp(net, at):
 s.note("Primary controller (design 4.7): a NUCLEO-G431KB on the input side, from 10V. Every net that leaves is a "
        "port, or one of the input side's rails 3V3P, GNDP and 10V. Sums in primary.py.", (25.4, 22.86), size=2)
 
-# ------------------------------------------------------------------------------------------- supply
+# ------------------------------------------------------------------------------------------- the Nucleo, its supply
+X, Y = 76.2, 116.84
+s.note("NUCLEO-G431KB: every pin as pins.csv gives it; the unused header pins are not connected.", (25.4, 35.56))
 s.note("VIN from 10V through D201, a BAS116:\n8.47 V at least at 150 mA (7-12 V).\nReversed it leaks 80 nA at most.",
-       (25.4, 35.56))
-place("Diode:BAS21", "D201", "BAS116", (43.18, 55.88), "bas116", {"1": "10V", "3": "NUC_VIN", "2": None})
-for i, net in enumerate(("3V3P", "GNDP", "10V", "NUC_VIN")):
-    flag(net, (27.94 + 15.24 * i, 71.12))
+       (25.4, 43.18))
+u = s.part("upsu:NUCLEO-G431KB", "U201", "NUCLEO-G431KB", (X, Y), part="nucleo_g431kb")
+YD = 66.04
+d = s.part("Diode:BAS21", "D201", "BAS116", (49.53, YD), rot=180, part="bas116")
+assert d["1"] == (45.72, YD) and d["3"] == (53.34, YD), (d["1"], d["3"])
+s.no_connect(d["2"])
+path((25.4, YD), d["1"], dots=[(30.48, YD)])
+label("10V", (25.4, YD), "l")
+flag((30.48, YD))
+vin = u["CN3-1"]
+path(d["3"], (vin[0], YD), vin, dots=[(58.42, YD)])
+flag((58.42, YD))
+s.local("NUC_VIN", (vin[0], YD))
+for n in ("CN3-3", "CN3-4", "CN3-13"):          # T_NRST (CN3-3 and CN4-3 share it), 5V, AVDD
+    s.no_connect(u[n])
+stub(u["CN3-2"], "GNDP", "d")                    # CN3-2 and CN4-4
 
-s.note("I²C pull-ups to the Nucleo's own 3.3 V\n(Ruling AW), not to 3V3P.", (93.98, 35.56))
-passives(104.14, 55.88, [("R201", "4.7k", "r4k7_0603", "SDA", "NUC_3V3"),
-                         ("R202", "4.7k", "r4k7_0603", "SCL", "NUC_3V3")])
+# I²C pull-ups, from the Nucleo's 3V3
+s.note("I²C pull-ups to the Nucleo's own 3.3 V\n(Ruling AW), not to 3V3P.", (93.98, 63.5))
+v3 = u["CN3-14"]
+YR = 76.2
+sda, scl = u["CN4-7"], u["CN4-8"]
+r1 = two("R201", "4.7k", "r4k7_0603", (X + 43.18, sda[1]), "u")
+r2 = two("R202", "4.7k", "r4k7_0603", (X + 60.96, scl[1]), "u")
+path(v3, (v3[0], YR), (r2["2"][0], YR), r2["2"], dots=[(r1["2"][0], YR)])
+s.wire((r1["2"][0], YR), r1["2"])
+s.local("NUC_3V3", (r2["2"][0], YR))
+path(sda, (X + 48.26, sda[1]), dots=[r1["1"]])
+label("SDA", (X + 48.26, sda[1]), "r")
+path(scl, (X + 66.04, scl[1]), dots=[r2["1"]])
+label("SCL", (X + 66.04, scl[1]), "r")
 
+# the other pins: ports and the labels to the blocks they drive or read
+for n, net in (("CN4-2", "TX_P"), ("CN4-1", "RX_P"), ("CN4-5", "RUN_OFF"), ("CN4-6", "HK_OFF"),
+               ("CN4-9", "RUN_SET"), ("CN4-10", "BOOT0_P"), ("CN4-14", "TEST_PULSE"), ("CN4-15", "RUN")):
+    stub(u[n], net, "r")
+for n, net in (("CN4-11", "LED_AMBER"), ("CN4-12", "FAN"), ("CN4-13", "LED_RED"), ("CN3-15", "LED_GREEN")):
+    stub(u[n], net, "r", 17.78)
+for n, net in (("CN3-12", "TRIP_PWM_P"), ("CN3-11", "BUTTON_N"), ("CN3-9", "TEST_FITTED"), ("CN3-6", "FAN_TEMP")):
+    stub(u[n], net, "l")
+for n in ("CN3-10", "CN3-8", "CN3-7", "CN3-5"):  # A2, A4, A5, A7
+    s.no_connect(u[n])
+
+# ------------------------------------------------------------------------------------------- button
 s.note("Button: 1k, 100 nF and 100k: in 0.1 ms, out 5.1-11.5 ms.\nU203 (Schmitt) and R215 give BUTTON_N fast "
-       "edges.", (154.94, 35.56))
-place("Switch:SW_Push", "SW201", "TS665CJ", (167.64, 55.88), "ts665cj", {"1": "BUTTON_SW", "2": "GNDP"})
-passives(210.82, 55.88, [("R203", "1k", "r1k_0603", "BUTTON_SW", "BUTTON_RC"),
-                         ("C201", "100n", "c100n_0603", "BUTTON_RC", "GNDP"),
-                         ("R214", "100k", "r100k_0603", "BUTTON_RC", "3V3P")])
-place("74xGxx:74LVC3G17", "U203", "SN74LVC3G17", (160.02, 93.98), "sn74lvc3g17", {"1": "BUTTON_RC", "7": "BUTTON_SH"})
-passives(210.82, 93.98, [("R215", "200", "r200r_0603", "BUTTON_SH", "BUTTON_N")])
-s.note("U203's spare gates, inputs on GNDP; its supply.", (337.82, 35.56))
-place("74xGxx:74LVC3G17", "U203", "SN74LVC3G17", (350.52, 55.88), "sn74lvc3g17", {"6": "GNDP", "2": None}, unit=2)
-place("74xGxx:74LVC3G17", "U203", "SN74LVC3G17", (350.52, 76.2), "sn74lvc3g17", {"3": "GNDP", "5": None}, unit=3)
-place("74xGxx:74LVC3G17", "U203", "SN74LVC3G17", (388.62, 63.5), "sn74lvc3g17", {"8": "3V3P", "4": "GNDP"}, unit=4)
-passives(388.62, 93.98, [("C203", "100n", "c100n_0603", "3V3P", "GNDP")])
+       "edges.", (170.18, 35.56))
+YB = 68.58
+sw = s.part("Switch:SW_Push", "SW201", "TS665CJ", (177.8, 78.74), rot=270, part="ts665cj")
+assert sw["1"] == (177.8, 73.66), sw["1"]
+stub(sw["2"], "GNDP", "d")
+r = two("R203", "1k", "r1k_0603", (193.04, YB), "r")
+path(sw["1"], (177.8, YB), (180.34, YB), r["1"])
+s.local("BUTTON_SW", (180.34, YB))
+g = s.part("74xGxx:74LVC3G17", "U203", "SN74LVC3G17", (248.92, YB), part="sn74lvc3g17", unit=1)
+r214 = two("R214", "100k", "r100k_0603", (205.74, YB), "u")
+stub(r214["2"], "3V3P", "u")
+to_ground("C201", "100n", "c100n_0603", (213.36, YB))
+path(r["2"], (218.44, YB), g["1"], dots=[(205.74, YB), (213.36, YB)])
+s.local("BUTTON_RC", (218.44, YB))
+r = two("R215", "200", "r200r_0603", (279.4, YB), "r")
+path(g["7"], (264.16, YB), r["1"])
+s.local("BUTTON_SH", (264.16, YB))
+s.wire(r["2"], (292.1, YB))
+label("BUTTON_N", (292.1, YB), "r")
 
-s.note("Indicators: green, amber, red, 1.3-7.8 mA each.\nLED_GREEN rests low through R205.", (238.76, 35.56))
-for i, (net, ref, r, mpn, key) in enumerate((("LED_GREEN", "D202", "R204", "KT-0603YG", "kt0603yg"),
-                                             ("LED_AMBER", "D203", "R206", "KT-0603Y", "kt0603y"),
-                                             ("LED_RED", "D204", "R207", "KT-0603R", "kt0603r"))):
-    y = 55.88 + 12.7 * i
-    passives(248.92, y, [(r, "470", "r470r_0603", net, f"{net}_A")])
-    led(ref, mpn, key, (297.18, y), f"{net}_A")
-passives(248.92, 93.98, [("R205", "10k", "r10k_0603", "LED_GREEN", "GNDP")])
+# U203's spare gates and its supply
+s.note("U203's spare gates, inputs on GNDP; its supply.", (312.42, 35.56))
+g2 = s.part("74xGxx:74LVC3G17", "U203", "SN74LVC3G17", (340.36, 55.88), part="sn74lvc3g17", unit=2)
+g3 = s.part("74xGxx:74LVC3G17", "U203", "SN74LVC3G17", (340.36, 73.66), part="sn74lvc3g17", unit=3)
+s.no_connect(g2["2"])
+s.no_connect(g3["5"])
+path(g2["6"], (320.04, g2["6"][1]), (320.04, 78.74), dots=[(320.04, g3["3"][1])])
+s.wire((320.04, g3["3"][1]), g3["3"])
+label("GNDP", (320.04, 78.74), "d")
+g4 = s.part("74xGxx:74LVC3G17", "U203", "SN74LVC3G17", (375.92, 66.04), part="sn74lvc3g17", unit=4)
+vcc, gnd = g4["8"], g4["4"]
+path(vcc, (vcc[0], 45.72), dots=[(vcc[0], 50.8)])
+label("3V3P", (vcc[0], 45.72), "u")
+path((vcc[0], 50.8), (355.6, 50.8), dots=[(363.22, 50.8)])
+flag((355.6, 50.8))
+to_ground("C203", "100n", "c100n_0603", (363.22, 50.8))
+path(gnd, (gnd[0], 83.82), dots=[(gnd[0], 81.28)])
+label("GNDP", (gnd[0], 83.82), "d")
+s.wire((gnd[0], 81.28), (391.16, 81.28))
+flag((391.16, 81.28))
 
-# ------------------------------------------------------------------------------------------- the Nucleo
-s.note("NUCLEO-G431KB: every pin as pins.csv gives it; the unused header pins are not connected.", (25.4, 114.3))
-NUCLEO = {"CN3-1": "NUC_VIN", "CN3-2": "GNDP", "CN3-3": None, "CN3-4": None, "CN3-5": None, "CN3-6": "FAN_TEMP",
-          "CN3-7": None, "CN3-8": None, "CN3-9": "TEST_FITTED", "CN3-10": None, "CN3-11": "BUTTON_N",
-          "CN3-12": "TRIP_PWM_P", "CN3-13": None, "CN3-14": "NUC_3V3", "CN3-15": "LED_GREEN",
-          "CN4-1": "RX_P", "CN4-2": "TX_P", "CN4-3": None, "CN4-4": "GNDP", "CN4-5": "RUN_OFF", "CN4-6": "HK_OFF",
-          "CN4-7": "SDA", "CN4-8": "SCL", "CN4-9": "RUN_SET", "CN4-10": "BOOT0_P", "CN4-11": "LED_AMBER",
-          "CN4-12": "FAN", "CN4-13": "LED_RED", "CN4-14": "TEST_PULSE", "CN4-15": "RUN"}
-place("upsu:NUCLEO-G431KB", "U201", "NUCLEO-G431KB", (78.74, 167.64), "nucleo_g431kb", NUCLEO, local_length=12.7)
+# ------------------------------------------------------------------------------------------- indicators
+s.note("Indicators: green, amber, red, 1.3-7.8 mA each.\nLED_GREEN rests low through R205.", (170.18, 101.6))
+rows = (("LED_AMBER", "D203", "R206", "KT-0603Y", "kt0603y"),
+        ("LED_RED", "D204", "R207", "KT-0603R", "kt0603r"),
+        ("LED_GREEN", "D202", "R204", "KT-0603YG", "kt0603yg"))
+for i, (net, ref, rr, mpn, key) in enumerate(rows):
+    y = round(116.84 + 15.24 * i, 2)
+    r = two(rr, "470", "r470r_0603", (187.96, y), "r")
+    path((177.8, y), r["1"], dots=[(182.88, y)] if net == "LED_GREEN" else [])
+    label(net, (177.8, y), "l")
+    led = s.part("Device:LED", ref, mpn, (219.71, y), rot=180, part=key)
+    assert led["2"] == (215.9, y) and led["1"] == (223.52, y), (led["1"], led["2"])
+    path(r["2"], (198.12, y), led["2"])
+    s.local(f"{net}_A", (198.12, y))
+    stub(led["1"], "GNDP", "d")
+to_ground("R205", "10k", "r10k_0603", (182.88, 147.32))
 
 # ------------------------------------------------------------------------------------------- fan
 s.note("Fan: Q201 switches the fan's return. FAN is pulled up from 3V3P\nthrough D206 and R209, so the fan runs "
-       "without the Nucleo.", (162.56, 114.3))
-place("Connector_Generic:Conn_01x02", "J201", "FAN", (175.26, 137.16), "b2b_xh", {"1": "10V", "2": "FAN_D"},
-      mirror="y", lengths={"1": 12.7})
-place("Device:D", "D205", "PMEG6020ER", (200.66, 137.16), "pmeg6020er", {"1": "10V", "2": "FAN_D"}, rot=90)
-place("Transistor_FET:AO3400A", "Q201", "AO3416", (228.6, 137.16), "ao3416",
-      {"1": "FAN_G", "2": "GNDP", "3": "FAN_D"})
-passives(175.26, 160.02, [("R208", "10k", "r10k_0603", "FAN", "FAN_G"), ("R209", "10k", "r10k_0603", "FAN_PU", "FAN")])
-place("Diode:BAS21", "D206", "BAS116", (213.36, 170.18), "bas116", {"1": "3V3P", "3": "FAN_PU", "2": None})
+       "without the Nucleo.", (250.19, 101.6))
+YF = 149.86
+r209 = two("R209", "10k", "r10k_0603", (264.16, 142.24))
+d = s.part("Diode:BAS21", "D206", "BAS116", (264.16, 133.35), rot=90, part="bas116")
+assert d["1"] == (264.16, 129.54) and d["3"] == (264.16, 137.16), (d["1"], d["3"])
+s.no_connect(d["2"])
+stub(d["1"], "3V3P", "u", 5.08)
+path(d["3"], (264.16, 139.7), r209["1"])
+s.local("FAN_PU", (264.16, 139.7))
+r208 = two("R208", "10k", "r10k_0603", (271.78, YF), "r")
+path((256.54, YF), r208["1"], dots=[r209["2"]])
+label("FAN", (256.54, YF), "l")
+q = s.part("Transistor_FET:AO3400A", "Q201", "AO3416", (297.18, YF), part="ao3416")
+path(r208["2"], (281.94, YF), q["1"])
+s.local("FAN_G", (281.94, YF))
+stub(q["2"], "GNDP", "d")
+d = s.part("Device:D", "D205", "PMEG6020ER", (312.42, 130.81), rot=270, part="pmeg6020er")
+assert d["1"] == (312.42, 127.0) and d["2"] == (312.42, 134.62), (d["1"], d["2"])
+j = s.part("Connector_Generic:Conn_01x02", "J201", "FAN", (342.9, 132.08), part="b2b_xh")
+assert j["1"] == (337.82, 132.08) and j["2"] == (337.82, 134.62), (j["1"], j["2"])
+path(q["3"], (299.72, 134.62), (302.26, 134.62), j["2"], dots=[d["2"]])
+s.local("FAN_D", (302.26, 134.62))
+path(d["1"], (312.42, 121.92), (332.74, 121.92), (332.74, 132.08), j["1"], dots=[(320.04, 121.92)])
+stub((320.04, 121.92), "10V", "u", 5.08)
 
 # ------------------------------------------------------------------------------------------- thermostat
 s.note("Thermostat: U202 trips at 60.5 °C (57.5-63.5 °C), 10 °C hysteresis.\nThe Nucleo reads FAN_TEMP; "
-       "R211 pulls it to NUC_3V3, not 3V3P.", (269.24, 114.3))
-place("upsu:TMP709", "U202", "TMP709", (289.56, 142.24), "tmp709",
-      {"5": "3V3P", "2": "GNDP", "1": "TSET", "4": "3V3P", "3": "FAN_TEMP"})
-passives(337.82, 132.08, [("R210", "44.2k", "r44k2_01_0603", "TSET", "GNDP"),
-                          ("R211", "10k", "r10k_0603", "FAN_TEMP", "NUC_3V3"),
-                          ("C202", "100n", "c100n_0603", "3V3P", "GNDP")])
+       "R211 pulls it to NUC_3V3, not 3V3P.", (170.18, 177.8))
+XT, YT = 233.68, 215.9
+t = s.part("upsu:TMP709", "U202", "TMP709", (XT, YT), part="tmp709")
+YV = YT - 15.24
+set_, hyst, vcc, gnd, ot = t["1"], t["4"], t["5"], t["2"], t["3"]
+path((195.58, YV), (vcc[0], YV), vcc, dots=[(210.82, YV), (220.98, YV)])
+stub((210.82, YV), "3V3P", "u", 5.08)
+path(hyst, (220.98, hyst[1]), (220.98, YV))      # crosses SET's wire: HYST goes up to VCC, SET down to GNDP
+c = two("C202", "100n", "c100n_0603", (195.58, YV))
+stub(c["2"], "GNDP", "d")
+r = two("R210", "44.2k", "r44k2_01_0603", (205.74, set_[1]))
+stub(r["2"], "GNDP", "d")
+path(set_, (213.36, set_[1]), r["1"])
+s.local("TSET", (213.36, set_[1]))
+stub(gnd, "GNDP", "d")
+r = two("R211", "10k", "r10k_0603", (251.46, ot[1]), "u")
+stub(r["2"], "NUC_3V3", "u")
+path(ot, (261.62, ot[1]), dots=[r["1"]])
+label("FAN_TEMP", (261.62, ot[1]), "r")
 
 # ------------------------------------------------------------------------------------------- test jumper
 s.note("Saturation test jumper (design 4.4): J202 joins 3V3P to TEST_J,\nwhich sets TEST_FITTED (2.93 V at least) "
-       "and lights D207.", (162.56, 193.04))
-place("Connector_Generic:Conn_01x02", "J202", "TEST", (175.26, 215.9), "hdr_1x2", {"1": "3V3P", "2": "TEST_J"},
-      mirror="y", lengths={"1": 12.7})
-passives(203.2, 210.82, [("R212", "10k", "r10k_0603", "TEST_J", "TEST_FITTED"),
-                         ("R213", "470", "r470r_0603", "TEST_J", "TEST_J_A")])
-led("D207", "KT-0603R", "kt0603r", (246.38, 220.98), "TEST_J_A")
+       "and lights D207.", (25.4, 177.8))
+j = s.part("Connector_Generic:Conn_01x02", "J202", "TEST", (38.1, 203.2), mirror="y", part="hdr_1x2")
+assert j["1"] == (43.18, 203.2) and j["2"] == (43.18, 205.74), (j["1"], j["2"])
+path(j["1"], (45.72, 203.2), (45.72, 195.58))
+label("3V3P", (45.72, 195.58), "u")
+r213 = two("R213", "470", "r470r_0603", (60.96, 205.74))
+r212 = two("R212", "10k", "r10k_0603", (71.12, 205.74), "r")
+path(j["2"], (48.26, 205.74), r212["1"], dots=[r213["1"]])
+s.local("TEST_J", (48.26, 205.74))
+s.wire(r212["2"], (83.82, 205.74))
+label("TEST_FITTED", (83.82, 205.74), "r")
+led = s.part("Device:LED", "D207", "KT-0603R", (60.96, 222.25), rot=90, part="kt0603r")
+assert led["2"] == (60.96, 218.44) and led["1"] == (60.96, 226.06), (led["1"], led["2"])
+path(r213["2"], (60.96, 215.9), led["2"])
+s.local("TEST_J_A", (60.96, 215.9))
+stub(led["1"], "GNDP", "d")
 
 # ------------------------------------------------------------------------------------------- test points
 TEST_POINTS = ["3V3P", "GNDP", "10V", "NUC_3V3", "RUN_SET", "RUN_OFF", "RUN", "TEST_PULSE", "TRIP_PWM_P", "HK_OFF",
