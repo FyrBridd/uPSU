@@ -6,9 +6,12 @@ the isolated side.
 The netlist checks find each block by its wiring and do every sum from the drawn values, with every tolerance at
 its worst: resistors at their tolerance and their drift over 65 K, the references and regulators at their limits,
 3V3 at 3.248-3.377 V (housekeeping.py). Datasheets: STM32G474 DS12288 Rev 6; DAC80502 SBAS793A; AD7124-4 Rev. D;
-REF5025 SBOS410O; TLV767 SLVSE84D; MCP9700A DS20001942G; BAT54S (onsemi BAT54SLT1G); BSP129 Rev 1.42.
+REF5025 SBOS410O (and ZHCSKU6J); TLV767 SLVSE84D; MCP9700A DS20001942G; BAT54S (onsemi BAT54SLT1G); BAS116
+(Nexperia, 5 August 2020); BSP129 Rev 1.42; LT3081 (3081fc).
 """
+import cmath
 import csv
+import math
 import re
 
 import pytest
@@ -45,9 +48,13 @@ FULL_SCALE = (0.80, 0.95)               # the brief: 80-95% of full scale, VREF+
 # plus 29.4 V times T1's 10:6 (design section 5: 2 x 3 turns primary, 2 x 5 secondary).
 MID_CASE, OUT_CASE, VSW_CASE = 35.0, 33.0, 35.0 + 29.4 * 10 / 6
 VSW_PEAK = 120.0                        # V: the rectifier's drain at its ringing's peak (flyback sheet)
-# BAT54SLT1G (onsemi, Rev 15): 30 V; VF 0.32 V at 1 mA, 0.40 V at 10 mA, 25 °C (p. 2); taken 0.45 V at 3 mA cold.
-# Reverse current at most 2 µA at 25 V, 25 °C (p. 2).
-CLAMP_VF_HOT_LOW, CLAMP_VF_COLD = 0.25, 0.45
+# BAT54SLT1G (onsemi, Rev 15): 30 V; VF 0.32 V at 1 mA, 0.40 V at 10 mA, 25 °C (p. 2); taken 0.45 V at 3 mA cold,
+# and 0.15 V hot at low current (the BAT54S's curves give about 0.15 V at 1 mA and 85 °C). Reverse current at most
+# 2 µA at 25 V, 25 °C (p. 2), with no hot maximum: so not on IMON, whose clamps are BAS116s.
+CLAMP_VF_HOT_LOW, CLAMP_VF_COLD = 0.15, 0.45
+# BAS116 (Nexperia, 5 August 2020, p. 3): VF at most 0.9 V at 1 mA, 25 °C, taken 0.95 V at 0 °C; IR at most 80 nA
+# at 75 V, 150 °C.
+BAS116_VF_COLD, BAS116_IR = 0.95, 80e-9
 # DAC80502, SBAS793A. p. 4: VOUT and VREFIO -0.3 to VDD + 0.3 V, at most 10 mA into any pin; VDD 2.7-5.5 V;
 # VREFIO at most VDD / 2 with REF-DIV 0. p. 6: gain 2, output to within 0.3 V of VDD at 10 mA. p. 21: VREFIO
 # needs 150 nF at least. p. 22: POR needs VDD below 0.7 V for 1 ms.
@@ -153,17 +160,13 @@ def test_references_are_9xx_and_parts_are_listed(nl):
 
 def test_erc_reports_only_the_ports():
     """Alone, the sheet has no parent for its ports; KiCad reports nothing else, beyond a port that meets a single
-    pin here, which it calls isolated, an input pin that only a port drives, and PB2 on VREF."""
+    pin here, which it calls isolated, and an input pin that only a port drives. PB2 reads VREF through a resistor
+    now, so the REF5025's output no longer meets a bidirectional pin."""
     found = kicad.erc(SHEET)
     ports = [re.fullmatch(r"Hierarchical label '(\S+)' in root sheet cannot be connected to non-existent parent sheet",
                           v.description) for v in found]
     assert {m[1] for m in ports if m} <= set(PORTS)
-    # PB2 reads VREF (Ruling R): a bidirectional pin on the REF5025's output, which KiCad flags
-    reads_vref = [v for v in found if v.type == "pin_to_pin" and "U901 Pin 18 [PB2," in v.where
-                  and "U904 Pin 6 [Vout," in v.where]
-    assert len(reads_vref) == 1
-    known = sorted((v.type, re.sub(r" at \(.*\)$", "", v.where)) for v, m in zip(found, ports)
-                   if not m and v not in reads_vref)
+    known = sorted((v.type, re.sub(r" at \(.*\)$", "", v.where)) for v, m in zip(found, ports) if not m)
     assert [k for k in known if k[0] not in ("isolated_pin_label", "pin_not_driven")] == []
     assert {k[1] for k in known if k[0] == "isolated_pin_label"} <= {f"/: Hierarchical Label '{n}'" for n in PORTS}
 
@@ -180,12 +183,16 @@ def test_only_ports_and_no_global_labels(nl):
 # ----------------------------------------------------------------------------------------------- STM32
 
 
-DIVIDED = {"VSW": "VSW_ADC", "MID": "MID_ADC", "OUT": "OUT_ADC", "IMON": "IMON_ADC", "ADC_RDY_N": "ADC_RDY_N"}
+DIVIDED = {"VSW": "VSW_ADC", "MID": "MID_ADC", "OUT": "OUT_ADC", "IMON": "IMON_ADC", "ADC_RDY_N": "ADC_RDY_N",
+           "REG_TEMP": "REG_TEMP_ADC", "BOARD_TEMP": "BOARD_TEMP_ADC", "VREF": "VREF_ADC", "RX": "RX_IN",
+           "TRIPPED": "TRIPPED_IN", "BOOT0": "BOOT0_IN"}
 
 
 def test_every_stm32_pin_is_on_its_pins_csv_net(nl):
-    """Each row of pins.csv: the pin is on the signal's net, or, for the four measured through a resistor and for
-    ADC_RDY_N (Ruling S), on a net a resistor joins to the signal."""
+    """Each row of pins.csv: the pin is on the signal's net, or, for those measured through a resistor, ADC_RDY_N
+    (Ruling S) and those that meet another part's output (review round 1), on a net a resistor joins to the
+    signal. SPI_MISO keeps its name at PB4; the AD7124's DOUT/RDY is ADC_DOUT, 1 kOhm away. IMON goes through two:
+    R908 to IMON_RC, its capacitor and clamps, and R932 from there to PB15."""
     u, numbers = nl.one("STM32G474"), stm32_pins()
     for row in channel_rows():
         pin = numbers[row["pin"]]
@@ -194,9 +201,11 @@ def test_every_stm32_pin_is_on_its_pins_csv_net(nl):
         else:
             assert nl.on(u, pin) == nl.name(row["signal"]), row
     assert one(nl, "VSW_MID", "VSW") and one(nl, "VSW_MID", "VSW_ADC")
-    for signal in ("MID", "OUT", "IMON"):
-        one(nl, signal, DIVIDED[signal])
-    assert val(one(nl, "SPI_MISO", "ADC_RDY_N")) == 1e3, "Ruling S: 1 kOhm from DOUT/RDY to PC13"
+    for signal, pin_net in DIVIDED.items():
+        if signal not in ("VSW", "ADC_RDY_N", "IMON"):
+            one(nl, signal, pin_net)
+    assert one(nl, "IMON", "IMON_RC") and one(nl, "IMON_RC", "IMON_ADC")
+    assert val(one(nl, "ADC_DOUT", "ADC_RDY_N")) == 1e3, "Ruling S: 1 kOhm from DOUT/RDY to PC13"
 
 
 def test_crystal_pins_are_free_and_pa10_is_pulled_down(nl):
@@ -246,16 +255,15 @@ def test_fast_inputs_reach_80_to_95_percent_of_full_scale(nl):
 
 
 def test_adc_inputs_are_clamped_inside_their_ratings(nl):
-    """A BAT54S at each fast input and at IMON, to COM and 3V3: the pin stays inside -0.3 to 4.0 V with VSW's
-    120 V peak. IMON reaches PB15 through 10 kOhm at least with its hold capacitor (pins.md)."""
-    for tap in ("VSW_ADC", "MID_ADC", "OUT_ADC", "IMON_ADC"):
+    """A BAT54S at each fast input, to COM and 3V3: the pin stays inside -0.3 to 4.0 V with VSW's 120 V peak.
+    IMON's own clamps, which must not leak, are in test_imon_feedback_node_is_not_loaded."""
+    for tap in ("VSW_ADC", "MID_ADC", "OUT_ADC"):
         clamped(nl, tap, "COM", "3V3")
     assert V3V3[1] + CLAMP_VF_COLD <= TT_MAX
     least, most, rth = divider(nl, "VSW", "VSW_ADC", "COM")
     top = sum(val(p) for p in nl.between("VSW", "VSW_MID") + nl.between("VSW_MID", "VSW_ADC"))
     assert (VSW_PEAK - V3V3[1]) / top <= 3e-3, "the clamp's current at VSW's peak"
-    assert val(one(nl, "IMON", "IMON_ADC")) >= 10e3
-    assert any(c >= 10e-9 for c in caps(nl, "IMON_ADC", "COM"))
+    assert any(c >= 10e-9 for c in caps(nl, "IMON_RC", "COM"))
 
 
 def test_3v3_is_not_lifted_by_the_clamps(nl):
@@ -353,7 +361,8 @@ def test_reference_feeds_the_dac_and_the_adc(nl):
     assert any(c >= DECOUPLING for c in caps(nl, refp, "QGND"))
     assert nl.on(adc, "REFIN1(-)") == nl.name("QGND")
     u = nl.one("STM32G474")
-    assert nl.on(u, stm32_pins()["PB2"]) == nl.name("VREF")
+    assert nl.on(u, stm32_pins()["PB2"]) == nl.name("VREF_ADC")
+    one(nl, "VREF", "VREF_ADC")
 
 
 def test_dac_and_reference_do_not_need_minus_5v(nl):
@@ -385,7 +394,8 @@ def test_adc_is_wired_and_decoupled(nl):
     assert nl.on(adc, "~{SYNC}") == nl.name("3V3")
     assert nl.on(adc, "~{CS}") == nl.name("ADC_CS_N")
     assert nl.on(adc, "DIN") == nl.name("SPI_MOSI") and nl.on(adc, "SCLK") == nl.name("SPI_SCK")
-    assert nl.on(adc, "DOUT/~{RDY}") == nl.name("SPI_MISO")
+    assert nl.on(adc, "DOUT/~{RDY}") == nl.name("ADC_DOUT")
+    assert val(one(nl, "ADC_DOUT", "SPI_MISO")) == 1e3
     for pin, source in AIN.items():
         node = nl.on(adc, pin)
         assert any(c >= 10e-9 for c in caps(nl, node, "QGND")), pin
@@ -424,8 +434,8 @@ def test_board_temperature_sensor(nl):
     assert nl.on(s, "V_{DD}") == nl.name("3V3") and nl.on(s, "V_{OUT}") == nl.name("BOARD_TEMP")
     assert any(c == DECOUPLING for c in caps(nl, "3V3", nl.on(s, "GND")))
     u = nl.one("STM32G474")
-    assert nl.on(u, stm32_pins()["PA4"]) == nl.name("BOARD_TEMP")
-    assert nl.on(u, stm32_pins()["PA5"]) == nl.name("REG_TEMP")
+    assert nl.on(u, stm32_pins()["PA4"]) == nl.name("BOARD_TEMP_ADC")
+    assert nl.on(u, stm32_pins()["PA5"]) == nl.name("REG_TEMP_ADC")
 
 
 def test_quiet_ground_joins_com_at_one_net_tie(nl):
@@ -456,3 +466,153 @@ def test_every_command_and_reading_has_a_test_point(nl):
     point, in a row that starts at a 3V3 one."""
     for net in TEST_POINTS:
         assert any(nl.parts[ref].symbol == "Connector:TestPoint" for ref, _ in nl.net(net)), net
+
+
+# ----------------------------------------------------------------------------------------------- what firmware drives
+
+
+OTHER_SHEETS = ("linear", "link", "trips_output", "flyback", "bench")
+# Pins of other parts that an STM32 pin may meet directly: inputs, which no firmware state can fight.
+INPUTS = {("ISO7762F", "10"): "INF (TX)", ("SN74LVC1G74", "1"): "C (TRIP_RESET)", ("SN74LVC1G04", "2"): "A (GATE_CMD)",
+          ("SN74LVC1G11", "1"): "A (GATE_CMD, RECT_CMD)", ("TMUX7219", "6"): "SEL (SENSE_SEL)",
+          ("AD7124", "1"): "DIN", ("AD7124", "2"): "SCLK", ("AD7124", "4"): "CS",
+          ("SN74LV1T34", "2"): "A (LOAD_STEP's gate driver)"}
+# Also allowed directly: resistors, capacitors, clamp diodes, test points, and the ST-LINK's header, whose SWD lines
+# and NRST belong to the probe while it is plugged in (bench sheet).
+CLAMPS, PROBE = ("BAT54S", "BAS116"), "DC3-2.54-20PAS"
+# A pin set as an output against a logic output, through its resistor: at most 5 mA, inside the STM32's 20 mA a pin
+# (DS12288 Table 14, p. 82), the ISO7762F's 15 mA (SLLSER1H p. 6) and the AD7124's 10 mA (Rev. D p. 14).
+CONTENTION_MAX = 5e-3
+TT_LEAK = 150e-9                        # DS12288 Table 54 (p. 128): TT pins, 0 to VDD
+RAIN_SLOW_640 = 33e3                    # Table 67 (p. 141): slow channels, 12 bits, 640.5 cycles
+# LT3081 (3081fc): TEMP and IMON at most OUT + 1 V (p. 2), OUT taken at 0 V, the output off. TEMP sources 1 µA/°C
+# ±10 µA (p. 4): 175 µA at 165 °C, past the thermal limit.
+LT3081_ABOVE_OUT, TEMP_I_MAX = 1.0, 175e-6
+# REF5025 (ZHCSKU6J p. 5): load regulation at most 50 ppm/mA, -40 to 125 °C, sourcing or sinking up to 10 mA.
+REF_PPM_PER_MA, REF_SHIFT_MAX_PPM = 50.0, 50.0      # a tenth of its 0.05% initial accuracy
+MCP9700_IOUT_MAX = 1e-3                 # far inside its ±30 mA absolute maximum (DS20001942G p. 2)
+AD7124_AIN_I = 3.3e-9 + 25e-12 * DT     # Rev. D p. 7: ±3.3 nA in full power mode, 25 pA/°C
+AD7124_AIN_ABS = 10e-3                  # Rev. D p. 14: AINx current
+IMON_ERROR_MAX = 0.4e-3                 # V on Rimon at DC: 2 mA of output current at 0.2 V/A
+IMON_GAIN_MIN, IMON_PHASE_MAX = 0.97, 1.0           # |Z| / Rimon at any frequency, and degrees
+TT_A_MAX = 3.6                          # pins.md: the TT_a pins take at most 3.6 V
+
+
+@pytest.fixture(scope="module")
+def others():
+    return {n: netlist.read(ROOT / "hardware" / "channel" / f"{n}.kicad_sch") for n in OTHER_SHEETS}
+
+
+def short(net: str) -> str:
+    return net.rsplit("/", 1)[-1]
+
+
+def test_firmware_cannot_set_a_pin_against_another_part(nl, others):
+    """Design section 1: no firmware state may damage the board. Any STM32 pin may be set as an output, high or low,
+    so each pin's net, on this sheet and through its port on the others, may hold only inputs, passives, clamps,
+    test points and the debug header. Another part's output, or an analog node it drives, is reached through a
+    resistor (the sums in test_a_pin_set_wrongly_harms_nothing)."""
+    u = nl.one("STM32G474")
+    rails = {nl.name("3V3"), nl.name("COM"), nl.on(u, "21")}
+    for pin, net in sorted(u.pins.items()):
+        if net in rails or short(net).startswith("unconnected-"):
+            continue
+        members = [(nl, ref, p) for ref, p in nl.net(short(net)) if ref != u.ref]
+        for sheet in others.values():
+            try:
+                members += [(sheet, ref, p) for ref, p in sheet.net(short(net))]
+            except KeyError:
+                pass
+        for sheet, ref, p in members:
+            part = sheet.parts[ref]
+            passive = kind(part) in ("R", "C") or part.symbol == "Connector:TestPoint"
+            if passive or part.mpn.startswith(CLAMPS + (PROBE,)):
+                continue
+            assert any(part.mpn.startswith(m) and p == n for m, n in INPUTS), \
+                f"pin {pin} ({short(net)}) meets {ref} pin {p} ({part.mpn}) directly"
+
+
+def test_a_pin_set_wrongly_harms_nothing(nl, others):
+    """Each pin that reaches another part's output, or an analog node, through a resistor, set as an output at 3V3's
+    3.377 V or at 0 V. Logic outputs (RX from the isolator, TRIPPED from the trip latch, BOOT0 from the isolator,
+    DOUT from the AD7124): at most 5 mA. REG_TEMP and IMON: the LT3081's pins stay under OUT + 1 V with OUT at 0 V.
+    VREF: PB2 through its resistor, and PB15 through R932 and the clamp to VREF (its forward drop taken as 0), in
+    each of their four states together: the REF5025 sources or sinks at most 0.25 mA, which moves VREF, as the DAC
+    and the AD7124 see it, by at most 13 ppm. BOARD_TEMP: the MCP9700A sinks at most 0.34 mA. BOOT0 still rests low
+    at the pin."""
+    hi = V3V3[1]
+    for pin_net, far in (("RX_IN", "RX"), ("TRIPPED_IN", "TRIPPED"), ("BOOT0_IN", "BOOT0"), ("SPI_MISO", "ADC_DOUT")):
+        r = one(nl, pin_net, far)
+        assert hi / (val(r) * (1 - tol(r))) <= CONTENTION_MAX, pin_net
+    assert val(one(nl, "BOOT0_IN", "COM")) <= PULL_MAX, "BOOT0 rests low (pins.csv), received here"
+    lin = others["linear"]
+
+    def least(*rs):
+        return sum(val(r) * (1 - tol(r)) for r in rs)
+
+    def node(net, source, *chain):
+        low = one(lin, net, "COM")
+        rs, rl = least(*chain), val(low) * (1 + tol(low))
+        return (hi / rs + source) * rs * rl / (rs + rl)
+
+    assert node("REG_TEMP", TEMP_I_MAX, one(nl, "REG_TEMP_ADC", "REG_TEMP")) <= LT3081_ABOVE_OUT
+    rimon = one(lin, "IMON", "COM")
+    imon = node("IMON", IMON_2A / val(rimon), one(nl, "IMON_ADC", "IMON_RC"), one(nl, "IMON_RC", "IMON"))
+    assert imon <= LT3081_ABOVE_OUT
+    pb2, pb15 = least(one(nl, "VREF_ADC", "VREF")), least(one(nl, "IMON_ADC", "IMON_RC"))
+    # current into VREF: PB2 high or low; PB15 only high, through the clamp (low, the clamp is reversed)
+    worst = max(abs(a + b) for a in ((hi - VREF[0]) / pb2, -VREF[1] / pb2) for b in ((hi - VREF[0]) / pb15, 0.0))
+    assert worst * 1e3 * REF_PPM_PER_MA <= REF_SHIFT_MAX_PPM, f"{worst * 1e3 * REF_PPM_PER_MA:.1f} ppm"
+    r = one(nl, "BOARD_TEMP_ADC", "BOARD_TEMP")
+    assert hi / (val(r) * (1 - tol(r))) <= MCP9700_IOUT_MAX
+
+
+def test_series_resistors_keep_the_readings(nl):
+    """REG_TEMP, BOARD_TEMP and VREF are slow channels, read over 640.5 cycles: 33 kOhm at most (Table 67). Each
+    node has a capacitor (C821, 100 nF, on the linear sheet; VREF's 10 µF) or a stiff source (the MCP9700A), so the
+    series resistor is the source. The pin's 150 nA of leakage across it: REG_TEMP within 2 °C (2 mV/°C with R811),
+    BOARD_TEMP within 0.2 °C (10 mV/°C), VREF within 0.1%."""
+    for net, pin_net, error in (("REG_TEMP", "REG_TEMP_ADC", 2 * 2e-3), ("BOARD_TEMP", "BOARD_TEMP_ADC", 0.2 * 10e-3),
+                                ("VREF", "VREF_ADC", 2.5e-3)):
+        r = one(nl, net, pin_net)
+        most = val(r) * (1 + tol(r))
+        assert most <= RAIN_SLOW_640 and TT_LEAK * most <= error, net
+
+
+def test_imon_feedback_node_is_not_loaded(nl, others):
+    """IMON is the current loop's feedback: the LT3081's IMON current into R809 (1 kOhm, Rimon in linear.inc, the
+    approved loop). This sheet hangs two branches on it, to PB15 and to the AD7124's AIN1, each a resistor into a
+    capacitor; above its corner each is its resistor alone. Together they may move the node's impedance by at most 3%
+    and 1° at any frequency, 1 Hz to 10 MHz, and so the loop's gain and phase at its crossover, wherever the load
+    puts it. At DC the capacitors block them, and only leakage flows into R809: the two BAS116 clamps' 80 nA each
+    (their 150 °C maximum), PB15's 150 nA and the AD7124's 5 nA, at most 0.4 mV, 2 mA of output current.
+    The clamps: BAS116s from COM to IMON_RC and from IMON_RC to VREF, so PB15, which draws no current from it but
+    its leakage, stays under VREF + 0.95 V, inside 3.6 V; with R809 open IMON could reach MID's 35 V, and R908 keeps
+    the clamp's current into VREF under 1 mA, its VF's condition, and R924 the AD7124's under its 10 mA. R932 between
+    IMON_RC and PB15 keeps a pin set high from driving the clamp straight into VREF."""
+    rimon = val(one(others["linear"], "IMON", "COM"))
+    branches = []
+    for p in nl.parts.values():
+        if kind(p) == "R" and nl.name("IMON") in p.pins.values():
+            far = next(n for n in p.pins.values() if n != nl.name("IMON"))
+            c = sum(val(q) for q in nl.parts.values() if kind(q) == "C" and far in q.pins.values())
+            assert c > 0, f"{p.ref} ends in no capacitor, so it would load IMON at DC"
+            branches.append((p, val(p) * (1 - tol(p)), c))
+    assert len(branches) == 2
+    gain, phase = 1.0, 0.0
+    for k in range(701):
+        w = 2 * math.pi * 10 ** (k / 100)
+        z = 1 / (rimon * (1 / rimon + sum(1 / (r + 1 / (1j * w * c)) for _, r, c in branches)))
+        gain, phase = min(gain, abs(z)), max(phase, abs(math.degrees(cmath.phase(z))))
+    assert gain >= IMON_GAIN_MIN and phase <= IMON_PHASE_MAX, f"{gain:.4f}, {phase:.2f}°"
+    assert (2 * BAS116_IR + TT_LEAK + AD7124_AIN_I) * rimon <= IMON_ERROR_MAX
+    pairs = {(p.pins["1"], p.pins["3"]) for p in nl.parts.values() if p.mpn.startswith("BAS116")}
+    assert (nl.name("COM"), nl.name("IMON_RC")) in pairs and (nl.name("IMON_RC"), nl.name("VREF")) in pairs
+    near = (nl.name("IMON_RC"), nl.name("IMON_ADC"))
+    assert not [p for p in nl.parts.values() if p.mpn.startswith("BAT54S") and set(near) & set(p.pins.values())]
+    assert VREF[1] + BAS116_VF_COLD + TT_LEAK * val(one(nl, *near)) * 1.02 <= TT_A_MAX
+    for p, r, _ in branches:
+        if nl.name("IMON_RC") in p.pins.values():
+            assert (MID_CASE - VREF[0]) / r <= 1e-3
+        else:
+            assert MID_CASE / r <= AD7124_AIN_ABS

@@ -11,11 +11,13 @@ STM32G474CBT6 (DS12288 Rev 6), every pin as pins.csv gives it
     VDD (24, 36, 48) and VBAT (1) on 3V3, each with 100 nF, and 4.7 µF (Fig. 16, p. 81). VDDA (21) from 3V3 through
     FB901 (BLM18PG221, 220 Ohm at 100 MHz), with 1 µF and 100 nF; VREF+ (20) is VDDA, with its own 1 µF and 100 nF.
     NRST has 100 nF (C917) and goes to the debug header on the bench sheet; BOOT0 to the link sheet, whose R504
-    holds it low. PF0, PF1, PC14 and PC15 are free for crystals (pins.md). PA10 has R912 = 4.7k to COM: against
-    the dead-battery pull-down and the loader's 25 kOhm pull-up it reads 0.54 V at most (pins.md). The spares PA6,
-    PA7, PA8, PA11, PA12 and PB14 are left open; firmware sets them analog.
+    holds it low; at the pin, R940 = 100k holds BOOT0_IN low as well. PF0, PF1, PC14 and PC15 are free for
+    crystals (pins.md). PA10 has R912 = 4.7k to COM: against the dead-battery pull-down and the loader's 25 kOhm
+    pull-up it reads 0.54 V at most (pins.md). The spares PA6, PA7, PA8, PA11, PA12 and PB14 are left open;
+    firmware sets them analog.
     Safe levels received here: DAC_CS_N and ADC_CS_N pulled up to 3V3 by 10k (pins.csv: high; nothing opposes).
-    ADC_RDY_N: R909 = 1k from SPI_MISO (the AD7124's DOUT/RDY) to PC13 (Ruling S).
+    ADC_RDY_N: R909 = 1k from ADC_DOUT (the AD7124's DOUT/RDY) to PC13 (Ruling S); R933 = 1k from ADC_DOUT to
+    PB4, SPI_MISO.
 
 Fast ADC inputs: full scale is VREF+ = VDDA = 3V3, 3.248-3.377 V. Resistors 1% and 100 ppm/K over 65 K: ±1.65%.
     MID (PA1): R904 16.5k (1206) over R905 1.5k. k = 0.08085-0.08589; at 35 V 2.830-3.006 V: 83.8-92.5% of full
@@ -29,16 +31,40 @@ Fast ADC inputs: full scale is VREF+ = VDDA = 3V3, 3.248-3.377 V. Resistors 1% a
     (120 - 3.38) / 42k = 2.8 mA. On average about 0.1 W in the pair.
     Each has a BAT54S (D901-D903) to COM and 3V3 at the pin, no capacitor: at most 3.377 + 0.45 = 3.83 V, inside
     the TT pins' 4.0 V (Table 14, p. 82); no positive injection on these pins (Table 15, p. 83).
-IMON (PB15): R908 = 10k with C918 = 10 nF at the pin (pins.md: at least 10 kOhm and the hold capacitor), and the
-    clamp D904: with R809 open IMON could reach MID, 35 V, so 3.5 mA at most. 5 pF / 10 nF is 0.05% per sample.
-THR (PB0), REG_TEMP (PA5), BOARD_TEMP (PA4), VREF (PB2) go straight to their pins. VREF on PB2 tells firmware
-    VDDA, and so 3V3 (Ruling R).
+IMON (PB15), the current loop's feedback node (R809, Rimon = 1 kOhm, on the linear sheet; linear.inc unchanged):
+    R908 = 100k into IMON_RC with C918 = 10 nF, then R932 = 10k to the pin. Above its 160 Hz corner the branch is
+    100k across Rimon, and the AD7124's (R924 = 100k into 100 nF) another: |Z| / Rimon at least 0.980 and its
+    phase within 0.36°, at any frequency (the 10k branches they replace gave 0.831 and 3.34°). The loop's gain at
+    its crossover moves by 2.0% (0.17 dB) at most and its phase by 0.36°. Clamps: D904 BAS116 from COM to IMON_RC and
+    D906 BAS116 from IMON_RC to VREF, so PB15 stays under 2.50125 + 0.95 V = 3.45 V, inside the TT_a pins' 3.6 V;
+    with R809 open IMON could reach MID, 35 V, and pushes 0.33 mA into VREF. Leakage into Rimon at DC: the two
+    BAS116s 80 nA each (150 °C, p. 3), PB15 150 nA (Table 54, p. 128) and AIN1's 5 nA: 0.32 mV, 1.6 mA of output
+    current. PB15's reading: its 150 nA through 110k is 16.5 mV, 75 mA; enough for the headroom control that reads
+    it; the AD7124 (5 nA through 100k, 0.5 mV, 2.3 mA) reads the current that is shown. The loader's pull-down at
+    its worst, 25 kOhm, now loads Rimon with 135 kOhm: 0.74%.
+    PB15 set high pushes (3.377 - 2.49875) / 9.9k = 89 µA into VREF through R932 and D906 at most; set low, nothing.
+Series resistors at the pins that meet another part's output or an analog node (review round 1): firmware may set
+    any pin as an output, at 3.377 V or 0 V.
+    REG_TEMP (PA5): R934 = 22k. Set high, the LT3081's TEMP pin (R811 2k to COM, 175 µA at most) rises to
+    (3.377 / 21.6k + 175 µA) x (21.6k || 2.03k) = 0.61 V, under OUT + 1 V with OUT at 0 (3081fc p. 2). Read over
+    640.5 cycles (22.4k at most, under 33k, Table 67); 150 nA x 22.4k = 3.4 mV, 1.7 °C.
+    BOARD_TEMP (PA4): R935 = 10k; the MCP9700A sinks or sources 0.34 mA at most. 1.5 mV, 0.15 °C.
+    VREF (PB2): R936 = 10k; the REF5025 sources 0.254 mA (pin low) or sinks 0.089 mA (pin high), 0.179 mA with
+    PB15 high as well (through R932 and D906): 0.254 mA at most, and 50 ppm/mA (ZHCSKU6J p. 5) gives 12.7 ppm,
+    32 µV, at the DAC and the AD7124. The reading: 150 nA x 10.2k = 1.5 mV.
+    RX (PA3) and BOOT0 (PB8) meet the ISO7762F's outputs, TRIPPED (PB11) the trip latch's Q, SPI_MISO (PB4) the
+    AD7124's DOUT: 1k each (R937, R939, R938, R933), 3.43 mA at most against a driven output, inside the STM32's
+    20 mA, the ISO7762F's 15 mA and the AD7124's 10 mA. Their edges: 1k with 5 pF is 5 ns.
+    Read the slow channels (REG_TEMP, BOARD_TEMP, VREF) at 640.5 cycles. A sample's 5 pF from 3.377 V moves
+    REG_TEMP's 100 nF by 0.17 mV at most.
+THR (PB0) meets only R703 and C706 on the trips_output sheet, passives: straight to its pin. VREF on PB2 tells
+    firmware VDDA, and so 3V3 (Ruling R).
 
 3V3 lifted through the clamps, with 3V3 at 0: R913 = 1k bleeds it (3.4 mA, 11 mW, when 3V3 is up)
-    Each clamp's upper diode feeds 3V3 with (the divider's open voltage - 0.25 V - V3V3) / its source; R913 at
-    1.0165 kOhm. A battery holding OUT at 33 V, a steady state: 2.96 V through 4.14k: 3V3 at 0.54 V. While MID's
+    Each clamp's upper diode feeds 3V3 with (the divider's open voltage - 0.15 V hot - V3V3) / its source; R913 at
+    1.0165 kOhm. A battery holding OUT at 33 V, a steady state: 2.96 V through 4.14k: 3V3 at 0.55 V. While MID's
     capacitors also hold 35 V (VSW then sits at MID): MID 3.01 V through 1.375k, VSW 1.25 V through 1.448k, with
-    OUT: 1.27 V, under BOR0's 1.60 V (p. 85), so the STM32 stays in reset and drives nothing.
+    OUT: 1.33 V, under BOR0's 1.60 V (p. 85), so the STM32 stays in reset and drives nothing.
 
 DAC80502 (TI SBAS793A) on its own rail, VDAC
     With an external 2.5 V reference and gain 2, VREFIO must be at most VDD / 2 (p. 4, REF-DIV 0), so VDD at least
@@ -75,14 +101,14 @@ REF5025 (SBOS410O, high grade): VREF 2.5 V ±0.05%, 3 ppm/K. VIN from VDAC with 
 AD7124-4 (Analog Devices Rev. D)
     AVDD from 3V3 through R920 = 10 Ohm, IOVDD from 3V3, each with 1 µF and 100 nF (p. 72): 3.24 V at least, inside
     2.9-3.6 V for full power. AVSS and DGND on QGND. REGCAPA, REGCAPD and REFOUT 100 nF each (pp. 15-17, p. 47).
-    SYNC to IOVDD; CLK to a test point (internal clock); PSW open. CS is ADC_CS_N; DOUT/RDY is SPI_MISO.
+    SYNC to IOVDD; CLK to a test point (internal clock); PSW open. CS is ADC_CS_N; DOUT/RDY is ADC_DOUT.
     REFIN1(+) from VREF through R921 = 10k with 100 nF; REFIN1(-) on QGND. Firmware turns REFIN1(+)'s buffer on
     (3 nA x 10k = 30 µV) and leaves REFIN1(-)'s off (it sits at AVSS). The 10k keeps VREF from feeding an
     unpowered AVDD with more than 0.22 mA.
     Inputs, AINM = AVSS:
         AIN0, OUT_SENSE (the output at the sockets): R922 300k over R923 10k, 0.1%, 10 ppm/K. k = 0.032258 ±0.17%;
         33 V gives 1.066 V at most, inside ±1.25 V at gain 2 (full scale 38.75 V). 0.11 mA. C 100 nF.
-        AIN1, IMON: 10k and 100 nF; 2 A gives 0.44 V at most; gain 2.
+        AIN1, IMON: 100k and 100 nF (above); 2 A gives 0.44 V at most; gain 2. 35 V on IMON: 0.35 mA.
         AIN2, REG_TEMP: 10k and 100 nF; 0.32 V at most; gain 2.
         AIN3, BOARD_TEMP: 10k and 100 nF; U906 MCP9700A, 0.5 V + 10 mV/K, 0.1-1.75 V; gain 1, buffered.
         AIN4, +5V: 20k over 10k: 1.58-1.76 V; gain 1, buffered. 0.17 mA.
@@ -95,9 +121,9 @@ AD7124-4 (Analog Devices Rev. D)
 
 Loads
     3V3: STM32 up to about 100 mA at 170 MHz with its peripherals; AD7124 1.1 mA; MCP9700A 15 µA; R913 3.4 mA;
-    pull-ups 0.34 mA each while their line is low. +9V3: VDAC 3.6 mA (DAC 1.9 mA, REF5025 1.2 mA hot and 0.23 mA of
-    load, divider 0.08 mA, TLV767 ground current). +5V: 0.17 mA. -5V: 0.20 mA. -9V3: Q901's gate only. 3V3P, 10V:
-    nothing.
+    pull-ups 0.34 mA each while their line is low; R940 0.034 mA while BOOT0 is high. +9V3: VDAC 3.6 mA (DAC
+    1.9 mA, REF5025 1.2 mA hot and 0.23 mA of load, divider 0.08 mA, TLV767 ground current). +5V: 0.17 mA.
+    -5V: 0.20 mA. -9V3: Q901's gate only. 3V3P, 10V: nothing.
 """
 import pathlib
 import sys
@@ -248,20 +274,33 @@ note("STM32G474CBT6: every pin as pins.csv gives it. PF0, PF1, PC14, PC15 free f
      "PA11, PA12, PB14 open. MID, OUT, VSW and IMON through the dividers at right.", (35.56, 101.6))
 STM = {"1": "3V3", "24": "3V3", "36": "3V3", "48": "3V3", "21": "VDDA", "20": "VDDA", "23": "COM", "35": "COM",
        "47": "COM", "19": "COM", "7": "NRST", "5": None, "6": None, "3": None, "4": None, "2": "ADC_RDY_N",
-       "16": "THR", "17": "OUT_ADC", "18": "VREF", "40": "SPI_SCK", "41": "SPI_MISO", "42": "SPI_MOSI",
-       "43": "BLEED_CMD", "44": "ADC_CS_N", "45": "BOOT0", "46": "TRIP_RESET", "22": "LOAD_STEP", "25": "TRIPPED",
+       "16": "THR", "17": "OUT_ADC", "18": "VREF_ADC", "40": "SPI_SCK", "41": "SPI_MISO", "42": "SPI_MOSI",
+       "43": "BLEED_CMD", "44": "ADC_CS_N", "45": "BOOT0_IN", "46": "TRIP_RESET", "22": "LOAD_STEP",
+       "25": "TRIPPED_IN",
        "26": "GATE_CMD", "27": "RECT_CMD", "28": None, "29": "IMON_ADC", "8": "VSW_ADC", "9": "MID_ADC", "10": "TX",
-       "11": "RX", "12": "BOARD_TEMP", "13": "REG_TEMP", "14": None, "15": None, "30": None, "31": "SENSE_SEL",
+       "11": "RX_IN", "12": "BOARD_TEMP_ADC", "13": "REG_TEMP_ADC", "14": None, "15": None, "30": None,
+       "31": "SENSE_SEL",
        "32": "PA10", "33": None, "34": None, "37": "SWDIO", "38": "SWCLK", "39": "DAC_CS_N"}
 place("MCU_ST_STM32G4:STM32G474CBTx", "U901", "STM32G474CBT6", (88.9, 165.1), "stm32g474", STM, local_length=15.24)
-passives(149.86, 124.46, [("R912", "4.7k", "r4k7_0603", "PA10", "COM"),
-                          ("R909", "1k", "r1k_0603", "SPI_MISO", "ADC_RDY_N"),
+note("A resistor wherever a pin meets\nanother part's output or an analog\nnode: firmware may set any pin as\n"
+     "an output (sums in control.py).", (139.7, 106.68))
+passives(154.94, 124.46, [("R912", "4.7k", "r4k7_0603", "PA10", "COM"),
+                          ("R909", "1k", "r1k_0603", "ADC_DOUT", "ADC_RDY_N"),
                           ("R910", "10k", "r10k_0603", "DAC_CS_N", "3V3"),
-                          ("R911", "10k", "r10k_0603", "ADC_CS_N", "3V3")])
+                          ("R911", "10k", "r10k_0603", "ADC_CS_N", "3V3"),
+                          ("R933", "1k", "r1k_0603", "ADC_DOUT", "SPI_MISO"),
+                          ("R934", "22k", "r22k_0603", "REG_TEMP", "REG_TEMP_ADC"),
+                          ("R935", "10k", "r10k_0603", "BOARD_TEMP", "BOARD_TEMP_ADC"),
+                          ("R936", "10k", "r10k_0603", "VREF", "VREF_ADC"),
+                          ("R937", "1k", "r1k_0603", "RX", "RX_IN"),
+                          ("R938", "1k", "r1k_0603", "TRIPPED", "TRIPPED_IN"),
+                          ("R939", "1k", "r1k_0603", "BOOT0", "BOOT0_IN"),
+                          ("R940", "100k", "r100k_0603", "BOOT0_IN", "COM")], step=7.62)
 
 # ------------------------------------------------------------------------------------------- fast inputs
 note("Fast ADC inputs, VREF+ = 3V3: MID and VSW 1.5 kOhm at most (24.5 cycles),\nOUT 4.7 kOhm (92.5 cycles); "
-     "80-95% of full scale at MID 35 V, OUT 33 V, VSW 84 V.\nBAT54S clamps at the pins; IMON through 10k with 10 nF.",
+     "80-95% of full scale at MID 35 V, OUT 33 V, VSW 84 V.\nBAT54S clamps at the pins. IMON: 100k into 10 nF, "
+     "BAS116\nclamps to COM and VREF, and 10k to PB15.",
      (182.88, 101.6))
 passives(193.04, 119.38, [("R901", "21k", "r21k_1206", "VSW", "VSW_MID"),
                           ("R902", "21k", "r21k_1206", "VSW_MID", "VSW_ADC"),
@@ -270,10 +309,13 @@ passives(193.04, 119.38, [("R901", "21k", "r21k_1206", "VSW", "VSW_MID"),
                           ("R905", "1.5k", "r1k5_0603", "MID_ADC", "COM"),
                           ("R906", "47.5k", "r47k5_0603", "OUT", "OUT_ADC"),
                           ("R907", "4.53k", "r4k53_0603", "OUT_ADC", "COM"),
-                          ("R908", "10k", "r10k_0603", "IMON", "IMON_ADC"),
-                          ("C918", "10n", "c10n_0603", "IMON_ADC", "COM")])
-for i, net in enumerate(("VSW_ADC", "MID_ADC", "OUT_ADC", "IMON_ADC")):
+                          ("R908", "100k", "r100k_0603", "IMON", "IMON_RC"),
+                          ("C918", "10n", "c10n_0603", "IMON_RC", "COM"),
+                          ("R932", "10k", "r10k_0603", "IMON_RC", "IMON_ADC")])
+for i, net in enumerate(("VSW_ADC", "MID_ADC", "OUT_ADC")):
     clamp(f"D90{i + 1}", (243.84, 124.46 + 20.32 * i), net)
+for ref, at, a, k in (("D904", (243.84, 185.42), "COM", "IMON_RC"), ("D906", (243.84, 200.66), "IMON_RC", "VREF")):
+    place("Diode:BAS21", ref, "BAS116", at, "bas116", {"1": a, "3": k, "2": None})
 
 # ------------------------------------------------------------------------------------------- DAC
 note("DAC80502: RSTSEL and SPI2C to AGND (zero code at power-up, SPI).\nVREFIO from VREF through R917 (10 Ohm), "
@@ -298,7 +340,7 @@ note("AD7124-4: AINM = AVSS. AIN0 OUT_SENSE / 31 (gain 2), AIN1 IMON (gain 2), A
 passives(53.34, 251.46, [("R922", "300k", "r300k_01b_0603", "OUT_SENSE", "OUT_AD"),
                          ("R923", "10k", "r10k_01b_0603", "OUT_AD", "QGND"),
                          ("C922", "100n", "c100n_0603", "OUT_AD", "QGND"),
-                         ("R924", "10k", "r10k_0603", "IMON", "IMON_AD"),
+                         ("R924", "100k", "r100k_0603", "IMON", "IMON_AD"),
                          ("C923", "100n", "c100n_0603", "IMON_AD", "QGND"),
                          ("R925", "10k", "r10k_0603", "REG_TEMP", "TEMP_AD"),
                          ("C924", "100n", "c100n_0603", "TEMP_AD", "QGND"),
@@ -315,7 +357,7 @@ clamp("D905", (162.56, 254.0), "N5_AD", low="QGND")
 place("upsu:AD7124-4", "U903", "AD7124-4", (238.76, 284.48), "ad7124_4",
       {"8": "OUT_AD", "9": "IMON_AD", "10": "TEMP_AD", "11": "BTEMP_AD", "14": "P5_AD", "15": "N5_AD", "16": None,
        "17": None, "12": "ADC_REFP", "13": "QGND", "22": "ADC_AVDD", "6": "3V3", "19": "QGND", "7": "QGND",
-       "1": "SPI_MOSI", "24": "SPI_MISO", "2": "SPI_SCK", "4": "ADC_CS_N", "23": "3V3", "3": "ADC_CLK",
+       "1": "SPI_MOSI", "24": "ADC_DOUT", "2": "SPI_SCK", "4": "ADC_CS_N", "23": "3V3", "3": "ADC_CLK",
        "18": "ADC_REFOUT", "21": None, "20": "ADC_REGCAPA", "5": "ADC_REGCAPD"})
 passives(309.88, 251.46, [("R920", "10", "r10r_0603", "3V3", "ADC_AVDD"),
                           ("C929", "1u", "c1u_0603", "ADC_AVDD", "QGND"),
@@ -326,7 +368,8 @@ passives(309.88, 251.46, [("R920", "10", "r10r_0603", "3V3", "ADC_AVDD"),
                           ("C935", "100n", "c100n_0603", "ADC_REGCAPD", "QGND")])
 
 # ------------------------------------------------------------------------------------------- board temperature
-note("BOARD_TEMP: U906 (MCP9700A) near the MOSFETs and T1,\n0.5 V + 10 mV/K, to PA4 and AIN3.", (355.6, 228.6))
+note("BOARD_TEMP: U906 (MCP9700A) near the MOSFETs and T1,\n0.5 V + 10 mV/K, to PA4 (through R935) and AIN3.",
+     (355.6, 228.6))
 place("Sensor_Temperature:MCP9700Ax-ETT", "U906", "MCP9700A", (368.3, 256.54), "mcp9700a",
       {"1": "3V3", "2": "BOARD_TEMP", "3": "COM"})
 passives(419.1, 256.54, [("C936", "100n", "c100n_0603", "3V3", "COM")])
