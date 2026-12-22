@@ -145,10 +145,14 @@ SHAPES = {"COM": "passive", "3V3": "passive", "+5V": "passive", "-5V": "passive"
           "SWDIO": "bidirectional", "SWCLK": "input", "NRST": "bidirectional"}
 ROT = {"r": 0, "u": 90, "l": 180, "d": 270}
 STEP = {"r": (1, 0), "u": (0, -1), "l": (-1, 0), "d": (0, 1)}
-SUPPLIES = {"COM", "QGND", "3V3", "VDDA", "VDAC", "+9V3", "-9V3", "+5V", "-5V", "ADC_AVDD"}
+
+
+def mv(p, dx=0.0, dy=0.0):
+    return round(p[0] + dx, 2), round(p[1] + dy, 2)
 
 
 def label(net, at, d):
+    """A port for a net that leaves the sheet, a local label otherwise; its text runs in direction d."""
     if net in SHAPES:
         s.port(net, at, rot=ROT[d], shape=SHAPES[net])
     else:
@@ -156,65 +160,53 @@ def label(net, at, d):
 
 
 def stub(pin, net, d, length=2.54):
-    dx, dy = STEP[d]
-    end = (round(pin[0] + dx * length, 2), round(pin[1] + dy * length, 2))
+    """The pin's wire in direction d to its net's label."""
+    end = mv(pin, STEP[d][0] * length, STEP[d][1] * length)
     s.wire(pin, end)
     label(net, end, d)
+    return end
 
 
-def side(pin, at):
-    dx, dy = pin[0] - at[0], pin[1] - at[1]
-    if abs(dx) >= abs(dy):
-        return "r" if dx > 0 else "l"
-    return "d" if dy > 0 else "u"
-
-
-def bent(pin, net, d, at, reach=5.08):
-    dx, dy = STEP[d]
-    corner = (pin[0], round(pin[1] + dy * 2.54, 2))
-    way = "l" if pin[0] <= at[0] else "r"
-    end = (round(corner[0] + STEP[way][0] * reach, 2), corner[1])
-    s.wire(pin, corner, end)
-    label(net, end, way)
-
-
-def place(lib, ref, value, at, key, nets, rot=0, mirror=None, dnp=False, length=2.54, local_length=None):
-    """Each pin in nets runs a short wire away from the body to its net's label; None: unconnected. Pins stacked at
-    one point are wired once. local_length: a longer wire to a local label, clear of a port's text on the pin
-    beside it (a port's text is centred on its wire, a local label's sits above it)."""
-    p = s.part(lib, ref, value, at, rot=rot, mirror=mirror, part=key, dnp=dnp)
-    where = {pin: p[pin] for pin in nets}
-    xs, ys = [c[0] for c in where.values()], [c[1] for c in where.values()]
-    done = set()
-    for pin, net in nets.items():
-        c = where[pin]
-        if c in done:
-            continue
-        done.add(c)
-        # the body's edge the pin is on: an extreme of the pins' extent, the larger offset if it is on two
-        edges = [e for e, on in (("l", c[0] == min(xs)), ("r", c[0] == max(xs)), ("u", c[1] == min(ys)),
-                                 ("d", c[1] == max(ys))) if on]
-        d = side(c, at) if len(edges) != 1 else edges[0]
-        if net is None:
-            s.no_connect(c)
-        elif d in "ud" and net not in SUPPLIES:
-            bent(c, net, d, at)
+def path(*points, dots=()):
+    """A wire through the points, broken and given a junction at each of dots, which must lie on it."""
+    points = [mv(p) for p in points]
+    dots = [mv(p) for p in dots]
+    for at in dots:
+        for i, (a, b) in enumerate(zip(points, points[1:])):
+            if at not in (a, b) and min(a[0], b[0]) <= at[0] <= max(a[0], b[0]) \
+                    and min(a[1], b[1]) <= at[1] <= max(a[1], b[1]):
+                points.insert(i + 1, at)
+                break
         else:
-            far = local_length if local_length and net not in SHAPES else length
-            stub(c, net, d, far)
+            assert at in points, f"{at} is not on the wire"
+    s.wire(*points)
+    for at in dots:
+        s.junction(at)
+
+
+def two(ref, value, key, p1, d="d"):
+    """A resistor, capacitor or ferrite bead with pin 1 at p1 and pin 2 7.62 mm away in direction d."""
+    lib = {"R": "Device:R", "C": "Device:C", "F": "Device:FerriteBead"}[ref[0]]
+    p = s.part(lib, ref, value, mv(p1, STEP[d][0] * 3.81, STEP[d][1] * 3.81), rot={"d": 0, "u": 180, "r": 90, "l": 270}[d],
+               part=key)
+    assert p["1"] == mv(p1), (ref, p["1"], p1)
     return p
 
 
-def passives(x, y, items, step=10.16):
-    """Two-pin parts across a column at x, one under another from y: (ref, value, key, left net, right net).
-    Device:R, Device:C or Device:FerriteBead by the reference."""
-    for i, (ref, value, key, a, b) in enumerate(items):
-        lib = {"R": "Device:R", "C": "Device:C", "F": "Device:FerriteBead"}[ref[0]]
-        place(lib, ref, value, (x, round(y + step * i, 2)), key, {"1": a, "2": b}, rot=90)
+def to_ground(ref, value, key, p1, ground="COM"):
+    """A capacitor or resistor hanging from p1 down to a ground."""
+    p = two(ref, value, key, p1)
+    stub(p["2"], ground, "d")
+    return p
 
 
-def clamp(ref, at, net, low="COM", high="3V3"):
-    place("Diode:BAT54S", ref, "BAT54S", at, "bat54s", {"1": low, "2": high, "3": net})
+def clamp(ref, at, low, high):
+    """A BAT54S standing upright: K to high at the top, A to low at the bottom, the middle (pin 3) on its left."""
+    d = s.part("Diode:BAT54S", ref, "BAT54S", at, rot=90, mirror="y", part="bat54s")
+    assert d["3"] == mv(at, -5.08, 0), d["3"]
+    stub(d["2"], high, "u")
+    stub(d["1"], low, "d")
+    return d
 
 
 def flag(net, at):
@@ -229,158 +221,416 @@ def tp(net, at):
     stub(at, net, "d", 2.54)
 
 
-def note(text, at, size=1.27):
-    s.note(text, at, size=size)
+s.note("Control (design 4.6): the channel's STM32G474, the DAC80502 that sets the output, the AD7124-4 that measures "
+       "it, and the REF5025 they share. Every net that leaves is a port; COM is the isolated side's ground, QGND the "
+       "quiet ground, joined to COM only at NT901. Sums in control.py.", (25.4, 22.86), size=2)
 
+# ------------------------------------------------------------------------------------------- VDAC
+X5, Y5 = 63.5, 63.5
+s.note("VDAC: U905 (TLV76701) from +9V3, 0.8 V x (1 + 56k / 10k) = 5.28 V\n(5.21-5.35 V): the DAC needs VDD at "
+       "least twice VREFIO, 5.0025 V.\nIt feeds the DAC and the REF5025 only.", (25.4, 35.56))
+u = s.part("Regulator_Linear:TLV76701DRVx", "U905", "TLV76701", (X5, Y5), part="tlv76701")
+vin, en, out, fb = u["6"], u["4"], u["1"], u["2"]
+path((X5 - 27.94, vin[1]), vin, dots=[(X5 - 20.32, vin[1]), (X5 - 10.16, vin[1])])
+label("+9V3", (X5 - 27.94, vin[1]), "l")
+path(en, (X5 - 10.16, en[1]), (X5 - 10.16, vin[1]))
+to_ground("C902", "1u", "c1u_0603", (X5 - 20.32, vin[1]))
+gnd, pad = u["3"], u["7"]
+j = mv(gnd, 0, 2.54)
+path(pad, mv(pad, 0, 2.54), j, mv(gnd, 0, 5.08), dots=[j])
+s.wire(gnd, j)
+label("COM", mv(gnd, 0, 5.08), "d")
+path(out, (X5 + 38.1, out[1]), dots=[(X5 + 20.32, out[1]), (X5 + 30.48, out[1])])
+label("VDAC", (X5 + 38.1, out[1]), "r")
+r = two("R918", "56k", "r56k_01b_0603", (X5 + 20.32, out[1]))
+to_ground("R919", "10k", "r10k_01b_0603", r["2"])
+corner = (X5 + 10.16, r["2"][1])
+path(fb, (X5 + 10.16, fb[1]), corner, r["2"])
+s.junction(r["2"])
+s.local("DAC_FB", corner)
+to_ground("C901", "4.7u", "c4u7_0805", (X5 + 30.48, out[1]))
 
-note("Control (design 4.6): the channel's STM32G474, the DAC80502 that sets the output, the AD7124-4 that measures "
-     "it, and the REF5025 they share. Every net that leaves is a port; COM is the isolated side's ground, QGND the "
-     "quiet ground, joined to COM only at NT901. Sums in control.py.", (25.4, 22.86), size=2)
+# ------------------------------------------------------------------------------------------- VREF
+X4, Y4 = 167.64, 66.04
+s.note("VREF: U904 (REF5025) from VDAC, on QGND.\nFeeds the DAC (R917), the ADC (R921), PB2\nand the -5V reading.",
+       (114.3, 35.56))
+u = s.part("Reference_Voltage:REF5025IDGK", "U904", "REF5025", (X4, Y4), part="ref5025")
+for n in ("3", "1", "7", "8"):
+    s.no_connect(u[n])
+top = mv(u["2"], 0, -5.08)
+path(u["2"], top, (X4 - 35.56, top[1]), dots=[(X4 - 17.78, top[1]), (X4 - 27.94, top[1])])
+label("VDAC", (X4 - 35.56, top[1]), "l")
+to_ground("C904", "100n", "c100n_0603", (X4 - 17.78, top[1]), "QGND")
+to_ground("C903", "1u", "c1u_0603", (X4 - 27.94, top[1]), "QGND")
+stub(u["4"], "QGND", "d")
+vo = u["6"]
+path(vo, (X4 + 43.18, vo[1]), dots=[(X4 + 25.4, vo[1]), (X4 + 35.56, vo[1])])
+label("VREF", (X4 + 43.18, vo[1]), "r")
+to_ground("C905", "10u", "c10u_1206", (X4 + 25.4, vo[1]), "QGND")
+to_ground("C906", "100n", "c100n_0603", (X4 + 35.56, vo[1]), "QGND")
+nr = u["5"]
+path(nr, (X4 + 17.78, nr[1]))
+s.local("REF_NR", nr)
+to_ground("C907", "1u", "c1u_0603", (X4 + 17.78, nr[1]), "QGND")
 
-# ------------------------------------------------------------------------------------------- VDAC and VREF
-note("VDAC: U905 (TLV76701) from +9V3, 0.8 V x (1 + 56k / 10k) = 5.28 V\n(5.21-5.35 V): the DAC needs VDD at "
-     "least twice VREFIO, 5.0025 V.\nIt feeds the DAC and the REF5025 only.", (25.4, 35.56))
-place("Regulator_Linear:TLV76701DRVx", "U905", "TLV76701", (50.8, 63.5), "tlv76701",
-      {"6": "+9V3", "4": "+9V3", "1": "VDAC", "2": "DAC_FB", "3": "COM", "5": "COM", "7": "COM"})
-passives(78.74, 55.88, [("R918", "56k", "r56k_01b_0603", "VDAC", "DAC_FB"),
-                        ("R919", "10k", "r10k_01b_0603", "DAC_FB", "COM"), ("C901", "4.7u", "c4u7_0805", "VDAC", "COM"),
-                        ("C902", "1u", "c1u_0603", "+9V3", "COM")])
-note("VREF: U904 (REF5025) from VDAC, on QGND.\nFeeds the DAC (R917), the ADC (R921), PB2\nand the -5V reading.",
-     (114.3, 35.56))
-place("Reference_Voltage:REF5025IDGK", "U904", "REF5025", (129.54, 63.5), "ref5025",
-      {"2": "VDAC", "4": "QGND", "6": "VREF", "5": "REF_NR", "3": None, "1": None, "7": None, "8": None})
-passives(160.02, 50.8, [("C903", "1u", "c1u_0603", "VDAC", "QGND"), ("C904", "100n", "c100n_0603", "VDAC", "QGND"),
-                        ("C905", "10u", "c10u_1206", "VREF", "QGND"), ("C906", "100n", "c100n_0603", "VREF", "QGND"),
-                        ("C907", "1u", "c1u_0603", "REF_NR", "QGND")])
-note("Quiet ground: QGND joins COM\nonly at NT901, under the ADC.", (190.5, 35.56))
-place("Device:NetTie_2", "NT901", "NetTie", (203.2, 55.88), "nettie", {"1": "QGND", "2": "COM"})
-
-# ------------------------------------------------------------------------------------------- STM32 supplies
-note("STM32 supplies (DS12288 Fig. 16): 100 nF at VBAT and each VDD, 4.7 µF on 3V3;\nVDDA through FB901 with 1 µF "
-     "and 100 nF, VREF+ = VDDA with its own; NRST 100 nF.\nR913 bleeds 3V3 so the clamps cannot lift it (sums in "
-     "control.py).", (233.68, 35.56))
-passives(243.84, 55.88, [("C908", "100n", "c100n_0603", "3V3", "COM"), ("C909", "100n", "c100n_0603", "3V3", "COM"),
-                         ("C910", "100n", "c100n_0603", "3V3", "COM"), ("C911", "100n", "c100n_0603", "3V3", "COM")])
-passives(281.94, 55.88, [("C912", "4.7u", "c4u7_0805", "3V3", "COM"), ("R913", "1k", "r1k_0603", "3V3", "COM"),
-                         ("FB901", "220R", "blm18pg221", "3V3", "VDDA"), ("C913", "1u", "c1u_0603", "VDDA", "COM")])
-passives(320.04, 55.88, [("C914", "100n", "c100n_0603", "VDDA", "COM"), ("C915", "1u", "c1u_0603", "VDDA", "COM"),
-                         ("C916", "100n", "c100n_0603", "VDDA", "COM"), ("C917", "100n", "c100n_0603", "NRST", "COM")])
-# VDAC is driven by U905's OUT, a power output: no flag there
-for i, net in enumerate(("COM", "QGND", "3V3", "VDDA", "ADC_AVDD", "+9V3", "-9V3", "+5V", "-5V")):
-    flag(net, (360.68 + 20.32 * i, 50.8))
-
-# ------------------------------------------------------------------------------------------- STM32
-note("STM32G474CBT6: every pin as pins.csv gives it. PF0, PF1, PC14, PC15 free for crystals;\nspares PA6-PA8, "
-     "PA11, PA12, PB14 open. MID, OUT, VSW and IMON through the dividers at right.", (35.56, 101.6))
-STM = {"1": "3V3", "24": "3V3", "36": "3V3", "48": "3V3", "21": "VDDA", "20": "VDDA", "23": "COM", "35": "COM",
-       "47": "COM", "19": "COM", "7": "NRST", "5": None, "6": None, "3": None, "4": None, "2": "ADC_RDY_N",
-       "16": "THR", "17": "OUT_ADC", "18": "VREF_ADC", "40": "SPI_SCK", "41": "SPI_MISO", "42": "SPI_MOSI",
-       "43": "BLEED_CMD", "44": "ADC_CS_N", "45": "BOOT0_IN", "46": "TRIP_RESET", "22": "LOAD_STEP",
-       "25": "TRIPPED_IN",
-       "26": "GATE_CMD", "27": "RECT_CMD", "28": None, "29": "IMON_ADC", "8": "VSW_ADC", "9": "MID_ADC", "10": "TX",
-       "11": "RX_IN", "12": "BOARD_TEMP_ADC", "13": "REG_TEMP_ADC", "14": None, "15": None, "30": None,
-       "31": "SENSE_SEL",
-       "32": "PA10", "33": None, "34": None, "37": "SWDIO", "38": "SWCLK", "39": "DAC_CS_N"}
-place("MCU_ST_STM32G4:STM32G474CBTx", "U901", "STM32G474CBT6", (88.9, 165.1), "stm32g474", STM, local_length=15.24)
-note("A resistor wherever a pin meets\nanother part's output or an analog\nnode: firmware may set any pin as\n"
-     "an output (sums in control.py).", (139.7, 106.68))
-passives(154.94, 124.46, [("R912", "4.7k", "r4k7_0603", "PA10", "COM"),
-                          ("R909", "1k", "r1k_0603", "ADC_DOUT", "ADC_RDY_N"),
-                          ("R910", "10k", "r10k_0603", "DAC_CS_N", "3V3"),
-                          ("R911", "10k", "r10k_0603", "ADC_CS_N", "3V3"),
-                          ("R933", "1k", "r1k_0603", "ADC_DOUT", "SPI_MISO"),
-                          ("R934", "22k", "r22k_0603", "REG_TEMP", "REG_TEMP_ADC"),
-                          ("R935", "10k", "r10k_0603", "BOARD_TEMP", "BOARD_TEMP_ADC"),
-                          ("R936", "10k", "r10k_0603", "VREF", "VREF_ADC"),
-                          ("R937", "1k", "r1k_0603", "RX", "RX_IN"),
-                          ("R938", "1k", "r1k_0603", "TRIPPED", "TRIPPED_IN"),
-                          ("R939", "1k", "r1k_0603", "BOOT0", "BOOT0_IN"),
-                          ("R940", "100k", "r100k_0603", "BOOT0_IN", "COM")], step=7.62)
-
-# ------------------------------------------------------------------------------------------- fast inputs
-note("Fast ADC inputs, VREF+ = 3V3: MID and VSW 1.5 kOhm at most (24.5 cycles),\nOUT 4.7 kOhm (92.5 cycles); "
-     "80-95% of full scale at MID 35 V, OUT 33 V, VSW 84 V.\nBAT54S clamps at the pins. IMON: 100k into 10 nF, "
-     "BAS116\nclamps to COM and VREF, and 10k to PB15.",
-     (182.88, 101.6))
-passives(193.04, 119.38, [("R901", "21k", "r21k_1206", "VSW", "VSW_MID"),
-                          ("R902", "21k", "r21k_1206", "VSW_MID", "VSW_ADC"),
-                          ("R903", "1.5k", "r1k5_0603", "VSW_ADC", "COM"),
-                          ("R904", "16.5k", "r16k5_1206", "MID", "MID_ADC"),
-                          ("R905", "1.5k", "r1k5_0603", "MID_ADC", "COM"),
-                          ("R906", "47.5k", "r47k5_0603", "OUT", "OUT_ADC"),
-                          ("R907", "4.53k", "r4k53_0603", "OUT_ADC", "COM"),
-                          ("R908", "100k", "r100k_0603", "IMON", "IMON_RC"),
-                          ("C918", "10n", "c10n_0603", "IMON_RC", "COM"),
-                          ("R932", "10k", "r10k_0603", "IMON_RC", "IMON_ADC")])
-for i, net in enumerate(("VSW_ADC", "MID_ADC", "OUT_ADC")):
-    clamp(f"D90{i + 1}", (243.84, 124.46 + 20.32 * i), net)
-for ref, at, a, k in (("D904", (243.84, 185.42), "COM", "IMON_RC"), ("D906", (243.84, 200.66), "IMON_RC", "VREF")):
-    place("Diode:BAS21", ref, "BAS116", at, "bas116", {"1": a, "3": k, "2": None})
-
-# ------------------------------------------------------------------------------------------- DAC
-note("DAC80502: RSTSEL and SPI2C to AGND (zero code at power-up, SPI).\nVREFIO from VREF through R917 (10 Ohm), "
-     "220 nF. SPI through 10k each.\nQ901 shorts DAC_V to COM while -9V3 is down (a battery on OUT).",
-     (284.48, 101.6))
-place("Analog_DAC:DAC80502", "U902", "DAC80502", (335.28, 147.32), "dac80502",
-      {"1": "VDAC", "4": "QGND", "3": "QGND", "5": "QGND", "6": "DAC_SCLK", "7": "DAC_SYNC", "8": "DAC_SDIN",
-       "2": "DAC_V", "9": "DAC_I", "10": "VREF_DAC"})
-passives(289.56, 124.46, [("R914", "10k", "r10k_0603", "SPI_SCK", "DAC_SCLK"),
-                          ("R915", "10k", "r10k_0603", "SPI_MOSI", "DAC_SDIN"),
-                          ("R916", "10k", "r10k_0603", "DAC_CS_N", "DAC_SYNC"),
-                          ("C919", "100n", "c100n_0603", "VDAC", "QGND"), ("C920", "1u", "c1u_0603", "VDAC", "QGND")])
-passives(381.0, 124.46, [("R917", "10", "r10r_0603", "VREF", "VREF_DAC"),
-                         ("C921", "220n", "c220n_0603", "VREF_DAC", "QGND")])
-place("upsu:BSP129", "Q901", "BSP129", (381.0, 160.02), "bsp129",
-      {"1": "-9V3", "2": "DAC_V", "4": "DAC_V", "3": "COM"})
-
-# ------------------------------------------------------------------------------------------- AD7124
-note("AD7124-4: AINM = AVSS. AIN0 OUT_SENSE / 31 (gain 2), AIN1 IMON (gain 2), AIN2 REG_TEMP (gain 2),\nAIN3 "
-     "BOARD_TEMP, AIN4 +5V / 3, AIN5 -5V from VREF (gain 1, buffered). REFIN1(+) from VREF, buffer on.",
-     (35.56, 228.6))
-passives(53.34, 251.46, [("R922", "300k", "r300k_01b_0603", "OUT_SENSE", "OUT_AD"),
-                         ("R923", "10k", "r10k_01b_0603", "OUT_AD", "QGND"),
-                         ("C922", "100n", "c100n_0603", "OUT_AD", "QGND"),
-                         ("R924", "100k", "r100k_0603", "IMON", "IMON_AD"),
-                         ("C923", "100n", "c100n_0603", "IMON_AD", "QGND"),
-                         ("R925", "10k", "r10k_0603", "REG_TEMP", "TEMP_AD"),
-                         ("C924", "100n", "c100n_0603", "TEMP_AD", "QGND"),
-                         ("R926", "10k", "r10k_0603", "BOARD_TEMP", "BTEMP_AD"),
-                         ("C925", "100n", "c100n_0603", "BTEMP_AD", "QGND")])
-passives(116.84, 251.46, [("R927", "20k", "r20k_0603", "+5V", "P5_AD"), ("R928", "10k", "r10k_0603", "P5_AD", "QGND"),
-                          ("C926", "100n", "c100n_0603", "P5_AD", "QGND"),
-                          ("R929", "10k", "r10k_0603", "VREF", "N5_TAP"), ("R930", "30k", "r30k_0603", "N5_TAP", "-5V"),
-                          ("R931", "10k", "r10k_0603", "N5_TAP", "N5_AD"),
-                          ("C927", "100n", "c100n_0603", "N5_AD", "QGND"),
-                          ("R921", "10k", "r10k_0603", "VREF", "ADC_REFP"),
-                          ("C928", "100n", "c100n_0603", "ADC_REFP", "QGND")])
-clamp("D905", (162.56, 254.0), "N5_AD", low="QGND")
-place("upsu:AD7124-4", "U903", "AD7124-4", (238.76, 284.48), "ad7124_4",
-      {"8": "OUT_AD", "9": "IMON_AD", "10": "TEMP_AD", "11": "BTEMP_AD", "14": "P5_AD", "15": "N5_AD", "16": None,
-       "17": None, "12": "ADC_REFP", "13": "QGND", "22": "ADC_AVDD", "6": "3V3", "19": "QGND", "7": "QGND",
-       "1": "SPI_MOSI", "24": "ADC_DOUT", "2": "SPI_SCK", "4": "ADC_CS_N", "23": "3V3", "3": "ADC_CLK",
-       "18": "ADC_REFOUT", "21": None, "20": "ADC_REGCAPA", "5": "ADC_REGCAPD"})
-passives(309.88, 251.46, [("R920", "10", "r10r_0603", "3V3", "ADC_AVDD"),
-                          ("C929", "1u", "c1u_0603", "ADC_AVDD", "QGND"),
-                          ("C930", "100n", "c100n_0603", "ADC_AVDD", "QGND"), ("C931", "1u", "c1u_0603", "3V3", "QGND"),
-                          ("C932", "100n", "c100n_0603", "3V3", "QGND"),
-                          ("C933", "100n", "c100n_0603", "ADC_REFOUT", "QGND"),
-                          ("C934", "100n", "c100n_0603", "ADC_REGCAPA", "QGND"),
-                          ("C935", "100n", "c100n_0603", "ADC_REGCAPD", "QGND")])
+# ------------------------------------------------------------------------------------------- quiet ground
+s.note("Quiet ground: QGND joins COM\nonly at NT901, under the ADC.", (226.06, 35.56))
+nt = s.part("Device:NetTie_2", "NT901", "NetTie", (238.76, 55.88), part="nettie")
+for pin, net, dx in (("1", "QGND", -2.54), ("2", "COM", 2.54)):
+    corner = mv(nt[pin], dx, 0)
+    s.wire(nt[pin], corner)
+    stub(corner, net, "d")
 
 # ------------------------------------------------------------------------------------------- board temperature
-note("BOARD_TEMP: U906 (MCP9700A) near the MOSFETs and T1,\n0.5 V + 10 mV/K, to PA4 (through R935) and AIN3.",
-     (355.6, 228.6))
-place("Sensor_Temperature:MCP9700Ax-ETT", "U906", "MCP9700A", (368.3, 256.54), "mcp9700a",
-      {"1": "3V3", "2": "BOARD_TEMP", "3": "COM"})
-passives(419.1, 256.54, [("C936", "100n", "c100n_0603", "3V3", "COM")])
+s.note("BOARD_TEMP: U906 (MCP9700A) near the MOSFETs and T1,\n0.5 V + 10 mV/K, to PA4 (through R935) and AIN3.",
+       (274.32, 35.56))
+u = s.part("Sensor_Temperature:MCP9700Ax-ETT", "U906", "MCP9700A", (304.8, 66.04), part="mcp9700a")
+vdd = u["1"]
+j = mv(vdd, 0, -5.08)
+path(mv(vdd, 0, -7.62), vdd, dots=[j])
+label("3V3", mv(vdd, 0, -7.62), "u")
+path(j, (279.4, j[1]))
+to_ground("C936", "100n", "c100n_0603", (279.4, j[1]))
+stub(u["3"], "COM", "d")
+stub(u["2"], "BOARD_TEMP", "r", 7.62)
+
+# ------------------------------------------------------------------------------------------- power flags
+# VDAC is driven by U905's OUT, a power output: no flag there
+for i, net in enumerate(("COM", "QGND", "3V3", "VDDA", "ADC_AVDD", "+9V3", "-9V3", "+5V", "-5V")):
+    flag(net, (365.76 + 20.32 * i, 45.72))
+
+# ------------------------------------------------------------------------------------------- STM32
+X, Y = 134.62, 196.85
+L, R = X - 17.78, X + 17.78
+s.note("STM32 supplies (DS12288 Fig. 16): 100 nF at VBAT and each VDD, 4.7 µF on 3V3;\nVDDA through FB901 with 1 µF "
+       "and 100 nF, VREF+ = VDDA with its own; NRST 100 nF.\nR913 bleeds 3V3 so the clamps cannot lift it (sums in "
+       "control.py).", (X - 66.04, Y - 86.36))
+s.note("STM32G474CBT6: every pin as pins.csv gives it. PF0, PF1, PC14, PC15 free for crystals;\nspares PA6-PA8, "
+       "PA11, PA12, PB14 open. MID, OUT, VSW and IMON through the dividers at right.", (X - 66.04, Y - 101.6))
+s.note("A resistor wherever a pin meets\nanother part's output or an analog\nnode: firmware may set any pin as\n"
+       "an output (sums in control.py).", (R + 38.1, Y + 2.54))
+u = s.part("MCU_ST_STM32G4:STM32G474CBTx", "U901", "STM32G474CBT6", (X, Y), part="stm32g474")
+# supplies: VBAT and the VDDs on 3V3, decoupled in a row beside them; VDDA through FB901
+YS = Y - 63.5
+vdds = [u[n] for n in ("1", "24", "36", "48")]
+caps = [("C908", "100n", "c100n_0603"), ("C909", "100n", "c100n_0603"), ("C910", "100n", "c100n_0603"),
+        ("C911", "100n", "c100n_0603"), ("C912", "4.7u", "c4u7_0805"), ("R913", "1k", "r1k_0603")]
+xs = [X - 12.7 - 10.16 * i for i in range(len(caps))]
+path((X - 68.58, YS), (X + 10.16, YS), dots=[(p[0], YS) for p in vdds] + [(x, YS) for x in xs])
+label("3V3", (X - 68.58, YS), "l")
+for p in vdds:
+    s.wire(p, (p[0], YS))
+for x, (ref, value, key) in zip(xs, caps):
+    to_ground(ref, value, key, (x, YS))
+two("FB901", "220R", "blm18pg221", (X + 10.16, YS), "r")
+vdda = [(X + 27.94, "C913", "1u", "c1u_0603"), (X + 38.1, "C914", "100n", "c100n_0603"),
+        (X + 48.26, "C915", "1u", "c1u_0603"), (X + 58.42, "C916", "100n", "c100n_0603")]
+path((X + 17.78, YS), (X + 66.04, YS), dots=[(X + 22.86, YS)] + [(x, YS) for x, *_ in vdda])
+label("VDDA", (X + 66.04, YS), "r")
+for x, ref, value, key in vdda:
+    to_ground(ref, value, key, (x, YS))
+path(u["21"], mv(u["21"], 0, -10.16), (X + 22.86, Y - 50.8), (X + 22.86, YS))
+stub(u["20"], "VDDA", "l")
+# NRST up and out of the way of the pins below it, with its capacitor
+n = u["7"]
+path(n, (L - 10.16, n[1]), (L - 10.16, Y - 38.1), (L - 33.02, Y - 38.1), dots=[(L - 20.32, Y - 38.1)])
+label("NRST", (L - 33.02, Y - 38.1), "l")
+to_ground("C917", "100n", "c100n_0603", (L - 20.32, Y - 38.1))
+# grounds
+j = mv(u["23"], 0, 2.54)
+path(u["19"], mv(u["19"], 0, 2.54), j, mv(u["23"], 0, 5.08), dots=[j])
+s.wire(u["23"], j)
+label("COM", mv(u["23"], 0, 5.08), "d")
+for n in ("5", "6", "3", "4", "28", "14", "15", "30", "33", "34"):
+    s.no_connect(u[n])
+# a local label under a port runs out past the port's text
+for n, net in (("16", "THR"), ("17", "OUT_ADC"), ("40", "SPI_SCK"), ("42", "SPI_MOSI"), ("43", "BLEED_CMD"),
+               ("44", "ADC_CS_N"), ("46", "TRIP_RESET"), ("22", "LOAD_STEP"), ("26", "GATE_CMD"),
+               ("27", "RECT_CMD"), ("29", "IMON_ADC")):
+    stub(u[n], net, "l", 17.78 if net in ("OUT_ADC", "ADC_CS_N") else 5.08)
+for n, net in (("8", "VSW_ADC"), ("9", "MID_ADC"), ("10", "TX"), ("31", "SENSE_SEL"), ("37", "SWDIO"),
+               ("38", "SWCLK"), ("39", "DAC_CS_N")):
+    stub(u[n], net, "r", 17.78 if net == "DAC_CS_N" else 5.08)
+# left: series resistors in the lines, ADC_DOUT to PC13 (RDY) and PB4 (MISO)
+p = u["2"]
+path(p, (L - 25.4, p[1]), (L - 30.48, p[1]))
+s.local("ADC_RDY_N", (L - 25.4, p[1]))
+r = two("R909", "1k", "r1k_0603", (L - 38.1, p[1]), "r")
+bus = L - 55.88
+p = u["41"]
+path(p, (L - 27.94, p[1]), (L - 43.18, p[1]))
+s.local("SPI_MISO", (L - 27.94, p[1]))
+r2 = two("R933", "1k", "r1k_0603", (L - 50.8, p[1]), "r")
+path(r["1"], (bus, r["1"][1]), (bus, r2["1"][1]), r2["1"])
+label("ADC_DOUT", (bus, r["1"][1]), "l")
+p = u["18"]
+path(p, (L - 20.32, p[1]), (L - 27.94, p[1]))
+s.local("VREF_ADC", (L - 20.32, p[1]))
+r = two("R936", "10k", "r10k_0603", (L - 35.56, p[1]), "r")
+stub(r["1"], "VREF", "l")
+p = u["45"]
+path(p, (L - 25.4, p[1]), (L - 63.5, p[1]), dots=[(L - 60.96, p[1])])
+s.local("BOOT0_IN", (L - 25.4, p[1]))
+to_ground("R940", "100k", "r100k_0603", (L - 60.96, p[1]))
+r = two("R939", "1k", "r1k_0603", (L - 71.12, p[1]), "r")
+stub(r["1"], "BOOT0", "l")
+p = u["25"]
+path(p, (L - 27.94, p[1]), (L - 30.48, p[1]))
+s.local("TRIPPED_IN", (L - 27.94, p[1]))
+r = two("R938", "1k", "r1k_0603", (L - 38.1, p[1]), "r")
+stub(r["1"], "TRIPPED", "l")
+# right: series resistors, fanned out so that their values have room
+p = u["11"]
+path(p, (R + 20.32, p[1]), (R + 20.32, Y - 40.64), (R + 33.02, Y - 40.64))
+s.local("RX_IN", (R + 20.32, Y - 40.64))
+r = two("R937", "1k", "r1k_0603", (R + 40.64, Y - 40.64), "l")
+stub(r["1"], "RX", "r")
+p = u["12"]
+path(p, (R + 22.86, p[1]), (R + 40.64, p[1]))
+s.local("BOARD_TEMP_ADC", (R + 22.86, p[1]))
+r = two("R935", "10k", "r10k_0603", (R + 48.26, p[1]), "l")
+stub(r["1"], "BOARD_TEMP", "r", 5.08)
+p = u["13"]
+path(p, (R + 5.08, p[1]), (R + 5.08, Y - 15.24), (R + 30.48, Y - 15.24))
+s.local("REG_TEMP_ADC", (R + 5.08, Y - 15.24))
+r = two("R934", "22k", "r22k_0603", (R + 38.1, Y - 15.24), "l")
+stub(r["1"], "REG_TEMP", "r")
+p = u["32"]
+path(p, (R + 21.59, p[1]), (R + 30.48, p[1]))
+s.local("PA10", (R + 21.59, p[1]))
+to_ground("R912", "4.7k", "r4k7_0603", (R + 30.48, p[1]))
+
+# ------------------------------------------------------------------------------------------- fast inputs
+xf = 236.22
+s.note("Fast ADC inputs, VREF+ = 3V3: MID and VSW 1.5 kOhm at most (24.5 cycles),\nOUT 4.7 kOhm (92.5 cycles); "
+       "80-95% of full scale at MID 35 V, OUT 33 V, VSW 84 V.\nBAT54S clamps at the pins. IMON: 100k into 10 nF, "
+       "BAS116\nclamps to COM and VREF, and 10k to PB15.", (xf - 10.16, Y - 99.06))
+
+
+def divider(y, net, tops, bottom, tap_net, d):
+    """net into resistors down the column at xf + 12.7 to the tap, then bottom to COM; the tap runs right to its
+    clamp d. tops: (ref, value, key) from the top; a named node between two of them gets a short labelled stub."""
+    xa = xf + 12.7
+    s.wire((xf, y), (xa, y))
+    label(net, (xf, y), "l")
+    at = (xa, y)
+    for i, (ref, value, key, node) in enumerate(tops):
+        r = two(ref, value, key, at)
+        at = r["2"]
+        if node and i < len(tops) - 1:
+            j = mv(at, 0, 1.27)
+            nxt = mv(at, 0, 2.54)
+            path(at, nxt, dots=[j])
+            s.wire(j, mv(j, -2.54, 0))
+            s.local(node, mv(j, -2.54, 0), rot=180)
+            at = nxt
+    tap = mv(at, 0, 2.54)
+    s.wire(at, tap)
+    to_ground(*bottom, tap)
+    s.junction(tap)
+    c = clamp(d, (xa + 25.4, tap[1]), "COM", "3V3")
+    path(tap, (xa + 2.54, tap[1]), c["3"])
+    s.local(tap_net, (xa + 2.54, tap[1]))
+
+
+divider(Y - 66.04, "VSW", [("R901", "21k", "r21k_1206", "VSW_MID"), ("R902", "21k", "r21k_1206", None)],
+        ("R903", "1.5k", "r1k5_0603"), "VSW_ADC", "D901")
+divider(Y - 20.32, "MID", [("R904", "16.5k", "r16k5_1206", None)], ("R905", "1.5k", "r1k5_0603"), "MID_ADC", "D902")
+divider(Y + 15.24, "OUT", [("R906", "47.5k", "r47k5_0603", None)], ("R907", "4.53k", "r4k53_0603"), "OUT_ADC", "D903")
+# IMON: 100k into IMON_RC, its 10 nF and clamps, then 10k to PB15
+yi = Y + 58.42
+s.wire((xf, yi), (xf + 7.62, yi))
+label("IMON", (xf, yi), "l")
+two("R908", "100k", "r100k_0603", (xf + 7.62, yi), "r")
+xs = xf + 20.32
+path((xf + 15.24, yi), (xf + 35.56, yi), (xf + 45.72, yi), dots=[(xs, yi), (xf + 33.02, yi)])
+s.local("IMON_RC", (xf + 35.56, yi))
+d = s.part("Diode:BAS21", "D906", "BAS116", (xs, yi - 3.81), rot=270, part="bas116")
+assert d["1"] == mv((xs, yi))
+s.no_connect(d["2"])
+stub(d["3"], "VREF", "u")
+d = s.part("Diode:BAS21", "D904", "BAS116", (xs, yi + 3.81), rot=270, part="bas116")
+assert d["3"] == mv((xs, yi))
+s.no_connect(d["2"])
+stub(d["1"], "COM", "d")
+to_ground("C918", "10n", "c10n_0603", (xf + 33.02, yi))
+r = two("R932", "10k", "r10k_0603", (xf + 45.72, yi), "r")
+stub(r["2"], "IMON_ADC", "r", 5.08)
+
+# ------------------------------------------------------------------------------------------- DAC
+Xd, Yd = 101.6, 340.36
+s.note("DAC80502: RSTSEL and SPI2C to AGND (zero code at power-up, SPI).\nVREFIO from VREF through R917 (10 Ohm), "
+       "220 nF. SPI through 10k each.\nQ901 shorts DAC_V to COM while -9V3 is down (a battery on OUT).",
+       (Xd - 66.04, Yd - 43.18))
+u = s.part("Analog_DAC:DAC80502", "U902", "DAC80502", (Xd, Yd), part="dac80502")
+ys = Yd - 25.4
+path(u["1"], (Xd, ys), (Xd - 35.56, ys), dots=[(Xd - 20.32, ys), (Xd - 30.48, ys)])
+label("VDAC", (Xd - 35.56, ys), "l")
+to_ground("C919", "100n", "c100n_0603", (Xd - 20.32, ys), "QGND")
+to_ground("C920", "1u", "c1u_0603", (Xd - 30.48, ys), "QGND")
+stub(u["4"], "QGND", "d")
+# straps
+path(u["5"], (Xd - 17.78, u["5"][1]), (Xd - 17.78, u["3"][1]))
+path(u["3"], (Xd - 20.32, u["3"][1]), dots=[(Xd - 17.78, u["3"][1])])
+label("QGND", (Xd - 20.32, u["3"][1]), "l")
+# SPI, each through its 10k
+p = u["8"]
+s.wire(p, (Xd - 27.94, p[1]))
+s.local("DAC_SDIN", (Xd - 27.94, p[1]))
+r = two("R915", "10k", "r10k_0603", (Xd - 35.56, p[1]), "r")
+stub(r["1"], "SPI_MOSI", "l")
+p = u["6"]
+path(p, (Xd - 17.78, p[1]), (Xd - 17.78, Yd + 12.7), (Xd - 27.94, Yd + 12.7))
+s.local("DAC_SCLK", (Xd - 27.94, Yd + 12.7))
+r = two("R914", "10k", "r10k_0603", (Xd - 35.56, Yd + 12.7), "r")
+stub(r["1"], "SPI_SCK", "l")
+p = u["7"]
+path(p, (Xd - 15.24, p[1]), (Xd - 15.24, Yd + 22.86), (Xd - 27.94, Yd + 22.86))
+s.local("DAC_SYNC", (Xd - 27.94, Yd + 22.86))
+r = two("R916", "10k", "r10k_0603", (Xd - 35.56, Yd + 22.86), "r")
+path(r["1"], (Xd - 55.88, Yd + 22.86), dots=[(Xd - 50.8, Yd + 22.86)])
+label("DAC_CS_N", (Xd - 55.88, Yd + 22.86), "l")
+r = two("R910", "10k", "r10k_0603", (Xd - 50.8, Yd + 22.86), "u")
+stub(r["2"], "3V3", "u")
+# VREFIO from VREF through R917, with C921
+p = u["10"]
+path(p, (Xd + 20.32, p[1]), (Xd + 20.32, Yd - 20.32), (Xd + 35.56, Yd - 20.32), dots=[(Xd + 30.48, Yd - 20.32)])
+s.local("VREF_DAC", (Xd + 20.32, Yd - 20.32))
+to_ground("C921", "220n", "c220n_0603", (Xd + 30.48, Yd - 20.32), "QGND")
+r = two("R917", "10", "r10r_0603", (Xd + 43.18, Yd - 20.32), "l")
+stub(r["1"], "VREF", "r")
+# outputs; Q901 shorts DAC_V while -9V3 is down
+stub(u["9"], "DAC_I", "r", 7.62)
+p = u["2"]
+path(p, (Xd + 45.72, p[1]), dots=[(Xd + 38.1, p[1])])
+label("DAC_V", (Xd + 45.72, p[1]), "r")
+q = s.part("upsu:BSP129", "Q901", "BSP129", (Xd + 35.56, Yd + 12.7), part="bsp129")
+s.wire(q["2"], (Xd + 38.1, p[1]))
+g = q["1"]
+path(g, (Xd + 27.94, g[1]), (Xd + 27.94, g[1] + 2.54))
+label("-9V3", (Xd + 27.94, g[1] + 2.54), "d")
+stub(q["3"], "COM", "d")
+
+# ------------------------------------------------------------------------------------------- AD7124
+Xa, Ya = 449.58, 220.98
+PL, PR = Xa - 35.56, Xa + 35.56
+s.note("AD7124-4: AINM = AVSS. AIN0 OUT_SENSE / 31 (gain 2), AIN1 IMON (gain 2), AIN2 REG_TEMP (gain 2),\nAIN3 "
+       "BOARD_TEMP, AIN4 +5V / 3, AIN5 -5V from VREF (gain 1, buffered). REFIN1(+) from VREF, buffer on.",
+       (Xa - 124.46, Ya - 121.92))
+u = s.part("upsu:AD7124-4", "U903", "AD7124-4", (Xa, Ya), part="ad7124_4")
+# supplies: AVDD through R920, IOVDD straight from 3V3, each with 1 µF and 100 nF
+av = u["22"]
+ys = Ya - 35.56
+path(av, (Xa, ys), (Xa - 25.4, ys), dots=[(Xa - 7.62, ys), (Xa - 17.78, ys)])
+s.local("ADC_AVDD", (Xa, ys), rot=90)
+to_ground("C929", "1u", "c1u_0603", (Xa - 7.62, ys), "QGND")
+to_ground("C930", "100n", "c100n_0603", (Xa - 17.78, ys), "QGND")
+r = two("R920", "10", "r10r_0603", (Xa - 33.02, ys), "r")
+stub(r["1"], "3V3", "l")
+io = u["6"]
+path(io, (io[0], ys), (Xa + 27.94, ys), dots=[(Xa + 10.16, ys), (Xa + 20.32, ys)])
+label("3V3", (Xa + 27.94, ys), "r")
+to_ground("C931", "1u", "c1u_0603", (Xa + 10.16, ys), "QGND")
+to_ground("C932", "100n", "c100n_0603", (Xa + 20.32, ys), "QGND")
+j = mv(u["19"], 0, 2.54)
+path(u["7"], mv(u["7"], 0, 2.54), j, mv(u["19"], 0, 5.08), dots=[j])
+s.wire(u["19"], j)
+label("QGND", mv(u["19"], 0, 5.08), "d")
+# digital side
+for n, net in (("1", "SPI_MOSI"), ("24", "ADC_DOUT"), ("2", "SPI_SCK"), ("23", "3V3"), ("3", "ADC_CLK")):
+    stub(u[n], net, "r", 5.08)
+p = u["4"]
+path(p, (PR + 5.08, p[1]), (PR + 20.32, p[1]))
+s.local("ADC_CS_N", (PR + 5.08, p[1]))
+r = two("R911", "10k", "r10k_0603", (PR + 20.32, p[1]), "u")
+stub(r["2"], "3V3", "u")
+s.no_connect(u["21"])
+for n, net, ref, x in (("18", "ADC_REFOUT", "C933", PR + 38.1), ("20", "ADC_REGCAPA", "C934", PR + 27.94),
+                       ("5", "ADC_REGCAPD", "C935", PR + 17.78)):
+    p = u[n]
+    path(p, (PR + 2.54, p[1]), (x, p[1]))
+    s.local(net, (PR + 2.54, p[1]))
+    to_ground(ref, "100n", "c100n_0603", (x, p[1]), "QGND")
+# analog inputs: each filter to the left, its line fanned in to its pin
+for n in ("16", "17"):
+    s.no_connect(u[n])
+p = u["13"]
+path(p, (PL - 2.54, p[1]), (PL - 2.54, p[1] + 2.54))
+label("QGND", (PL - 2.54, p[1] + 2.54), "d")
+xA, xC = PL - 66.04, PL - 27.94
+
+
+def fan(start, x, pin):
+    """From start right to x, then up or down to the pin's height and right into the pin."""
+    path(start, (x, start[1]), (x, pin[1]), pin)
+
+
+def rc(y, src, ref, value, key, node, cref, x, pin, src_label="l"):
+    """src through ref into node, cref from node to QGND, then into the pin."""
+    s.wire((xA, y), (xA + 7.62, y))
+    label(src, (xA, y), src_label)
+    r = two(ref, value, key, (xA + 7.62, y), "r")
+    path(r["2"], (xA + 17.78, y), (xC, y))
+    s.local(node, (xA + 17.78, y))
+    s.junction((xC, y))
+    to_ground(cref, "100n", "c100n_0603", (xC, y), "QGND")
+    fan((xC, y), x, pin)
+
+
+def ad_divider(y, top, rtop, rbot, node, cref, x, pin, top_from_left=False):
+    """A divider down the column at xA, top from top, its tap at y running right through node to the pin."""
+    rt = two(*rtop, (xA, y - 7.62))
+    if top_from_left:
+        path((xA - 10.16, y - 10.16), (xA, y - 10.16), rt["1"])
+        label(top, (xA - 10.16, y - 10.16), "l")
+    else:
+        stub(rt["1"], top, "u")
+    to_ground(*rbot, (xA, y), "QGND")
+    path((xA, y), (xA + 7.62, y), (xC, y))
+    s.junction((xA, y))
+    s.local(node, (xA + 7.62, y))
+    s.junction((xC, y))
+    to_ground(cref, "100n", "c100n_0603", (xC, y), "QGND")
+    fan((xC, y), x, pin)
+
+
+ad_divider(Ya - 93.98, "OUT_SENSE", ("R922", "300k", "r300k_01b_0603"), ("R923", "10k", "r10k_01b_0603"), "OUT_AD",
+           "C922", PL - 7.62, u["8"], top_from_left=True)
+rc(Ya - 73.66, "IMON", "R924", "100k", "r100k_0603", "IMON_AD", "C923", PL - 10.16, u["9"])
+rc(Ya - 53.34, "REG_TEMP", "R925", "10k", "r10k_0603", "TEMP_AD", "C924", PL - 12.7, u["10"])
+rc(Ya - 33.02, "BOARD_TEMP", "R926", "10k", "r10k_0603", "BTEMP_AD", "C925", PL - 15.24, u["11"])
+ad_divider(Ya - 12.7, "+5V", ("R927", "20k", "r20k_0603"), ("R928", "10k", "r10k_0603"), "P5_AD", "C926",
+           PL - 17.78, u["14"])
+# AIN5: VREF over R929 and R930 to -5V; the tap through R931, clamped by D905 on its way up to the pin
+y5 = Ya + 33.02
+rt = two("R929", "10k", "r10k_0603", (xA, y5 - 7.62))
+stub(rt["1"], "VREF", "u")
+rb = two("R930", "30k", "r30k_0603", (xA, y5))
+stub(rb["2"], "-5V", "d")
+s.junction((xA, y5))
+path((xA, y5), (xA + 7.62, y5), (xA + 17.78, y5))
+s.local("N5_TAP", (xA + 7.62, y5))
+r = two("R931", "10k", "r10k_0603", (xA + 17.78, y5), "r")
+path(r["2"], (xA + 27.94, y5), (xC, y5))
+s.local("N5_AD", (xA + 27.94, y5))
+s.junction((xC, y5))
+to_ground("C927", "100n", "c100n_0603", (xC, y5), "QGND")
+yc = Ya + 12.7
+path((xC, y5), (PL - 10.16, y5), (PL - 10.16, u["15"][1]), u["15"], dots=[(PL - 10.16, yc)])
+d = s.part("Diode:BAT54S", "D905", "BAT54S", (PL - 15.24, yc), rot=90, part="bat54s")
+assert d["3"] == mv((PL - 10.16, yc))
+stub(d["2"], "3V3", "u")
+stub(d["1"], "QGND", "d")
+# REFIN1(+): VREF through R921 with 100 nF
+rc(Ya + 53.34, "VREF", "R921", "10k", "r10k_0603", "ADC_REFP", "C928", PL - 5.08, u["12"])
 
 # ------------------------------------------------------------------------------------------- test points
 TEST_POINTS = ["3V3", "GATE_CMD", "RECT_CMD", "TRIP_RESET", "BLEED_CMD", "SENSE_SEL", "TRIPPED", "COM", "QGND",
                "VDAC", "VREF", "DAC_V", "DAC_I", "VSW_ADC", "MID_ADC", "OUT_ADC", "IMON_ADC", "BOARD_TEMP",
                "SPI_SCK", "SPI_MOSI", "SPI_MISO", "DAC_CS_N", "ADC_CS_N", "ADC_CLK"]
-note("Test points. The commands sit beside 3V3, so each can be jumpered high with the STM32 held in reset "
-     "(design 7.1).", (35.56, 345.44))
+s.note("Test points. The commands sit beside 3V3, so each can be jumpered high with the STM32 held in reset "
+       "(design 7.1).", (175.26, 325.12))
 for i, net in enumerate(TEST_POINTS):
-    tp(net, (40.64 + 10.16 * i, 358.14))
+    tp(net, (180.34 + 10.16 * i, 337.82))
 
 s.save(ROOT / "hardware" / "channel" / "control.kicad_sch")
