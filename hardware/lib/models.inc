@@ -612,3 +612,106 @@ D2 ka k bat54s
 D1 a k bzt52c10
 .model bzt52c10 D(IS=1e-12 N=1 RS=20 BV={bv} IBV=5m NBV=3 CJO=50p)
 .ends
+
+* ------------------------------------------------------------------ the linear sheet (Task 14)
+* LT3081ER, Linear Technology 3081fc. Page 2: DD-Pak pins 1 ILIM, 2 SET, 3 IMON, 4 OUT, 5 TEMP, 6 IN, 7 NC; the
+* tab is OUT. The regulator is lt3081 in simulation/models/lt3081.inc, which the circuit must include. TEMP sources
+* 1 uA/°C (pages 4 and 10), here tj in °C, from IN. NC has no internal connection (page 10).
+.subckt LT3081ER ilim set imon out temp in nc iq=1.1m tj=25
+Xr in out set ilim imon lt3081 iq={iq}
+Itemp in temp {tj*1u}
+Rnc nc out 1e9
+.ends
+* LTC2057HVIS8, Linear Technology 2057f. Page 2: S8 pins 1 SD, 2 -IN, 3 +IN, 4 V-, 5 NC, 6 OUT, 7 V+, 8 SDCOM. The
+* amplifier is ltc2057hv in simulation/models/ltc2057.inc. SD and SDCOM left floating keep it on (page 22). iq: its
+* supply current, 1.73 mA at most to 85 °C (page 6), taken up only while the supply is there.
+* Not modelled: the input clamps to the rails (inputs V- - 0.3 V to V+ + 0.3 V, 10 mA at most, page 2).
+.subckt LTC2057HVIS8 sd inn inp vn nc out vp sdcom iq=1.73m
+Xa inp inn vp vn out ltc2057hv
+Bq vp vn I={iq}*min(max(V(vp,vn)/4.75,0),1)
+Rsd sd sdcom 1e9
+Rsdc sdcom vn 1e9
+Rnc nc vn 1e9
+.ends
+* BSP129H6327, Infineon BSP129 Rev 1.42. Page 1: pins 1 G, 2 D, 3 S, 4 D (tab). Page 2: depletion mode,
+* VGS(th) -2.1 to -1.0 V; 20 Ohm at most at VGS 0. As the fail-safe load in simulation/models/linear.inc: square
+* law, 6 Ohm at VGS 0 whatever vt, smoothed so that it draws nothing below the threshold.
+.subckt BSP129 g d s d2 vt=-1.4
+Rd d d2 1m
+Bov ov s V=0.5*(V(g,s)-({vt})+sqrt((V(g,s)-({vt}))**2+4e-4))
+Bch d s I=1/(12*abs({vt}))*V(ov,s)**2*tanh(2*V(d,s)/V(ov,s))
+.ends
+* BCP56,115, Nexperia BCP56 series Rev 11. Page 2: pins 1 B, 2 C, 3 E, 4 C (tab). Page 6: hFE at least 63 at 5 mA
+* (taken as 100); VBE 0.65 V at 8 mA.
+.subckt BCP56 b c e c2
+Rc c c2 1m
+Q1 c b e bcp56q
+.model bcp56q npn is=1e-13 bf=100 br=5 vaf=100 cjc=10p cje=50p tf=1n
+.ends
+* BC857B,215, Nexperia BC856/BC857/BC858 Rev 9. Page 2: pins 1 B, 2 E, 3 C. Page 5: hFE 220-475 at 2 mA; taken as
+* the clamp PNP of simulation/models/linear.inc.
+.subckt BC857B b e c
+Q1 c b e bc857q
+.model bc857q pnp is=2e-14 bf=250 br=5
+.ends
+* 1N4148WS, CJ BAV16WS/1N4148WS: pin 1 K (band), 2 A. Page 1: 0.715 V at 1 mA, 0.855 V at 10 mA, at most. As
+* the signal diode of simulation/models/linear.inc (0.69 V at 10 mA).
+.subckt 1N4148WS k a
+D1 a k d1n4148ws
+.model d1n4148ws d is=2.5n n=1.75 rs=0.6 cjo=4p tt=4n bv=100
+.ends
+* BAT46WJ,115, Nexperia BAT46WJ: pin 1 K, 2 A (page 1). Page 4: 315 mV typical, 350 mV at most at 10 mA, 25 °C;
+* 0.7 uA typical at 50 V. As the Schottky of simulation/models/linear.inc (0.30 V at 10 mA).
+.subckt BAT46WJ k a
+D1 a k dbat46wj
+.model dbat46wj d is=200n n=1.05 rs=1 cjo=10p bv=100
+.ends
+* PMEG6020ER,115, Nexperia, 1 January 2023: pin 1 K, 2 A (page 1). Page 4: 460 mV typical, 530 mV at most at 2 A.
+* As the reverse diode of simulation/models/linear.inc (0.51 V at 2 A).
+.subckt PMEG6020ER k a
+D1 a k dpmeg6020er
+.model dpmeg6020er d is=1u n=1.2 rs=30m cjo=150p bv=60
+.ends
+* BSS138BK,215, Nexperia BSS138BK Rev 1. Page 2: pins 1 G, 2 S, 3 D. VGS(th) 0.48-1.6 V at 25 °C; rDS(on) 6.5 Ohm
+* at most at VGS 2.5 V, 25 °C, about twice that at 150 °C (page 6). As BSS138 above.
+.subckt BSS138BK g s d vth=1.0 rds=6.5 ileak=0
+Bch d s I=V(d,s)/{rds}*1e-2*exp(min((max(V(g,s),V(g,d))-{vth})/0.1,40))/(1+1e-2*exp(min((max(V(g,s),V(g,d))-{vth})/0.1,40)))
+Ilk d s {ileak}
+Dbody s d bss138bk_body
+Cgd g d 5p
+Cgs g s 25p
+Cds d s 10p
+Rgs g s 1e9
+.model bss138bk_body D(IS=1e-12 N=1 RS=1 TT=20n)
+.ends
+* TMUX7219DGKR, TI SCDS407F. Page 3: pins 1 D, 2 S1, 3 GND, 4 VDD, 5 EN, 6 SEL, 7 VSS, 8 S2. Page 30: EN low opens
+* both; SEL low joins S1 to D, high S2; EN has 4 MOhm to VDD and SEL 4 MOhm to GND, and an unused EN is tied to
+* VDD. Page 10: logic high above 1.3 V, low below 0.8 V, against GND (one threshold here, vth); IDD 75 uA at most.
+* Page 5: VDD 4.5 V at least; below 4 V the switch is taken as open (an assumption). ron: not given below 12 V;
+* 10 Ohm here, against the 8.5 kOhm of the dividers it joins. The ESD diodes from S and D to VDD and VSS are
+* modelled, as with VDD absent they carry the dividers' current.
+.subckt TMUX7219 d s1 gnd vdd en sel vss s2 ron=10 vth=1.05
+Ren vdd en 4meg
+Rsel sel gnd 4meg
+Rq vdd vss 600k
+Bon1 on1 gnd V=(V(vdd,vss)>4 && V(en,gnd)>{vth} && V(sel,gnd)<{vth}) ? 1 : 0
+Bon2 on2 gnd V=(V(vdd,vss)>4 && V(en,gnd)>{vth} && V(sel,gnd)>{vth}) ? 1 : 0
+Bs1 s1 d I=V(s1,d)*V(on1,gnd)/{ron}
+Bs2 s2 d I=V(s2,d)*V(on2,gnd)/{ron}
+Roff1 s1 d 1e13
+Roff2 s2 d 1e13
+Ddv d vdd tmux7219_esd
+Dvd vss d tmux7219_esd
+D1v s1 vdd tmux7219_esd
+Dv1 vss s1 tmux7219_esd
+D2v s2 vdd tmux7219_esd
+Dv2 vss s2 tmux7219_esd
+.model tmux7219_esd D(IS=1e-15 N=1)
+.ends
+* RLP25FEGR050, TA-I RLP (TRLP-250S008F) page 1: 50 mOhm 1%; pins as RLP25FEGR010 above.
+.subckt RLP25FEGR050 a1 a2 b1 b2 r=50m l=1n
+Ra a2 a1 1u
+Rb b1 b2 1u
+R1 a1 m {r}
+L1 m b2 {l}
+.ends
