@@ -62,6 +62,27 @@ BSS138BK_VGS_MAX, BSS138BK_VTH_MAX, BSS138BK_RDS_2V5 = 20.0, 1.6, 6.5 * 2
 BSS138BK_RDS_AT = 2.5               # V: the gate voltage of that rDS(on), at the worst threshold
 SIZES = {"0402": 0, "0603": 1, "0805": 2, "1206": 3, "1210": 4, "2512": 5}
 
+# The fail-safe load, Q803 (BSP129, Infineon Rev 1.42) with R808 in its source. VGS(th) -2.1 to -1.0 V at 25 °C
+# (p. 2), moving -3.6 mV/K with Tj (fig. 10, p. 6: the 2% line runs from -1.8 V at -60 °C to -2.56 V at 150 °C).
+# IDSS at least 50 mA, with no maximum (p. 2), so a strong part's current is bounded only by its threshold and R808.
+# RDS(on) at VGS 0 and 25 mA at most 20 Ω at 25 °C (p. 2), and on fig. 9's 98% line 14 Ω at -60 °C and 35 Ω at
+# 150 °C (p. 6). Tj at most 150 °C (p. 1); RthJA 70 K/W with 6 cm² of copper on the drain (p. 2, note 2).
+BSP129_VTH = (-2.1, -1.0)             # V at 25 °C: strongest, weakest
+BSP129_VTH_TC = -3.6e-3               # V/K
+BSP129_RDS = ((-60, 14.0), (25, 20.0), (150, 35.0))   # (°C, Ω), at most
+BSP129_TJ_MAX = 150.0
+Q803_RTH = 70.0                       # K/W: the 6 cm² of copper on Q803's tab, a layout requirement (on the sheet)
+TJ_MARGIN = 25.0                      # K under Tj max
+# The case: -5V lost and a battery or source holding OUT at the OUT trip's 33 V, for as long as it is connected (a
+# steady state). D809 lifts the gate to 0.35 V at most (BAT46WJ, 10 mA, 25 °C, p. 4); with every rail lost the
+# gate is at 0 V. The LT3081 passes up to 5 mA to OUT (linear.inc's worst). Ambient 0-55 °C: the upsu design takes
+# the case's inside as 30 K over a 25 °C room (2026-12-15 spec, voltage accuracy); 0 °C is the coldest taken.
+OUT_HELD = 33.0
+GATE_LIFT = 0.35
+LT3081_IQ = 5e-3
+AMBIENT = (0.0, 55.0)
+R_TOL = 0.01
+
 # Capacitor ranges for the drawn simulations.
 # Polymer MA50V22M6X6 (JIERR MA series Rev 2.0 p. 4): 22 µF ±20%, ESR at most 40 mΩ at 100 kHz; the datasheet
 # gives no least ESR, so 1 mΩ is taken. Ceramic 1206B475K500NT: 4.7 µF ±10%, under bias as Samsung's
@@ -196,15 +217,71 @@ def test_set_is_held_down_by_a_depletion_mosfet_while_minus_5v_is_missing(nl):
 
 def test_sink_and_fail_safe_load(nl):
     """8 mA sink: BCP56 in SOT-223, base on COM, its emitter resistor to -5V. Fail-safe load: BSP129, gate on -5V,
-    56 Ω in its source."""
+    a resistor in its source (its value: the two tests below)."""
     q = the(nl, "BCP56", C="OUT_B", B="COM", E="SINK_E")
     assert "SOT-223" in q.footprint
     r = one(nl, "SINK_E", "-5V", "R")
     # 4.85-5.15 V, VBE 0.6-0.75 V: 7.6-8.6 mA
     assert 7e-3 <= (4.85 - 0.75) / (val(r) * 1.01) and (5.15 - 0.6) / (val(r) * 0.99) <= 9e-3
     assert the(nl, "BSP129", G="-5V", D="OUT_B", S="FS_S")
-    assert val(one(nl, "FS_S", "COM", "R")) == 56
+    assert one(nl, "FS_S", "COM", "R")
 
+
+def bsp129_vth(edge: float, tj: float) -> float:
+    return edge + BSP129_VTH_TC * (tj - 25)
+
+
+def bsp129_rds(tj: float) -> float:
+    """RDS(on) at VGS 0, at most, between fig. 9's points."""
+    for (a, ra), (b, rb) in zip(BSP129_RDS, BSP129_RDS[1:]):
+        if tj <= b:
+            return ra + (rb - ra) * (tj - a) / (b - a)
+    return BSP129_RDS[-1][1]
+
+
+def fail_safe_strongest(r: float) -> tuple[float, float, float]:
+    """(Tj, current, Q803's power) with OUT held at 33 V, the gate lifted and the strongest threshold, which moves
+    further from zero as Tj rises: the current is at most (gate - VGS(th)) / R, whatever IDSS."""
+    tj = AMBIENT[1]
+    for _ in range(200):
+        i = (GATE_LIFT - bsp129_vth(BSP129_VTH[0], tj)) / r
+        watts = i * (OUT_HELD - i * r)
+        tj = AMBIENT[1] + watts * Q803_RTH
+    return tj, i, watts
+
+
+def fail_safe_weakest(r: float, ambient: float) -> float:
+    """OUT while the weakest Q803 takes the LT3081's 5 mA with its gate at 0 V. Square law, with K from the
+    largest RDS(on) at VGS 0 (RDS = 1 / (2 K |VGS(th)|)); that K gives less than IDSS's 50 mA, so it is the
+    pessimistic one. Tj is the ambient: the part then takes milliwatts."""
+    vth = bsp129_vth(BSP129_VTH[1], ambient)
+    k = 1 / (2 * bsp129_rds(ambient) * -vth)
+    vov = -LT3081_IQ * r - vth
+    assert vov > 0 and k * vov ** 2 > LT3081_IQ, f"Q803 cannot take {LT3081_IQ} A at {ambient} °C"
+    vds = vov - (vov ** 2 - LT3081_IQ / k) ** 0.5
+    return LT3081_IQ * r + vds
+
+
+def test_fail_safe_load_at_its_strongest_stays_inside_q803s_ratings(nl):
+    """-5V lost with a battery holding 33 V on OUT is a steady state. Q803 at its strongest and hottest, R808 at
+    its least: Tj stays 25 K under its 150 °C with 6 cm² of copper at 55 °C ambient, and R808 within half its
+    rating."""
+    r = one(nl, "FS_S", "COM", "R")
+    tj, i, watts = fail_safe_strongest(val(r) * (1 - R_TOL))
+    assert tj <= BSP129_TJ_MAX - TJ_MARGIN, f"Tj {tj:.0f} °C, {i * 1e3:.1f} mA, {watts:.2f} W"
+    assert i ** 2 * val(r) <= 0.5 * float(PARTS[r.mpn]["max_w"])
+
+
+@pytest.mark.parametrize("ambient", AMBIENT)
+def test_fail_safe_load_at_its_weakest_holds_out_under_1v(nl, ambient):
+    """Every rail lost, nothing on the output: Q803 at its weakest, R808 at its most, still takes the LT3081's
+    5 mA with OUT under 1 V."""
+    assert fail_safe_weakest(val(one(nl, "FS_S", "COM", "R")) * (1 + R_TOL), ambient) < 1.0
+
+
+def test_q803s_copper_is_on_the_sheet():
+    """The copper the strongest case needs is a layout requirement, so the sheet says it beside Q803."""
+    assert re.search(r"Q803[^\"]*6 cm² of copper", SHEET.read_text())
 
 
 def test_output_parts(nl):

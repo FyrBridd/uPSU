@@ -3888,6 +3888,17 @@
 		)
 		(uuid "27d629ee-128b-5984-823c-5b2114e31240")
 	)
+	(text "8 mA sink to -5V (Q804, R807) and the fail-safe load (Q803, R808),\nwhich conducts once -5V is lost. Layout: Q803 needs 6 cm² of copper on its tab (OUT_B):\nup to 31 mA and 0.94 W with a battery holding 33 V on OUT, Tj 121 °C at 55 °C ambient"
+		(exclude_from_sim no)
+		(at 355.6 78.74 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "502ebffa-572c-5ad2-bec9-befbe1053a57")
+	)
 	(text "Unfitted: U806 (INA240A1, x20) across the\nballast's sense pads, 1 V/A at IBALL"
 		(exclude_from_sim no)
 		(at 289.56 78.74 0)
@@ -3898,17 +3909,6 @@
 			(justify left)
 		)
 		(uuid "7b4673b7-0a8b-5abb-99ed-e7a25d604e11")
-	)
-	(text "8 mA sink to -5V (Q804, R807) and the fail-safe load (Q803, R808),\nwhich conducts once -5V is lost"
-		(exclude_from_sim no)
-		(at 355.6 78.74 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "98009b4f-4875-56ca-84fd-e0581bb04330")
 	)
 	(text "Test points for the bench"
 		(exclude_from_sim no)
@@ -14255,7 +14255,7 @@
 				)
 			)
 		)
-		(property "Value" "56"
+		(property "Value" "91"
 			(at 462.28 112.014 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -14265,7 +14265,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+		(property "Footprint" "Resistor_SMD:R_1206_3216Metric"
 			(at 462.28 114.3 90)
 			(hide yes)
 			(show_name no)
@@ -14298,7 +14298,7 @@
 				)
 			)
 		)
-		(property "MPN" "0603WAF560JT5E"
+		(property "MPN" "1206W4F910JT5E"
 			(at 462.28 114.3 90)
 			(hide yes)
 			(show_name no)
@@ -14309,7 +14309,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C25196"
+		(property "LCSC" "C25346"
 			(at 462.28 114.3 90)
 			(hide yes)
 			(show_name no)

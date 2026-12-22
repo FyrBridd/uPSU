@@ -41,12 +41,12 @@ Rimon imon com 1k
 Drev com out drev
 * minimum load: 8 mA sink to -5 V
 Bsink out com I=8m*min(max(V(out,com)+3,0),1)*V(lost,com)
-* fail-safe load: BSP129 depletion MOSFET, gate on -5 V, 56 Ohm in the source. It
+* fail-safe load: BSP129 depletion MOSFET, gate on -5 V, 91 Ohm in the source. It
 * conducts only when -5 V is lost. Square law, 6 Ohm at zero gate voltage whatever
 * the threshold vt; vov is smoothed so that it draws nothing below the threshold.
 Bov ov 0 V=0.5*(V(n5,fs)-vt+sqrt((V(n5,fs)-vt)**2+4e-4))
 Bfs out fs I={failsafe}/(12*abs(vt))*V(ov)**2*tanh(2*V(out,fs)/V(ov))
-Rfs fs com 56
+Rfs fs com 91
 * kill transistor
 Skill set com kill com swkill
 * voltage loop

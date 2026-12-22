@@ -19,19 +19,21 @@ U804; R806 keeps the loop closed if the OUT_SENSE track opens; OUT_RTN is the ou
 Sums (datasheets: LT3081 3081fc, LTC2057 2057f, TMUX7219 SCDS407F, BSP129 Rev 1.42, BSS138BK Rev 1, BCP56 Rev 11,
 BAT46WJ (Nexperia), MA50V JIERR Rev 2.0)
     VAMP: MID_F or +9V3 (7.5-10.2 V) less a BAT46WJ (350 mV at most at 10 mA, 25 °C, p. 4) at the amplifiers'
-    5.3 mA (3 x 1.73 mA, 2057f p. 6, and U805's 75 µA, SCDS407F p. 10): 7.2 V at the least, so U805's VDD
-    (4.5-44 V, p. 5) and the LTC2057's supply (to -5V: 12 V or more; 4.75-60 V, p. 2) hold, and U804's input
+    5.8 mA (3 x 1.92 mA, the LTC2057HV's most to 125 °C, 2057f p. 6, and U805's 75 µA, SCDS407F p. 10): 7.2 V
+    at the least, so U805's VDD (4.5-44 V, p. 5) and the LTC2057's supply (to -5V: 12 V or more; 4.75-60 V,
+    2057f p. 1 and p. 6; 65 V absolute, p. 2) hold, and U804's input
     (DAC_I up to 3.75 V for 1.5 A) stays inside V+ - 1.5 V. At most MID_F, 35 V: 40 V to -5V. D808 stands VAMP
     less +9V3, 27.5 V at most; D807 stands 10.2 V. +9V3 and not +5V: D808's reverse leakage (44 µA at most at
     60 °C, p. 4) would otherwise hold a lost +5V up through trips_output's 110 kΩ, which KILL reads.
-    -5V lost: the amplifiers' 5.2 mA flows out of V- and D809 holds -5V at 0.35 V at most. Then +IN of each
+    -5V lost: the amplifiers' 5.8 mA flows out of V- and D809 holds -5V at 0.35 V at most. Then +IN of each
     LTC2057 may sit 0.35 V under V-, past its -0.3 V (2057f p. 2); the current is that of a junction 0.05 V into
     conduction through R820 or R840 (10 kΩ) or the LT3081's IMON current source, far under the 10 mA allowed.
     Q802 (BSP129, gate on -5V) then holds SET: VGS 0-0.35 V, 20 Ω at most at VGS 0 (p. 2). With -5V there VGS is
     -4.85 V at most, 2.75 V past its -2.1 V threshold, and it leaks at most 0.1 µA (25 °C) or 10 µA (125 °C) at
     240 V (p. 2), which the loop takes from SET's 50 µA. Q802 conducts only once -5V has risen past its threshold:
-    with every rail lost and no KILL, SET and OUT reach 1.5 V for about 0.1 ms; with only -5V lost the DACs, which
-    -5V does not feed, keep their setting, and OUT stays under 0.31 V (tests/test_hw_linear.py).
+    with every rail lost and no KILL (the DACs at full scale, -5V falling in C616's 10 µF) OUT reaches 29 V, so
+    KILL is what holds SET; with only -5V lost the DACs, which -5V does not feed, keep their setting, and OUT
+    stays under 0.38 V, the rails falling fast or slowly (tests/test_hw_linear.py).
     KILL: Q801 (BSS138BK) on SET, after R802. KILL is 2.8-10.6 V when high (trips_output); VGS(th) 1.6 V at most
     (p. 2); 6.5 Ω at most at VGS 2.5 V, 25 °C (p. 6), twice that hot (p. 8). VGS ±20 V (p. 2). With 30 V held on
     OUT, (30 - 0.6) / (1.5k + 400 Ω) = 15.5 mA flows through the LT3081's SET clamp (3081fc p. 4, note 6) and R802:
@@ -39,8 +41,18 @@ BAT46WJ (Nexperia), MA50V JIERR Rev 2.0)
     Sink: R807 536 Ω from SINK_E to -5V (4.85-5.15 V), VBE 0.60-0.75 V (BCP56 Rev 11 p. 6 gives none at 8 mA;
     0.65 V at 25 °C by the model): (4.85 - 0.75) / 541 = 7.6 mA to (5.15 - 0.6) / 531 = 8.6 mA. Q804 takes
     33.75 V x 8.6 mA = 0.29 W at most (0.65 W on the standard footprint, p. 2); R807 39 mW.
-    Fail-safe: Q803 limits itself to 11-24 mA (linear.inc); R808 (56 Ω) 32 mW. With 33 V held on OUT and -5V lost,
-    Q803 takes 0.8 W: 1.09 W on a minimal footprint (parts.csv), so it needs OUT copper at its tab (design 4.4).
+    Fail-safe, Q803 with R808 (91 Ω 1%, 1206) in its source; BSP129 Rev 1.42. The case: -5V lost and a battery or
+    source holding OUT at 33 V (the OUT trip), for as long as it is connected, so a steady state. Strongest: IDSS
+    has no maximum (p. 2), so the current is bounded only by (gate - VGS(th)) / R808. The gate is at most 0.35 V
+    (D809, BAT46WJ at 10 mA, p. 4); VGS(th) -2.1 V at 25 °C (p. 2), moving -3.6 mV/K (fig. 10, p. 6, 2% line).
+    At 55 °C ambient (the case 30 K over a 25 °C room, as the upsu design takes it) with 6 cm² of copper on the
+    tab, 70 K/W (p. 2): R808 90.1 Ω, 31.0 mA, 0.94 W, Tj 121 °C against 150 °C (p. 1). R808 takes 87 mW of
+    0.25 W. On a minimal footprint (115 K/W) Tj would be 169 °C, so the copper is a layout requirement, noted
+    beside Q803. With 56 Ω it would be 53 mA, 1.6 W and 167 °C even with the copper. Weakest: VGS(th) -1.0 V at
+    25 °C, -0.91 V at 0 °C; RDS(on) at VGS 0 at most 20 Ω at 25 °C, 18 Ω at 0 °C, 24 Ω at 55 °C (fig. 9, p. 6,
+    98% line), taken as square law with K = 1 / (2 RDS |VGS(th)|), which is below IDSS's 50 mA and so the
+    pessimistic one; gate 0 V; R808 91.9 Ω. Taking the LT3081's 5 mA, OUT is 0.72 V at 0 °C, 0.70 V at 25 °C and
+    0.71 V at 55 °C: under 1 V by 0.28 V (tests/test_hw_linear.py: the fail_safe tests).
     Dividers: 56k over 10k (1/6.6), 0.1%, 10 ppm/K; 5.0 V at 33 V. Each draws 0.5 mA. U805's leakage, 45 nA at most
     to 125 °C (SCDS407F p. 10), into 8.5 kΩ: 0.4 mV at V_FB, 2.5 mV at the output.
     R806 (100 Ω, OUT_B to OUT_SENSE): if the OUT_SENSE track opens, the divider's 0.5 mA sets the output 50 mV high.
@@ -52,8 +64,8 @@ BAT46WJ (Nexperia), MA50V JIERR Rev 2.0)
     Output: C801 4.7 µF 50 V X7R (1.97 µF at 29.4 V, parts.csv); C802 22 µF ±20%, 40 mΩ at most at 100 kHz, 50 V
     (MA50V p. 4). R801: RLP25FEGR050, 50 mΩ 3 W on 3 cm² of pad copper; pads 2 and 3 sense. D806: PMEG6020ER, 2 A,
     60 V. R804, R805: 0 Ω 1206, 2 A rated (UNI-ROYAL p. 5); L801 DLW5BTM102TQ2L (2.5 A, 34 mΩ) if fitted.
-    Loads: VAMP 5.3 mA (from MID_F, or from +9V3 while MID_F is under about 9 V); -5V 5.2 mA (amplifiers) + 8.6 mA
-    (sink) + 0.05 mA (nothing else) = 13.9 mA; +5V nothing fitted (U806, unfitted, would take 2.4 mA, SBOS662C
+    Loads: VAMP 5.8 mA (from MID_F, or from +9V3 while MID_F is under about 9 V); -5V 5.8 mA (amplifiers) + 8.6 mA
+    (sink) + 0.05 mA (nothing else) = 14.5 mA; +5V nothing fitted (U806, unfitted, would take 2.4 mA, SBOS662C
     p. 5); 3V3, 3V3P and 10V nothing.
 Every loop resistor and capacitor has an unfitted twin of the same size between the same nets (a spare pad pair).
 """
@@ -225,13 +237,14 @@ stub((X[4] + 30.48, Y[0] - 3.81), "+5V", "u")
 stub((X[4] + 30.48, Y[0] + 3.81), "COM", "d")
 
 # ------------------------------------------------------------------------------------------- sink, fail-safe
-note("8 mA sink to -5V (Q804, R807) and the fail-safe load (Q803, R808),\nwhich conducts once -5V is lost",
-     (X[5] - 15.24, Y[0] - 22.86))
+note("8 mA sink to -5V (Q804, R807) and the fail-safe load (Q803, R808),\nwhich conducts once -5V is lost. "
+     "Layout: Q803 needs 6 cm² of copper on its tab (OUT_B):\nup to 31 mA and 0.94 W with a battery holding 33 V "
+     "on OUT, Tj 121 °C at 55 °C ambient", (X[5] - 15.24, Y[0] - 22.86))
 q = place("Transistor_BJT:BCP56", "Q804", "BCP56", (X[5], Y[0]), "bcp56", {"1": "COM", "2": "OUT_B", "3": "SINK_E"})
 s.wire(q["4"], q["2"])     # the tab, also the collector
 passives(X[5] + 25.4, Y[0] + 12.7, [("R807", "536", "r536r_0603", "SINK_E", "-5V")])
 place("upsu:BSP129", "Q803", "BSP129", (X[6], Y[0]), "bsp129", {"G": "-5V", "D": "OUT_B", "S": "FS_S"})
-passives(X[6] + 25.4, Y[0] + 12.7, [("R808", "56", "r56r_0603", "FS_S", "COM")])
+passives(X[6] + 25.4, Y[0] + 12.7, [("R808", "91", "r91r_1206", "FS_S", "COM")])
 
 # ------------------------------------------------------------------------------------------- SET
 note("SET: R802 from the LT3081's pin; Q801 (KILL) and Q802 (-5V lost) pull SET down after it;\nC803 to COM. "
