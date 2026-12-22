@@ -55,6 +55,7 @@ REVERSE_A = 1.5                     # A: the diode across OUT
 PMEG6020ER_A = 2.0                  # A: PMEG6020ER average forward current, Nexperia 1 January 2023 p. 1
 KILL_HIGH = 2.5                     # V: KILL at its lowest when high (trips_output: 2.80 V at MID 3 V, less margin)
 KILL_MAX = 20.0                     # V: and at its highest
+DAC_FULL = 5.0                      # V: the DAC at full scale (simulation/models/dac.inc)
 # BSS138BK, Nexperia Rev 1: VGS +-20 V (p. 2); VGS(th) 0.48-1.6 V at 25 °C, lower when hot (p. 5); rDS(on) at most
 # 6.5 Ohm at VGS 2.5 V and 25 °C (p. 6) and 2x that at 150 °C (fig. 11, p. 8)
 BSS138BK_VGS_MAX, BSS138BK_VTH_MAX, BSS138BK_RDS_2V5 = 20.0, 1.6, 6.5 * 2
@@ -203,6 +204,7 @@ def test_sink_and_fail_safe_load(nl):
     assert 7e-3 <= (4.85 - 0.75) / (val(r) * 1.01) and (5.15 - 0.6) / (val(r) * 0.99) <= 9e-3
     assert the(nl, "BSP129", G="-5V", D="OUT_B", S="FS_S")
     assert val(one(nl, "FS_S", "COM", "R")) == 56
+
 
 
 def test_output_parts(nl):
@@ -382,9 +384,9 @@ def subckt(corner: dict) -> str:
 
 WRAPPER = """
 * linear.inc's ports and params, around the drawn sheet. lost_p9, lost_p5 and lost_m5 say which of +9V3, +5V and
-* -5V go at t_lost.
+* -5V go at t_lost; rload is the rest of each rail's load once it has gone.
 .subckt linear mid out com dac_v dac_i sense_sel kill imon t_lost=1e9 iq=1.1m failsafe=1 vt=-1.4 lost_p9=1 lost_p5=1
-+ lost_m5=1
++ lost_m5=1 rload=1k
 * the ripple filter, as linear.inc: it is drawn on the flyback sheet
 Lf mid fin 1u
 Rlf mid fin 100
@@ -393,24 +395,29 @@ Rf1 cf1 com 3m
 Cf2 fin cf2 47u
 Rf2 cf2 com 0.2
 Vlost lost com PWL(0 1 {t_lost} 1 {t_lost+1u} 0)
-* each rail opens at t_lost if it is lost; 1 kOhm stands for the rest of its load
+* each rail opens at t_lost if it is lost, and then falls through rload and its capacitors on the housekeeping
+* sheet: +9V3 C609, C611, C617, C618 (15.8 µF), +5V C613, C615, -5V C614, C616 (10 µF)
 Vp9 p9s com 9.3
 Bp9 p9c com V=1-{lost_p9}*(1-V(lost,com))
 Sp9 p9s p9v p9c com swrail
-Rp9 p9v com 1k
+Rp9 p9v com {rload}
+Cp9 p9v com 15.8u
 Vp5 p5s com 5
 Bp5 p5c com V=1-{lost_p5}*(1-V(lost,com))
 Sp5 p5s p5v p5c com swrail
-Rp5 p5v com 1k
+Rp5 p5v com {rload}
+Cp5 p5v com 10u
 Vm5 m5s com -5
 Bm5 m5c com V=1-{lost_m5}*(1-V(lost,com))
 Sm5 m5s m5v m5c com swrail
-Rm5 m5v com 1k
-* the DACs: as set while the rails are there, then at full scale, the worst for SET, once +9V3 or +5V is lost.
-* -5V feeds only the amplifiers here, so with only -5V lost the DACs keep their setting
+Rm5 m5v com {rload}
+Cm5 m5v com 10u
+* the DACs: as set while the rails are there, then at full scale (5 V, simulation/models/dac.inc), the worst for
+* SET, once +9V3 or +5V is lost. -5V feeds only the amplifiers here, so with only -5V lost the DACs keep their
+* setting
 Bdl dl com V={min(lost_p9+lost_p5,1)}*(1-V(lost,com))
-Bdv dv com V=V(dl,com)<0.5 ? V(dac_v,com) : 2.5
-Bdi di com V=V(dl,com)<0.5 ? V(dac_i,com) : 2.5
+Bdv dv com V=V(dl,com)<0.5 ? V(dac_v,com) : @dac_full@
+Bdi di com V=V(dl,com)<0.5 ? V(dac_i,com) : @dac_full@
 * SENSE_SEL from the controller at 3.3 V; KILL at its lowest high level, from MID through trips_output's 39 kOhm
 Bsel sel_d com V=V(sense_sel,com)>0.5 ? 3.3 : 0
 Rsel sel_d ssel 50
@@ -431,7 +438,8 @@ def models_dir(corner: dict | None = None) -> pathlib.Path:
     folder = ROOT / "build" / "linear_drawn" / name
     folder.mkdir(parents=True, exist_ok=True)
     text = "\n".join(["* the drawn linear sheet (tests/test_hw_linear.py)", f".include {spice.MODELS}",
-                      subckt(corner), WRAPPER.replace("@kill_high@", repr(KILL_HIGH))])
+                      subckt(corner), WRAPPER.replace("@kill_high@", repr(KILL_HIGH))
+                      .replace("@dac_full@", repr(DAC_FULL))])
     files = {"linear.inc": text,
              "all.inc": "\n".join(f".include {folder / n}" for n in ("lt3081.inc", "ltc2057.inc", "linear.inc"))}
     for n in ("lt3081.inc", "ltc2057.inc"):
@@ -498,26 +506,37 @@ Sh out 0 g 0 short
     assert m["peak"] <= 5.25 and m["low"] >= 4.99 and m["high"] <= 5.01
 
 
-def one_rail_lost(rail: str, vt: float, kill: bool) -> dict:
-    """rails_lost.cir's case with only one of +5V and -5V lost at 1 ms: MID 32 V in 300 µF, nothing on the output,
-    the LT3081's worst 5 mA, the DACs at full scale from then on if +5V is lost (they hold their zero if -5V is),
-    and KILL raised 10 µs later only if kill."""
-    lost = {"+5V": "lost_p9=0 lost_p5=1 lost_m5=0", "-5V": "lost_p9=0 lost_p5=0 lost_m5=1"}[rail]
+RAILS = {"+5V": "lost_p9=0 lost_p5=1 lost_m5=0", "-5V": "lost_p9=0 lost_p5=0 lost_m5=1",
+         "all": "lost_p9=1 lost_p5=1 lost_m5=1"}
+# each lost rail's load once it has gone: fast, and slow, where -5V outlasts the sink's need for it
+RAIL_LOADS = {"fast": 1e3, "slow": 100e3}
+
+
+def rails_lost(rail: str, vt: float, kill: bool, rload: float) -> dict:
+    """rails_lost.cir's case with +5V, -5V or every rail lost at 1 ms: MID 32 V in 300 µF, nothing on the output,
+    the LT3081's worst 5 mA, the DACs at full scale from then on if +5V or +9V3 is lost (they hold their zero if
+    only -5V is), each lost rail falling through rload and its own capacitors, and KILL raised 10 µs later only if
+    kill. Run for eight of the slowest rail's time constants, or 0.2 s."""
+    stop = max(0.2, 8 * rload * 15.8e-6)
     circuit = "\n".join([
         "Cmid mid 0 300u", ".ic v(mid)=32", "Vdacv dac_v 0 0", "Vdaci dac_i 0 4", "Vsel sense_sel 0 0",
         f"Vkill kill 0 PWL(0 0 1.01m 0 1.0101m {5 if kill else 0})",
-        f"Xlin mid out 0 dac_v dac_i sense_sel kill imon linear t_lost=1m iq=5m failsafe=1 vt={vt} {lost}"])
-    measures = """let vout=v(out)
-meas tran vout_pk max vout from=1m to=0.2
-meas tran set_pk max v(xlin.set) from=1m to=0.2
-meas tran vamp_min min v(xlin.vamp) from=1m to=0.2"""
+        f"Xlin mid out 0 dac_v dac_i sense_sel kill imon linear t_lost=1m iq=5m failsafe=1 vt={vt} {RAILS[rail]} "
+        f"rload={rload!r}"])
+    measures = f"""let vout=v(out)
+meas tran vout_pk max vout from=1m to={stop!r}
+meas tran set_pk max v(xlin.set) from=1m to={stop!r}
+meas tran vamp_min min v(xlin.vamp) from=1m to={stop!r}"""
+    step = "50u" if rload < 10e3 else "1m"
     return sim.run("drawn", None, {"lib": models_dir() / "all.inc", "subckt": "", "circuit": circuit,
-                                   "step": "1u", "stop": "0.2 0 50u", "measures": measures}).meas
+                                   "step": "1u", "stop": f"{stop!r} 0 {step}", "measures": measures}).meas
 
 
+@pytest.mark.parametrize("load", RAIL_LOADS)
 @pytest.mark.parametrize("vt", [-2.1, -1.0])
-@pytest.mark.parametrize("rail,kill", [("+5V", True), ("-5V", False)])
-def test_output_stays_below_1v_with_one_rail_lost(rail, kill, vt):
-    """+5V lost: trips_output raises KILL. -5V lost: KILL stays low, and the depletion MOSFET on SET holds it."""
-    m = one_rail_lost(rail, vt, kill)
+@pytest.mark.parametrize("rail,kill", [("+5V", True), ("-5V", False), ("all", True)])
+def test_output_stays_below_1v_with_rails_lost(rail, kill, vt, load):
+    """+5V or every rail lost: trips_output raises KILL. -5V lost: KILL stays low, and the depletion MOSFET on SET
+    holds it once -5V has fallen."""
+    m = rails_lost(rail, vt, kill, RAIL_LOADS[load])
     assert m["vout_pk"] < 1.0 and m["set_pk"] < .3
