@@ -1,6 +1,9 @@
 # SPDX-FileCopyrightText: 2026 The μPSU contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""LT3081 model and the linear stage: filter, voltage loop, current loop."""
+"""LT3081 model and the linear stage: filter, voltage loop, current loop.
+
+The stage's cases run twice, through the circuit fixture: on simulation/models/linear.inc ("model") and on the
+drawn linear sheet in its ports ("drawn", tests/test_hw_linear.py)."""
 import pathlib
 import re
 
@@ -11,10 +14,25 @@ import sim
 LOGS = pathlib.Path(__file__).parents[1] / "simulation/ltspice"
 
 
-def linear(measures, load="Rl out 0 1meg", v_set="30", i_set="1.6", mid=None, sense="0", stop="5m", step="200n", kill="0"):
+class Model:
+    """The circuit fixture's model case: the circuits include simulation/models/linear.inc."""
+    name = "model"
+    params: dict = {}
+
+
+@pytest.fixture(scope="module", params=["model", pytest.param("drawn", marks=pytest.mark.kicad)])
+def circuit(request):
+    if request.param == "model":
+        return Model()
+    import test_hw_linear     # here, so that only the drawn case needs KiCad
+    return test_hw_linear.drawn_circuit()
+
+
+def linear(circuit, measures, load="Rl out 0 1meg", v_set="30", i_set="1.6", mid=None, sense="0", stop="5m",
+           step="200n", kill="0"):
     return sim.run("linear_check", None, dict(
         measures=measures, load=load, v_set=v_set, i_set=i_set, mid=mid or f"{float(v_set) + 2}",
-        sense=sense, stop=stop, step=step, kill=kill)).meas
+        sense=sense, stop=stop, step=step, kill=kill, **circuit.params)).meas
 
 
 # Resistive up to 0.75 A. With MID fixed, a constant-current load can hold the
@@ -22,8 +40,8 @@ def linear(measures, load="Rl out 0 1meg", v_set="30", i_set="1.6", mid=None, se
 STEP = "Rl out 0 40\nIl out 0 PWL(0 0 20m 0 20.001m 0.75)"
 
 
-def load_step():
-    m = linear("""
+def load_step(circuit):
+    m = linear(circuit, """
 meas tran before avg vout from=19m to=20m
 meas tran low min vout from=20m to=21m
 meas tran t_back when vout='before-0.015' rise=last
@@ -53,15 +71,15 @@ def test_lt3081_matches_datasheet():
 
 
 @pytest.mark.parametrize("v_set", [0, 5, 30])
-def test_output_accuracy(v_set):
+def test_output_accuracy(circuit, v_set):
     """No load, so the 8 mA sink alone must hold the output at 0 V."""
-    m = linear("meas tran vout avg vout from=19m to=20m", v_set=str(v_set), stop="20m")
+    m = linear(circuit, "meas tran vout avg vout from=19m to=20m", v_set=str(v_set), stop="20m")
     assert m["vout"] == pytest.approx(v_set, abs=5e-3)
 
 
-def test_output_ripple():
+def test_output_ripple(circuit):
     """50 mV p-p, 200 kHz triangle on MID at 1.5 A."""
-    m = linear("""
+    m = linear(circuit, """
 meas tran filter_out_pp pp v(xlin.fin) from=19.9m to=20m
 meas tran vout_pp pp vout from=19.9m to=20m
 meas tran level avg vout from=19.9m to=20m""", load="Rl out 0 20", stop="20m",
@@ -70,37 +88,37 @@ meas tran level avg vout from=19.9m to=20m""", load="Rl out 0 20", stop="20m",
     assert m["filter_out_pp"] <= 5e-3 and m["vout_pp"] <= 1e-3
 
 
-def test_load_step():
-    m = load_step()
+def test_load_step(circuit):
+    m = load_step(circuit)
     assert m["ls_dev"] <= .100 and m["ls_settle"] <= 100e-6
 
 
-def test_ballast_droops_when_sensing_before_it():
-    m = linear("meas tran vout avg vout from=19m to=20m", v_set="12", sense="1", load="Il out 0 1.5", stop="20m")
+def test_ballast_droops_when_sensing_before_it(circuit):
+    m = linear(circuit, "meas tran vout avg vout from=19m to=20m", v_set="12", sense="1", load="Il out 0 1.5", stop="20m")
     assert m["vout"] == pytest.approx(12 - .075, abs=5e-3)
 
 
 @pytest.mark.parametrize("ohms", [.01, 1, 6, 11])
-def test_current_limit_is_stable(ohms):
+def test_current_limit_is_stable(circuit, ohms):
     """12 V, 1 A limit: settles without oscillation after a kick, from a short up to almost full voltage.
     MID sits 2 V above the output, as the channel controller will keep it."""
-    m = linear("""
+    m = linear(circuit, """
 meas tran i_settled avg i(Vl) from=35m to=40m
 meas tran i_pp pp i(Vl) from=35m to=40m""", v_set="12", i_set="1.008", load=f"Vl out lo 0\nRl lo 0 {ohms}\nIkick out 0 PULSE(0 0.1 30m 1u 1u 10u)",
                mid=f"{max(ohms, .05) + 2.5}", stop="40m")
     assert m["i_settled"] == pytest.approx(1.0, rel=.02) and m["i_pp"] <= .02
 
 
-def test_current_limit_holds_while_charging_a_capacitor():
+def test_current_limit_holds_while_charging_a_capacitor(circuit):
     """1000 uF rising at about 1 V/ms. The loop must keep up with the moving output."""
-    m = linear("meas tran i_charge avg i(Vl) from=3m to=5m", v_set="24", i_set="1.008", stop="5m",
+    m = linear(circuit, "meas tran i_charge avg i(Vl) from=3m to=5m", v_set="24", i_set="1.008", stop="5m",
                mid="PWL(0 3.5 20m 23.5)", load="Vl out lo 0\nCl lo c 1000u ic=0\nRc c 0 50m")
     assert m["i_charge"] == pytest.approx(1.0, rel=.10)
 
 
-def test_release_from_current_limit_does_not_overshoot():
+def test_release_from_current_limit_does_not_overshoot(circuit):
     """Overloaded at 12 V, then the load is removed."""
-    m = linear("""
+    m = linear(circuit, """
 meas tran peak max vout from=20m to=40m
 meas tran final avg vout from=39m to=40m""", v_set="12", i_set="1.008",
                load="Bl out 0 I=V(out)/(time<20m ? 6 : 1000)", stop="40m")
@@ -108,10 +126,10 @@ meas tran final avg vout from=39m to=40m""", v_set="12", i_set="1.008",
 
 
 @pytest.mark.parametrize("kill", ["0", "1"])
-def test_external_voltage_does_not_overstress_the_set_pin(kill):
+def test_external_voltage_does_not_overstress_the_set_pin(circuit, kill):
     """30 V held on the output with the channel off, as with a battery. The LT3081
     allows 25 mA in SET, and 10 V between SET and OUT."""
-    m = linear("""
+    m = linear(circuit, """
 meas tran i_battery find i(Vb) at=5m
 meas tran v_set find v(xlin.spin) at=5m""", v_set="0", i_set="0.008", mid="0.01", kill=kill, load="Vb b 0 30\nRb b out 0.1")
     diode_and_resistor = 30 - m["v_set"]
@@ -121,10 +139,10 @@ meas tran v_set find v(xlin.spin) at=5m""", v_set="0", i_set="0.008", mid="0.01"
 
 
 @pytest.mark.parametrize("ohms", ["1k", "1meg"])
-def test_light_load_does_not_hunt(ohms):
+def test_light_load_does_not_hunt(circuit, ohms):
     """The LT3081 cannot sink current, so after an overshoot OUT drifts down slowly. The
     voltage loop must not wind up meanwhile. Here a short is removed at 1 ms."""
-    m = linear("""
+    m = linear(circuit, """
 meas tran peak max vout from=1m to=12m
 meas tran high max vout from=3.5m to=12m
 meas tran low min vout from=3.5m to=12m""", v_set="5", i_set="1.508", stop="12m", load=f"""Rl out 0 {ohms}
@@ -183,15 +201,15 @@ step_dip: before4-low4=0.0397
     assert read_log(text, "dropout", 2) == .5 and read_log(text, "isc", 3) == .43 and read_log(text, "step_dip") == .0397
 
 
-def ours(name):
+def ours(circuit, name):
     if name != "isc":
         return sim.run("lt3081_check", None).meas[{"dropout": "dropout_1a5", "step": "step_dip"}[name]]
-    return linear("meas tran isc avg i(Vl) from=21m to=21.5m", v_set="30", i_set="2", mid="32", stop="21.6m",
+    return linear(circuit, "meas tran isc avg i(Vl) from=21m to=21.5m", v_set="30", i_set="2", mid="32", stop="21.6m",
                   load="Vl out lo 0\nVr r 0 PWL(0 0 20m 0 20.001m 1)\nBl lo 0 I=V(lo)*V(r)*100")["isc"]
 
 
 @pytest.mark.parametrize("name", LTSPICE)
-def test_matches_reference(name):
+def test_matches_reference(circuit, name):
     """The specification takes LTspice as the reference, and the datasheet where the two
     disagree. They disagree on all three: LTspice's LT3081 is idealised, with 0.54 V of
     dropout, no foldback, and the same 40 mV dip with or without an output capacitor."""
@@ -199,36 +217,41 @@ def test_matches_reference(name):
     want = read_log(log_text(LOGS / f"{log}.log"), measurement, case)
     if want != pytest.approx(DATASHEET[name], rel=.10):
         want = DATASHEET[name]
-    got = ours(name)
+    got = ours(circuit, name)
     sim.note("ratio", got / want)
     assert got == pytest.approx(want, rel=.10)
 
 
-def rails_lost(**kw):
-    return sim.run("rails_lost", None, {"failsafe": 1, "iq": "5m", "vt": -1.4, "kill": 5, **kw}).meas
+def rails_lost(circuit, **kw):
+    return sim.run("rails_lost", None, {"failsafe": 1, "iq": "5m", "vt": -1.4, "kill": 5, **kw, **circuit.params}).meas
 
 
 @pytest.mark.parametrize("failsafe,ok", [(1, True), (0, False)])
-def test_output_stays_off_when_the_isolated_rails_are_lost(failsafe, ok):
+def test_output_stays_off_when_the_isolated_rails_are_lost(circuit, failsafe, ok):
     """MID holds 32 V in 300 uF and nothing is connected to the output. The LT3081 passes its
     worst-case 5 mA. Without the fail-safe load the output would rise, so the test checks that too."""
-    m = rails_lost(failsafe=failsafe)
+    m = rails_lost(circuit, failsafe=failsafe)
     assert (m["vout_pk"] < 1.0) == ok
     assert m["set_pk"] < .3  # the kill transistor holds SET; the dead amplifiers are open
 
 
 @pytest.mark.parametrize("vt", [-2.1, -1.4, -1.0])
-def test_fail_safe_load_over_the_threshold_range(vt):
-    assert rails_lost(vt=vt)["vout_pk"] < 1.0
+def test_fail_safe_load_over_the_threshold_range(circuit, vt):
+    assert rails_lost(circuit, vt=vt)["vout_pk"] < 1.0
 
 
-def test_kill_transistor_is_what_holds_set_when_the_rails_are_lost():
-    """The dead amplifiers are open, so the LT3081's 50 uA reference raises SET unless kill holds it."""
-    m = rails_lost(kill=0)
-    assert m["set_pk"] > 10 and m["vout_pk"] > 1.0
+def test_kill_transistor_is_what_holds_set_when_the_rails_are_lost(circuit):
+    """The dead amplifiers are open, so the LT3081's 50 uA reference raises SET unless kill holds it. On the drawn
+    sheet a second depletion MOSFET, its gate on -5V, pulls SET back down once -5V has gone (design section 12), but
+    until then SET still rises without kill."""
+    m = rails_lost(circuit, kill=0)
+    if circuit.name == "drawn":
+        assert m["set_pk"] > .3 and m["set_end"] < .01 and m["vout_end"] < 1.0
+    else:
+        assert m["set_pk"] > 10 and m["vout_pk"] > 1.0
 
 
 @pytest.mark.parametrize("vt", [-2.1, -1.4, -1.0])
-def test_fail_safe_load_draws_nothing_with_the_rails_present(vt):
-    m = sim.run("failsafe_leak", None, dict(vt=vt)).meas
+def test_fail_safe_load_draws_nothing_with_the_rails_present(circuit, vt):
+    m = sim.run("failsafe_leak", None, dict(vt=vt, **circuit.params)).meas
     assert m["ifs_max"] <= 100e-6

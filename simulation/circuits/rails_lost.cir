@@ -21,6 +21,8 @@ meas tran vout_pk max vout from=1m to=1
 meas tran set_pk max v(xlin.set) from=1m to=1
 meas tran vout_10us max vout from=1m to=1.01m
 meas tran set_10us max v(xlin.set) from=1m to=1.01m
+meas tran set_end find v(xlin.set) at=1
+meas tran vout_end find vout at=1
 quit
 .endc
 .end

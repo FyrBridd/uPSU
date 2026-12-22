@@ -76,7 +76,7 @@ ROWS = [
     Row("Input sheet loss, 30 V at 1.5 A", "From 20 V: L101, R102, fuse and reverse protection", "test_power_stage.test_full_load_ripple_and_efficiency[20-nominal]", "input_sheet_w", "<=", .35, "W"),
     Row("Input sheet loss, 30 V at 1.5 A", "From 28 V: L101, R102, fuse and reverse protection", "test_power_stage.test_full_load_ripple_and_efficiency[28-nominal]", "input_sheet_w", "<=", .35, "W"),
     Row("Primary clamp", "Heat at full power, worst of 9 V, 20 V and 29.4 V in", "test_power_stage.test_stress_on_parts", "p_clamp", "<=", 1.8, "W", cases=3),
-    Row("Isolated rails lost", "Highest output, MID at 32 V and nothing connected", "test_linear.test_output_stays_off_when_the_isolated_rails_are_lost[1-True]", "vout_pk", "<=", 1, "V"),
+    Row("Isolated rails lost", "Highest output, MID at 32 V and nothing connected", "test_linear.test_output_stays_off_when_the_isolated_rails_are_lost[model-1-True]", "vout_pk", "<=", 1, "V"),
     Row("Wrong voltage", "Highest output, 3.3 V set and 4.13 V trip", "test_faults.test_firmware_forces_wrong_voltage", "vout_pk", "<=", 4.63, "V"),
     Row("Wrong voltage", "Output afterwards", "test_faults.test_firmware_forces_wrong_voltage", "vout_end", "<=", .5, "V"),
     Row("Wrong voltage", "Highest output, with the trip reset also held", "test_faults.test_wrong_voltage_with_the_trip_reset_held", "vout_pk", "<=", 4.63, "V"),
@@ -89,9 +89,9 @@ ROWS = [
     Row("Two in parallel", "Output 100 ms later", "test_parallel.test_parallel_load_step", "after", "in", (11.97, 12.03), "V"),
     Row("Two in parallel", "Difference between the currents, 100 ms later", "test_parallel.test_parallel_load_step", "imbalance", "<=", .200, "mA", 1e3),
     Row("Two in parallel", "Output after one channel trips", "test_parallel.test_parallel_one_channel_trips", "vout_end", "<=", .5, "V"),
-    Row("LT3081 model", "Load-step dip of the part alone, ratio to the datasheet", "test_linear.test_matches_reference[step]", "ratio", "in", (.9, 1.1), ""),
-    Row("LT3081 model", "Dropout, ratio to the datasheet", "test_linear.test_matches_reference[dropout]", "ratio", "in", (.9, 1.1), ""),
-    Row("LT3081 model", "Short-circuit current at 30 V, ratio to the datasheet", "test_linear.test_matches_reference[isc]", "ratio", "in", (.9, 1.1), ""),
+    Row("LT3081 model", "Load-step dip of the part alone, ratio to the datasheet", "test_linear.test_matches_reference[model-step]", "ratio", "in", (.9, 1.1), ""),
+    Row("LT3081 model", "Dropout, ratio to the datasheet", "test_linear.test_matches_reference[model-dropout]", "ratio", "in", (.9, 1.1), ""),
+    Row("LT3081 model", "Short-circuit current at 30 V, ratio to the datasheet", "test_linear.test_matches_reference[model-isc]", "ratio", "in", (.9, 1.1), ""),
 ]
 
 
