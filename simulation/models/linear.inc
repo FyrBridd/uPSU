@@ -21,9 +21,10 @@ Rf2 cf2 com 0.2
 * the isolated supplies: lost is 1, then 0 from t_lost. A source with breakpoints
 * is used, because time in a B source would force small steps.
 Vlost lost com PWL(0 1 {t_lost} 1 {t_lost+1u} 0)
-* amplifier supplies: MID or 5 V, whichever is higher; -5 V
+* amplifier supplies: MID or +9V3, whichever is higher, each through a Schottky (0.3 V);
+* +9V3 is 7.5 V at the least, so 7.2 V; -5 V
 Vn5 com n5 PWL(0 5 {t_lost} 5 {t_lost+1u} 0)
-Bsel vsel com V=max(V(mid,com)-0.3,4.7)*V(lost,com)
+Bsel vsel com V=max(V(mid,com)-0.3,7.2)*V(lost,com)
 * regulator, with a 4.7 uF ceramic at its pins (2.5 uF left at 30 V) and 22 uF of
 * polymer at the terminals; polymer keeps its value under bias
 Xreg fin ro spin nclim imon lt3081 iq={iq}
