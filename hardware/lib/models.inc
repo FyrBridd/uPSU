@@ -638,8 +638,9 @@ Rnc nc vn 1e9
 * law, 6 Ohm at VGS 0 whatever vt, smoothed so that it draws nothing below the threshold.
 .subckt BSP129 g d s d2 vt=-1.4
 Rd d d2 1m
-Bov ov s V=0.5*(V(g,s)-({vt})+sqrt((V(g,s)-({vt}))**2+4e-4))
-Bch d s I=1/(12*abs({vt}))*V(ov,s)**2*tanh(2*V(d,s)/V(ov,s))
+* the overdrive is written out in the channel's current, not held on a node: a node there made the matrix singular
+Bch d s I=1/(48*abs({vt}))*(V(g,s)-({vt})+sqrt((V(g,s)-({vt}))**2+4e-4))**2
++ *tanh(4*V(d,s)/(V(g,s)-({vt})+sqrt((V(g,s)-({vt}))**2+4e-4)))
 .ends
 * BCP56,115, Nexperia BCP56 series Rev 11. Page 2: pins 1 B, 2 C, 3 E, 4 C (tab). Page 6: hFE at least 63 at 5 mA
 * (taken as 100); VBE 0.65 V at 8 mA.
@@ -694,10 +695,11 @@ Rgs g s 1e9
 Ren vdd en 4meg
 Rsel sel gnd 4meg
 Rq vdd vss 600k
-Bon1 on1 gnd V=(V(vdd,vss)>4 && V(en,gnd)>{vth} && V(sel,gnd)<{vth}) ? 1 : 0
-Bon2 on2 gnd V=(V(vdd,vss)>4 && V(en,gnd)>{vth} && V(sel,gnd)>{vth}) ? 1 : 0
-Bs1 s1 d I=V(s1,d)*V(on1,gnd)/{ron}
-Bs2 s2 d I=V(s2,d)*V(on2,gnd)/{ron}
+* each condition a smooth step (tanh, over tens of mV), not a hard one, so that the solver finds its way through
+Bs1 s1 d I=V(s1,d)/{ron}*(1+tanh((V(vdd,vss)-4)/0.05))*(1+tanh((V(en,gnd)-{vth})/0.02))
++ *(1+tanh(({vth}-V(sel,gnd))/0.02))/8
+Bs2 s2 d I=V(s2,d)/{ron}*(1+tanh((V(vdd,vss)-4)/0.05))*(1+tanh((V(en,gnd)-{vth})/0.02))
++ *(1+tanh((V(sel,gnd)-{vth})/0.02))/8
 Roff1 s1 d 1e13
 Roff2 s2 d 1e13
 Ddv d vdd tmux7219_esd
