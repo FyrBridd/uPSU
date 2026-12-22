@@ -4,8 +4,8 @@
 sockets, the coaxial output for noise, the load-step MOSFET with terminals for its external resistor, and the
 channel controller's debug header.
 
-Datasheets: UM1075 Rev 10 (ST-LINK/V2, Table 4, p. 12); NTMFS5C628NL/D Rev. 3; PMEG6020ER (Nexperia, 1 January
-2023); BWSMA-KE-Z001; KF301-5.0-2P; DC3-2.54-20PAS.
+Datasheets: UM1075 Rev 10 (ST-LINK/V2-ISOL, Table 5, p. 13); NTMFS5C628NL/D Rev. 3; SN74LV1T34 SCLS743A;
+PMEG6020ER (Nexperia, 1 January 2023); BWSMA-KE-Z001; KF301-5.0-2P; DC3-2.54-20PAS.
 """
 import re
 
@@ -17,21 +17,29 @@ from netlist import kind, si
 from test_hw_input import PARTS, ROOT
 
 SHEET = ROOT / "hardware" / "channel" / "bench.kicad_sch"
-PORTS = ["COM", "3V3", "OUT", "OUT_RTN", "OUT_SENSE", "LOAD_STEP", "SWDIO", "SWCLK", "NRST"]
+PORTS = ["COM", "3V3", "+5V", "OUT", "OUT_RTN", "OUT_SENSE", "LOAD_STEP", "SWDIO", "SWCLK", "NRST"]
 DT = 65.0
 RF = 0.01 + 100e-6 * DT
 PULL_MAX = 100e3                            # pins.md
 V3V3 = (3.248, 3.377)                       # housekeeping.py
+P5V = (4.83, 5.17)                          # housekeeping.py: LT3032-5
 OUT_MAX = 35.0                              # V: the highest MID the trips allow, and so the highest OUT
-# NTMFS5C628NL/D Rev. 3: 60 V (p. 1); VGS(th) 1.2-2.0 V (p. 2); RDS(on) 3.3 mOhm at most at VGS 4.5 V (p. 2)
-Q_VDS, Q_VTH_MAX = 60.0, 2.0
+# NTMFS5C628NL/D Rev. 3: 60 V (p. 1); RDS(on) 3.3 mOhm at most at VGS 4.5 V, the lowest gate voltage it is
+# specified at (p. 2)
+Q_VDS, Q_VGS_SPEC = 60.0, 4.5
 GATE_R_MAX = 220.0                          # Ohm: a fast edge for the load step
-# UM1075 Rev 10, Table 4 (p. 12), the ST-LINK/V2's 20-pin connector in SWD: 1 and 2 VAPP (the target's VDD, which
-# it senses and powers its level shifters from), 7 SWDIO, 9 SWCLK, 15 NRST, 3, 5 and the even pins GND; 11, 13
-# (SWO), 17 not used here; 19 is the ST-LINK's own 3.3 V output, which must not meet 3V3.
-DEBUG = {"1": "3V3", "2": "3V3", "7": "SWDIO", "9": "SWCLK", "15": "NRST", "3": "COM", "5": "COM",
-         **{str(n): "COM" for n in range(4, 21, 2)}}
-DEBUG_FREE = ["11", "13", "17", "19"]
+# SN74LV1T34 (TI SCLS743A), the gate driver on +5V. p. 7: VIH at most 2.03 V at VCC 4.5-5.0 V and 2.11 V at 5.5 V,
+# -40 to 125 °C; VOH at least VCC - 0.1 V at IOH -20 µA, VCC 1.65-5.5 V. p. 6: the input takes -0.5 to 7 V
+# whatever VCC is. p. 1: DBV pins 1 NC, 2 A, 3 GND, 4 Y, 5 VCC.
+DRV_VIH_MAX, DRV_VOH_DROP, DRV_IOH = 2.11, 0.1, 20e-6
+# UM1075 Rev 10, Table 5 (p. 13), the ST-LINK/V2-ISOL's 20-pin connector in SWD: 1 and 2 the target's VDD (VAPP,
+# which it senses and powers its target-side buffers from), 7 SWDIO, 9 SWCLK, 15 NRST, GND on 3, 5, 12, 18 and 20
+# ("at least one ... recommended to connect all of them", note 3). Not connected on the target: 4, 6, 8, 11, 16,
+# 17, 19; 10 and 14 carry the ISOL probe's SWIM; 13 is SWO, optional, not used. Table 4 (p. 12), the plain V2,
+# grounds the even pins, but that probe would join COM to the PC's ground.
+DEBUG = {"1": "3V3", "2": "3V3", "7": "SWDIO", "9": "SWCLK", "15": "NRST",
+         **{n: "COM" for n in ("3", "5", "12", "18", "20")}}
+DEBUG_FREE = ["4", "6", "8", "10", "11", "13", "14", "16", "17", "19"]
 
 
 @pytest.fixture(scope="module")
@@ -97,26 +105,37 @@ def test_coax_carries_out_against_out_rtn(nl):
 
 
 def test_load_step_is_off_by_default(nl):
-    """Q10xx (NTMFS5C628NL) switches an external resistor, on the terminals J10xx, between OUT and OUT_RTN. Its gate
-    comes from LOAD_STEP through at most 220 Ohm; LOAD_STEP rests low through at most 100 kOhm to COM (pins.csv,
-    received here). 3V3 at 3.248 V is 1.2 V past VGS(th)'s 2.0 V. A diode across the terminals takes the external
-    resistor's inductance at turn-off. VDS 60 V against OUT's 35 V."""
+    """Q10xx (NTMFS5C628NL) switches an external resistor, on the terminals J10xx, between OUT and OUT_RTN. Its
+    on-resistance is specified at VGS 4.5 V at the least, more than 3V3 gives, so its gate comes from an SN74LV1T34
+    on +5V, through at most 220 Ohm: VOH is +5V's 4.83 V less 0.1 V, past 4.5 V, while the gate's pull-down to COM
+    draws no more than the 20 µA that VOH is specified at. The driver's input is LOAD_STEP, which 3V3 drives to
+    3.248 V at least, against VIH's 2.11 V; LOAD_STEP rests low through at most 100 kOhm to COM (pins.csv, received
+    here), so a blank controller, or one in reset or unpowered, leaves the MOSFET off; with +5V gone the gate's
+    pull-down holds it off. A diode across the terminals takes the external resistor's inductance at turn-off.
+    VDS 60 V against OUT's 35 V."""
     q = nl.one("NTMFS5C628NL")
     assert nl.on(q, "S") == nl.name("OUT_RTN")
     drain, gate = nl.on(q, "D"), nl.on(q, "G")
-    assert val(one(nl, "LOAD_STEP", gate)) <= GATE_R_MAX
+    drv = nl.one("SN74LV1T34")
+    assert nl.on(drv, "VCC") == nl.name("+5V") and nl.on(drv, "GND") == nl.name("COM")
+    assert any(si(p.value, "F") >= 100e-9 for p in nl.between("+5V", "COM") if kind(p) == "C")
+    assert nl.on(drv, "2") == nl.name("LOAD_STEP")
+    assert val(one(nl, nl.on(drv, "4"), gate)) <= GATE_R_MAX
+    down = one(nl, gate, "COM")
+    assert P5V[1] / (val(down) * (1 - RF)) <= DRV_IOH
+    assert P5V[0] - DRV_VOH_DROP >= Q_VGS_SPEC
+    assert DRV_VIH_MAX <= V3V3[0]
     assert val(one(nl, "LOAD_STEP", "COM")) <= PULL_MAX
     terminals = [p for p in nl.parts.values() if p.mpn.startswith("KF301")]
     assert len(terminals) == 1 and set(terminals[0].pins.values()) == {nl.name("OUT"), drain}
     d = [p for p in nl.parts.values() if p.mpn.startswith("PMEG6020ER")]
     assert len(d) == 1 and (d[0].pins["1"], d[0].pins["2"]) == (nl.name("OUT"), drain)
-    assert V3V3[0] - Q_VTH_MAX >= 1.2
     assert OUT_MAX <= 0.8 * Q_VDS
 
 
 def test_debug_header_fits_an_st_link(nl):
-    """UM1075 Table 4: the 20-pin JTAG/SWD connector, wired for SWD. Pin 19 is left open so the ST-LINK's own
-    3.3 V cannot meet 3V3."""
+    """UM1075 Table 5: the ST-LINK/V2-ISOL's 20-pin connector, wired for SWD. Its SWIM pins (10, 14) and the pins
+    it leaves unconnected are open here; pin 19 so that the ST-LINK's own 3.3 V cannot meet 3V3."""
     j = [p for p in nl.parts.values() if p.symbol == "Connector_Generic:Conn_02x10_Odd_Even"]
     assert len(j) == 1
     for pin, net in DEBUG.items():
