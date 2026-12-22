@@ -32,8 +32,10 @@ NC_MAY_CONNECT = {("upsu:LT3032-5", "2"), ("upsu:LT3032-5", "8")}
 
 # Pad numbers that are not 1, 2, 3...: the pad at the top left, and why numbering is not checked round the part.
 FIRST_PAD = {"upsu:NUCLEO-32": "CN4-1"}
+CENTRE_PAD = {"Connector_Coaxial:SMA_Amphenol_901-144_Vertical": "pad 1 is the centre pin, inside four ground pads"}
 NOT_ROUND = {"upsu:NUCLEO-32": "two sockets numbered CN3-n and CN4-n, each from the USB end",
-             "upsu:L_Bourns_SRF1280": "Bourns numbers 1, 2 along one side and 4, 3 along the other, clockwise (p. 1)"}
+             "upsu:L_Bourns_SRF1280": "Bourns numbers 1, 2 along one side and 4, 3 along the other, clockwise (p. 1)",
+             "Connector_IDC:IDC-Header_2x10_P2.54mm_Vertical": "odd pins along one row, even along the other (UM1075 Table 4)"}
 
 # Rows of pinouts.csv for a tab or exposed pad that the datasheet names but does not number.
 UNNUMBERED = ("TAB", "EP")
@@ -372,6 +374,11 @@ def test_pad_one_is_top_left(row):
     first = [p for p in pads if p["number"] == FIRST_PAD.get(row["footprint"], "1")]
     assert first, f"{row['footprint']} has no pad {FIRST_PAD.get(row['footprint'], '1')}"
     one = min(first, key=lambda p: (p["x"], p["y"]))
+    if row["footprint"] in CENTRE_PAD:
+        middle = ((min(p["x"] for p in pads) + max(p["x"] for p in pads)) / 2,
+                  (min(p["y"] for p in pads) + max(p["y"] for p in pads)) / 2)
+        assert math.dist((one["x"], one["y"]), middle) <= 1e-3, "pad 1 is not the centre pin"
+        return
     left = min(p["x"] for p in pads)
     assert one["x"] <= left + 1e-3, f"pad 1 is not in the leftmost column"
     assert one["y"] <= min(p["y"] for p in pads if p["x"] <= left + 1e-3) + 1e-3, "pad 1 is not at the top of its column"

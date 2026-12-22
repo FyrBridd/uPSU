@@ -168,3 +168,6 @@ ts665cj,TS665CJ,C393938,Switch:SW_Push,Button_Switch_THT:SW_PUSH_6mm,"Tactile sw
 b2b_xh,B2B-XH-A(LF)(SN),C158012,Connector_Generic:Conn_01x02,Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical,"Fan header, JST XH, 2 pins, 2.5 mm, 3 A; 9.8 mm high with its plug",250,,,9.8
 hdr_1x2,HX PZ2.54-1x2P ZZ,C32713268,Connector_Generic:Conn_01x02,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,"Test jumper: pin header 1 x 2, 2.54 mm, 3 A, 6.0 mm pins above a 2.5 mm body; open-top shunt C5305",1000,,,8.5
 r470r_0603,0603WAF4700T5E,C23179,Device:R,Resistor_SMD:R_0603_1608Metric,"470 Ohm 1% 0603 thick film, 100 mW",75,,,0.55
+bwsma,BWSMA-KE-Z001,C496549,Connector:Conn_Coaxial,Connector_Coaxial:SMA_Amphenol_901-144_Vertical,"SMA socket, vertical, through hole, 50 Ohm: centre pin and four legs on a 5.08 mm square; 60 V AC (BAT Wireless p. 6)",60,,,13.5
+kf301,KF301-5.0-2P,C474881,Connector:Screw_Terminal_01x02,"TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2_1x02_P5.00mm_Horizontal","Screw terminal, 2 poles, 5.0 mm, 1.2 mm holes; 300 V, 16 A (KEFA KF301-5.0)",300,,,10.0
+dc3_20,DC3-2.54-20PAS,C2977593,Connector_Generic:Conn_02x10_Odd_Even,Connector_IDC:IDC-Header_2x10_P2.54mm_Vertical,"Boxed header 2 x 10, 2.54 mm, for an ST-LINK's 20-pin cable; 1.5 A, 500 V AC",500,,,8.6

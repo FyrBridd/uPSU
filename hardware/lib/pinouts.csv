@@ -474,3 +474,27 @@ B2B-XH-A(LF)(SN),"XH top entry, 2 circuits",1,Pin_1,JST XH catalogue,1
 B2B-XH-A(LF)(SN),"XH top entry, 2 circuits",2,Pin_2,JST XH catalogue,1
 HX PZ2.54-1x2P ZZ,"1 x 2 pin header, 2.54 mm",1,Pin_1,Hanxia HX PZ2.54-1x2P ZZ,1
 HX PZ2.54-1x2P ZZ,"1 x 2 pin header, 2.54 mm",2,Pin_2,Hanxia HX PZ2.54-1x2P ZZ,1
+BWSMA-KE-Z001,"SMA vertical: centre pin, four legs on a 5.08 mm square",1,In,BAT Wireless BWSMA-KE-Z001,6
+BWSMA-KE-Z001,"SMA vertical: centre pin, four legs on a 5.08 mm square",2,Ext,BAT Wireless BWSMA-KE-Z001,6
+KF301-5.0-2P,"2 poles, 5.0 mm",1,Pin_1,KEFA KF301-5.0,1
+KF301-5.0-2P,"2 poles, 5.0 mm",2,Pin_2,KEFA KF301-5.0,1
+DC3-2.54-20PAS,"2 x 10, 2.54 mm, pin 1 at the triangle, odd pins in one row",1,Pin_1,Zhouri DC3-2.54-20PAS,1
+DC3-2.54-20PAS,"2 x 10, 2.54 mm, pin 1 at the triangle, odd pins in one row",2,Pin_2,Zhouri DC3-2.54-20PAS,1
+DC3-2.54-20PAS,"2 x 10, 2.54 mm, pin 1 at the triangle, odd pins in one row",3,Pin_3,Zhouri DC3-2.54-20PAS,1
+DC3-2.54-20PAS,"2 x 10, 2.54 mm, pin 1 at the triangle, odd pins in one row",4,Pin_4,Zhouri DC3-2.54-20PAS,1
+DC3-2.54-20PAS,"2 x 10, 2.54 mm, pin 1 at the triangle, odd pins in one row",5,Pin_5,Zhouri DC3-2.54-20PAS,1
+DC3-2.54-20PAS,"2 x 10, 2.54 mm, pin 1 at the triangle, odd pins in one row",6,Pin_6,Zhouri DC3-2.54-20PAS,1
+DC3-2.54-20PAS,"2 x 10, 2.54 mm, pin 1 at the triangle, odd pins in one row",7,Pin_7,Zhouri DC3-2.54-20PAS,1
+DC3-2.54-20PAS,"2 x 10, 2.54 mm, pin 1 at the triangle, odd pins in one row",8,Pin_8,Zhouri DC3-2.54-20PAS,1
+DC3-2.54-20PAS,"2 x 10, 2.54 mm, pin 1 at the triangle, odd pins in one row",9,Pin_9,Zhouri DC3-2.54-20PAS,1
+DC3-2.54-20PAS,"2 x 10, 2.54 mm, pin 1 at the triangle, odd pins in one row",10,Pin_10,Zhouri DC3-2.54-20PAS,1
+DC3-2.54-20PAS,"2 x 10, 2.54 mm, pin 1 at the triangle, odd pins in one row",11,Pin_11,Zhouri DC3-2.54-20PAS,1
+DC3-2.54-20PAS,"2 x 10, 2.54 mm, pin 1 at the triangle, odd pins in one row",12,Pin_12,Zhouri DC3-2.54-20PAS,1
+DC3-2.54-20PAS,"2 x 10, 2.54 mm, pin 1 at the triangle, odd pins in one row",13,Pin_13,Zhouri DC3-2.54-20PAS,1
+DC3-2.54-20PAS,"2 x 10, 2.54 mm, pin 1 at the triangle, odd pins in one row",14,Pin_14,Zhouri DC3-2.54-20PAS,1
+DC3-2.54-20PAS,"2 x 10, 2.54 mm, pin 1 at the triangle, odd pins in one row",15,Pin_15,Zhouri DC3-2.54-20PAS,1
+DC3-2.54-20PAS,"2 x 10, 2.54 mm, pin 1 at the triangle, odd pins in one row",16,Pin_16,Zhouri DC3-2.54-20PAS,1
+DC3-2.54-20PAS,"2 x 10, 2.54 mm, pin 1 at the triangle, odd pins in one row",17,Pin_17,Zhouri DC3-2.54-20PAS,1
+DC3-2.54-20PAS,"2 x 10, 2.54 mm, pin 1 at the triangle, odd pins in one row",18,Pin_18,Zhouri DC3-2.54-20PAS,1
+DC3-2.54-20PAS,"2 x 10, 2.54 mm, pin 1 at the triangle, odd pins in one row",19,Pin_19,Zhouri DC3-2.54-20PAS,1
+DC3-2.54-20PAS,"2 x 10, 2.54 mm, pin 1 at the triangle, odd pins in one row",20,Pin_20,Zhouri DC3-2.54-20PAS,1
