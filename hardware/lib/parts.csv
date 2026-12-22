@@ -146,3 +146,15 @@ r2k_0603,0603WAF2001T5E,C22975,Device:R,Resistor_SMD:R_0603_1608Metric,"2 kOhm 1
 c4n7_np0_0603,CC0603JRNPO9BN472,C576818,Device:C,Capacitor_SMD:C_0603_1608Metric,4.7 nF 5% 50 V NP0 0603,50,,,0.9
 c560p_np0_0603,CC0603JRNPO9BN561,C107054,Device:C,Capacitor_SMD:C_0603_1608Metric,560 pF 5% 50 V NP0 0603,50,,,0.9
 c10n_np0_0603,CC0603JRNPO9BN103,C389113,Device:C,Capacitor_SMD:C_0603_1608Metric,10 nF 5% 50 V NP0 0603,50,,,0.9
+tlv76701,TLV76701DRVR,C2863998,Regulator_Linear:TLV76701DRVx,Package_SON:WSON-6-1EP_2x2mm_P0.65mm_EP1x1.6mm,"1 A adjustable LDO, 2.5-16 V in, VFB 0.8 V ±1% over load and temperature (SLVSE84D p. 6)",18,,,0.8
+mcp9700a,MCP9700AT-E/TT,C127949,Sensor_Temperature:MCP9700Ax-ETT,Package_TO_SOT_SMD:SOT-23,"Analog temperature sensor, 10 mV/K, 500 mV at 0 °C, ±2 °C from 0 to 70 °C (DS20001942G p. 2)",6,,,1.12
+blm18pg221,BLM18PG221SN1D,C80165,Device:FerriteBead,Inductor_SMD:L_0603_1608Metric,"Ferrite bead 220 Ohm at 100 MHz, 1.4 A, 0.1 Ohm DC, 0603",,,,0.95
+nettie,NetTie,by hand,Device:NetTie_2,NetTie:NetTie-2_SMD_Pad0.5mm,"Copper join of two nets, drawn in the layout: no part to buy",,,,
+r21k_1206,1206W4F2102T5E,C17953,Device:R,Resistor_SMD:R_1206_3216Metric,"21 kOhm 1% 1206 thick film, ±100 ppm/K; 0.25 W on the standard footprint, 200 V",200,0.25,,0.65
+r16k5_1206,1206W4F1652T5E,C407306,Device:R,Resistor_SMD:R_1206_3216Metric,"16.5 kOhm 1% 1206 thick film, ±100 ppm/K; 0.25 W on the standard footprint, 200 V",200,0.25,,0.65
+r1k5_0603,0603WAF1501T5E,C22843,Device:R,Resistor_SMD:R_0603_1608Metric,"1.5 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
+r47k5_0603,0603WAF4752T5E,C23061,Device:R,Resistor_SMD:R_0603_1608Metric,"47.5 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
+r4k53_0603,0603WAF4531T5E,C25971,Device:R,Resistor_SMD:R_0603_1608Metric,"4.53 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
+r20k_0603,0603WAF2002T5E,C4184,Device:R,Resistor_SMD:R_0603_1608Metric,"20 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
+r30k_0603,0603WAF3002T5E,C22984,Device:R,Resistor_SMD:R_0603_1608Metric,"30 kOhm 1% 0603 thick film, 100 mW",75,,,0.55
+r300k_01b_0603,RT0603BRB07300KL,C860312,Device:R,Resistor_SMD:R_0603_1608Metric,"300 kOhm 0.1% 0603 thin film, 10 ppm/K, 100 mW",75,,,0.55

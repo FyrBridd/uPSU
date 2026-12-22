@@ -25,7 +25,7 @@ NO_FOOTPRINT_YET = {"t1"}
 
 # Parts that need no pin table: two-terminal parts that may be fitted either way round, and one-pin sockets.
 NON_POLAR = {"Device:L", "Device:R", "Device:C", "Device:Fuse", "Device:D_TVS", "Connector_Generic:Conn_01x01",
-             "Jumper:SolderJumper_2_Open"}
+             "Jumper:SolderJumper_2_Open", "Device:NetTie_2", "Device:FerriteBead"}
 
 # The datasheet names these pins NC but lets them connect: LT3032-5 pins 2 and 8 take the adjustable part's divider.
 NC_MAY_CONNECT = {("upsu:LT3032-5", "2"), ("upsu:LT3032-5", "8")}
