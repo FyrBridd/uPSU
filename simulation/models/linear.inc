@@ -63,8 +63,12 @@ Dqv kv vfb dsig
 Rbv bv set 100k
 * The LT3081 cannot sink current, so OUT may stay above its setting for a while.
 * This stops the amplifier pulling SET far below OUT meanwhile, which made OUT hunt.
+* Rqvl limits its collector current to about 1.3 mA when OUT is held up from outside
+* while the amplifiers' supply is low: without it the PNP's gain would drive tens of
+* mA into the amplifier's input (10 mA at most) and the DAC.
 Qvl kvl bvl out qclamp
-Dqvl kvl vref dsig
+Rqvl kvl kvr 22k
+Dqvl kvr vref dsig
 Rbvl bvl vo 100k
 * current loop: IMON x 12.5, then an integrator
 Xa imon gfb vsel n5 iga ltc2057hv
@@ -75,7 +79,7 @@ Ri1 ig ifb 10k
 Xi dac_i ifb vsel n5 ioa ltc2057hv
 Si ioa io lost com swlost
 Ci io ci 10n
-Riz ci ifb 500
+Riz ci ifb 499
 Di set io dsig
 Qi ki bi io qclamp
 Dqi ki ifb dsig
