@@ -451,3 +451,26 @@ TLV76701DRVR,"WSON-6 2x2 (DRV), exposed pad",EP,PAD,TI TLV767 SLVSE84D,4
 MCP9700AT-E/TT,SOT-23 (TT),1,VDD,Microchip MCP9700/9700A/9701/9701A DS20001942G,7
 MCP9700AT-E/TT,SOT-23 (TT),2,VOUT,Microchip MCP9700/9700A/9701/9701A DS20001942G,7
 MCP9700AT-E/TT,SOT-23 (TT),3,GND,Microchip MCP9700/9700A/9701/9701A DS20001942G,7
+"BAS116,215",SOT23,1,A,"Nexperia BAS116, 5 August 2020",1
+"BAS116,215",SOT23,2,n.c.,"Nexperia BAS116, 5 August 2020",1
+"BAS116,215",SOT23,3,K,"Nexperia BAS116, 5 August 2020",1
+AO3400A,SOT-23,1,G,AOS AO3400A Rev 3,1
+AO3400A,SOT-23,2,S,AOS AO3400A Rev 3,1
+AO3400A,SOT-23,3,D,AOS AO3400A Rev 3,1
+TMP709AIDBVR,SOT-23-5 (DBV),1,SET,TI TMP709 SBOS583B,3
+TMP709AIDBVR,SOT-23-5 (DBV),2,GND,TI TMP709 SBOS583B,3
+TMP709AIDBVR,SOT-23-5 (DBV),3,~{OT},TI TMP709 SBOS583B,3
+TMP709AIDBVR,SOT-23-5 (DBV),4,HYST,TI TMP709 SBOS583B,3
+TMP709AIDBVR,SOT-23-5 (DBV),5,VCC,TI TMP709 SBOS583B,3
+KT-0603YG,"0603, pad 2 with the green mark is the cathode (KiCad pad 1)",1,K,KENTO KT-0603YG,2
+KT-0603YG,"0603, pad 2 with the green mark is the cathode (KiCad pad 1)",2,A,KENTO KT-0603YG,2
+KT-0603Y,"0603, pad 2 with the green mark is the cathode (KiCad pad 1)",1,K,KENTO KT-0603Y,2
+KT-0603Y,"0603, pad 2 with the green mark is the cathode (KiCad pad 1)",2,A,KENTO KT-0603Y,2
+KT-0603R,"0603, pad 2 with the green mark is the cathode (KiCad pad 1)",1,K,KENTO KT-0603R,2
+KT-0603R,"0603, pad 2 with the green mark is the cathode (KiCad pad 1)",2,A,KENTO KT-0603R,2
+TS665CJ,"6 x 6 mm THT, legs A and B are one contact (KiCad 1), C and D the other (KiCad 2)",1,1,Shouhan TS665CJ,1
+TS665CJ,"6 x 6 mm THT, legs A and B are one contact (KiCad 1), C and D the other (KiCad 2)",2,2,Shouhan TS665CJ,1
+B2B-XH-A(LF)(SN),"XH top entry, 2 circuits",1,Pin_1,JST XH catalogue,1
+B2B-XH-A(LF)(SN),"XH top entry, 2 circuits",2,Pin_2,JST XH catalogue,1
+HX PZ2.54-1x2P ZZ,"1 x 2 pin header, 2.54 mm",1,Pin_1,Hanxia HX PZ2.54-1x2P ZZ,1
+HX PZ2.54-1x2P ZZ,"1 x 2 pin header, 2.54 mm",2,Pin_2,Hanxia HX PZ2.54-1x2P ZZ,1

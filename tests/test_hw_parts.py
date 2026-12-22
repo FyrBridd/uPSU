@@ -148,6 +148,7 @@ KICAD_NAMES = {
     ("Comparator:LM339", "12"): ("GND", "V-"),
     ("Comparator:LM339", "13"): ("4OUT", ""),
     ("Comparator:LM339", "14"): ("3OUT", ""),
+    ("Diode:BAS21", "2"): ("n.c.", "NC"),
     ("Diode:BAT54S", "1"): ("ANODE", "A"),
     ("Diode:BAT54S", "2"): ("CATHODE", "K"),
     ("Diode:BAT54S", "3"): ("CATHODE/ANODE", "COM"),
