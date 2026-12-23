@@ -11,7 +11,9 @@ board shows, and cites those tests where it takes a figure from them. Known open
 """
 import collections
 import csv
+import functools
 import itertools
+import math
 import pathlib
 import re
 
@@ -37,9 +39,14 @@ SHEETS = {1: "input", 2: "primary", 3: "trips_input", 4: "flyback", 5: "link", 6
           8: "linear", 9: "control", 10: "bench"}
 
 
+@functools.cache
+def board_netlist():
+    return netlist.read(BOARD)
+
+
 @pytest.fixture(scope="module")
 def nl():
-    return netlist.read(BOARD)
+    return board_netlist()
 
 
 def sheet_of(ref: str) -> str:
@@ -428,6 +435,7 @@ IC_PAIRS = {
     "LT3032": [("INP", "GND", 20.0, 20.0, "LT3032 p. 2: IN+ to GND 20 V"),
                ("GND", "INN", 20.0, 20.0, "IN- to GND -20 V")],
     "LT3081": [("IN", "OUT", 40.0, 40.0, "3081fc p. 2: IN to OUT ±40 V"),
+               ("IN", "SET", 40.0, 40.0, "3081fc p. 22: IN withstands ±40 V to OUT and to SET"),
                ("SET", "OUT", 10.0, 10.0, "SET relative to OUT ±10 V (note 6: diodes with 400 Ohm clamp SET to OUT)"),
                ("TEMP", "OUT", 1.0, 40.0, "TEMP relative to OUT 1 V, -40 V"),
                ("ILIM", "OUT", 0.2, 0.2, "ILIM relative to OUT ±0.2 V"),
@@ -526,12 +534,19 @@ def lt3081_figures(nl, dc, p) -> dict[tuple[str, str], tuple[float, str]]:
     feeds = [q for q in fitted(nl) if kind(q) == "R" and q is not resistor and node in q.pins.values()]
     clamp_up = sum(dc.level(next(n for n in q.pins.values() if n != node))[1] / (si(q.value, "Ω") * R_LOW)
                    for q in feeds)
+    # SET's clamp: diodes with 400 Ohm (3081fc p. 4, note 6), which gives no tolerance. Taken exactly; with the drawn
+    # R802, OUT-SET reaches 80% at 434 Ohm and 10 V at 598 Ohm, and SET's current 80% of 25 mA at 151 Ohm; it stays
+    # under 25 mA even at 0 Ohm (22.0 mA). A larger resistance moves the first, a smaller the second.
     set_amps = (out_hi - CLAMP_VF) / (r_set + 400.0)
     imon = next(a for (k, n), (a, _) in CURRENT_OUTPUTS.items() if p.mpn.startswith(k) and n == "IMON")
     temp = next(a for (k, n), (a, _) in CURRENT_OUTPUTS.items() if p.mpn.startswith(k) and n == "TEMP")
     return {
         ("IN", "OUT"): (dc.level(by["IN"])[1] - out_lo, "MID_F at its highest with the output shorted"),
         ("OUT", "IN"): (out_hi - dc.level(by["IN"])[0], "REG_OUT at its highest with MID lost"),
+        ("IN", "SET"): (dc.level(by["IN"])[1] - dc.level(by["SET"])[0], "MID_F at its highest with SET held at COM"),
+        # SET stands above OUT by no more than SET-OUT below, and OUT above IN by no more than OUT-IN
+        ("SET", "IN"): (out_hi - dc.level(by["IN"])[0] + CLAMP_VF + 400.0 * clamp_up,
+                        "REG_OUT at its highest with MID lost, plus SET-OUT"),
         ("SET", "OUT"): (CLAMP_VF + 400.0 * clamp_up, "SET's feeds at their highest into the clamp, OUT at 0 V"),
         ("OUT", "SET"): (out_hi - set_amps * r_set, f"OUT held up with SET held at COM: {set_amps * 1e3:.2f} mA "
                                                     f"through the SET resistor and the clamp's 400 Ohm"),
@@ -552,7 +567,10 @@ LT3081_EXCEPTIONS = {
                           "after a short"),
     ("OUT", "IN"): (33.326, "a battery or source holding OUT at the OUT trip's 33.25 V with MID lost, with the "
                             "ballast's drop at 1.5 A (83% of 40 V); the LT3081 takes it, passing under 1 mA "
-                            "(3081fc p. 16)"),
+                            "(3081fc p. 22)"),
+    ("IN", "SET"): (35.5, "as IN-OUT: KILL or the amplifiers hold SET at COM while MID is at its highest (89% of "
+                          "40 V)"),
+    ("SET", "IN"): (34.213, "as OUT-IN, with SET at most SET-OUT's 0.887 V above OUT (86% of 40 V)"),
     ("OUT", "IMON"): (33.326, "IMON, a current into 1k to COM, sits near 0 V while the output is at its highest "
                               "(83% of 40 V)"),
     ("OUT", "TEMP"): (33.326, "TEMP, a current into 2k to COM, as IMON (83% of 40 V)"),
@@ -837,7 +855,7 @@ LOADS = {
             "flyback": (0.49e-3, "U403, the bleed's limiter and request"),
             "link": (7.6e-3, "ISO7762F VCC2 7.5 mA, R502-R504"),
             "bench": (34e-6, "R1002 while LOAD_STEP is high")},
-    "+5V": {"flyback": (0.12e-3 + RAILS["+5V"][1] / (2.2e3 * R_LOW), "U404 and its resistors, R431 2.37 mA"),
+    "+5V": {"flyback": (lambda: 0.12e-3 + hold_down_load(), "U404 and its resistors, R431 read from the board"),
             "trips_output": (0.45e-3, "R734-R735"),
             "control": (0.17e-3, "AIN4's divider"), "bench": (1.52e-3, "U1001 with its input at 3.4 V, R1003")},
     "-5V": {"linear": (14.5e-3, "the amplifiers 5.8 mA, the sink 8.6 mA"), "control": (0.20e-3, "AIN5's divider"),
@@ -864,8 +882,14 @@ NUCLEO = 60e-3                  # assumed: UM2397 gives none; the board feeds on
 FLYBACK_10V = 8.4e-3            # the primary's gate drive (flyback sheet)
 
 
+def hold_down_load() -> float:
+    """R431, the flyback sheet's resistor from +5V to COM, read from the board, at +5V's highest."""
+    (r,) = [p for p in board_netlist().between("+5V", "COM") if kind(p) == "R" and sheet_of(p.ref) == "flyback"]
+    return RAILS["+5V"][1] / (si(r.value, "Ω") * R_LOW)
+
+
 def total(rail: str) -> float:
-    return sum(i for i, _ in LOADS[rail].values())
+    return sum(i() if callable(i) else i for i, _ in LOADS[rail].values())
 
 
 def test_3v3p_is_inside_its_regulators_heat_limit():
@@ -1050,7 +1074,8 @@ R_ON = 0.01             # Ohm: a conducting diode's slope, small beside any resi
 SAFE_AT = 3.4           # V: a FAIL_SAFE pin passes its current at the logic's highest, less below it
 VF_LOW = 0.15           # V: a clamp's or Schottky's least drop, hot, at µA (tests/test_hw_control.py CLAMP_VF_HOT_LOW)
 # A diode that holds the lost rail down, at its most: (V, source)
-VF_HIGH = {"BAT46WJ": (0.35, "Nexperia BAT46WJ p. 4: 350 mV at most at 10 mA, 25 °C")}
+VF_HIGH = {"BAT46WJ": (0.35, "Nexperia BAT46WJ p. 4: 350 mV at most at 10 mA, 25 °C"),
+           "PMEG6020ER": (0.34, "Nexperia PMEG6020ER p. 4: 340 mV at most at 0.1 A, 25 °C (housekeeping rails)")}
 # Parts whose pins take a voltage above their unpowered supply without a clamp to it: (the pins' electrical types,
 # or None for every signal pin; the current each then passes, A; source)
 FAIL_SAFE = {
@@ -1065,19 +1090,21 @@ NOT_DRIVEN = {("DAC80502", "SDIN/SDA"): "SPI mode, SPI2C on AGND: SDIN is an inp
 SUPPLY_CURRENT = {"LTC2057HV": (1.92e-3, "2057f p. 6: the most to 125 °C (linear sheet)")}
 # Current outputs, which no voltage drives: (A at most, source)
 CURRENT_OUTPUTS = {("LT3081", "IMON"): (3.0 / 5000, "IOUT / 5000 at 3 A, above the limit (linear sheet)"),
-                   ("LT3081", "TEMP"): (160e-6, "1 µA/°C at 150 °C (3081fc p. 3)")}
+                   ("LT3081", "TEMP"): (165e-6, "1 µA/°C, 150 µA at 150 °C and ±15 µA (3081fc p. 4)")}
 # Nets that switch, at their mean: T1's secondary carries no DC, so VSW sits at MID
 MEAN = {"VSW": "MID"}
 
 
-def backfeed(nl, lost: str) -> tuple[dict, dict]:
-    """Every net's level, steady state, with the rail lost and every other supply at its highest (each at the end
-    that lifts most). The paths are found here, not listed: every fitted resistor at -1%; every diode, transistor
+def backfeed(nl, lost: str | tuple[str, ...], held: dict[str, float] | None = None) -> tuple[dict, dict]:
+    """Every net's level, steady state, with the rail (or rails) lost and every other supply at its highest (each at
+    the end that lifts most). The paths are found here, not listed: every fitted resistor at -1%; every diode, transistor
     junction and MOSFET body diode at VF_LOW, or at VF_HIGH where it holds the lost rail down; every signal pin of
     an IC on the lost rail clamped to it at VF_LOW, unless FAIL_SAFE, which passes its current at SAFE_AT above the
     rail, in proportion below; an IC between a live supply and the lost one passing its SUPPLY_CURRENT; live ICs'
     outputs at their supply's highest, CURRENT_OUTPUTS as currents; capacitors open; inductors, beads, net ties and
-    closed jumpers short. Returns (each net's level, the current into the lost rail by the part that carries it)."""
+    closed jumpers short. Returns (each net's level, the current into the lost rails by the part that carries it).
+    `held` sets lost rails at given levels instead, to find the current the rest pushes into them there."""
+    lost = (lost,) if isinstance(lost, str) else tuple(lost)
     sides = side(nl)
     grounds = {nl.name(k) for k, span in RAILS.items() if span == (0.0, 0.0)}
     parts = [p for p in fitted(nl) if p.symbol != "Connector:TestPoint"]
@@ -1096,18 +1123,18 @@ def backfeed(nl, lost: str) -> tuple[dict, dict]:
             for n in ends[1:]:
                 root[find(n)] = find(ends[0])
     node = {n: find(n) for n in nets}
-    gone = node[nl.name(lost)]
+    gone = {node[nl.name(r)] for r in lost}
     high = {nl.name(k): hi for k, (_, hi) in RAILS.items()}
-    sources = {node[n]: v for n, v in high.items() if node[n] != gone}
+    sources = {node[n]: v for n, v in high.items() if node[n] not in gone}
     for k, of in MEAN.items():
         sources[node[nl.name(k)]] = RAILS[of][1]
     positive = {n for n, v in high.items() if v > 0}
 
     def supplies(p, net):
-        """The IC's positive supplies on the net's side, and whether the lost rail is one of them."""
+        """The IC's positive supplies on the net's side, and those of them that are lost."""
         own = [n for pin, n in p.pins.items() if n in positive and nl.types.get((p.ref, pin), "").startswith("power_in")
                and sides.get(n) == sides.get(net)]
-        return own, any(node[n] == gone for n in own)
+        return own, sorted({node[n] for n in own} & gone)
 
     driven, diodes, fixed_amps = {}, [], []      # diodes: (anode, cathode, vf or None, what, slope)
     for p in parts:
@@ -1122,10 +1149,11 @@ def backfeed(nl, lost: str) -> tuple[dict, dict]:
                 own, on_lost = supplies(p, net)
                 if on_lost:
                     rule = next((v for k, v in FAIL_SAFE.items() if p.mpn.startswith(k)), None)
-                    if rule and (rule[0] is None or type_ in rule[0]):
-                        diodes.append((node[net], gone, 0.0, what, SAFE_AT / rule[1]))
-                    else:
-                        diodes.append((node[net], gone, VF_LOW, what, R_ON))
+                    for rail in on_lost:
+                        if rule and (rule[0] is None or type_ in rule[0]):
+                            diodes.append((node[net], rail, 0.0, what, SAFE_AT / rule[1]))
+                        else:
+                            diodes.append((node[net], rail, VF_LOW, what, R_ON))
                     continue
                 current = next((v for (k, n), v in CURRENT_OUTPUTS.items() if p.mpn.startswith(k)
                                 and names.get(pin) == n), None)
@@ -1135,11 +1163,13 @@ def backfeed(nl, lost: str) -> tuple[dict, dict]:
                         p.mpn.startswith(k) and names.get(pin) == n for k, n in NOT_DRIVEN):
                     level = max(high[n] for n in own)
                     driven[node[net]] = max(driven.get(node[net], level), level)
-            low = [n for pin, n in p.pins.items() if node[n] == gone and nl.types.get((p.ref, pin), "") == "power_in"]
-            if low and not set(low) & positive:
+            low = [n for pin, n in p.pins.items() if node[n] in gone and nl.types.get((p.ref, pin), "") == "power_in"]
+            live = [n for pin, n in p.pins.items() if n in positive and node[n] not in gone
+                    and nl.types.get((p.ref, pin), "") == "power_in"]
+            if low and not set(low) & positive and live:
                 figure = next((v for k, v in SUPPLY_CURRENT.items() if p.mpn.startswith(k)), None)
-                assert figure, f"{p.ref} ({p.mpn}) passes its supply current into a lost {lost}: give its figure"
-                fixed_amps.append((gone, figure[0], f"{p.ref} supply"))
+                assert figure, f"{p.ref} ({p.mpn}) passes its supply current into a lost {low[0]}: give its figure"
+                fixed_amps.append((node[low[0]], figure[0], f"{p.ref} supply"))
         elif re.match(r"Device:(D|D_Schottky|D_Zener|LED)$|Diode:(BAS21|1N4148WS)$", p.symbol):
             diodes.append((node[by["A"]], node[by["K"]], None, p.ref, R_ON))
         elif p.symbol == "Diode:BAT54S":
@@ -1155,10 +1185,13 @@ def backfeed(nl, lost: str) -> tuple[dict, dict]:
                 pairs = ((b, e), (b, c)) if "NPN" in text else ((e, b), (c, b))
                 diodes += [(node[x], node[y], None, p.ref, R_ON) for x, y in pairs]
     for n, v in driven.items():
-        if n != gone:
+        if n not in gone:
             sources.setdefault(n, v)
-    diodes = [(a, k, vf if vf is not None else VF_HIGH[nl.parts[w].mpn.split(",")[0]][0] if a == gone else VF_LOW, w, r)
-              for a, k, vf, w, r in diodes if a != k and not {a, k} <= set(sources)]
+    fixed = set(sources)
+    sources.update({node[nl.name(r)]: v for r, v in (held or {}).items()})
+    diodes = [(a, k, vf if vf is not None else VF_HIGH[nl.parts[w].mpn.split(",")[0]][0] if a in gone and k not in gone
+               else VF_LOW, w, r)
+              for a, k, vf, w, r in diodes if a != k and not {a, k} <= fixed]
     resistors = [(p.ref, *(node[n] for n in p.pins.values()), si(p.value, "Ω") * R_LOW) for p in parts
                  if kind(p) == "R" and si(p.value, "Ω") > 0 and len(set(p.pins.values())) == 2]
     resistors = [r for r in resistors if r[1] != r[2]]
@@ -1206,12 +1239,12 @@ def backfeed(nl, lost: str) -> tuple[dict, dict]:
     flow = {d: (volts[d[0]] - volts[d[1]] - d[2]) / d[4] for d in on}
     into = collections.defaultdict(float)
     for ref, a, b, r in resistors:
-        if gone in (a, b):
-            into[ref] += (volts[b if a == gone else a] - volts[gone]) / r
+        if (a in gone) != (b in gone):
+            into[ref] += (volts[b] - volts[a]) / r * (1 if a in gone else -1)
     for (a, b, _, w, _), amps in flow.items():
-        into[w] += amps if b == gone else -amps if a == gone else 0.0
+        into[w] += amps if b in gone and a not in gone else -amps if a in gone and b not in gone else 0.0
     for n, amps, w in fixed_amps:
-        if n == gone:
+        if n in gone:
             into[w] += amps
     return {n: volts[node[n]] for n in nets}, {w: a for w, a in into.items() if abs(a) > 1e-12}
 
@@ -1312,8 +1345,10 @@ T1_SECONDARY = 20e-6 * (10 / 6) ** 2    # T1: 20 µH primary, 6:10 (flyback shee
 
 
 def mid_energy(nl) -> tuple[float, float]:
-    """(MID's and MID_F's capacitance at its most, +20%, and the energy it holds at 35.5 V)."""
-    c = 1.2 * sum(capacitance(nl, rail, "COM") for rail in ("MID", "MID_F"))
+    """(MID's and MID_F's capacitance at its most, every part +20% (C427 through its damping resistor too), and the
+    energy it holds at 35.5 V)."""
+    c = 1.2 * sum(si(p.value, "F") for p in fitted(nl) if kind(p) == "C"
+                  and {nl.name("MID"), nl.name("MID_F")} & set(p.pins.values()))
     return c, c * RAILS["MID"][1] ** 2 / 2
 
 
@@ -1325,7 +1360,8 @@ def test_a_lost_3v3_on_its_own(nl):
       below 1.60 V.
     - The primary gate is off (guaranteed): VCC2 of the ISO7762F is under its 1.7 V UVLO, so GATE_P takes the F
       default, low, and the primary's driver gets GATE_DRV only through AND gates on 3V3P. On the way down, while
-      3V3 is between 2.25 and 1.7 V, the isolator's outputs are undetermined for about 0.14 ms.
+      3V3 is between 2.25 and 1.7 V, the isolator's outputs are undetermined, for up to 33 ms
+      (test_a_falling_3v3_keeps_mid_inside_its_ratings, known open).
     - The trip latch sets while its logic still works (guaranteed): 3V3 falls from VIT- - 0.2 V, 2.67 V, to 1.65 V
       in 0.25 ms at least (half its ceramics, the board's 105 mA), and the TPS3809 pulls POR_N low within 10 µs, so
       TRIP_SET_N presets U706 and TRIP_OK, GC_OK, RECT_REQ and RECT_DRV go low, and KILL rises, with 3V3 at 1.65 V
@@ -1338,13 +1374,13 @@ def test_a_lost_3v3_on_its_own(nl):
     - The bleed: not guaranteed either way, and harmless. U403 (TLV3201) is under its 2.7 V supply: BLEED_OK is not
       specified; with it and the controller's pin up to 1.44 V, BLEED_SUM may reach 1.44 V against BLEED_REF at
       1.17 V at least, so U404, on +5V, may turn the bleed on. With the primary off it can only empty MID: 23.9 W at the
-      start in 54 Ohm, 11.9 W in each part, falling with a time constant under 30 ms, inside the one-pulse 30 W
+      start in 54 Ohm, 11.9 W in each part, falling with a time constant of about 30 ms, inside the one-pulse 30 W
       for 0.25 s.
     - The DAC holds its codes (guaranteed while no write comes): it runs from VDAC (+9V3), so its power-on reset
       does not act. SYNC, pulled up to 3V3, sits at 1.44 V, between VIL 0.45 V and VIH 1.62 V: not specified; a
       write needs SYNC low for 24 SCLK falling edges, which only the controller, in reset, gives.
     - So if KILL does not rise, the analog loops hold the output at the DAC's last setpoint until MID's capacitors
-      (516 µF at most, 0.33 J at 35.5 V) discharge into the load, the bleed or the rectifier: the primary adds
+      (573 µF at most, 0.36 J at 35.5 V) discharge into the load, the bleed or the rectifier: the primary adds
       nothing."""
     levels, _ = backfeed(nl, "3V3")
     held = levels[nl.name("3V3")]
@@ -1360,7 +1396,6 @@ def test_a_lost_3v3_on_its_own(nl):
     vit, below, t_phl = SUPERVISOR
     fall = c * (vit - below - LVC_MIN) / load
     assert fall >= 2 * t_phl, f"{fall * 1e6:.0f} µs"
-    assert c * (ISO_UNDETERMINED - ISO_UVLO_FALLING_MIN) / load <= 0.2e-3, "the isolator's undetermined window"
     (sup,) = [p for p in fitted(nl) if p.mpn.startswith("TPS3809") and nl.on(p, "VCC") == nl.name("3V3")]
     assert nl.on(sup, "~{RESET}") == nl.name("POR_N")
     # the bleed, if it turns on, only empties MID
@@ -1375,10 +1410,101 @@ def test_a_lost_3v3_on_its_own(nl):
     assert nl.on(dac, "VDD") == nl.name("VDAC") and DAC_VIL < held < DAC_VIH
 
 
+# The isolator's undetermined window (task 16 review 2): each way 3V3 can be lost, with what else goes with it
+LOST_3V3 = {"regulator": ("3V3",),
+            "HK_OFF": ("3V3", "+5V", "-5V", "+9V3", "-9V3", "VREF", "VDAC")}
+R_SPREAD = 1.02             # backfeed() takes resistors 1% low: 1% high passes 2% less current, so 2% longer
+VIN_MAX = RAILS["VIN"][1]
+T_ON_MAX = 4.748e-6         # the on-time limit at its longest (trips_input sheet)
+L_T1_MIN, L_T1_MAX = 18.3e-6, 22e-6     # T1's primary, 20 µH ±10% (design section 5)
+TRIP_MAX = 10.3             # A: the 9 A trip at its latest (trips_input sheet; Rulings AM and AR)
+MID_TOP = 40.0              # V: the LT3081's IN to OUT and to SET (3081fc pp. 2, 22), with OUT shorted
+CAP_TOP = 50.0              # V: MID's capacitors (EEHZA1H101P, CL32A106KBJNNNE)
+HYBRID_LEAST = 0.8          # EEHZA1H101P, 20%
+CERAMIC_AT_MID = 0.9 * 0.3878 * 0.85    # CL32A106KBJNNNE at 32 V: tolerance, DC bias, X5R (flyback sheet)
+
+
+def most_capacitance(nl, rails) -> float:
+    """The capacitors from the rails to COM or QGND, each at the top of its tolerance (parts.csv)."""
+    found = 0.0
+    for p in fitted(nl):
+        if kind(p) == "C" and {nl.name(r) for r in rails} & set(p.pins.values()) \
+                and {nl.name("COM"), nl.name("QGND")} & set(p.pins.values()):
+            tol = float(re.search(r"(\d+)%", PARTS[p.mpn]["description"])[1]) / 100
+            found += si(p.value, "F") * (1 + tol)
+    return found
+
+
+def undetermined_window(nl, lost) -> float:
+    """How long 3V3 takes from 2.25 V to 1.7 V at its longest: its capacitance at the most, no load from the ICs
+    (the STM32 in reset, whose least current is not given), and the current the rest of the board, as backfeed()
+    finds it, pushes into 3V3 at each level on the way; math.inf if it never gets below 1.7 V."""
+    c = most_capacitance(nl, ("3V3", "VDDA", "ADC_AVDD"))
+    volts = np.linspace(ISO_UVLO_FALLING_MIN, ISO_UNDETERMINED, 23)
+    out = np.array([-sum(backfeed(nl, lost, held={"3V3": v})[1].values()) for v in volts])
+    if (out <= 0).any():
+        return math.inf
+    return float(np.sum((c / out[1:] + c / out[:-1]) / 2 * np.diff(volts))) * R_SPREAD
+
+
+def mid_least(nl) -> float:
+    """MID's and MID_F's capacitance at its least at MID's voltage."""
+    c = 0.0
+    for p in fitted(nl):
+        if kind(p) == "C" and {nl.name("MID"), nl.name("MID_F")} & set(p.pins.values()):
+            c += si(p.value, "F") * (HYBRID_LEAST if p.symbol == "Device:C_Polarized" else CERAMIC_AT_MID)
+    return c
+
+
+# Known open (task 16 review 2)
+WINDOW_OPEN = ("known open: while 3V3 falls from 2.25 to 1.7 V the ISO7762F's GATE_P is undetermined (SLLSER1H p. "
+               "29, note 1), for up to 33 ms with the regulator lost and 29 ms with housekeeping stopped by HK_OFF. "
+               "The input side then ends each pulse at 4.75 µs or 10.3 A, 0.53 mJ from zero current, but limits "
+               "neither their number nor their rate, and the isolated trips cannot reach it: 101 pulses, 0.50 ms at "
+               "200 kHz or inside the window at any rate above 3.4 kHz, take MID (316 µF at least) from 35.5 V to the "
+               "LT3081's 40 V, 368 pulses to its capacitors' 50 V; only the primary's clamp, about 80 V, bounds it "
+               "(task 16 fix report)")
+
+
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=WINDOW_OPEN)
+def test_a_falling_3v3_keeps_mid_inside_its_ratings(nl):
+    """While 3V3 is between 2.25 and 1.7 V the isolator's outputs are undetermined (SLLSER1H p. 29, note 1): GATE_P
+    may be high, low or toggling, and only the input side's own logic governs the primary. 3V3 then gets below
+    1.7 V in either way it can be lost, as backfeed() holds it at 1.44 V (regulator) or 1.32 V (HK_OFF, every
+    isolated rail lost but MID and OUT); in the HK_OFF case the buck holds 3V3 up until +9V3 falls to its UVLO,
+    3.4 V at least (SLVSE22B p. 5), so the window starts as it stops (its drop then taken under 1.15 V, assumed);
+    the other lost rails are taken at their own steady levels, their capacitors left out.
+    What the input side does by itself (trips_input sheet): GATE_DRV is GATE_SRC (GATE_P, no jumper) and RUN and
+    PULSE_OK. Each pulse ends at the on-time limit, 4.43-4.75 µs, or at the 9 A trip after 150 ns of blanking, and
+    PULSE_OK stays low until GATE_SRC falls: GATE_P held high gives one pulse, held low none, toggling a pulse at
+    each rise, with no least off-time. From zero current a pulse stores at most (29.4 V x 4.75 µs)² / (2 x
+    18.3 µH) = 0.53 mJ, at 7.6 A, under the trip; in continuous conduction up to 1/2 x 22 µH x (10.3 A)² = 1.17 mJ.
+    OUTPUT_ENABLE_P goes to the isolated side and does not gate the primary. MID, at its least capacitance (the
+    hybrids 20% low, the ceramics at 32 V), needs a pulse train only as long as asserted here to pass the LT3081's
+    40 V and its capacitors' 50 V. 200 kHz is the controller's rate, not a bound: any rate above the figure given
+    reaches 40 V inside the shorter window. It is a known open while that train fits inside either window."""
+    windows = {way: undetermined_window(nl, lost) for way, lost in LOST_3V3.items()}
+    for way, lost in LOST_3V3.items():
+        held = backfeed(nl, lost)[0][nl.name("3V3")]
+        assert held < ISO_UVLO_FALLING_MIN, f"{way}: 3V3 held at {held:.3f} V"
+    pulse = (VIN_MAX * T_ON_MAX) ** 2 / (2 * L_T1_MIN)
+    assert VIN_MAX * T_ON_MAX / L_T1_MIN <= TRIP_MAX
+    c = mid_least(nl)
+    top = RAILS["MID"][1]
+    to_40 = c * (MID_TOP ** 2 - top ** 2) / 2 / pulse
+    to_50 = c * (CAP_TOP ** 2 - top ** 2) / 2 / pulse
+    shortest = min(windows.values())
+    figures = (", ".join(f"{w} {t * 1e3:.1f} ms" for w, t in windows.items()) + f"; {pulse * 1e3:.3f} mJ a pulse, "
+               f"MID {c * 1e6:.0f} µF: {to_40:.0f} pulses to 40 V ({to_40 / F_SW * 1e3:.2f} ms at 200 kHz, or "
+               f"any rate above {math.ceil(to_40) / shortest / 1e3:.1f} kHz), {to_50:.0f} to 50 V")
+    if math.ceil(to_40) / F_SW < shortest:
+        raise KnownOpen(figures)
+
+
 # Known open (task 16 ruling 1): not guaranteed, and could do harm
 RECT_OPEN = ("known open: with 3V3 lost and held at 1.44 V, U713 (on 3V3) is not specified and RECT_DRV may sit at "
              "up to 1.44 V, above the UCC27517A's VIN_L (1.0 V at least); VIN_H has no minimum. Held on with the "
-             "primary off, Q402 puts MID (516 µF, 0.33 J at 35.5 V) across T1's secondary, its current rising at "
+             "primary off, Q402 puts MID (573 µF, 0.36 J at 35.5 V) across T1's secondary, its current rising at "
              "0.64 A/µs; T1's saturation and Q402's pulse rating are not checked for it (task 16 fix report)")
 
 
