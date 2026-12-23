@@ -133,7 +133,8 @@ Rgs g s1 1e9
 * 3600 pF, Coss 1700 pF and Crss 28 pF at 25 V; QGD 4.5 nC at 48 V.
 * The channel, the same law either way round (the input's ideal diode conducts from source to drain):
 * I = K (F(VGS) - F(VGD)), F(v) = Vov(v)^2, Vov(v) = n ln(1 + exp((v - vth - 0.176) / n)), n = 45 mV: it saturates
-* at K Vov^2 and fades below the threshold at about 0.1 V a decade. 0.176 V puts 135 uA at VGS = VDS = vth.
+* at K Vov^2 and fades below the threshold at about 52 mV a decade (n ln 10 / 2, as Vov is squared). 0.176 V puts
+* 135 uA at VGS = VDS = vth.
 * K = 167.5 A/V^2 with 2.02 mOhm in the drain gives 3.3 mOhm at 4.5 V and 2.4 mOhm at 10 V with vth at its most,
 * 2.0 V. vth: a test sets the corner's; 1.2 V at least at 25 C, 0.98 V at 70 C (-5 mV/K).
 * Gate: Cgd 100 pF (QGD 4.5 nC over 48 V is 94 pF) and Cgs 3500 pF, 3600 pF in all; Cds 1600 pF, Coss 1700 pF.

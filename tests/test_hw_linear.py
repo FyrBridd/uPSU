@@ -360,7 +360,7 @@ def test_common_mode_choke_place_is_bypassed(nl):
 
 
 def loop_parts(nl) -> list:
-    """The fitted resistors and capacitors of the loops: linear.inc's (not the fail-safe load's 56 Ω), the
+    """The fitted resistors and capacitors of the loops: linear.inc's (not the fail-safe load's 91 Ω), the
     dividers, ISET's."""
     pairs = [(NODES[a], NODES[b]) for name, a, b, _ in model_elements() if name not in {*NOT_ONE_PART, "Rfs"}]
     pairs += [("OUT_SENSE", "VFB_OUT"), ("VFB_OUT", "COM"), ("BALL_A", "VFB_REG"), ("VFB_REG", "COM"),

@@ -686,6 +686,10 @@ def test_lt3081_set_pin_current_is_inside_80_percent(nl, dc):
 
 # Power where the nets' DC bounds cannot tell it: transistors, suppressors, resistors in series with a capacitor
 # (whose current is AC), and resistors the bounds overstate. (watts, rating if not parts.csv's, why)
+# D402's 0.415 µH: a 2D estimate by cuts through the drawn footprint's copper, made in task 16 in a scratch script
+# that was not kept: 0.377 µH nominal (the calculated 0.362 µH of design section 4.3, plus 4.2% for the drawn
+# copper) and about 0.415 µH at worst. The worst case's basis was not recorded; design section 4.3 leaves it to the
+# owner to accept or to measure in stage 1.
 POWER_FIGURES = {
     "D402": (0.86, None, "half the clamp's 1.65 W at T1's 0.40 µH leakage (design section 4.3), 0.86 W at the drawn "
                          "footprint's worst 0.415 µH (task 16 report)"),
@@ -1033,7 +1037,9 @@ DRIVING_PINS = ("output", "bidirectional", "tri_state", "power_out")
 # the second supply beyond what its sheet allows. (from, to, net)
 CROSSINGS = {
     ("+5V", "3V3", "BLEED_DRV"): "into U405's SEL: the TMUX1101's logic takes 5.5 V whatever VDD (flyback sheet)",
-    ("+9V3", "3V3", "ZC_REF"): "-5V through R732, 4.7 MOhm: 1.1 µA (trips_output sheet)",
+    # crossings() keys a source by its driving part's supply: here U604, the LT3032 on +9V3, whose -5V output is
+    # what reaches ZC_REF
+    ("+9V3", "3V3", "ZC_REF"): "-5V (U604's output) through R732, 4.7 MOhm: 1.1 µA (trips_output sheet)",
     ("3V3", "+5V", "BLEED_REF"): "into U404's IN-, whose clamp feeds a lost +5V: R431 holds it down "
                                  "(test_kill_rises_with_a_rail_lost)",
     ("3V3", "+5V", "LOAD_STEP"): "U1001's input takes -0.5 to 7 V whatever VCC and leaks 1 µA (bench sheet)",

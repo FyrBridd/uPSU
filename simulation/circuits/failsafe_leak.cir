@@ -14,7 +14,7 @@ Vout out 0 PWL(0 0 1 33)
 .tran 1m 1
 .control
 run
-let ifs=v(xlin.fs)/56
+let ifs=v(xlin.fs)/91
 meas tran ifs_max max ifs
 quit
 .endc

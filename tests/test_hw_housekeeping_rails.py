@@ -47,7 +47,7 @@ from test_hw_input import PARTS, span
 
 pytestmark = pytest.mark.xdist_group("housekeeping_rails")
 
-# Loads, highest and lowest, A (W for the TPS560430X's input). Estimates; design section 4.5 gives 0.85 W in all.
+# Loads, highest and lowest, A (W for the TPS560430X's input). Estimates; design section 4.5 gives 0.92 W in all.
 # 3V3: STM32G474 56 mA at most at 125 °C and 170 MHz with its peripherals off (DS12288 Rev 6, Table 21, p. 89),
 # 20 mA more for its peripherals (assumed); ISO7762F 9.4 mA at most per side at 3.3 V (SLLSER1H, p. 16); AD7124-4
 # about 1 mA and DAC80502 about 1.5 mA (typical); logic 2 mA (assumed). 90 mA, taken as 100 mA. Lowest 5 mA, the

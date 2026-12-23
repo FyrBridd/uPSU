@@ -7,7 +7,7 @@
 * At t_lost the 8 mA sink and the amplifiers' supplies go, and the fail-safe load
 * (failsafe=1) connects. iq is the regulator's quiescent current to the output.
 * vt is the threshold of the fail-safe MOSFET, and must be negative. Its current
-* limit is about 11 to 24 mA over vt = -1.0 to -2.1 V (15.8 mA at -1.4 V).
+* limit is about 7.7 to 16.1 mA over vt = -1.0 to -2.1 V (10.7 mA at -1.4 V).
 * From t_lost the amplifiers' outputs are open, because an unpowered amplifier
 * cannot be relied on to hold SET.
 .subckt linear mid out com dac_v dac_i sense_sel kill imon t_lost=1e9 iq=1.1m failsafe=1 vt=-1.4

@@ -58,7 +58,8 @@ BAT46WJ (Nexperia), MA50V JIERR Rev 2.0)
     R806 (100 Ω, OUT_B to OUT_SENSE): if the OUT_SENSE track opens, the divider's 0.5 mA sets the output 50 mV high.
     REG_TEMP: TEMP sources 1 µA/°C, ±10 µA (3081fc p. 4); R811 2 kΩ gives 0.27 V at 125 °C at most, under TEMP's
     OUT + 0.4 V with OUT at 0 V (p. 10). C821 filters it (0.2 ms).
-    IMON: R809 1 kΩ 0.1%, 0.2 V/A (290-330 µA at 1.5 A, p. 3); the control sheet adds the 10 kΩ to PB15 (pins.md).
+    IMON: R809 1 kΩ 0.1%, 0.2 V/A (290-330 µA at 1.5 A, p. 3). The control sheet takes it to PB15 through 100 kΩ
+    (R908, into C918 and the BAS116 clamps) and 10 kΩ (R932), and to the AD7124's AIN1 through 100 kΩ (R924).
     ILIM open, the internal limit active; NC free (p. 10). SD and SDCOM of each LTC2057 float with 10 nF between
     them (2057f p. 22).
     Output: C801 4.7 µF 50 V X7R (1.97 µF at 29.4 V, parts.csv); C802 22 µF ±20%, 40 mΩ at most at 100 kHz, 50 V
