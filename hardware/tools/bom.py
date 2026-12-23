@@ -21,7 +21,7 @@ BOARD = ROOT / "hardware" / "channel" / "board.kicad_sch"
 BOM = ROOT / "hardware" / "channel" / "bom.csv"
 COLUMNS = ["references", "quantity", "value", "mpn", "lcsc", "footprint", "fitted", "stock"]
 # JLCPCB's stock of the scarce parts, read from their part pages on the day; anything else is plentiful
-STOCK_DATE = "2026-12-22"
+STOCK_DATE = "2026-12-23"
 STOCK = {
     "LT3081ER#PBF": "33 (C117395) and 12 of LT3081ER#TRPBF (C670320)",
     "LM2901AVQDRQ1": "108", "SN74LVC1G0832DBVR": "679", "RT0603BRE0711K5L": "910",
