@@ -569,6 +569,28 @@ def test_a_pin_set_wrongly_harms_nothing(nl, others):
     assert hi / (val(r) * (1 - tol(r))) <= MCP9700_IOUT_MAX
 
 
+def test_reg_temp_stays_inside_80_percent_with_pa5_and_ain2_high(nl, others):
+    """Firmware may set PA5 high while a mis-set AD7124 drives AIN2 (IOUT or VBIAS) to AVDD, 3V3 at most, with
+    TEMP's own current at its most: REG_TEMP, with OUT at 0 V, must stay inside 80% of TEMP's 1 V above OUT (Ruling
+    BA; task 16 ruling 1). Each feed at its least, R811 at its most."""
+    adc = nl.one("AD7124")
+    feeds = [one(nl, "REG_TEMP_ADC", "REG_TEMP"), one(nl, nl.on(adc, "AIN2/IOUT/VBIAS/P1"), "REG_TEMP")]
+    low = one(others["linear"], "REG_TEMP", "COM")
+    g = sum(1 / (val(r) * (1 - tol(r))) for r in feeds)
+    volts = (V3V3[1] * g + TEMP_I_MAX) / (g + 1 / (val(low) * (1 + tol(low))))
+    assert volts <= 0.8 * LT3081_ABOVE_OUT, f"{volts:.3f} V"
+
+
+def test_adc_reads_reg_temp_through_its_filter(nl):
+    """The AD7124 reads REG_TEMP through R925 into C924 (100 nF): its input current (Rev. D p. 7) across R925
+    within 2 °C (2 mV/°C with R811), as the STM32's reading of it. R925 = 100k (task 16 ruling 1): 0.5 mV, 0.25 °C;
+    the filter's time constant is 10 ms (1 ms with 10k)."""
+    pin = nl.on(nl.one("AD7124"), "AIN2/IOUT/VBIAS/P1")
+    assert caps(nl, pin, "QGND") == [DECOUPLING]
+    r = one(nl, pin, "REG_TEMP")
+    assert AD7124_AIN_I * val(r) * (1 + tol(r)) <= 2 * 2e-3
+
+
 def test_series_resistors_keep_the_readings(nl):
     """REG_TEMP, BOARD_TEMP and VREF are slow channels, read over 640.5 cycles: 33 kOhm at most (Table 67). Each
     node has a capacitor (C821, 100 nF, on the linear sheet; VREF's 10 µF) or a stiff source (the MCP9700A), so the

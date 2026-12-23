@@ -46,8 +46,10 @@ IMON (PB15), the current loop's feedback node (R809, Rimon = 1 kOhm, on the line
 Series resistors at the pins that meet another part's output or an analog node (review round 1): firmware may set
     any pin as an output, at 3.377 V or 0 V.
     REG_TEMP (PA5): R934 = 22k. Set high, the LT3081's TEMP pin (R811 2k to COM, 175 µA at most) rises to
-    (3.377 / 21.6k + 175 µA) x (21.6k || 2.03k) = 0.61 V, under OUT + 1 V with OUT at 0 (3081fc p. 2). Read over
-    640.5 cycles (22.4k at most, under 33k, Table 67); 150 nA x 22.4k = 3.4 mV, 1.7 °C.
+    (3.377 / 21.6k + 175 µA) x (21.6k || 2.03k) = 0.61 V; with the AD7124 also driving AIN2 (IOUT or VBIAS) to
+    3.377 V through R925 (98.4k at least), 0.67 V: inside 80% of OUT + 1 V with OUT at 0 (3081fc p. 2; Ruling
+    BA). With R925 at 10k it was 1.05 V (task 16 ruling 1). Read over 640.5 cycles (22.4k at most, under 33k,
+    Table 67); 150 nA x 22.4k = 3.4 mV, 1.7 °C.
     BOARD_TEMP (PA4): R935 = 10k; the MCP9700A sinks or sources 0.34 mA at most. 1.5 mV, 0.15 °C.
     VREF (PB2): R936 = 10k; the REF5025 sources 0.254 mA (pin low) or sinks 0.089 mA (pin high), 0.179 mA with
     PB15 high as well (through R932 and D906): 0.254 mA at most, and 50 ppm/mA (ZHCSKU6J p. 5) gives 12.7 ppm,
@@ -109,7 +111,7 @@ AD7124-4 (Analog Devices Rev. D)
         AIN0, OUT_SENSE (the output at the sockets): R922 300k over R923 10k, 0.1%, 10 ppm/K. k = 0.032258 ±0.17%;
         33 V gives 1.066 V at most, inside ±1.25 V at gain 2 (full scale 38.75 V). 0.11 mA. C 100 nF.
         AIN1, IMON: 100k and 100 nF (above); 2 A gives 0.44 V at most; gain 2. 35 V on IMON: 0.35 mA.
-        AIN2, REG_TEMP: 10k and 100 nF; 0.32 V at most; gain 2.
+        AIN2, REG_TEMP: 100k and 100 nF (tau 10 ms); 0.32 V at most; gain 2. 4.9 nA x 101.7k = 0.5 mV, 0.25 °C.
         AIN3, BOARD_TEMP: 10k and 100 nF; U906 MCP9700A, 0.5 V + 10 mV/K, 0.1-1.75 V; gain 1, buffered.
         AIN4, +5V: 20k over 10k: 1.58-1.76 V; gain 1, buffered. 0.17 mA.
         AIN5, -5V: 10k from VREF and 30k to -5V: 0.58-0.67 V with -5V there, 1.96 V with -5V lost at +0.35 V;
@@ -598,7 +600,7 @@ def ad_divider(y, top, rtop, rbot, node, cref, x, pin, top_from_left=False):
 ad_divider(Ya - 93.98, "OUT_SENSE", ("R922", "300k", "r300k_01b_0603"), ("R923", "10k", "r10k_01b_0603"), "OUT_AD",
            "C922", PL - 7.62, u["8"], top_from_left=True)
 rc(Ya - 73.66, "IMON", "R924", "100k", "r100k_0603", "IMON_AD", "C923", PL - 10.16, u["9"])
-rc(Ya - 53.34, "REG_TEMP", "R925", "10k", "r10k_0603", "TEMP_AD", "C924", PL - 12.7, u["10"])
+rc(Ya - 53.34, "REG_TEMP", "R925", "100k", "r100k_0603", "TEMP_AD", "C924", PL - 12.7, u["10"])
 rc(Ya - 33.02, "BOARD_TEMP", "R926", "10k", "r10k_0603", "BTEMP_AD", "C925", PL - 15.24, u["11"])
 ad_divider(Ya - 12.7, "+5V", ("R927", "20k", "r20k_0603"), ("R928", "10k", "r10k_0603"), "P5_AD", "C926",
            PL - 17.78, u["14"])

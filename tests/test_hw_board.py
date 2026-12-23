@@ -22,6 +22,8 @@ import bom
 import fit
 import kicad
 import netlist
+import test_hw_housekeeping_rails as rails
+from known_open import KnownOpen
 from netlist import kind, si
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -46,11 +48,6 @@ def sheet_of(ref: str) -> str:
 
 def fitted(nl) -> list:
     return [p for p in nl.parts.values() if not p.dnp]
-
-
-class KnownOpen(AssertionError):
-    """A limit a known open item misses (task 16 report). Its xfail expects this and nothing else, so any other
-    failure still fails, and the test passes, strictly unexpectedly, once the cause is removed."""
 
 
 # ------------------------------------------------------------------------------------------------------------ ERC
@@ -560,12 +557,6 @@ LT3081_EXCEPTIONS = {
                               "(83% of 40 V)"),
     ("OUT", "TEMP"): (33.326, "TEMP, a current into 2k to COM, as IMON (83% of 40 V)"),
 }
-# Known open (task 16 fix report): a pair a physical figure misses, with the figure
-LT3081_OPEN = {
-    ("TEMP", "OUT"): "known open: TEMP's 160 µA with PA5 set high through R934 22k and AIN2's IOUT or VBIAS through "
-                     "R925 10k lift REG_TEMP to about 1.0 V above an output at 0 V, against TEMP's 1 V rating "
-                     "(80%: 0.8 V); the control sheet's 0.61 V counted PA5 alone (task 16 fix report)",
-}
 
 
 def pair_figures(nl, dc, p) -> list[tuple[float, float, str]]:
@@ -589,7 +580,7 @@ def stress(nl, dc, sides, p) -> tuple[float, float | None, str]:
     """(the most voltage the part must stand, what it is allowed, between which pins): drain to source, collector
     to emitter, an IC's own pairs or its supplies, or any two pins of any other part on one side of the barrier.
     Allowed is 80% of the rating, or an IC supply's recommended top (IC_OPERATING); None with no rating. The
-    LT3081's named exceptions and known open pairs are left to their own tests."""
+    LT3081's named exceptions are left to their own test."""
     names = nl.names(p)
     by = {names.get(n, n): net for n, net in p.pins.items()}
     max_v = rating(p, "max_v")
@@ -598,7 +589,7 @@ def stress(nl, dc, sides, p) -> tuple[float, float | None, str]:
         a, b = ("D", "S") if "D" in by else ("C", "E")
         return dc.across(by[a], by[b]), allowed, f"{a}-{b}"
     pairs = [f for f in pair_figures(nl, dc, p)
-             if not (p.mpn.startswith("LT3081") and tuple(f[2].split("-")) in {**LT3081_EXCEPTIONS, **LT3081_OPEN})]
+             if not (p.mpn.startswith("LT3081") and tuple(f[2].split("-")) in LT3081_EXCEPTIONS)]
     if pairs or any(p.mpn.startswith(k) for k in IC_PAIRS):
         return max(pairs, key=lambda f: f[0] / f[1])
     pins = dict(p.pins)
@@ -668,16 +659,6 @@ def test_lt3081_exceptions_keep_their_figures(nl, dc, pair):
     assert volts > allowed, f"{'-'.join(pair)}: {volts:.2f} V is inside {allowed:.2f} V: drop the exception"
 
 
-@pytest.mark.parametrize("pair", [pytest.param(k, marks=pytest.mark.xfail(strict=True, raises=KnownOpen,
-                                                                         reason=v)) for k, v in LT3081_OPEN.items()],
-                         ids="-".join)
-def test_lt3081_known_open_pairs(nl, dc, pair):
-    volts, why = lt3081_figures(nl, dc, lt3081(nl))[pair]
-    allowed = {f[2]: f[1] for f in pair_figures(nl, dc, lt3081(nl))}["-".join(pair)]
-    if volts > allowed:
-        raise KnownOpen(f"{'-'.join(pair)}: {volts:.3f} V ({why}) against {allowed:.2f} V")
-
-
 def test_lt3081_set_pin_current_is_inside_80_percent(nl, dc):
     """3081fc p. 2: SET pin current ±25 mA (note 6: its clamp to OUT)."""
     amps, why = lt3081_figures(nl, dc, lt3081(nl))["SET current"]
@@ -724,7 +705,6 @@ POWER_FIGURES = {
     "R830": (5e-3, None, "IA's feedback: 11.5 x IMON, 0.66 V at 3 A, across 11.5k"),
     "R836": (8e-3, None, "U804's compensation: ½ x 10 nF x 40.65² = 8 µJ per full swing, a thousand a second"),
     "R917": (1.5e-6, None, "VREF to the DAC: 0.38 mA at most (control sheet) in 10 Ohm"),
-    "R925": (1e-5, None, "REG_TEMP to the ADC: 0.32 V at most across 10k"),
     "R1001": (1e-3, None, "the load step's gate: 3600 pF x 5.17² per cycle; under 1 mW at 10 kHz"),
 }
 # The gate resistors: (the gate's charge, the driver's supply, source). Each takes all the gate's energy, Qg x V at
@@ -869,15 +849,16 @@ LOADS = {
              "linear": (5.8e-3, "VAMP, while MID_F is under about 9 V")},
     "-9V3": {"control": (0.0, "Q901's gate only")},
 }
-# What tests/test_hw_housekeeping_rails.py simulates T2's rails at (its low corner), in A
-SIMULATED = {"3V3": 100e-3, "+5V": 15e-3, "-5V": 15e-3, "+9V3": 8.3e-3, "LT3032_GND": 1e-3}
-BUCK_EFFICIENCY = 0.75          # the TPS560430X at its highest load, as tests/test_hw_housekeeping_rails.py assumes
+# What tests/test_hw_housekeeping_rails.py simulates T2's rails at: the board's loads (BOARD, about 5% over the sums
+# here) with the LT3032's ground current at its most, in A
+SIMULATED = {**dict(rails.BOARD), "LT3032_GND": rails.I_GND[0]}
+BUCK_EFFICIENCY = rails.EFFICIENCY[0]   # the TPS560430X at its highest load, as the simulation assumes
 V3V3_MAX, V9V3_MIN = 3.377, 7.5
 LDO_3V3P = 50e-3                # TPS70933 from 10V: (125 - 50) °C / 212.1 °C/W / (10.3 - 3.3) V = 51 mA (input sheet)
 # 10V, 0.3 A from the LM51581 (tests/test_hw_input.py I_10V)
 I_10V = 0.3
-HOUSEKEEPING_10V = (99e-3 + 3.8e-3, "the bridge's simulated mean at the low corner, 0.962 W at 9.7 V, and the "
-                                    "driver's own IDD (task 10 report)")
+HOUSEKEEPING_10V = (rails.BOARD_10V + 3.8e-3, "the bridge's simulated mean at the board's loads, low corner, and the "
+                                              "driver's own IDD (task 10 report)")
 VCLK_LOAD = 6.5e-3              # tests/test_hw_housekeeping.py vclk_load: the TPS70933's most
 NUCLEO = 60e-3                  # assumed: UM2397 gives none; the board feeds only the STM32G431 and LD39050
 FLYBACK_10V = 8.4e-3            # the primary's gate drive (flyback sheet)
@@ -891,20 +872,11 @@ def test_3v3p_is_inside_its_regulators_heat_limit():
     assert total("3V3P") <= LDO_3V3P, f"{total('3V3P') * 1e3:.1f} mA"
 
 
-# Known open (task 16 fix report)
-BUDGET_OPEN = {"3V3": "known open: with the STM32G474 at 125 °C and its peripherals (76.4 mA) 3V3 carries 100.4 mA, "
-                      "against the 100 mA housekeeping was simulated at (task 16 fix report)",
-               "+9V3": "known open: with 3V3 at 100.4 mA through the buck, +9V3 carries 87.1 mA against the 84.3 mA "
-                       "of the simulation (task 16 fix report)"}
-
-
-@pytest.mark.parametrize("rail", [pytest.param(r, marks=pytest.mark.xfail(strict=True, raises=KnownOpen,
-                                                                          reason=BUDGET_OPEN[r]))
-                                  if r in BUDGET_OPEN else r for r in ("3V3", "+5V", "-5V")])
+@pytest.mark.parametrize("rail", ("3V3", "+5V", "-5V"))
 def test_isolated_rails_are_inside_what_housekeeping_was_simulated_at(rail):
-    if total(rail) > SIMULATED[rail]:
-        raise (KnownOpen if rail in BUDGET_OPEN else AssertionError)(
-            f"{rail}: {total(rail) * 1e3:.2f} mA against {SIMULATED[rail] * 1e3:.0f} mA")
+    """The sums here against the loads tests/test_hw_housekeeping_rails.py runs the rails at (BOARD), where it
+    checks the regulators, the driver and T2; the raw rails' floor at those loads is known open there."""
+    assert total(rail) <= SIMULATED[rail], f"{rail}: {total(rail) * 1e3:.2f} mA against {SIMULATED[rail] * 1e3:.1f} mA"
 
 
 def raw_rails(loads) -> tuple[float, float]:
@@ -916,18 +888,13 @@ def raw_rails(loads) -> tuple[float, float]:
     return plus, minus
 
 
-@pytest.mark.parametrize("rail", [pytest.param(r, marks=pytest.mark.xfail(strict=True, raises=KnownOpen,
-                                                                          reason=BUDGET_OPEN[r]))
-                                  if r in BUDGET_OPEN else r for r in ("+9V3", "-9V3")])
+@pytest.mark.parametrize("rail", ("+9V3", "-9V3"))
 def test_raw_rails_carry_no_more_than_housekeeping_was_simulated_at(rail):
-    """The board puts more straight on +9V3 than the simulation's 8.3 mA (VDAC, trips_output, VAMP), but less
-    through the buck: what T2 and its rectifiers see is the sum."""
+    """What T2 and its rectifiers see is the sum: straight, through the LT3032 and through the buck."""
     i = ("+9V3", "-9V3").index(rail)
     board = raw_rails({r: total(r) for r in LOADS})[i]
     simulated = raw_rails({**SIMULATED, "-9V3": 0.0})[i]
-    if board > simulated:
-        raise (KnownOpen if rail in BUDGET_OPEN else AssertionError)(
-            f"{rail}: {board * 1e3:.1f} mA against {simulated * 1e3:.1f} mA")
+    assert board <= simulated, f"{rail}: {board * 1e3:.1f} mA against {simulated * 1e3:.1f} mA"
 
 
 def left_for_the_fan() -> float:
@@ -936,9 +903,17 @@ def left_for_the_fan() -> float:
     return I_10V - FLYBACK_10V - HOUSEKEEPING_10V[0] - VCLK_LOAD - total("3V3P") - NUCLEO
 
 
+# Known open (task 16 ruling 1)
+FAN_OPEN = ("known open: with housekeeping at the board's loads (106.6 mA from 10V, simulated) and the Nucleo at "
+            "60 mA (assumed), 97 mA is left for the fan, against the 1 W fan the header is for; 103 mA at the "
+            "board's sums without the 5% (task 16 fix report)")
+
+
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=FAN_OPEN)
 def test_10v_leaves_room_for_the_fan():
-    """105 mA is left with the Nucleo at 60 mA: the fan header (J201) takes a fan of up to 1 W at 10 V."""
-    assert left_for_the_fan() >= 0.1, f"{left_for_the_fan() * 1e3:.0f} mA"
+    """The fan header (J201) takes a fan of up to 1 W at 10 V: 0.1 A."""
+    if left_for_the_fan() < 0.1:
+        raise KnownOpen(f"{left_for_the_fan() * 1e3:.1f} mA")
 
 
 def capacitance(nl, rail: str, ground: str) -> float:
@@ -1250,11 +1225,14 @@ R_HOT = 1.0165          # 0603WAF: 1% and 100 ppm/K over 65 K (trips_output shee
 # BSS138LT1G: VGS(th) 0.5 V at least at 1 mA, 25 °C (onsemi Rev 8 p. 2, the sheet's figure; Rev 15 gives 0.85 V).
 # Rev 15 Fig. 4 holds the threshold within 0.75-1.25 of its 25 °C value from -55 to 150 °C. Below the threshold
 # the current falls a decade per SUBTHRESHOLD, assumed (the datasheet gives none) at 90 °C, the board's hottest
-# (trips_output's tolerances): n = 1.66
+# (trips_output's tolerances): n = 1.66. The slope wants a bench measurement (task 16 ruling 1).
 VTH_LEAST, VTH_HOT_SHARE, VTH_CURRENT, SUBTHRESHOLD = 0.5, 0.75, 1e-3, 0.120
-# Known open (task 16 report): a lost rail whose lift a small change cannot hold under the gate limit
-KILL_OPEN = {"3V3": "known open: a lost 3V3 is held at 1.44 V by the ADC clamps and VREF while MID and OUT are up, "
-                    "and TRIP_OK, from U706 on 3V3, is not defined below its 1.65 V (task 16 fix report)"}
+# Known open (task 16 report; Ruling BC, for the owner): a lost rail whose lift a small change cannot hold under the
+# gate limit
+KILL_OPEN = {"3V3": "known open: a lost 3V3 is held at 1.44 V by the ADC clamps and VREF while MID and OUT are up; "
+                    "the trip latch sets while 3V3 falls through 1.65 V (test_a_lost_3v3_on_its_own), but U706, on "
+                    "3V3, is specified only down to 1.5 V for data retention, so at 1.44 V TRIP_OK may sit up to "
+                    "1.44 V, against Q702's 0.146 V (task 16 fix report)"}
 
 
 def kill_chain(nl) -> list:
@@ -1313,6 +1291,112 @@ def test_a_lost_minus_5v_is_held_down_by_d809(nl):
     vf, _ = VF_HIGH["BAT46WJ"]
     assert -into[d.ref] <= 10e-3, f"{-into[d.ref] * 1e3:.2f} mA"
     assert levels[nl.name("-5V")] <= vf + R_ON * 10e-3, f"{levels[nl.name('-5V')]:.3f} V"
+
+
+# 3V3 lost on its own (task 16 ruling 1, Ruling BC): what the datasheets guarantee at the level backfeed() holds it at
+BOR0_FALLING_MIN = 1.60     # STM32G474, DS12288 Table 19 (p. 85): BOR0, falling, 1.60 V at least; on in every mode
+                            # but shutdown
+ISO_UVLO_FALLING_MIN = 1.7  # ISO7762F, SLLSER1H p. 7: VCC's UVLO, falling, 1.7 V at least; under it the outputs on
+                            # the other side take the F default, low (Table 7-2, p. 29), within 0.3 µs (p. 19)
+ISO_UNDETERMINED = 2.25     # p. 29 note 1: the outputs are undetermined while 1.7 V < VCC < 2.25 V
+SUPERVISOR = (2.87, 0.2, 10e-6)     # TPS3809K33, SLVS228D p. 5: VIT- 2.87 V at least; p. 6: RESET low within 10 µs of
+                                    # VDD at VIT- - 0.2 V; p. 5: RESET at most 0.2 V for VDD from 1.1 V
+LVC_MIN, LVC_RETENTION = 1.65, 1.5  # SN74LVC1G74, SCES794G p. 6: operating from 1.65 V, data retention only to 1.5 V
+UCC_VIN_L_MIN = 1.0         # UCC27517A, SLUSBQ0C p. 6: VIN_L 1.0 V at least; VIN_H 2.2 V typical, 2.4 V at most, no
+                            # minimum: below VIN_L the output is low, between VIN_L and VIN_H it is not specified
+CERAMIC_LEAST = 0.5         # ceramics at half: tolerance and DC bias (as tests/test_hw_housekeeping_rails.py)
+BLEED_ONE_PULSE = (30.0, 0.25)      # TE CRGP2512F27R, one pulse (parts.csv): 30 W for 0.25 s
+TLV3201_MIN = 2.7           # TI SBOS561C p. 1: supply 2.7-5.5 V
+DAC_VIH, DAC_VIL = 1.62, 0.45       # DAC80502, SBAS793A p. 4; a write needs SYNC low for 24 SCLK falling edges (p. 24)
+T1_SECONDARY = 20e-6 * (10 / 6) ** 2    # T1: 20 µH primary, 6:10 (flyback sheet)
+
+
+def mid_energy(nl) -> tuple[float, float]:
+    """(MID's and MID_F's capacitance at its most, +20%, and the energy it holds at 35.5 V)."""
+    c = 1.2 * sum(capacitance(nl, rail, "COM") for rail in ("MID", "MID_F"))
+    return c, c * RAILS["MID"][1] ** 2 / 2
+
+
+def test_a_lost_3v3_on_its_own(nl):
+    """3V3's regulator stops while +9V3, ±5V, MID and OUT are up: backfeed() holds 3V3 at 1.44 V. For each part
+    that 3V3 runs or steers, guaranteed by its datasheet at 1.44 V or not:
+
+    - The STM32 is in reset (guaranteed): 1.44 V is under BOR0's 1.60 V. Its pins' levels in reset are not specified
+      below 1.60 V.
+    - The primary gate is off (guaranteed): VCC2 of the ISO7762F is under its 1.7 V UVLO, so GATE_P takes the F
+      default, low, and the primary's driver gets GATE_DRV only through AND gates on 3V3P. On the way down, while
+      3V3 is between 2.25 and 1.7 V, the isolator's outputs are undetermined for about 0.14 ms.
+    - The trip latch sets while its logic still works (guaranteed): 3V3 falls from VIT- - 0.2 V, 2.67 V, to 1.65 V
+      in 0.25 ms at least (half its ceramics, the board's 105 mA), and the TPS3809 pulls POR_N low within 10 µs, so
+      TRIP_SET_N presets U706 and TRIP_OK, GC_OK, RECT_REQ and RECT_DRV go low, and KILL rises, with 3V3 at 1.65 V
+      or more. POR_N stays at 0.2 V at most down to 1.1 V. At 1.44 V the latch and its gates are below their 1.5 V
+      data retention: not specified. TRIP_OK may then rise to 1.44 V and turn Q702 back on: KILL is not guaranteed
+      (test_kill_rises_with_a_rail_lost[3V3], known open).
+    - The rectifier's driver: not guaranteed off. U713's RECT_DRV is not specified at 1.44 V and may sit at up to
+      1.44 V, above the UCC27517A's VIN_L, 1.0 V at least, and VIN_H has no minimum
+      (test_a_lost_3v3_leaves_the_rectifier_off, known open).
+    - The bleed: not guaranteed either way, and harmless. U403 (TLV3201) is under its 2.7 V supply: BLEED_OK is not
+      specified; with it and the controller's pin up to 1.44 V, BLEED_SUM may reach 1.44 V against BLEED_REF at
+      1.17 V at least, so U404, on +5V, may turn the bleed on. With the primary off it can only empty MID: 23.9 W at the
+      start in 54 Ohm, 11.9 W in each part, falling with a time constant under 30 ms, inside the one-pulse 30 W
+      for 0.25 s.
+    - The DAC holds its codes (guaranteed while no write comes): it runs from VDAC (+9V3), so its power-on reset
+      does not act. SYNC, pulled up to 3V3, sits at 1.44 V, between VIL 0.45 V and VIH 1.62 V: not specified; a
+      write needs SYNC low for 24 SCLK falling edges, which only the controller, in reset, gives.
+    - So if KILL does not rise, the analog loops hold the output at the DAC's last setpoint until MID's capacitors
+      (516 µF at most, 0.33 J at 35.5 V) discharge into the load, the bleed or the rectifier: the primary adds
+      nothing."""
+    levels, _ = backfeed(nl, "3V3")
+    held = levels[nl.name("3V3")]
+    assert held < BOR0_FALLING_MIN and held < ISO_UVLO_FALLING_MIN, f"{held:.3f} V"
+    # and what is not specified there: the latch and its gates, the bleed's timer comparator
+    assert held < LVC_RETENTION and held < TLV3201_MIN
+    iso = nl.one("ISO7762")
+    assert iso.mpn.startswith("ISO7762F") and nl.on(iso, "Vcc2") == nl.name("3V3")
+    assert nl.on(iso, "OUTE") == nl.name("GATE_P") and nl.on(iso, "Vcc1") == nl.name("3V3P")
+    # the latch sets while its logic runs
+    c = CERAMIC_LEAST * capacitance(nl, "3V3", "COM")
+    load = dict(rails.BOARD)["3V3"]
+    vit, below, t_phl = SUPERVISOR
+    fall = c * (vit - below - LVC_MIN) / load
+    assert fall >= 2 * t_phl, f"{fall * 1e6:.0f} µs"
+    assert c * (ISO_UNDETERMINED - ISO_UVLO_FALLING_MIN) / load <= 0.2e-3, "the isolator's undetermined window"
+    (sup,) = [p for p in fitted(nl) if p.mpn.startswith("TPS3809") and nl.on(p, "VCC") == nl.name("3V3")]
+    assert nl.on(sup, "~{RESET}") == nl.name("POR_N")
+    # the bleed, if it turns on, only empties MID
+    bleed = [p for p in fitted(nl) if p.mpn.startswith("CRGP2512F27R")]
+    r = sum(si(p.value, "Ω") for p in bleed) * 0.977
+    _, energy = mid_energy(nl)
+    watts, seconds = BLEED_ONE_PULSE
+    assert RAILS["MID"][1] ** 2 / r / len(bleed) <= watts
+    assert 5 * r * mid_energy(nl)[0] <= seconds and energy / len(bleed) <= watts * seconds
+    # the DAC runs from VDAC, which 3V3 does not feed
+    dac = nl.one("DAC80502")
+    assert nl.on(dac, "VDD") == nl.name("VDAC") and DAC_VIL < held < DAC_VIH
+
+
+# Known open (task 16 ruling 1): not guaranteed, and could do harm
+RECT_OPEN = ("known open: with 3V3 lost and held at 1.44 V, U713 (on 3V3) is not specified and RECT_DRV may sit at "
+             "up to 1.44 V, above the UCC27517A's VIN_L (1.0 V at least); VIN_H has no minimum. Held on with the "
+             "primary off, Q402 puts MID (516 µF, 0.33 J at 35.5 V) across T1's secondary, its current rising at "
+             "0.64 A/µs; T1's saturation and Q402's pulse rating are not checked for it (task 16 fix report)")
+
+
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=RECT_OPEN)
+def test_a_lost_3v3_leaves_the_rectifier_off(nl):
+    """RECT_DRV, from an IC on 3V3, may sit anywhere up to the held 3V3: the rectifier's driver must read that as
+    low, under VIN_L's least."""
+    levels, _ = backfeed(nl, "3V3")
+    held = levels[nl.name("3V3")]
+    (drv,) = [p for p in fitted(nl) if p.mpn.startswith("UCC27517A") and nl.on(p, "VDD") == nl.name("+9V3")]
+    assert nl.on(drv, "IN+") == nl.name("RECT_DRV")
+    sources = [r for r, pin in nl.net("RECT_DRV") if r.startswith("U") and r != drv.ref
+               and nl.types.get((r, pin), "").startswith("output")]
+    assert sources and all(nl.name("3V3") in nl.parts[r].pins.values() for r in sources)
+    if held > UCC_VIN_L_MIN:
+        c, energy = mid_energy(nl)
+        raise KnownOpen(f"RECT_DRV up to {held:.2f} V against VIN_L {UCC_VIN_L_MIN} V; MID {c * 1e6:.0f} µF, "
+                        f"{energy:.2f} J, {RAILS['MID'][1] / T1_SECONDARY / 1e6:.2f} A/µs")
 
 
 # ------------------------------------------------------------------------------------------------------------ fit

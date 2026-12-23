@@ -37,6 +37,7 @@ import pytest
 import netlist
 import sim
 import spice
+from known_open import KnownOpen
 from netlist import kind
 from test_hw_housekeeping import (ET_SHARE, LDO_START, LTC6900_DUTY, LTC6900_V_MIN, LVC_VCC_MIN, RAIL_RATING, SHEET,
                                   SUP_VALID, SUP_VIT, T2_ET, T2_L, T_SKEW, UCC_EN_PULL, UCC_VEN_H, UCC_VEN_L, UCC_VIN_H,
@@ -65,6 +66,14 @@ I_GND = (1e-3, 0.3e-3)
 # Straight from +9V3: the synchronous rectifier's UCC27517A driving a BSC093N15NS5, 40.7 nC at most (Infineon, p. 2)
 # at 200 kHz (design section 4.3), 8.1 mA, and its own 0.2 mA; lowest, not switching, 0.2 mA.
 I_9V3 = (8.3e-3, 0.2e-3)
+# The board's summed loads (tests/test_hw_board.py LOADS; task 16 ruling 1), each about 5% over its sum and taken at
+# both corners, with the LT3032's ground current and the TPS560430X's efficiency at their worst (1 mA, 75%): 3V3
+# 100.4 mA (the STM32G474 at 125 °C with its peripherals, 76.4 mA) as 105 mA; +5V 4.6 mA as 5 mA; -5V 14.7 mA as
+# 15.5 mA; straight from +9V3 21.2 mA (the rectifier's driver, trips_output, VDAC, VAMP) as 22.5 mA.
+BOARD = (("3V3", 105e-3), ("+5V", 5e-3), ("-5V", 15.5e-3), ("+9V3", 22.5e-3))
+# What the bridge then takes from 10V at its most (the low corner, 9.7 V), A: the driver's outputs only; its own
+# IDD is counted in tests/test_hw_board.py. Simulated, held by test_board_loads_stay_inside_every_rating.
+BOARD_10V = 106.6e-3
 # TPS560430X start (SLVSE22B p. 5): on at 4.0 V at most.
 TPS_ON = 4.0
 # What the regulators need: the LT3032-5 holds ±3% from 6 V to 20 V either side (3032ff p. 3), which also covers its
@@ -350,11 +359,16 @@ def circuit(nl, c: int, f_osc: float, sc: dict) -> str:
         else:
             lines += [f"V{p.ref} {n(nl.on(p, 'A'))} {p.ref}_a 0", f"D{p.ref} {p.ref}_a {n(nl.on(p, 'K'))} dsch"]
     com, pos, neg = n(nl.name("COM")), n(nl.name("+9V3")), n(nl.name("-9V3"))
-    p_tps = 3.3 * I_3V3[c] / EFFICIENCY[c]
+    # the scenario's loads (BOARD) at both corners, or the corner's own
+    loads = dict(sc.get("loads", ()))
+    i_3v3, i_5p, i_5n, i_9v3 = (loads.get(rail, own[c]) for rail, own in
+                                (("3V3", I_3V3), ("+5V", I_5P), ("-5V", I_5N), ("+9V3", I_9V3)))
+    efficiency, i_gnd = (EFFICIENCY[0], I_GND[0]) if loads else (EFFICIENCY[c], I_GND[c])
+    p_tps = 3.3 * i_3v3 / efficiency
     on = f"0.5*(1+tanh((v({pos})-v({com})-{TPS_ON - 0.2})/0.05))"
-    lines += [f"Bpos {pos} {com} I={I_5P[c] + I_GND[c] + I_9V3[c]}*tanh(max(v({pos})-v({com}),0)/0.5)"
+    lines += [f"Bpos {pos} {com} I={i_5p + i_gnd + i_9v3}*tanh(max(v({pos})-v({com}),0)/0.5)"
               f"+{p_tps}/max(v({pos})-v({com}),{TPS_ON - 0.2})*{on}",
-              f"Bneg {com} {neg} I={I_5N[c] + I_GND[c]}*tanh(max(v({com})-v({neg}),0)/0.5)"]
+              f"Bneg {com} {neg} I={i_5n + i_gnd}*tanh(max(v({com})-v({neg}),0)/0.5)"]
     return "\n".join(lines)
 
 
@@ -383,6 +397,7 @@ meas tran neg_peak max vneg
 meas tran sec_mean avg i(vsec) from={start} to={end}
 meas tran pri_mean avg i(vpri) from={start} to={end}
 meas tran pri_rms rms i(vpri) from={start} to={end}
+meas tran vdd_mean avg i(vvdd) from={start} to={end}
 meas tran start_rms rms i(vpri) from={RELEASE} to={RELEASE + START}
 let i2 = i(vpri) * i(vpri)
 meas tran start_i2t integ i2 from={RELEASE} to={RELEASE + 3 * START}
@@ -445,6 +460,11 @@ def pulse_limit() -> float:
 
 def steady(corner: str, edge: str) -> dict:
     return run("steady", corner, edge, stop=STOP)
+
+
+def board(corner: str, edge: str) -> dict:
+    """As steady, with the board's summed loads (BOARD) at both corners."""
+    return run("board", corner, edge, stop=STOP, loads=BOARD)
 
 
 @pytest.mark.parametrize("edge", EDGES)
@@ -518,3 +538,58 @@ def test_unequal_half_cycles_keep_t2_inside_its_rating(corner, edge):
     print("skew", corner, edge, "secondary mean", m["sec_mean"], "offset", T2_L * m["sec_mean"])
     assert max(m["flux_set_hi"], -m["flux_set_lo"]) <= flux_limit(), m
     assert max(m["flux_hi"], -m["flux_lo"]) <= fault_limit(), m
+
+
+# Known open (task 16 ruling 1): what the board's loads miss, by corner
+BOARD_FLOOR_OPEN = {"low": "known open: at the board's loads +9V3 falls to 7.44 V at the low corner, against the 7.5 V "
+                           "the rectifier's gate driver needs (review ruling AB); 7.55 V at the board's sums without "
+                           "the 5% (task 16 fix report)"}
+BOARD_START_OPEN = {"high": "known open: at the board's loads the start's RMS over a bridge period stays above 0.3 A "
+                            "for 0.455 ms at the high corner, against the 0.42 ms the accepted exception allows "
+                            "(task 16 fix report)"}
+
+
+def corners(known: dict) -> list:
+    return [pytest.param(c, marks=pytest.mark.xfail(strict=True, raises=KnownOpen, reason=known[c])) if c in known
+            else c for c in CORNERS]
+
+
+@pytest.mark.parametrize("edge", EDGES)
+@pytest.mark.parametrize("corner", CORNERS)
+def test_board_loads_stay_inside_every_rating(corner, edge):
+    """The checks above, at the board's summed loads (BOARD) at both corners: both raw rails at most 14 V; no DC in
+    the windings; T2 inside its volt-seconds; the driver inside its pulsed and RMS ratings; the rectifiers inside 2 A;
+    the start's RMS and peak inside the accepted exception; R617 inside half its rating; 10V's draw inside BOARD_10V.
+    The raw rails' floor and the start's length follow. tests/test_hw_board.py takes BOARD as what housekeeping was
+    simulated at."""
+    m = board(corner, edge)
+    leg = series(netlist.read(SHEET))[0]
+    assert max(m["pos_peak"], m["neg_peak"]) <= RAIL_RATING, m
+    assert abs(m["sec_mean"]) <= I_MEAN_MAX and abs(m["pri_mean"]) <= I_MEAN_MAX, m
+    assert max(m["flux_hi"], -m["flux_lo"]) <= flux_limit(), m
+    assert max(m["ipri_max"], -m["ipri_min"]) <= min(pulse_limit(), START_PEAK_MAX), m
+    assert m["pri_rms"] <= I_DC and m["pri_rms"] ** 2 * drifted(leg)[1] <= float(PARTS[leg.mpn]["max_w"]) / 2, m
+    assert m["diode_peak"] <= DIODE_PEAK, m
+    assert m["start_rms"] <= START_RMS_MAX, m
+    assert -m["vdd_mean"] <= BOARD_10V, f"{-m['vdd_mean'] * 1e3:.2f} mA from 10V"
+
+
+@pytest.mark.parametrize("edge", EDGES)
+@pytest.mark.parametrize("corner", corners(BOARD_FLOOR_OPEN))
+def test_board_loads_keep_both_raw_rails_at_7v5(corner, edge):
+    """Both raw rails at least 7.5 V at the board's loads, so each regulator has its input and dropout and the
+    rectifier's gate driver its supply."""
+    m = board(corner, edge)
+    if min(m["pos_min"], m["neg_min"]) < RAIL_FLOOR:
+        raise (KnownOpen if corner in BOARD_FLOOR_OPEN else AssertionError)(
+            f"+9V3 {m['pos_min']:.3f} V, -9V3 {m['neg_min']:.3f} V against {RAIL_FLOOR} V")
+
+
+@pytest.mark.parametrize("edge", EDGES)
+@pytest.mark.parametrize("corner", corners(BOARD_START_OPEN))
+def test_board_loads_start_inside_the_accepted_exception(corner, edge):
+    """The start's length above 0.3 A RMS at the board's loads, against the exception's guard."""
+    m = board(corner, edge)
+    if m["start_settle"] > START_SETTLE_MAX:
+        raise (KnownOpen if corner in BOARD_START_OPEN else AssertionError)(
+            f"{m['start_settle'] * 1e3:.3f} ms against {START_SETTLE_MAX * 1e3:.2f} ms")
