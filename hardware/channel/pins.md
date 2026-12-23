@@ -11,7 +11,7 @@
 | `safe` | The level a resistor holds the net at while no controller drives it. `any`: no resistor is needed |
 | `loader` | What ST's loader does with the pin: `drives`, `listens` or `none`, then the loader's signal |
 
-Local names: `SPI_SCK`, `SPI_MOSI`, `SPI_MISO`, `DAC_CS_N`, `ADC_CS_N` and `ADC_RDY_N` (the AD7124's DOUT/RDY, `ADC_DOUT` on the control sheet, on an interrupt pin) join the controller to the DAC80502 and AD7124-4. `BOARD_TEMP` is the sensor near the MOSFETs and T1. `LED_GREEN`, `LED_AMBER` and `LED_RED` drive the indicator. `FAN_TEMP` is the fan's temperature fallback.
+Local names: `SPI_SCK`, `SPI_MOSI`, `SPI_MISO`, `DAC_CS_N`, `ADC_CS_N` and `ADC_RDY_N` (the AD7124's DOUT/RDY, `ADC_DOUT` on the control sheet, on an interrupt pin) join the controller to the DAC80502 and AD7124-4. `BOARD_TEMP` is the sensor near the MOSFETs and T1. `LED_GREEN`, `LED_AMBER` and `LED_RED` drive the indicator. `FAN_TEMP` is the TMP709 thermostat's output (open drain, 60.5 °C), which the Nucleo reads and answers by turning the fan on. It does not drive the fan itself, so a Nucleo that hangs with `FAN` low leaves the fan off.
 
 ## Sources
 
@@ -36,7 +36,7 @@ A red and green indicator that mixes amber would need one pin fewer, and SB4 cou
 
 Every signal whose `safe` is `low` or `high` gets a resistor to that level, on the side that receives it:
 
-- **At most 100 kΩ** where no pull inside a controller opposes the level, which holds for every row but `SDA` and `SCL` (the test checks this against AN2606 and the datasheets). Input leakage is at most 150 nA (DS12288 Rev 6, p. 128), 15 mV across 100 kΩ.
+- **At most 100 kΩ** where no pull inside a controller opposes the level, which holds for every row but `SDA`, `SCL` and `SENSE_SEL` (the test checks this against AN2606 and the datasheets). Input leakage is at most 150 nA (DS12288 Rev 6, p. 128), 15 mV across 100 kΩ.
 - **At most 4.7 kΩ** where an internal pull opposes it. Those pulls are 25–55 kΩ (DS12288 p. 128). A 4.7 kΩ pull-down against 25 kΩ to 3.6 V gives 0.57 V, below 0.8 V and 0.3 VDD. A 4.7 kΩ pull-up against 25 kΩ to ground gives 0.84 VDD, 2.53 V at VDD = 3.0 V, above 2.0 V and 0.7 VDD. This applies to the INA237's I²C pull-ups: while the Nucleo's loader runs, PA5 pulls `SDA` down and PA6 pulls `SCL` down through SB2 and SB3.
 
 ## Pins that take at most 3.6 V
@@ -44,7 +44,7 @@ Every signal whose `safe` is `low` or `high` gets a resistor to that level, on t
 These pins are TT_a, not 5 V tolerant (DS12288 Rev 6 and DS12589 Rev 6, Table 12). Their nets stay within 0 to 3.3 V, or are clamped:
 
 - Channel: `VSW` (PA0; it also swings below zero), `MID` (PA1), `RX` (PA3), `BOARD_TEMP` (PA4), `REG_TEMP` (PA5), `THR` (PB0), `OUT` (PB1), `VREF` (PB2), `LOAD_STEP` (PB10), `TRIPPED` (PB11; driven by the trip latch, an SN74LVC1G74 on the channel's 3V3), `GATE_CMD` (PB12), `RECT_CMD` (PB13), `IMON` (PB15). The spares PA6, PA7 and PB14 are TT_a too.
-- Primary: `TRIP_PWM_P` (PA0), `BUTTON_N` (PA1), `TEST_FITTED` (PA4), `FAN_TEMP` (PA7), `HK_OFF` (PB0), and `SDA` and `SCL`, which reach PA5 and PA6 through SB2 and SB3. A2 and A7 are unused.
+- Primary: `TRIP_PWM_P` (PA0), `BUTTON_N` (PA1), `TEST_FITTED` (PA4, which reads it through R216, 1 MΩ, on `TEST_FITTED_IN`, so that the pin set high cannot select the test mode: Ruling BH), `FAN_TEMP` (PA7), `HK_OFF` (PB0), and `SDA` and `SCL`, which reach PA5 and PA6 through SB2 and SB3. A2 and A7 are unused.
 
 ## For the sheets and firmware
 

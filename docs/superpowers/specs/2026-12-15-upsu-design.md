@@ -212,7 +212,7 @@ Both ranges have flat, replaceable end panels, which can be made as PCBs with th
 
 Each of these must work with the firmware stopped or wrong (P):
 
-- Primary peak current limit, every switching cycle.
+- Primary peak current limit, every switching cycle. On the channel board as drawn it holds per pulse at up to the firmware's 200 kHz; how often the gate pulses is firmware's, and nothing limits a faster gate train, so this is not yet met with the firmware wrong (known open, [channel board design](2026-12-16-channel-board-design.md) section 12, Ruling BG).
 - Maximum on-time limit, so a gate signal stuck high cannot saturate the transformer.
 - Overvoltage trip on the flyback output.
 - Trip reset acts once, when its signal rises, and never while a fault is present. Firmware that holds reset on cannot disable the trips.

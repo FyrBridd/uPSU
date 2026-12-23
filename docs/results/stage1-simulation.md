@@ -135,9 +135,11 @@ The full circuit is in [`linear.inc`](../../simulation/models/linear.inc) and, f
 | MID too high | 35 V | Latches |
 | Output too high, fixed | 33 V | Latches |
 | Output too high, adjustable | 1.1 × setting + 0.5 V, or fixed by the user | Latches |
-| Primary current | 9 A, ignored for the first 150 ns of each pulse | Each cycle |
-| Primary switch on too long | 4.6 µs | Each cycle |
-| Rectifier on too long, or its current at zero | 4.9 µs | Each cycle |
+| Primary current | 9 A, ignored for the first 150 ns of each pulse (157–302 ns at worst on the channel board as drawn) | Each pulse |
+| Primary switch on too long | 4.6 µs | Each pulse |
+| Rectifier on too long, or its current at zero | 4.9 µs | Each pulse |
+
+The primary's trips end each pulse but do not limit how often the gate pulses. They hold at up to the firmware's 200 kHz, and that rate is the firmware's: a faster gate train is not limited (known open, channel board design section 12, Ruling BG).
 
 The latching trips must act within 5 µs, including comparator, filter and latch. Reset is a rising edge that acts for about 7 µs, and a fault that is present overrides it. The simulation uses a 0.3 µs filter and a 0.5 µs latch, and acts in 0.8 µs. The adjustable threshold needs a 1 ms filter, so that it decays and trips if its signal stops.
 

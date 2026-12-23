@@ -11,7 +11,7 @@ An open source, micro-sized triple bench power supply with three isolated output
 
 ## How it works
 
-Each channel is a flyback converter followed by a low-noise linear regulator (LT3081). The flyback output stays 2 V above the channel's output, so the linear regulator runs cool at any voltage. A microcontroller on the isolated side runs the flyback loop. Separate comparators protect the load if that firmware fails.
+Each channel is a flyback converter followed by a low-noise linear regulator (LT3081). The flyback output stays 2 V above the channel's output, so the linear regulator runs cool at any voltage. A microcontroller on the isolated side runs the flyback loop. Separate comparators protect the load if that firmware fails. On the primary side they limit each pulse at up to the firmware's 200 kHz; how often the gate pulses is still firmware's (channel board design, section 12, Ruling BG).
 
 The idea started from Analog Devices' [CN0508](https://www.analog.com/cn0508).
 
@@ -46,7 +46,7 @@ The control code in `firmware/ctrl` is plain C. The tests compile the same files
 | `simulation` | ngspice models and circuits, and the runner that checks their results |
 | `simulation/ltspice` | Reference circuit for the linear stage, which needs LTspice |
 | `hardware/channel` | The channel board: `board.kicad_pro`, its schematic sheets (`*.kicad_sch`, top sheet `board.kicad_sch`), the parts list `bom.csv`, and the controllers' pin assignment (`pins.csv`, `pins.md`) |
-| `hardware/channel/draw` | The Python that drew each sheet. It is removed after the final review; from then on the KiCad files are the source |
+| `hardware/channel/draw` | The Python that drew each sheet, and the source of the sheets for now. It stays until the owner has opened the project in the KiCad GUI and the decisions from the hand-over are drawn; after that the KiCad files are the source |
 | `hardware/lib` | Parts with their order codes (`parts.csv`), pin maps read from datasheets, symbols and footprints KiCad lacks (T1's included), and ngspice models of the parts |
 | `hardware/tools` | Python that draws KiCad sheets, reads their netlists for the tests, turns sheets into ngspice circuits, writes the parts list and checks the fit |
 | `docs` | The specification, the channel board design, the plans, and the results |

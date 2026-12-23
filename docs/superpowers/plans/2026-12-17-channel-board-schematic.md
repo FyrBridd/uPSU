@@ -1,6 +1,6 @@
 # Channel Board Simulation Update and Schematic Implementation Plan
 
-> **Notes added in Task 17.** The input monitor became the INA237, not the INA226 named below (design section 12). The drawing scripts in `hardware/channel/draw/` are not deleted in Task 17: they are deleted after the final review of the whole branch, whose fixes are made through them.
+> **Notes added in Task 17.** The input monitor became the INA237, not the INA226 named below (design section 12). The drawing scripts in `hardware/channel/draw/` are not deleted in this plan (Ruling BI, final review). They stay until the owner has opened the project in the KiCad GUI and the decisions from the hand-over are drawn; a GUI open-and-save with the netlist unchanged (`netdump.py`) comes first.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -59,7 +59,7 @@
 | `hardware/lib/parts.csv`, `pinouts.csv`, `models.inc` | Order codes; pin maps read from datasheets; ngspice models by part number |
 | `hardware/channel/pins.csv` | Pin assignment of both controllers |
 | `hardware/channel/*.kicad_sch` | The schematic |
-| `hardware/channel/draw/*.py` | One drawing script for each sheet. Deleted in Task 17, after which the KiCad files are the only source |
+| `hardware/channel/draw/*.py` | One drawing script for each sheet. Kept after this plan (Ruling BI); removed only once the owner's decisions are drawn and the project has been saved from the KiCad GUI with the netlist unchanged |
 | `tests/test_hw_*.py` | Checks, marked `kicad` |
 
 ### The sheets
@@ -486,10 +486,10 @@ Circuit: sections 4.6 and 4.7 of the design, and `pins.csv`.
 **Files:**
 - Modify: `README.md`, `docs/superpowers/specs/2026-12-16-channel-board-design.md`, `docs/superpowers/specs/2026-12-15-upsu-design.md`
 - Create: `docs/results/channel-board-schematic.pdf`
-- Delete: `hardware/channel/draw/`
+- Delete: `hardware/channel/draw/` (not done: Ruling BI keeps it, see the note at the top)
 
 - [ ] **Step 1:** Check every order code's stock and price on JLCPCB. Update section 8 of the design with the real part count and cost. Name an alternative for any part with fewer than 50 in stock.
 - [ ] **Step 2:** Export the schematic as a PDF. Update the design where the schematic settled something, and the README's status and folder table.
-- [ ] **Step 3:** Delete the drawing scripts. From here the KiCad files are the source. Run `make test-hardware` and `make test-unit`. Expected: PASS.
+- [ ] **Step 3:** Delete the drawing scripts. From here the KiCad files are the source. (Not done in this plan: Ruling BI keeps the scripts until the owner's decisions are drawn.) Run `make test-hardware` and `make test-unit`. Expected: PASS.
 - [ ] **Step 4: Commit** `docs: schematic, parts list and cost`
 - [ ] **Step 5:** Give the owner the PDF, the cost, the fit result, and every place where the schematic differs from the design. The layout plan starts after they have looked at it.
