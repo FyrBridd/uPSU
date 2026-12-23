@@ -359,6 +359,7 @@ def test_controller_pins_cannot_power_3v3p(nl):
 
 
 I_LIMIT = 0.5           # A: the TPS70933's current limit at most (SBVS186H p. 5)
+ISO_UVLO = 1.7          # V: ISO7762F, SLLSER1H p. 7: VCC's UVLO, falling, 1.7 V at least; below it the outputs are low
 RISE_SLOWEST = 15e-6    # s/V: the TPS3809's power-up reset is given for rises this slow or slower (SLVS228D p. 6)
 C_STABLE = 47e-6        # F: the TPS70933 is stable with 1.5-47 µF effective (SBVS186H p. 14)
 # Each capacitor on 3V3P at its least: less its tolerance, its DC bias at 3.3 V and its temperature
@@ -584,16 +585,24 @@ def test_output_enable_p_follows_run(nl):
 def test_run_latch_is_cleared_after_3v3p_rises(nl, rise, held):
     """3V3P rises from 0 to 3.3 V; the latch starts set; RUN_OFF low and RUN_SET held at 0 or 3.3 V by the Nucleo
     on its own supply; the button not pressed. RUN is low from the end of the rise until well after the supervisor
-    lets go (120-280 ms, TPS3809 p. 6).
+    lets go (120-280 ms, TPS3809 p. 6). The gate signal is low until 3V3P reaches the isolator's UVLO, 1.7 V at the
+    least, below which its outputs take the F default, low (ISO7762F, SLLSER1H p. 7, Table 7-2); from there it
+    follows 3V3P, as an undetermined or wrongly driven output may. GATE_DRV stays low from the start of the rise
+    to the end.
     Inside the datasheets (the TPS3809's 15 µs/V or slower, SLVS228D p. 6 note 1): 49.5 µs, the fastest that
     test_3v3p_rises_no_faster_than_the_supervisor_is_given_for allows (the netlists give 60 µs at the least), 10 ms
     and 1 s. Margin cases beyond the TPS3809's datasheet, where its reset is not given: 17 µs (the least
     capacitance before C319 and C320) and 1 µs."""
     end = 10e-6 + rise
-    m = run(nl, f"meas tran run max v(run) from={end + 1e-6} to={end + 0.35}", f"{end + 0.35}",
-            supply=f"PWL(0 0 10u 0 {end} 3.3)", drives={"RUN_SET": str(held), "RUN_OFF": "0", "TEST_FITTED": "0"},
+    supply = f"PWL(0 0 10u 0 {end} 3.3)"
+    awake = 10e-6 + rise * ISO_UVLO / 3.3
+    gate = f"PWL(0 0 {awake} 0 {awake + 1e-9} {ISO_UVLO} {end} 3.3)"
+    m = run(nl, f"meas tran run max v(run) from={end + 1e-6} to={end + 0.35}\n"
+                f"meas tran drv max v(gate_drv) from=0 to={end + 0.35}", f"{end + 0.35}",
+            supply=supply, drives={"RUN_SET": str(held), "RUN_OFF": "0", "TEST_FITTED": "0", "GATE_P": gate},
             params={driver(nl, "RUN", "SN74LVC1G74", "5").ref: "q0=1"}, tmax=f"{max(rise / 200, 1e-6)}")
     assert m["run"] < LOW
+    assert m["drv"] < LOW, f"GATE_DRV reached {m['drv']:.3f} V during the rise"
 
 
 def test_run_latch_is_cleared_by_a_sag_to_2v(nl):
