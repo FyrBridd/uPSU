@@ -48,6 +48,11 @@ def fitted(nl) -> list:
     return [p for p in nl.parts.values() if not p.dnp]
 
 
+class KnownOpen(AssertionError):
+    """A limit a known open item misses (task 16 report). Its xfail expects this and nothing else, so any other
+    failure still fails, and the test passes, strictly unexpectedly, once the cause is removed."""
+
+
 # ------------------------------------------------------------------------------------------------------------ ERC
 
 # What KiCad still reports on the whole board, each with its reason
@@ -159,35 +164,8 @@ def test_channel_and_board_join_sheets_by_wires_not_labels_alone():
 
 # ------------------------------------------------------------------------------------------------------ the barrier
 
-# The only parts that may join the input side to the isolated side (design section 2)
-BARRIER = {"T401": "T1, the flyback transformer", "T601": "T2, the housekeeping transformer",
-           "U501": "ISO7762F, the isolator", "C504": "the barrier capacitor, not fitted"}
-
-
-def groups(nl, leave_out=()) -> dict[str, int]:
-    """Each net's group: nets joined through any part, fitted or not, except those left out."""
-    parent = {net: net for p in nl.parts.values() for net in p.pins.values()}
-
-    def root(n):
-        while parent[n] != n:
-            parent[n] = parent[parent[n]]
-            n = parent[n]
-        return n
-
-    for p in nl.parts.values():
-        if p.ref in leave_out:
-            continue
-        nets = list(p.pins.values())
-        for a, b in zip(nets, nets[1:]):
-            parent[root(a)] = root(b)
-    return {net: root(net) for net in parent}
-
-
-def side(nl) -> dict[str, str]:
-    """"input" or "isolated" for every net that reaches GNDP or COM without crossing the barrier."""
-    g = groups(nl, BARRIER)
-    names = {g[nl.name("GNDP")]: "input", g[nl.name("COM")]: "isolated"}
-    return {net: names[r] for net, r in g.items() if r in names}
+# The barrier's parts and the side of each net: hardware/tools/fit.py, whose floor plan rests on them
+BARRIER, groups, side = fit.BARRIER, fit.groups, fit.side
 
 
 def test_only_the_barrier_parts_join_the_two_sides(nl):
@@ -413,14 +391,16 @@ class DC:
         lo, hi = self.bounds(w)
         return max(lo, self.span[net][0]), min(hi, self.span[net][1])
 
-    def across(self, a: str, b: str) -> float:
-        """The most that can stand between two nets, either way round."""
+    def above(self, a: str, b: str) -> float:
+        """The most net a can stand above net b."""
         wa, wb = self.weights.get(self.node[a]), self.weights.get(self.node[b])
         if wa is None or wb is None:
-            (lo_a, hi_a), (lo_b, hi_b) = self.level(a), self.level(b)
-            return max(hi_a - lo_b, hi_b - lo_a)
-        lo, hi = self.bounds(wa - wb)
-        return max(-lo, hi)
+            return self.level(a)[1] - self.level(b)[0]
+        return self.bounds(wa - wb)[1]
+
+    def across(self, a: str, b: str) -> float:
+        """The most that can stand between two nets, either way round."""
+        return max(self.above(a, b), self.above(b, a))
 
 
 # ------------------------------------------------------------------------------------------------------- ratings
@@ -445,14 +425,22 @@ def rating(p, column: str) -> float | None:
     return None
 
 
-# Pairs of pins an IC's rating is for, where it is not simply across its supplies: (pin, pin, volts, source)
+# Pairs of pins an IC's rating is for, where it is not simply across its supplies: (pin a, pin b, the most a may
+# stand above b, the most b may stand above a, source). Only the LT3081's differ by way; the rest have one figure
 IC_PAIRS = {
-    "LT3032": [("INP", "GND", 20.0, "LT3032 p. 2: IN+ to GND 20 V"), ("GND", "INN", 20.0, "IN- to GND -20 V")],
-    "LT3081": [("IN", "OUT", 40.0, "3081fc p. 2: IN to OUT 40 V"), ("IN", "SET", 40.0, "IN to SET 40 V")],
-    "INA237": [("Vin+", "GND", 85.0, "SBOSA20 p. 3: IN+, IN- and VBUS -0.3 to 85 V"),
-               ("Vbus", "GND", 85.0, "VBUS"), ("Vin+", "Vin-", 40.0, "±40 V across IN+ and IN-"),
-               ("VS", "GND", 6.0, "VS 6 V")],
+    "LT3032": [("INP", "GND", 20.0, 20.0, "LT3032 p. 2: IN+ to GND 20 V"),
+               ("GND", "INN", 20.0, 20.0, "IN- to GND -20 V")],
+    "LT3081": [("IN", "OUT", 40.0, 40.0, "3081fc p. 2: IN to OUT ±40 V"),
+               ("SET", "OUT", 10.0, 10.0, "SET relative to OUT ±10 V (note 6: diodes with 400 Ohm clamp SET to OUT)"),
+               ("TEMP", "OUT", 1.0, 40.0, "TEMP relative to OUT 1 V, -40 V"),
+               ("ILIM", "OUT", 0.2, 0.2, "ILIM relative to OUT ±0.2 V"),
+               ("IMON", "OUT", 1.0, 40.0, "IMON relative to OUT 1 V, -40 V")],
+    "INA237": [("Vin+", "GND", 85.0, 85.0, "SBOSA20 p. 3: IN+, IN- and VBUS -0.3 to 85 V"),
+               ("Vbus", "GND", 85.0, 85.0, "VBUS"), ("Vin+", "Vin-", 40.0, 40.0, "±40 V across IN+ and IN-"),
+               ("VS", "GND", 6.0, 6.0, "VS 6 V")],
 }
+# Pins an IC's datasheet says may be left open, and are: no voltage is put on them
+LEFT_OPEN = {("LT3081", "ILIM"): "3081fc p. 10: if the programmable current limit is not used, leave ILIM open"}
 # ICs on a logic or analogue supply held inside the supply's recommended range: that range is their limit, not
 # 80% of the absolute rating (the absolute rating is no working figure for a supply pin)
 IC_OPERATING = {
@@ -495,6 +483,10 @@ VOLTAGE_FIGURES = {
     "C805": (35.6, "U802's compensation: VO to V_CV, which sits at V_FB at DC: VAMP 35.5 V to V_FB, 0 V or a "
                    "diode's 0.1 V below with OUT reversed"),
     "C807": (35.6, "U804's compensation: IO to I_CI, which sits at I_FB at DC; I_FB is IA's 0 V or more"),
+    "C818": (5.3, "SD to SDCOM of U802: 2057f p. 2 holds it within -0.3 to 5.3 V, and p. 22 (Table 2) lets both float "
+                  "with the capacitor between them"),
+    "C819": (5.3, "as C818, for U803"),
+    "C820": (5.3, "as C818, for U804"),
     "Q101": (29.4, "reversed leads: the source at -29.4 V, the drain held near 0 V; forwards it conducts. The "
                    "surge's ringing is the sheet's own business (tests/test_hw_input_surge.py)"),
     "Q805": (35.6, "PNP clamp, emitter on VO (35.5 V at most), collector through D802 to V_FB (0 V or a little "
@@ -503,21 +495,101 @@ VOLTAGE_FIGURES = {
                    "(DAC_V through 10k, 0 V or more)"),
     "Q807": (35.6, "PNP clamp, emitter on IO, collector through D805 to I_FB (IA's 0 V or more)"),
 }
-# Known open: limits a physical figure misses; each is reported (task 16 report) with its options
-VOLTAGE_OPEN = {
-    "C818": (40.65, "SD and SDCOM of U802 float with 10 nF between (2057f p. 22); with nothing known of their "
-                    "internal bias the bound is the whole supply, VAMP 35.5 V to -5V's -5.15 V: 81% of 50 V"),
-    "C819": (40.65, "as C818, for U803"),
-    "C820": (40.65, "as C818, for U804"),
-    "U801": (35.5, "the LT3081's IN to OUT with the output shorted while MID is at its 35.5 V highest: 89% of "
-                   "40 V. Inside its absolute rating; firmware lowers MID after a short"),
+# The LT3081's pins beside OUT. Its tab is REG_OUT, which stands above OUT by the ballast's drop
+OUT_CURRENT = 1.5       # A: the channel's highest (design, opening line)
+CLAMP_VF = 0.6          # V: SET's clamp diode, as the linear sheet takes it (R802's figure below)
+
+
+def lifted(nl, dc, net: str, amps: float, high: bool) -> float:
+    """A net that only resistors and a current output set: its highest (with the output's current) or lowest
+    level, each resistor's far end at its own highest or lowest (DC) and each resistor at the end of its 1% that
+    moves the net furthest."""
+    ends = [(si(p.value, "Ω"), next(n for n in p.pins.values() if n != net)) for p in fitted(nl)
+            if kind(p) == "R" and net in p.pins.values() and len(set(p.pins.values())) == 2]
+    far = [(r, dc.level(n)[1 if high else 0]) for r, n in ends]
+    volts = 0.0
+    for _ in range(3):          # each resistor's tolerance by which side of the net its far end is
+        r = [ohms * (R_LOW if (v > volts) == high else 2 - R_LOW) for ohms, v in far]
+        volts = (amps * high + sum(v / x for (_, v), x in zip(far, r))) / sum(1 / x for x in r)
+    return volts
+
+
+def lt3081_figures(nl, dc, p) -> dict[tuple[str, str], tuple[float, str]]:
+    """{(a, b): (the most pin a stands above pin b, how)} for the LT3081's pairs, from the sheet's parts: the DC
+    bounds give every pin MID_F's 35.5 V, as the LT3081's supply, which says nothing here."""
+    names = nl.names(p)
+    by = {names.get(n, n): net for n, net in p.pins.items()}
+    (ballast,) = [q for q in fitted(nl) if q.symbol == "Device:R_Shunt" and by["OUT"] in q.pins.values()]
+    out_lo = RAILS["OUT"][0]
+    out_hi = RAILS["OUT"][1] + OUT_CURRENT * si(ballast.value, "Ω") * (2 - R_LOW)
+    (resistor,) = [q for q in fitted(nl) if kind(q) == "R" and by["SET"] in q.pins.values()]
+    node = next(n for n in resistor.pins.values() if n != by["SET"])
+    r_set = si(resistor.value, "Ω") * R_LOW
+    # what lifts SET through the clamp: the resistors that feed the far end of the SET resistor from their highest
+    feeds = [q for q in fitted(nl) if kind(q) == "R" and q is not resistor and node in q.pins.values()]
+    clamp_up = sum(dc.level(next(n for n in q.pins.values() if n != node))[1] / (si(q.value, "Ω") * R_LOW)
+                   for q in feeds)
+    set_amps = (out_hi - CLAMP_VF) / (r_set + 400.0)
+    imon = next(a for (k, n), (a, _) in CURRENT_OUTPUTS.items() if p.mpn.startswith(k) and n == "IMON")
+    temp = next(a for (k, n), (a, _) in CURRENT_OUTPUTS.items() if p.mpn.startswith(k) and n == "TEMP")
+    return {
+        ("IN", "OUT"): (dc.level(by["IN"])[1] - out_lo, "MID_F at its highest with the output shorted"),
+        ("OUT", "IN"): (out_hi - dc.level(by["IN"])[0], "REG_OUT at its highest with MID lost"),
+        ("SET", "OUT"): (CLAMP_VF + 400.0 * clamp_up, "SET's feeds at their highest into the clamp, OUT at 0 V"),
+        ("OUT", "SET"): (out_hi - set_amps * r_set, f"OUT held up with SET held at COM: {set_amps * 1e3:.2f} mA "
+                                                    f"through the SET resistor and the clamp's 400 Ohm"),
+        ("TEMP", "OUT"): (lifted(nl, dc, by["TEMP"], temp, True) - out_lo, "TEMP's current and its neighbours at "
+                                                                            "their highest, OUT at 0 V"),
+        ("OUT", "TEMP"): (out_hi - lifted(nl, dc, by["TEMP"], 0.0, False), "REG_OUT at its highest"),
+        ("IMON", "OUT"): (lifted(nl, dc, by["IMON"], imon, True) - out_lo, "IMON's current and its neighbours at "
+                                                                           "their highest, OUT at 0 V"),
+        ("OUT", "IMON"): (out_hi - lifted(nl, dc, by["IMON"], 0.0, False), "REG_OUT at its highest"),
+        "SET current": (set_amps, "OUT held up with SET held at COM"),
+    }
+
+
+# Ruling BA: the LT3081's pairs that cannot meet 80% with this part at this output, recorded with their figure,
+# which the test holds them to either way: (a, b) -> (volts a stands above b, why)
+LT3081_EXCEPTIONS = {
+    ("IN", "OUT"): (35.5, "the output shorted while MID is at its highest, 35.5 V (89% of 40 V); firmware lowers MID "
+                          "after a short"),
+    ("OUT", "IN"): (33.326, "a battery or source holding OUT at the OUT trip's 33.25 V with MID lost, with the "
+                            "ballast's drop at 1.5 A (83% of 40 V); the LT3081 takes it, passing under 1 mA "
+                            "(3081fc p. 16)"),
+    ("OUT", "IMON"): (33.326, "IMON, a current into 1k to COM, sits near 0 V while the output is at its highest "
+                              "(83% of 40 V)"),
+    ("OUT", "TEMP"): (33.326, "TEMP, a current into 2k to COM, as IMON (83% of 40 V)"),
 }
+# Known open (task 16 fix report): a pair a physical figure misses, with the figure
+LT3081_OPEN = {
+    ("TEMP", "OUT"): "known open: TEMP's 160 µA with PA5 set high through R934 22k and AIN2's IOUT or VBIAS through "
+                     "R925 10k lift REG_TEMP to about 1.0 V above an output at 0 V, against TEMP's 1 V rating "
+                     "(80%: 0.8 V); the control sheet's 0.61 V counted PA5 alone (task 16 fix report)",
+}
+
+
+def pair_figures(nl, dc, p) -> list[tuple[float, float, str]]:
+    """(volts, allowed, "a-b") for each way of each of the IC's pairs in IC_PAIRS."""
+    pairs = next((v for k, v in IC_PAIRS.items() if p.mpn.startswith(k)), [])
+    names = nl.names(p)
+    by = {names.get(n, n): net for n, net in p.pins.items()}
+    own = lt3081_figures(nl, dc, p) if p.mpn.startswith("LT3081") else None
+    found = []
+    for a, b, up, down, _ in pairs:
+        if any(p.mpn.startswith(k) and pin in (a, b) for k, pin in LEFT_OPEN):
+            assert any(by[x].startswith("unconnected-") for x in (a, b)), f"{p.ref}: LEFT_OPEN, but connected"
+            continue
+        for x, y, rated_v in ((a, b, up), (b, a, down)):
+            volts = own[(x, y)][0] if own else dc.above(by[x], by[y])
+            found.append((volts, VOLTAGE_SHARE * rated_v, f"{x}-{y}"))
+    return found
 
 
 def stress(nl, dc, sides, p) -> tuple[float, float | None, str]:
     """(the most voltage the part must stand, what it is allowed, between which pins): drain to source, collector
     to emitter, an IC's own pairs or its supplies, or any two pins of any other part on one side of the barrier.
-    Allowed is 80% of the rating, or an IC supply's recommended top (IC_OPERATING); None with no rating."""
+    Allowed is 80% of the rating, or an IC supply's recommended top (IC_OPERATING); None with no rating. The
+    LT3081's named exceptions and known open pairs are left to their own tests."""
     names = nl.names(p)
     by = {names.get(n, n): net for n, net in p.pins.items()}
     max_v = rating(p, "max_v")
@@ -525,10 +597,10 @@ def stress(nl, dc, sides, p) -> tuple[float, float | None, str]:
     if p.ref.startswith("Q"):
         a, b = ("D", "S") if "D" in by else ("C", "E")
         return dc.across(by[a], by[b]), allowed, f"{a}-{b}"
-    pairs = next((v for k, v in IC_PAIRS.items() if p.mpn.startswith(k)), None)
-    if pairs:
-        return max(((dc.across(by[a], by[b]), VOLTAGE_SHARE * v, f"{a}-{b}") for a, b, v, _ in pairs),
-                   key=lambda f: f[0] / f[1])
+    pairs = [f for f in pair_figures(nl, dc, p)
+             if not (p.mpn.startswith("LT3081") and tuple(f[2].split("-")) in {**LT3081_EXCEPTIONS, **LT3081_OPEN})]
+    if pairs or any(p.mpn.startswith(k) for k in IC_PAIRS):
+        return max(pairs, key=lambda f: f[0] / f[1])
     pins = dict(p.pins)
     if p.ref.startswith("U"):
         rails = {nl.name(k) for k in RAILS}
@@ -549,10 +621,14 @@ def rated(nl):
 
 def test_no_part_stands_more_than_80_percent_of_its_voltage_rating(nl, dc):
     """Each part's worst voltage, from the nets' bounds (DC), or from VOLTAGE_FIGURES where those bounds are too
-    blunt. A figure stands only while the bounds alone would fail, so none outlives its reason."""
+    blunt. A figure stands only while the bounds alone would fail, so none outlives its reason.
+
+    Ruling BB: an integrated circuit's supply pins are held inside the recommended operating range at the rail's
+    highest (IC_OPERATING), not to 80% of the absolute maximum; the 80% rule is for the voltage ratings of passives,
+    discretes and an IC's signal-pin pairs (IC_PAIRS)."""
     sides, found = side(nl), []
     for p in rated(nl):
-        if p.ref in CLAMPS or p.ref in NO_VOLTAGE_RATING or p.ref in VOLTAGE_OPEN:
+        if p.ref in CLAMPS or p.ref in NO_VOLTAGE_RATING:
             continue
         volts, allowed, pins = stress(nl, dc, sides, p)
         if allowed is None:
@@ -564,26 +640,48 @@ def test_no_part_stands_more_than_80_percent_of_its_voltage_rating(nl, dc):
             elif figure > allowed:
                 found.append(f"{p.ref}: {figure:.1f} V against {allowed:.1f} V")
         elif volts > allowed:
-            found.append(f"{p.ref} ({p.mpn}): {volts:.1f} V {pins} against {allowed:.1f} V")
+            found.append(f"{p.ref} ({p.mpn}): {volts:.2f} V {pins} against {allowed:.2f} V")
     assert found == []
 
 
 def test_voltage_lists_name_fitted_parts_and_the_unrated_have_no_rating(nl):
     parts = {p.ref: p for p in rated(nl)}
-    for ref in {**CLAMPS, **NO_VOLTAGE_RATING, **VOLTAGE_FIGURES, **VOLTAGE_OPEN}:
+    for ref in {**CLAMPS, **NO_VOLTAGE_RATING, **VOLTAGE_FIGURES}:
         assert ref in parts, ref
     for ref in NO_VOLTAGE_RATING:
         assert rating(parts[ref], "max_v") is None, f"{ref} has a max_v: check it instead"
 
 
-@pytest.mark.parametrize("ref", [pytest.param(r, marks=pytest.mark.xfail(strict=True, reason=VOLTAGE_OPEN[r][1]))
-                                 for r in VOLTAGE_OPEN])
-def test_known_open_voltage(nl, dc, ref):
-    """Known open (task 16 report): the figure misses 80% of the rating."""
-    p = nl.parts[ref]
-    volts, allowed, pins = stress(nl, dc, side(nl), p)
-    assert VOLTAGE_OPEN[ref][0] <= volts + 0.05, "the bounds no longer reach the figure"
-    assert VOLTAGE_OPEN[ref][0] <= allowed, f"{ref} {pins}: {VOLTAGE_OPEN[ref][0]} V against {allowed:.1f} V"
+def lt3081(nl):
+    (p,) = [q for q in fitted(nl) if q.mpn.startswith("LT3081")]
+    return p
+
+
+@pytest.mark.parametrize("pair", sorted(LT3081_EXCEPTIONS), ids="-".join)
+def test_lt3081_exceptions_keep_their_figures(nl, dc, pair):
+    """Ruling BA: each named exception's figure, exactly, and still over 80% of its rating, so a change either way
+    is seen."""
+    figure, _ = LT3081_EXCEPTIONS[pair]
+    volts, why = lt3081_figures(nl, dc, lt3081(nl))[pair]
+    allowed = {f[2]: f[1] for f in pair_figures(nl, dc, lt3081(nl))}["-".join(pair)]
+    assert volts == pytest.approx(figure, abs=0.005), f"{'-'.join(pair)}: {volts:.3f} V ({why})"
+    assert volts > allowed, f"{'-'.join(pair)}: {volts:.2f} V is inside {allowed:.2f} V: drop the exception"
+
+
+@pytest.mark.parametrize("pair", [pytest.param(k, marks=pytest.mark.xfail(strict=True, raises=KnownOpen,
+                                                                         reason=v)) for k, v in LT3081_OPEN.items()],
+                         ids="-".join)
+def test_lt3081_known_open_pairs(nl, dc, pair):
+    volts, why = lt3081_figures(nl, dc, lt3081(nl))[pair]
+    allowed = {f[2]: f[1] for f in pair_figures(nl, dc, lt3081(nl))}["-".join(pair)]
+    if volts > allowed:
+        raise KnownOpen(f"{'-'.join(pair)}: {volts:.3f} V ({why}) against {allowed:.2f} V")
+
+
+def test_lt3081_set_pin_current_is_inside_80_percent(nl, dc):
+    """3081fc p. 2: SET pin current ±25 mA (note 6: its clamp to OUT)."""
+    amps, why = lt3081_figures(nl, dc, lt3081(nl))["SET current"]
+    assert amps <= VOLTAGE_SHARE * 25e-3, f"{amps * 1e3:.2f} mA ({why})"
 
 
 # Power where the nets' DC bounds cannot tell it: transistors, suppressors, resistors in series with a capacitor
@@ -606,10 +704,7 @@ POWER_FIGURES = {
                          "against U203, would put 3.6 V / 197 Ohm through it: 67 mW, inside its 0.1 W (primary sheet)"),
     "R301": (1.1e-3, None, "carries the share of R401's drop round ISENSE_RTN: 0.103 V at the 10.3 A trip"),
     "R401": (1.07, None, "10.3 A, the trip, taken as RMS: 10.3² x 10.1 mOhm"),
-    "R402": (0.044, None, "gate drive: 38 nC x 10.3 V x 200 kHz, R402's share against ROH 5 Ohm and ROL 0.5 Ohm "
-                          "(typical, p. 6) (flyback sheet)"),
     "R405": (0.9, None, "the snubber: 0.9 W at 29.4 V in (tests/test_power_stage.py, flyback sheet)"),
-    "R406": (0.047, None, "gate drive: 40.7 nC x 10.2 V x 200 kHz, its share as R402's"),
     "R409": (0.58, None, "the bleed: 11.9 W pulses inside the repeated-pulse curve's 12.7 W (flyback sheet); "
                          "0.58 W on average over any 10 s"),
     "R425": (0.58, None, "as R409"),
@@ -632,10 +727,17 @@ POWER_FIGURES = {
     "R925": (1e-5, None, "REG_TEMP to the ADC: 0.32 V at most across 10k"),
     "R1001": (1e-3, None, "the load step's gate: 3600 pF x 5.17² per cycle; under 1 mW at 10 kHz"),
 }
+# The gate resistors: (the gate's charge, the driver's supply, source). Each takes all the gate's energy, Qg x V at
+# every edge pair, the driver's own resistance taken as none (the UCC27517A gives typical figures only, p. 6)
+GATE_DRIVE = {"R402": (38e-9, "10V", "Q401's gate charge at 10 V (flyback sheet)"),
+              "R406": (40.7e-9, "+9V3", "Q402's gate charge at 10 V (flyback sheet)")}
+F_SW = 200e3                    # Hz: the flyback's highest (flyback sheet)
+for _ref, (_qg, _rail, _why) in GATE_DRIVE.items():
+    POWER_FIGURES[_ref] = (_qg * RAILS[_rail][1] * F_SW, None, f"gate drive: {_why} x {RAILS[_rail][1]} V x "
+                                                              f"{F_SW / 1e3:.0f} kHz, all of it here")
 # Parts whose power is not a single figure here, and where it is checked
 POWER_ELSEWHERE = {
-    "U801": "the LT3081: no power rating; 3.0 W at full load (design section 6.1) against its Tj 125 °C, with its "
-            "thermal limit behind that. No thermal sum on the sheet yet: open for layout (task 16 report)",
+    "U801": "the LT3081: no power rating; its junction is summed in test_lt3081_junction_stays_under_its_limit",
 }
 
 
@@ -682,8 +784,65 @@ def test_no_part_takes_more_than_60_percent_of_its_power_rating(nl, dc):
     assert found == []
 
 
+def pulse_curve(mpn: str) -> list[tuple[float, float]]:
+    """The continuous-pulse curve in a part's parts.csv description, as (seconds, watts) points."""
+    m = re.search(r"continuous pulses \([^)]*\) W@s ((?:[\d.]+@[\d.]+ ?)+)", PARTS[mpn]["description"])
+    assert m, f"{mpn}: no continuous-pulse curve in parts.csv"
+    return sorted((float(s), float(w)) for w, s in (x.split("@") for x in m[1].split()))
+
+
+def test_gate_resistors_stand_their_pulses(nl):
+    """Each edge's peak, the driver's supply across the resistor alone (as GATE_DRIVE), lasts no longer than the
+    gate's charge at that current, and stays inside 60% of the continuous-pulse curve at that length (or at the
+    curve's shortest, for a shorter pulse). The curve holds while the mean power is inside the rating, which
+    test_no_part_takes_more_than_60_percent_of_its_power_rating checks."""
+    for ref, (qg, rail, _) in GATE_DRIVE.items():
+        p = nl.parts[ref]
+        volts, ohms = RAILS[rail][1], si(p.value, "Ω") * R_LOW
+        peak, length = volts ** 2 / ohms, qg / (volts / ohms)
+        curve = pulse_curve(p.mpn)
+        at = max(length, curve[0][0])
+        (s0, w0), (s1, w1) = next((a, b) for a, b in zip(curve, curve[1:]) if a[0] <= at <= b[0])
+        allowed = w0 * (w1 / w0) ** (np.log(at / s0) / np.log(s1 / s0))
+        assert peak <= POWER_SHARE * allowed, f"{ref}: {peak:.0f} W for {length * 1e9:.0f} ns against {allowed:.0f} W"
+
+
+# The LT3081's junction at the most it dissipates in steady state: MID at its highest headroom above OUT (firmware
+# sets 1.6-2.5 V: docs/superpowers/specs/2026-12-15-upsu-design.md, MID), all of it across the LT3081 (the
+# ballast's and filter's drops taken as none), at the channel's 1.5 A and the 8 mA sink's 8.6 mA (linear sheet).
+# Design section 6.1's 3.0 W is the nominal 2.0 V. A shorted output is a smaller case in steady state: firmware
+# lowers MID to its lowest, 1.6 V
+LT3081_HEADROOM = 2.5           # V
+LT3081_SINK = 8.6e-3            # A
+AMBIENT_HOT = 55.0              # °C: the case 30 K over a 25 °C room (linear sheet)
+# 3081fc p. 19, Table 5, R package: 16 °C/W with 225 mm² of topside copper, 2500 mm² of backside copper and a 2500 mm²
+# board, four layers with 1 oz solid internal planes and 2 oz outer layers, in still air; Tj at most 125 °C for the
+# E grade in continuous use (pp. 2, 19)
+LT3081_THETA_JA, LT3081_TOP_MM2, LT3081_BACK_MM2, LT3081_TJ_MAX = 16.0, 225, 2500, 125.0
+
+
+def test_lt3081_junction_stays_under_its_limit(nl):
+    """The thermal sum, on Table 5's row, whose copper hardware/tools/fit.py counts in the front region."""
+    assert lt3081(nl).mpn.startswith("LT3081ER"), "the E grade's 125 °C"
+    watts = LT3081_HEADROOM * (OUT_CURRENT + LT3081_SINK)
+    tj = AMBIENT_HOT + watts * LT3081_THETA_JA
+    assert tj <= LT3081_TJ_MAX, f"{watts:.2f} W: Tj {tj:.1f} °C"
+    ref = lt3081(nl).ref
+    assert fit.COPPER[ref][0] == LT3081_TOP_MM2 and fit.COPPER_BELOW[ref] == LT3081_BACK_MM2
+
+
 # ------------------------------------------------------------------------------------------------- supply budgets
 
+# The STM32G474 at 170 MHz (Range 1 boost) and 125 °C, from DS12288 Rev 6: Table 21 (p. 89), all peripherals
+# disabled, 56.0 mA; Table 35 (pp. 109-112), µA/MHz, for the peripherals pins.csv names, with DMA1, DMAMUX and TIM6,
+# which firmware is free to use; and Table 66 (p. 139), each ADC's IDDA from VDDA at 4 Msps, 730 µA (its reference
+# current, IDDV_S, comes from VREF+, the REF5025, not 3V3)
+STM32_RUN = 56.0e-3
+STM32_TABLE_35 = {"HRTIM": 69.98, "ADC1/ADC2": 6.24, "ADC3/ADC4/ADC5": 8.21, "USART2": 2.75, "SPI1": 1.99,
+                  "GPIOA": 0.09, "GPIOB": 0.10, "GPIOC": 0.10, "DMA1": 2.83, "DMAMUX": 6.71, "TIM6": 1.22,
+                  "AHB1 to APB1 bridge": 0.26, "AHB1 to APB2 bridge": 0.39, "SYSCFG/COMP/OPAMP/VREFBUF": 1.63}
+STM32_MHZ, STM32_ADCS, STM32_ADC_IDDA = 170, 4, 730e-6
+STM32 = STM32_RUN + sum(STM32_TABLE_35.values()) * 1e-6 * STM32_MHZ + STM32_ADCS * STM32_ADC_IDDA
 # Each rail's loads by sheet, at most, in A, from each sheet's notes ("Loads") unless said otherwise
 LOADS = {
     "3V3P": {"input": (1e-3, "INA237 IQ, assumed 1 mA (the input sheet gives none)"),
@@ -691,14 +850,15 @@ LOADS = {
                          "TMP709, R209, the test jumper's LED and R212, U203"),
              "trips_input": (3.0e-3, "REF3425 and its load, comparators, switches, logic, R317"),
              "link": (9.5e-3, "ISO7762F VCC1 9.4 mA, U502, U503, R505")},
-    "3V3": {"control": (56e-3 + 1.1e-3 + 15e-6 + 3.4e-3 + 4 * 0.34e-3 + 34e-6,
-                        "STM32G474 56 mA (DS12288 Table 21, p. 89, as tests/test_hw_housekeeping_rails.py takes it), "
-                        "AD7124 1.1 mA, MCP9700A, R913 3.4 mA, four pull-ups 0.34 mA, R940"),
+    "3V3": {"control": (STM32 + 1.1e-3 + 15e-6 + 3.4e-3 + 4 * 0.34e-3 + 34e-6,
+                        "STM32G474 76.4 mA (STM32 above), AD7124 1.1 mA, MCP9700A, R913 3.4 mA, four pull-ups "
+                        "0.34 mA, R940"),
             "trips_output": (10e-3, "TLV3501 5 mA, comparators, logic, the timers while held"),
             "flyback": (0.49e-3, "U403, the bleed's limiter and request"),
             "link": (7.6e-3, "ISO7762F VCC2 7.5 mA, R502-R504"),
             "bench": (34e-6, "R1002 while LOAD_STEP is high")},
-    "+5V": {"flyback": (0.12e-3, "U404 and its resistors"), "trips_output": (0.45e-3, "R734-R735"),
+    "+5V": {"flyback": (0.12e-3 + RAILS["+5V"][1] / (2.2e3 * R_LOW), "U404 and its resistors, R431 2.37 mA"),
+            "trips_output": (0.45e-3, "R734-R735"),
             "control": (0.17e-3, "AIN4's divider"), "bench": (1.52e-3, "U1001 with its input at 3.4 V, R1003")},
     "-5V": {"linear": (14.5e-3, "the amplifiers 5.8 mA, the sink 8.6 mA"), "control": (0.20e-3, "AIN5's divider"),
             "trips_output": (1.1e-6, "R732")},
@@ -731,9 +891,20 @@ def test_3v3p_is_inside_its_regulators_heat_limit():
     assert total("3V3P") <= LDO_3V3P, f"{total('3V3P') * 1e3:.1f} mA"
 
 
-@pytest.mark.parametrize("rail", ["3V3", "+5V", "-5V"])
+# Known open (task 16 fix report)
+BUDGET_OPEN = {"3V3": "known open: with the STM32G474 at 125 °C and its peripherals (76.4 mA) 3V3 carries 100.4 mA, "
+                      "against the 100 mA housekeeping was simulated at (task 16 fix report)",
+               "+9V3": "known open: with 3V3 at 100.4 mA through the buck, +9V3 carries 87.1 mA against the 84.3 mA "
+                       "of the simulation (task 16 fix report)"}
+
+
+@pytest.mark.parametrize("rail", [pytest.param(r, marks=pytest.mark.xfail(strict=True, raises=KnownOpen,
+                                                                          reason=BUDGET_OPEN[r]))
+                                  if r in BUDGET_OPEN else r for r in ("3V3", "+5V", "-5V")])
 def test_isolated_rails_are_inside_what_housekeeping_was_simulated_at(rail):
-    assert total(rail) <= SIMULATED[rail], f"{rail}: {total(rail) * 1e3:.1f} mA"
+    if total(rail) > SIMULATED[rail]:
+        raise (KnownOpen if rail in BUDGET_OPEN else AssertionError)(
+            f"{rail}: {total(rail) * 1e3:.2f} mA against {SIMULATED[rail] * 1e3:.0f} mA")
 
 
 def raw_rails(loads) -> tuple[float, float]:
@@ -745,13 +916,18 @@ def raw_rails(loads) -> tuple[float, float]:
     return plus, minus
 
 
-def test_raw_rails_carry_no_more_than_housekeeping_was_simulated_at():
+@pytest.mark.parametrize("rail", [pytest.param(r, marks=pytest.mark.xfail(strict=True, raises=KnownOpen,
+                                                                          reason=BUDGET_OPEN[r]))
+                                  if r in BUDGET_OPEN else r for r in ("+9V3", "-9V3")])
+def test_raw_rails_carry_no_more_than_housekeeping_was_simulated_at(rail):
     """The board puts more straight on +9V3 than the simulation's 8.3 mA (VDAC, trips_output, VAMP), but less
     through the buck: what T2 and its rectifiers see is the sum."""
-    board = raw_rails({r: total(r) for r in LOADS})
-    simulated = raw_rails({**SIMULATED, "-9V3": 0.0})
-    assert board[0] <= simulated[0], f"+9V3: {board[0] * 1e3:.1f} mA against {simulated[0] * 1e3:.1f} mA"
-    assert board[1] <= simulated[1], f"-9V3: {board[1] * 1e3:.1f} mA against {simulated[1] * 1e3:.1f} mA"
+    i = ("+9V3", "-9V3").index(rail)
+    board = raw_rails({r: total(r) for r in LOADS})[i]
+    simulated = raw_rails({**SIMULATED, "-9V3": 0.0})[i]
+    if board > simulated:
+        raise (KnownOpen if rail in BUDGET_OPEN else AssertionError)(
+            f"{rail}: {board * 1e3:.1f} mA against {simulated * 1e3:.1f} mA")
 
 
 def left_for_the_fan() -> float:
@@ -763,17 +939,6 @@ def left_for_the_fan() -> float:
 def test_10v_leaves_room_for_the_fan():
     """105 mA is left with the Nucleo at 60 mA: the fan header (J201) takes a fan of up to 1 W at 10 V."""
     assert left_for_the_fan() >= 0.1, f"{left_for_the_fan() * 1e3:.0f} mA"
-
-
-# -5V lost: what flows out of its loads goes through D809 (BAT46WJ, 0.35 V at most at 10 mA, p. 4)
-MINUS_5V_LOST = {"linear": (5.8e-3, "the amplifiers' supply current, out of V-"),
-                 "control": (54e-6, "AIN5's divider from VREF"),
-                 "trips_output": (1.1e-6, "R732")}
-
-
-def test_minus_5v_lost_puts_at_most_10_ma_through_d809(nl):
-    assert nl.between("-5V", "COM") and any(p.mpn.startswith("BAT46WJ") for p in nl.between("-5V", "COM"))
-    assert sum(i for i, _ in MINUS_5V_LOST.values()) <= 10e-3
 
 
 def capacitance(nl, rail: str, ground: str) -> float:
@@ -803,7 +968,8 @@ DRIVING_PINS = ("output", "bidirectional", "tri_state", "power_out")
 CROSSINGS = {
     ("+5V", "3V3", "BLEED_DRV"): "into U405's SEL: the TMUX1101's logic takes 5.5 V whatever VDD (flyback sheet)",
     ("+9V3", "3V3", "ZC_REF"): "-5V through R732, 4.7 MOhm: 1.1 µA (trips_output sheet)",
-    ("3V3", "+5V", "BLEED_REF"): "known open: see test_nothing_lifts_a_lost_plus_5v",
+    ("3V3", "+5V", "BLEED_REF"): "into U404's IN-, whose clamp feeds a lost +5V: R431 holds it down "
+                                 "(test_kill_rises_with_a_rail_lost)",
     ("3V3", "+5V", "LOAD_STEP"): "U1001's input takes -0.5 to 7 V whatever VCC and leaks 1 µA (bench sheet)",
     ("3V3", "+9V3", "Net-(U605-FB)"): "the buck's own feedback from its output",
     ("3V3", "+9V3", "RECT_DRV"): "the UCC27517A's inputs take -6 to 20 V whatever VDD (flyback sheet)",
@@ -903,68 +1069,307 @@ def test_3v3_is_not_lifted_by_the_clamps_or_vref(nl):
     assert lift(held) <= control.BOR0_LOW, f"{lift(held):.3f} V"
 
 
-ESD_VF = 0.3            # V, an IC input's clamp to its supply, hot, at tens of µA: assumed
+# ------------------------------------------------------------------------------------------ a rail lost, held up
+
+R_ON = 0.01             # Ohm: a conducting diode's slope, small beside any resistor here
+SAFE_AT = 3.4           # V: a FAIL_SAFE pin passes its current at the logic's highest, less below it
+VF_LOW = 0.15           # V: a clamp's or Schottky's least drop, hot, at µA (tests/test_hw_control.py CLAMP_VF_HOT_LOW)
+# A diode that holds the lost rail down, at its most: (V, source)
+VF_HIGH = {"BAT46WJ": (0.35, "Nexperia BAT46WJ p. 4: 350 mV at most at 10 mA, 25 °C")}
+# Parts whose pins take a voltage above their unpowered supply without a clamp to it: (the pins' electrical types,
+# or None for every signal pin; the current each then passes, A; source)
+FAIL_SAFE = {
+    "SN74LVC": (None, 10e-6, "Ioff: 6.5 V on any input or output with VCC at 0, 10 µA at most (trips_output sheet)"),
+    "SN74LV1T34": (None, 1e-6, "takes -0.5 to 7 V whatever VCC, 1 µA (bench sheet)"),
+    "TMUX110": (("input",), 1e-6, "SEL, its logic input, takes 5.5 V whatever VDD (SCDS410D pp. 4, 17); its "
+                                  "leakage taken 1 µA"),
+}
+# Pins a live IC never drives here, though their type allows it
+NOT_DRIVEN = {("DAC80502", "SDIN/SDA"): "SPI mode, SPI2C on AGND: SDIN is an input (control sheet)"}
+# Current an IC on a live supply passes through its supply pins into a lost one: (A, source)
+SUPPLY_CURRENT = {"LTC2057HV": (1.92e-3, "2057f p. 6: the most to 125 °C (linear sheet)")}
+# Current outputs, which no voltage drives: (A at most, source)
+CURRENT_OUTPUTS = {("LT3081", "IMON"): (3.0 / 5000, "IOUT / 5000 at 3 A, above the limit (linear sheet)"),
+                   ("LT3081", "TEMP"): (160e-6, "1 µA/°C at 150 °C (3081fc p. 3)")}
+# Nets that switch, at their mean: T1's secondary carries no DC, so VSW sits at MID
+MEAN = {"VSW": "MID"}
 
 
-@pytest.mark.xfail(strict=True, reason="known open: with +5V lost, 3V3 lifts it through R422 and U404's input clamp "
-                                       "(task 16 report)")
-def test_nothing_lifts_a_lost_plus_5v(nl):
-    """KILL rises with +5V lost only if nothing holds +5V up (tests/test_hw_linear.py, trips_output's KILL_5V: Q703's
-    gate from +5V through 10k over 100k). On the flyback sheet BLEED_REF is 3V3 through R422 (100k) over R423
-    (191k), and U404 (TLV3201) on +5V has it on IN-: its clamp to V+ feeds a lost +5V, whose loads are trips_output's
-    110k and control's 30k (R927, R928). Figures: 22 µA, +5V at 0.52 V, Q703's gate at 0.47 V against
-    the BSS138LT1G's 0.5 V least threshold. Allowed: nothing (the linear sheet chose D808 so that 44 µA could not
-    hold it up)."""
-    p = nl.parts
-    top, bottom = si(p["R422"].value, "Ω") * 0.99, si(p["R423"].value, "Ω") * 1.01
-    thevenin, rth = V3V3_MAX * bottom / (top + bottom), top * bottom / (top + bottom)
-    loads = [si(p["R734"].value, "Ω") + si(p["R735"].value, "Ω"), si(p["R927"].value, "Ω") + si(p["R928"].value, "Ω")]
-    rl = 1 / sum(1 / (r * 1.01) for r in loads)
-    lifted = (thevenin - ESD_VF) * rl / (rl + rth)
-    current = (thevenin - ESD_VF - lifted) / rth
-    assert current <= 0, f"{current * 1e6:.0f} µA into +5V: {lifted:.2f} V, Q703's gate {lifted * 100 / 110:.2f} V"
+def backfeed(nl, lost: str) -> tuple[dict, dict]:
+    """Every net's level, steady state, with the rail lost and every other supply at its highest (each at the end
+    that lifts most). The paths are found here, not listed: every fitted resistor at -1%; every diode, transistor
+    junction and MOSFET body diode at VF_LOW, or at VF_HIGH where it holds the lost rail down; every signal pin of
+    an IC on the lost rail clamped to it at VF_LOW, unless FAIL_SAFE, which passes its current at SAFE_AT above the
+    rail, in proportion below; an IC between a live supply and the lost one passing its SUPPLY_CURRENT; live ICs'
+    outputs at their supply's highest, CURRENT_OUTPUTS as currents; capacitors open; inductors, beads, net ties and
+    closed jumpers short. Returns (each net's level, the current into the lost rail by the part that carries it)."""
+    sides = side(nl)
+    grounds = {nl.name(k) for k, span in RAILS.items() if span == (0.0, 0.0)}
+    parts = [p for p in fitted(nl) if p.symbol != "Connector:TestPoint"]
+    nets = sorted({n for p in parts for n in p.pins.values()} | grounds)
+    root = {n: n for n in nets}
+
+    def find(n):
+        while root[n] != n:
+            root[n] = root[root[n]]
+            n = root[n]
+        return n
+    for p in parts:
+        zero = kind(p) == "R" and si(p.value, "Ω") == 0
+        if (SHORT.match(p.symbol) and "Open" not in p.symbol) or zero:
+            ends = sorted(set(p.pins.values()))
+            for n in ends[1:]:
+                root[find(n)] = find(ends[0])
+    node = {n: find(n) for n in nets}
+    gone = node[nl.name(lost)]
+    high = {nl.name(k): hi for k, (_, hi) in RAILS.items()}
+    sources = {node[n]: v for n, v in high.items() if node[n] != gone}
+    for k, of in MEAN.items():
+        sources[node[nl.name(k)]] = RAILS[of][1]
+    positive = {n for n, v in high.items() if v > 0}
+
+    def supplies(p, net):
+        """The IC's positive supplies on the net's side, and whether the lost rail is one of them."""
+        own = [n for pin, n in p.pins.items() if n in positive and nl.types.get((p.ref, pin), "").startswith("power_in")
+               and sides.get(n) == sides.get(net)]
+        return own, any(node[n] == gone for n in own)
+
+    driven, diodes, fixed_amps = {}, [], []      # diodes: (anode, cathode, vf or None, what, slope)
+    for p in parts:
+        names = nl.names(p)
+        by = {names.get(pin, pin): net for pin, net in p.pins.items()}
+        if p.ref.startswith("U") and p.mpn not in IC_LEVELS:
+            for pin, net in p.pins.items():
+                type_ = nl.types.get((p.ref, pin), "").split("+")[0]
+                if net in grounds or type_.startswith("power") or net.startswith("unconnected-"):
+                    continue
+                what = f"{p.ref}.{names.get(pin) or pin}"
+                own, on_lost = supplies(p, net)
+                if on_lost:
+                    rule = next((v for k, v in FAIL_SAFE.items() if p.mpn.startswith(k)), None)
+                    if rule and (rule[0] is None or type_ in rule[0]):
+                        diodes.append((node[net], gone, 0.0, what, SAFE_AT / rule[1]))
+                    else:
+                        diodes.append((node[net], gone, VF_LOW, what, R_ON))
+                    continue
+                current = next((v for (k, n), v in CURRENT_OUTPUTS.items() if p.mpn.startswith(k)
+                                and names.get(pin) == n), None)
+                if current:
+                    fixed_amps.append((node[net], current[0], what))
+                elif type_ in ("output", "tri_state", "bidirectional") and own and not any(
+                        p.mpn.startswith(k) and names.get(pin) == n for k, n in NOT_DRIVEN):
+                    level = max(high[n] for n in own)
+                    driven[node[net]] = max(driven.get(node[net], level), level)
+            low = [n for pin, n in p.pins.items() if node[n] == gone and nl.types.get((p.ref, pin), "") == "power_in"]
+            if low and not set(low) & positive:
+                figure = next((v for k, v in SUPPLY_CURRENT.items() if p.mpn.startswith(k)), None)
+                assert figure, f"{p.ref} ({p.mpn}) passes its supply current into a lost {lost}: give its figure"
+                fixed_amps.append((gone, figure[0], f"{p.ref} supply"))
+        elif re.match(r"Device:(D|D_Schottky|D_Zener|LED)$|Diode:(BAS21|1N4148WS)$", p.symbol):
+            diodes.append((node[by["A"]], node[by["K"]], None, p.ref, R_ON))
+        elif p.symbol == "Diode:BAT54S":
+            diodes += [(node[by["A"]], node[by["COM"]], None, p.ref, R_ON),
+                       (node[by["COM"]], node[by["K"]], None, p.ref, R_ON)]
+        elif p.ref.startswith("Q"):
+            text = PARTS[p.mpn]["description"]
+            if "MOSFET" in text:
+                ends = (by["S"], by["D"]) if "N-channel" in text else (by["D"], by["S"])
+                diodes.append((node[ends[0]], node[ends[1]], None, p.ref, R_ON))
+            else:
+                b, c, e = by["B"], by["C"], by["E"]
+                pairs = ((b, e), (b, c)) if "NPN" in text else ((e, b), (c, b))
+                diodes += [(node[x], node[y], None, p.ref, R_ON) for x, y in pairs]
+    for n, v in driven.items():
+        if n != gone:
+            sources.setdefault(n, v)
+    diodes = [(a, k, vf if vf is not None else VF_HIGH[nl.parts[w].mpn.split(",")[0]][0] if a == gone else VF_LOW, w, r)
+              for a, k, vf, w, r in diodes if a != k and not {a, k} <= set(sources)]
+    resistors = [(p.ref, *(node[n] for n in p.pins.values()), si(p.value, "Ω") * R_LOW) for p in parts
+                 if kind(p) == "R" and si(p.value, "Ω") > 0 and len(set(p.pins.values())) == 2]
+    resistors = [r for r in resistors if r[1] != r[2]]
+
+    unknown = sorted(set(node.values()) - set(sources))
+    ui = {n: i for i, n in enumerate(unknown)}
+    size = len(unknown)
+    g, i0 = np.eye(size) * 1e-12, np.zeros(size)        # a teraohm to COM: a net that meets nothing sits at 0 V
+    for _, a, b, r in resistors:
+        for x, y in ((a, b), (b, a)):
+            if x in ui:
+                g[ui[x], ui[x]] += 1 / r
+                if y in ui:
+                    g[ui[x], ui[y]] -= 1 / r
+                else:
+                    i0[ui[x]] += sources[y] / r
+
+    def inject(i, n, amps):
+        if n in ui:
+            i[ui[n]] += amps
+    for n, amps, _ in fixed_amps:
+        inject(i0, n, amps)
+    on = set()
+    for _ in range(5000):
+        m, rhs = g.copy(), i0.copy()
+        for a, b, vf, _, r in on:           # a conducting diode: its drop and its slope
+            for x, y, sign in ((a, b, 1.0), (b, a, -1.0)):
+                if x in ui:
+                    m[ui[x], ui[x]] += 1 / r
+                    if y in ui:
+                        m[ui[x], ui[y]] -= 1 / r
+                    else:
+                        rhs[ui[x]] += sources[y] / r
+                    rhs[ui[x]] += sign * vf / r
+        v = np.linalg.solve(m, rhs)
+        volts = {n: sources[n] if n in sources else v[ui[n]] for n in set(node.values())}
+        # turn over the one diode furthest from its state, until none is
+        over = {d: volts[d[0]] - volts[d[1]] - d[2] for d in diodes}
+        flip = max(diodes, key=lambda d: over[d] if d not in on else -over[d], default=None)
+        if flip is None or (over[flip] if flip not in on else -over[flip]) <= 1e-9:
+            break
+        on ^= {flip}
+    else:
+        raise AssertionError("the diodes do not settle")
+    flow = {d: (volts[d[0]] - volts[d[1]] - d[2]) / d[4] for d in on}
+    into = collections.defaultdict(float)
+    for ref, a, b, r in resistors:
+        if gone in (a, b):
+            into[ref] += (volts[b if a == gone else a] - volts[gone]) / r
+    for (a, b, _, w, _), amps in flow.items():
+        into[w] += amps if b == gone else -amps if a == gone else 0.0
+    for n, amps, w in fixed_amps:
+        if n == gone:
+            into[w] += amps
+    return {n: volts[node[n]] for n in nets}, {w: a for w, a in into.items() if abs(a) > 1e-12}
+
+
+# KILL is held low by Q702 (TRIP_OK) and Q703 (+5V) in series (trips_output). With 3V3 or +5V lost, the MOSFET
+# whose gate that rail drives must sink no more than KILL can lose and still reach linear's lowest high level
+# (tests/test_hw_linear.py KILL_HIGH) at MID's lowest case, less the Zener's leakage
+MID_LOW_CASE = 3.0      # V: trips_output's lowest case for KILL, 2.80 V at MID 3 V
+D702_LEAK = 0.2e-6      # A: BZT52C10 at 7 V (trips_output sheet)
+R_HOT = 1.0165          # 0603WAF: 1% and 100 ppm/K over 65 K (trips_output sheet)
+# BSS138LT1G: VGS(th) 0.5 V at least at 1 mA, 25 °C (onsemi Rev 8 p. 2, the sheet's figure; Rev 15 gives 0.85 V).
+# Rev 15 Fig. 4 holds the threshold within 0.75-1.25 of its 25 °C value from -55 to 150 °C. Below the threshold
+# the current falls a decade per SUBTHRESHOLD, assumed (the datasheet gives none) at 90 °C, the board's hottest
+# (trips_output's tolerances): n = 1.66
+VTH_LEAST, VTH_HOT_SHARE, VTH_CURRENT, SUBTHRESHOLD = 0.5, 0.75, 1e-3, 0.120
+# Known open (task 16 report): a lost rail whose lift a small change cannot hold under the gate limit
+KILL_OPEN = {"3V3": "known open: a lost 3V3 is held at 1.44 V by the ADC clamps and VREF while MID and OUT are up, "
+                    "and TRIP_OK, from U706 on 3V3, is not defined below its 1.65 V (task 16 fix report)"}
+
+
+def kill_chain(nl) -> list:
+    """The MOSFETs from KILL to COM, in order."""
+    chain, net = [], nl.name("KILL")
+    while net != nl.name("COM"):
+        (q,) = [p for p in fitted(nl) if p.ref.startswith("Q") and "D" in nl.names(p).values() and nl.on(p, "D") == net]
+        chain.append(q)
+        net = nl.on(q, "S")
+    return chain
+
+
+def gate_off_limit(nl) -> tuple[float, float]:
+    """(the gate voltage at which a BSS138LT1G at its least threshold, hot, sinks no more than KILL can lose, the
+    current it may sink)."""
+    (r733,) = [p for p in nl.between("MID", "KILL") if kind(p) == "R"]
+    import test_hw_linear as linear
+    sink = (MID_LOW_CASE - linear.KILL_HIGH) / (si(r733.value, "Ω") * R_HOT) - D702_LEAK
+    return VTH_LEAST * VTH_HOT_SHARE - SUBTHRESHOLD * np.log10(VTH_CURRENT / sink), sink
+
+
+@pytest.mark.parametrize("lost", [pytest.param(r, marks=pytest.mark.xfail(strict=True, raises=KnownOpen,
+                                                                          reason=KILL_OPEN[r]))
+                                  if r in KILL_OPEN else r for r in ("+5V", "3V3")])
+def test_kill_rises_with_a_rail_lost(nl, lost):
+    """With the rail lost and everything else up, held up by every path backfeed() finds: the MOSFET of KILL's
+    chain whose gate the rail drives, through a resistor or from an IC on the rail (whose output, below the IC's
+    least supply, may sit anywhere up to the lifted rail), stays below gate_off_limit()."""
+    levels, into = backfeed(nl, lost)
+    limit, sink = gate_off_limit(nl)
+    rail = nl.name(lost)
+    found = []
+    for q in kill_chain(nl):
+        gate = nl.on(q, "G")
+        via = [p for p in fitted(nl) if kind(p) == "R" and set(p.pins.values()) == {gate, rail}]
+        ics = [r for r, pin in nl.net(gate) if r.startswith("U") and not nl.parts[r].dnp
+               and nl.types.get((r, pin), "").startswith(("output", "tri_state"))
+               and rail in nl.parts[r].pins.values()]
+        if via or ics:
+            found.append((q.ref, max(levels[gate], levels[rail] if ics else 0.0)))
+    assert found, f"no MOSFET of KILL's chain is driven from {lost}"
+    paths = ", ".join(f"{w} {a * 1e6:.1f} µA" for w, a in sorted(into.items(), key=lambda x: -x[1]) if a > 0)
+    for ref, volts in found:
+        if volts > limit:
+            raise (KnownOpen if lost in KILL_OPEN else AssertionError)(
+                f"{lost} lost, held at {levels[rail]:.3f} V ({paths}): {ref}'s gate at {volts:.3f} V against "
+                f"{limit:.3f} V ({sink * 1e6:.1f} µA)")
+
+
+def test_a_lost_minus_5v_is_held_down_by_d809(nl):
+    """-5V lost: the amplifiers' supply current and every other path backfeed() finds flow out through D809, which
+    must hold -5V at its 0.35 V (BAT46WJ at 10 mA, p. 4) or less: the linear sheet's fail-safe load and SET's
+    depletion MOSFET (gates on -5V), and the control sheet's AIN5 divider, are drawn for it."""
+    levels, into = backfeed(nl, "-5V")
+    (d,) = [p for p in nl.between("-5V", "COM") if p.mpn.startswith("BAT46WJ")]
+    vf, _ = VF_HIGH["BAT46WJ"]
+    assert -into[d.ref] <= 10e-3, f"{-into[d.ref] * 1e3:.2f} mA"
+    assert levels[nl.name("-5V")] <= vf + R_ON * 10e-3, f"{levels[nl.name('-5V')]:.3f} V"
 
 
 # ------------------------------------------------------------------------------------------------------------ fit
 
 CHANNEL_WIDTH = 50.0        # mm across the channel area (design section 6)
+# Known open (task 16 fix report), by region and way of counting copper (hardware/tools/fit.py)
 FIT_OPEN = {
-    "back": "known open: the back needs 2,747 mm² of its 2 x 1,100 (125%): the input side's flyback parts 1,272, "
-            "the 10 V rail 613, trips_input 528, the bridge driver 333 (task 16 report)",
-    "front": "known open: the front needs 6,754 mm² of its 2 x 2,100 (161%): flyback's isolated side 2,221, linear "
-             "2,070, trips_output 1,115, control 1,011, housekeeping's rails 338 (task 16 report)",
+    ("back", "outer"): "known open: the back needs 2,761 mm² of its 2 x 1,100 (125%): the input side's flyback parts "
+                       "1,280 (Q401 and Q402 600 mm² each on top), the 10 V rail 613, trips_input 534, the bridge "
+                       "driver 333 (task 16 fix report)",
+    ("back", "inner"): "known open: the back needs 2,218 mm² of its 2 x 1,100 (101%) with Q401's and Q402's copper on "
+                       "inner layers (task 16 fix report)",
+    ("front", "outer"): "known open: the front needs 9,313 mm² of its 2 x 2,100 (222%): the LT3081's 2,500 mm² of "
+                        "backside copper alone is more than the region's bottom (task 16 fix report)",
+    ("front", "inner"): "known open: the front needs 5,750 mm² of its 2 x 2,100 (137%) with Q803's and the LT3081's "
+                        "copper on inner layers (task 16 fix report)",
 }
+STRIP_OPEN = ("known open: across the channel T1 takes 36.39 mm, T2 9.5 and the isolator 5.4: 51.29 mm against 50 "
+              "(task 16 fix report)")
 
 
 @pytest.fixture(scope="module")
-def fitted_plan(nl):
-    return fit.report(nl, side(nl))
+def plans(nl):
+    return {way: fit.report(nl, way) for way in fit.WAYS}
 
 
-def test_fit_counts_every_fitted_part_once(nl, fitted_plan):
-    placed = [r for reg in fitted_plan.by_region.values() for r in reg.on_top + reg.below]
-    expected = [p.ref for p in fitted(nl) if p.symbol != "Connector:TestPoint"]
-    assert sorted(set(placed)) == sorted(expected)
-    assert len(placed) == len(expected) + len(fit.BOTH_SIDES)
+def test_fit_counts_every_part_once(nl, plans):
+    """Fitted or not: an unfitted part's pads take room too. Test points are copper only."""
+    expected = [p.ref for p in nl.parts.values() if p.symbol != "Connector:TestPoint"]
+    for plan in plans.values():
+        placed = [r for reg in plan.by_region.values() for r in reg.on_top + reg.below]
+        assert sorted(set(placed)) == sorted(expected)
+        assert len(placed) == len(expected) + len(fit.BOTH_SIDES)
 
 
-@pytest.mark.parametrize("name", [pytest.param(r, marks=pytest.mark.xfail(strict=True, reason=FIT_OPEN[r]))
-                                  if r in FIT_OPEN else r for r in fit.CAPACITY])
-def test_each_region_fits_on_each_side(fitted_plan, name):
-    """Tall and high-current parts on top, the rest below until the bottom is full (hardware/tools/fit.py)."""
-    r = fitted_plan.by_region[name]
-    assert r.top <= r.capacity and r.bottom <= r.capacity, \
-        f"{name}: top {r.top:.0f} and bottom {r.bottom:.0f} mm² of {r.capacity:.0f}"
+@pytest.mark.parametrize("name,way", [pytest.param(r, w, marks=pytest.mark.xfail(strict=True, raises=KnownOpen,
+                                                                                 reason=FIT_OPEN[r, w]))
+                                      if (r, w) in FIT_OPEN else (r, w) for r in fit.CAPACITY for w in fit.WAYS])
+def test_each_region_fits_on_each_side(plans, name, way):
+    """Tall and high-current parts on top, the rest below until the bottom is full (hardware/tools/fit.py), with
+    the copper the ratings need on the outer layers or on inner ones."""
+    r = plans[way].by_region[name]
+    if r.top > r.capacity or r.bottom > r.capacity:
+        raise (KnownOpen if (name, way) in FIT_OPEN else AssertionError)(
+            f"{name}, {way}: top {r.top:.0f} and bottom {r.bottom:.0f} mm² of {r.capacity:.0f}")
 
 
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=STRIP_OPEN)
 def test_t2_and_the_isolator_fit_beside_t1(nl):
-    """The barrier crosses T1 where its core is widest, and T2 and the isolator straddle it beside T1, their two
-    rows of pads either side of it, so each takes its short side across the channel. T1 sits off-centre to share
-    the 50 mm (notes: the isolator's side has room to spare)."""
-    t1, t2, iso = (fit.courtyard(nl.parts[r].footprint) for r in ("T401", "T601", "U501"))
-    for part, (w, h) in (("T601", t2), ("U501", iso)):
-        assert w > h, f"{part}: its rows of pads are not along x"
-    assert t1[1] + t2[1] + iso[1] <= CHANNEL_WIDTH, f"{t1[1]:.2f} + {t2[1]:.2f} + {iso[1]:.2f} mm"
+    """The barrier passes T1, T2 and the isolator in one straight line across the channel (design section 6),
+    between each one's input pads and its isolated pads: each takes its courtyard along that line, the axis read
+    from its pads (hardware/tools/fit.py along_barrier)."""
+    sides = side(nl)
+    lengths = {r: fit.along_barrier(nl.parts[r], sides) for r in ("T401", "T601", "U501")}
+    if sum(lengths.values()) > CHANNEL_WIDTH:
+        raise KnownOpen(" + ".join(f"{r} {v:.2f}" for r, v in lengths.items())
+                        + f" = {sum(lengths.values()):.2f} mm across the {CHANNEL_WIDTH:.0f} mm channel")
 
 
 # ------------------------------------------------------------------------------------------------------ parts list
@@ -979,3 +1384,11 @@ def test_parts_list_notes_the_stock_of_every_scarce_part(nl):
     rows = {r["mpn"]: r for r in csv.DictReader(bom.BOM.open(newline="")) if r["fitted"] != "no"}
     for mpn in bom.STOCK:
         assert rows[mpn]["stock"].startswith(bom.STOCK_DATE), mpn
+
+
+def test_parts_list_has_one_row_per_order_code():
+    """Fitted and unfitted apart, each order code (or each part number fitted by hand) is one row, however the
+    schematic spells its value."""
+    rows = list(csv.DictReader(bom.BOM.open(newline="")))
+    keys = [(r["lcsc"] if r["lcsc"] != "by hand" else r["mpn"], r["fitted"] == "no") for r in rows]
+    assert sorted(k for k, n in collections.Counter(keys).items() if n > 1) == []

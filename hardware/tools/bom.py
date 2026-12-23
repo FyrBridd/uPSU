@@ -35,20 +35,34 @@ def _order(ref: str) -> tuple:
     return letters, int(ref[len(letters):])
 
 
+def _value(parts) -> str:
+    """One value for a row: a resistor's, capacitor's or inductor's, the same in every spelling, as the first
+    reference spells it; any other part's values (a socket's colour, say) each once."""
+    units = {"R": "Ω", "C": "F", "L": "H"}
+    unit = {units.get(netlist.kind(p)) for p in parts}
+    if len(unit) == 1 and None not in unit:
+        found = {netlist.si(p.value, *unit) for p in parts}
+        assert len(found) == 1, f"one order code, two values: {sorted((p.ref, p.value) for p in parts)}"
+        return parts[0].value
+    return " / ".join(dict.fromkeys(p.value for p in parts))
+
+
 def rows(nl) -> list[dict]:
     groups = {}
     for p in nl.parts.values():
         if p.symbol == "Connector:TestPoint":
             continue
-        key = (p.mpn, p.value, p.footprint, p.lcsc, p.dnp)
-        groups.setdefault(key, []).append(p.ref)
+        key = (p.lcsc if p.lcsc != "by hand" else p.mpn, p.dnp)
+        groups.setdefault(key, []).append(p)
     found = []
-    for (mpn, value, footprint, lcsc, dnp), refs in groups.items():
-        refs.sort(key=_order)
-        found.append({"references": " ".join(refs), "quantity": str(0 if dnp else len(refs)), "value": value,
-                      "mpn": mpn, "lcsc": lcsc, "footprint": footprint,
-                      "fitted": "no" if dnp else ("by hand" if lcsc == "by hand" else "yes"),
-                      "stock": f"{STOCK_DATE}: {STOCK[mpn]}" if mpn in STOCK and not dnp else ""})
+    for (_, dnp), parts in groups.items():
+        parts.sort(key=lambda p: _order(p.ref))
+        assert len({(p.mpn, p.footprint) for p in parts}) == 1, f"one order code, two parts: {[p.ref for p in parts]}"
+        first = parts[0]
+        found.append({"references": " ".join(p.ref for p in parts), "quantity": str(0 if dnp else len(parts)),
+                      "value": _value(parts), "mpn": first.mpn, "lcsc": first.lcsc, "footprint": first.footprint,
+                      "fitted": "no" if dnp else ("by hand" if first.lcsc == "by hand" else "yes"),
+                      "stock": f"{STOCK_DATE}: {STOCK[first.mpn]}" if first.mpn in STOCK and not dnp else ""})
     return sorted(found, key=lambda r: (r["fitted"] == "no", _order(r["references"].split()[0])))
 
 

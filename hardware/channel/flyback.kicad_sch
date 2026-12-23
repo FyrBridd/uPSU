@@ -3803,7 +3803,7 @@
 		)
 		(uuid "c80d8bce-db02-596b-81f8-0c0acd654e73")
 	)
-	(text "C433 at U403's VCC, C434 at U404's,\nC435 at U405's VDD."
+	(text "C433 at U403's VCC, C434 at U404's,\nC435 at U405's VDD. R431 holds a lost\n+5V down (KILL watches it)."
 		(exclude_from_sim no)
 		(at 497.84 147.32 0)
 		(effects
@@ -3812,7 +3812,7 @@
 			)
 			(justify left)
 		)
-		(uuid "e8e150f2-b2df-5026-ad11-1478b21bb75b")
+		(uuid "d0babc76-da09-5f52-ac94-f18754d7e675")
 	)
 	(junction
 		(at 180.34 50.8)
@@ -4179,6 +4179,12 @@
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "a66f4b67-6db2-578d-a530-b52020ef479e")
+	)
+	(junction
+		(at 513.08 129.54)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "a6946c50-6363-5cd5-878b-61609a7b32b7")
 	)
 	(junction
 		(at 281.94 165.1)
@@ -5245,6 +5251,16 @@
 			(type default)
 		)
 		(uuid "6a666218-23c8-5189-b220-3a813abe58cc")
+	)
+	(wire
+		(pts
+			(xy 513.08 129.54) (xy 525.78 129.54)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "6b6483f7-08b1-552d-aa5f-0b7837536686")
 	)
 	(wire
 		(pts
@@ -6695,6 +6711,16 @@
 			(justify right bottom)
 		)
 		(uuid "16b5c909-0522-5d2f-9d99-3d9fca069c11")
+	)
+	(label "COM"
+		(at 525.78 137.16 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "170254c9-b519-50c2-9a16-c0183d721865")
 	)
 	(label "+5V"
 		(at 379.73 142.24 180)
@@ -9536,6 +9562,109 @@
 	)
 	(symbol
 		(lib_id "Device:R")
+		(at 525.78 133.35 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "485d73e3-873c-5c48-930c-a793b7c34451")
+		(property "Reference" "R431"
+			(at 528.066 132.08 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "2.2k"
+			(at 528.066 134.62 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 525.78 133.35 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 525.78 133.35 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 525.78 133.35 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "0603WAF2201T5E"
+			(at 525.78 133.35 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C4190"
+			(at 525.78 133.35 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "8cf7a445-4764-5fd5-8c63-e7df6403c2d7")
+		)
+		(pin "2"
+			(uuid "710608e7-3f7d-588f-b83e-575d529b56ab")
+		)
+		(instances
+			(project ""
+				(path "/beca3b7c-7bbf-5d7a-ad58-6453087819d4"
+					(reference "R431")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
 		(at 396.24 62.23 0)
 		(unit 1)
 		(body_style 1)
@@ -11646,7 +11775,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+		(property "Footprint" "Resistor_SMD:R_1206_3216Metric"
 			(at 96.52 83.82 90)
 			(hide yes)
 			(show_name no)
@@ -11679,7 +11808,7 @@
 				)
 			)
 		)
-		(property "MPN" "RC0603FR-072R2L"
+		(property "MPN" "CRCW12062R20FKEAHP"
 			(at 96.52 83.82 90)
 			(hide yes)
 			(show_name no)
@@ -11690,7 +11819,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C112307"
+		(property "LCSC" "C1854860"
 			(at 96.52 83.82 90)
 			(hide yes)
 			(show_name no)
@@ -12769,7 +12898,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+		(property "Footprint" "Resistor_SMD:R_1206_3216Metric"
 			(at 198.12 50.8 90)
 			(hide yes)
 			(show_name no)
@@ -12802,7 +12931,7 @@
 				)
 			)
 		)
-		(property "MPN" "RC0603FR-072R2L"
+		(property "MPN" "CRCW12062R20FKEAHP"
 			(at 198.12 50.8 90)
 			(hide yes)
 			(show_name no)
@@ -12813,7 +12942,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C112307"
+		(property "LCSC" "C1854860"
 			(at 198.12 50.8 90)
 			(hide yes)
 			(show_name no)

@@ -19,6 +19,10 @@ Primary: T1 (6:10, 20 µH, section 5), BSC070N10NS5 (Infineon Rev 2.3) with a UC
     which the trips sheet joins to GNDP where it chooses, not here (Ruling AD). Pads 2 and 3 take no paste.
     Clamp: D401 (ES1D, 200 V) and D402, D403 (SMCJ20A, 22.2-24.5 V each, Littelfuse p. 2) from the drain to VIN.
     Gate: R402 = 2.2 Ohm from the driver (ROH 5 Ohm typical, ROL 0.5 Ohm, p. 6), R404 = 10k gate to source.
+    R402 and R406 (below) are Vishay CRCW12062R20FKEAHP, pulse proof 1206 (doc 20043): with the driver's resistance
+    taken as none each takes all its gate's energy, 38 nC x 10.3 V x 200 kHz = 78 mW and 40.7 nC x 10.2 V x 200 kHz
+    = 83 mW, against 0.25 W, and 4.7 A peaks (49 W for about 8 ns) against the continuous-pulse curve's 400 W at
+    1 µs (p. 5; tests/test_hw_board.py).
     U401 VDD on 10V (9.7-10.3 V, inside 4.5-18 V, p. 5), C406 = 100 nF and C407 = 1 µF (p. 20). IN+ is GATE_DRV
     with R403 = 100k to GNDP; IN- at GNDP. VIN_H 2.4 V at most, VIN_L 1.0 V at least (p. 6).
     VIN ceramics C401-C405, 5 x 10 µF 50 V X5R 1210 (Samsung CL32A106KBJNNNE): 10 µF x 0.9 (tolerance) x
@@ -145,7 +149,7 @@ the time at most, whatever the request does (design section 4.3; Rulings AE and 
     long pulse to about 249 ms. A guard ring at COM around BLEED_T and the R415, R429, R430 string takes any
     leakage from other nets to COM, the harmless direction; no clamp is needed.
     C433 and C434 = 100 nF at U403's and U404's VCC (0.1 µF, SBOS561C p. 18), C435 = 100 nF at U405's VDD
-    (0.1-10 µF, SCDS410D p. 3).
+    (0.1-10 µF, SCDS410D p. 3). R431 = 2.2k from +5V to COM: see back-powering.
     Timer memory with 3V3 absent: the timer empties through R426 into U405's ESD diode to its VDD in about 0.2 s,
     and through R416 into U403's input clamp. Keeping it 10 s would need both paths blocked, so the limiter starts
     afresh after 3V3 returns (two faulty firmwares would be needed to exploit it).
@@ -159,6 +163,11 @@ Back-powering, by hand (models.inc has no input clamps):
     BLEED_T into U405's D (3V3) through R426, 432k: at most 7.8 µA into its clamp, inside 30 mA (SCDS410D p. 4).
     U405's SEL from BLEED_DRV, at most 5.17 V: inside 5.5 V whatever VDD is (pp. 4 and 17; its logic is
     fail-safe). With 3V3 absent the timer empties through those clamps: the limiter starts afresh.
+    A lost +5V held up: with 3V3 up, U404's input clamps pass about 38 µA into +5V (IN- from R422, IN+ from
+    R420/R421 and R427), and the bench's U1001 and R424 a little more. KILL (trips_output) rises only if Q703, on
+    +5V, is off: below 0.146 V at its gate (tests/test_hw_board.py, test_kill_rises_with_a_rail_lost). Without a
+    load the clamps held +5V at 0.67 V. R431 = 2.2k holds it at 0.079 V, Q703's gate at 0.072 V; it takes 2.37 mA
+    and 12 mW from +5V in use. The bleed's comparator is unchanged: R431 only loads the rail.
     GATE_DRV and RECT_DRV may arrive before 10V or +9V3: the UCC27517A's inputs take -6 to 20 V whatever VDD is
     (SLUSBQ0C p. 4), and its output is held low below its turn-on (p. 12); R404 and R408 hold the gates too.
     The controller's PB6 sees the request's own load only: R414, R415 and R420, 0.34 mA at most.
@@ -172,7 +181,7 @@ Loads, worst case, at the 200 kHz the flyback is simulated at (simulation/cosim/
     10V: Qg 38 nC at most (BSC070N10NS5 p. 4) x 200 kHz = 7.6 mA, the driver's own 0.2 mA (assumed; p. 6 gives
     only its start-up current, 160 µA at most), R404 10.3 V / 10k at 60% on: 0.62 mA. 8.4 mA.
     +9V3: 40.7 nC (BSC093N15NS5 p. 4) x 200 kHz = 8.14 mA, 0.2 mA, R408 0.06 mA: 8.4 mA.
-    +5V: U404 65 µA (p. 5), R424 5 µA, the gate's R411 51 µA, R428 1 µA: 0.12 mA.
+    +5V: U404 65 µA (p. 5), R424 5 µA, the gate's R411 51 µA, R428 1 µA, R431 2.37 mA: 2.49 mA.
     3V3: U403 65 µA, R417-R418 11 µA, R419 21 µA, U405 1 µA, R426 8 µA while the bleed is on, R421 8 µA,
     R422 33 µA, BLEED_CMD high into R414 and R420 0.34 mA: 0.49 mA. -9V3, -5V and 3V3P: none.
 """
@@ -257,7 +266,7 @@ s.note("Clamp: about 48 V\nabove VIN", (88.9, 68.58))
 
 # gate and current resistor
 GATE_Y = prim["G"][1]
-r_gate = s.part("Device:R", "R402", "2.2", (96.52, GATE_Y), rot=90, part="r2r2_0603")
+r_gate = s.part("Device:R", "R402", "2.2", (96.52, GATE_Y), rot=90, part="r2r2_1206_hp")
 r_gs = s.part("Device:R", "R404", "10k", (101.6, 92.71), part="r10k_0603")
 path(r_gate["2"], prim["G"], dots=[(101.6, GATE_Y)])
 path((101.6, GATE_Y), r_gs["1"])
@@ -311,7 +320,7 @@ path(c_snub["2"], r_snub["1"])
 path(t1["S2"], (134.62, t1["S2"][1]), (134.62, 53.34))
 s.local("MID", (134.62, 53.34), rot=270)
 RG_X = 180.34
-r_rg = s.part("Device:R", "R406", "2.2", (198.12, 50.8), rot=90, part="r2r2_0603")
+r_rg = s.part("Device:R", "R406", "2.2", (198.12, 50.8), rot=90, part="r2r2_1206_hp")
 r_rgs = s.part("Device:R", "R408", "100k", (RG_X, 57.15), part="r100k_0603")
 path(rect["G"], r_rg["1"], dots=[(RG_X, 50.8)])
 path((RG_X, 50.8), r_rgs["1"])
@@ -484,15 +493,18 @@ s.local("BLEED_GATE", (473.71, OK_Y))
 
 # the comparators' and the switch's supplies: ports and decoupling
 SUP_X = 497.84
-for i, (net, refs) in enumerate((("3V3", ("C433", "C435")), ("+5V", ("C434",)))):
+C100N = ("Device:C", "100n", "c100n_0603")
+for i, (net, refs) in enumerate((("3V3", (("C433", *C100N), ("C435", *C100N))),
+                                 ("+5V", (("C434", *C100N), ("R431", "Device:R", "2.2k", "r2k2_0603"))))):
     y = 109.22 + 20.32 * i
     xs = [SUP_X + 15.24 + 12.7 * k for k in range(len(refs))]
-    for ref, x in zip(refs, xs):
-        c = s.part("Device:C", ref, "100n", (x, y + 3.81), part="c100n_0603")
+    for (ref, lib, value, key), x in zip(refs, xs):
+        c = s.part(lib, ref, value, (x, y + 3.81), part=key)
         com(c["2"])
     line(y, [SUP_X, *xs])
     s.port(net, (SUP_X, y), rot=180, shape="input")
-s.note("C433 at U403's VCC, C434 at U404's,\nC435 at U405's VDD.", (SUP_X, 147.32))
+s.note("C433 at U403's VCC, C434 at U404's,\nC435 at U405's VDD. R431 holds a lost\n+5V down (KILL watches it).",
+       (SUP_X, 147.32))
 
 s.note("Layout: BLEED_T, C428-C432's top pads, R416's and R430's pads and the R415-R429-R430 string sit near\n"
        "0 V behind 30 MOhm. Ring them with a guard trace at COM on both sides, solder mask cleared over the ring,\n"
