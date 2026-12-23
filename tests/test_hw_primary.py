@@ -159,14 +159,21 @@ def test_input_side_only(nl):
 # ----------------------------------------------------------------------------------------------- the Nucleo
 
 
+# Signals the Nucleo reaches through a resistor (Ruling BH): the net at its pin
+THROUGH = {"TEST_FITTED": "TEST_FITTED_IN"}
+
+
 def test_every_nucleo_pin_is_on_its_pins_csv_net(nl):
     """Each primary row of pins.csv; the grounds on GNDP, the Nucleo's own 3V3 named NUC_3V3, VIN as below, and
-    every other header pin unconnected (Ruling Q: the hand changes and the three indicator pins stay)."""
+    every other header pin unconnected (Ruling Q: the hand changes and the three indicator pins stay). TEST_FITTED
+    reaches PA4 through R216 (test_nucleo_cannot_select_the_test_mode)."""
     u = nucleo(nl)
     used = set()
     for row in primary_rows():
-        assert nl.on(u, row["pin"]) == nl.name(row["signal"]), row
+        assert nl.on(u, row["pin"]) == nl.name(THROUGH.get(row["signal"], row["signal"])), row
         used.add(row["pin"])
+    for signal, pin_net in THROUGH.items():
+        one(nl, signal, pin_net)
     assert nl.on(u, "CN3-2") == nl.on(u, "CN4-4") == nl.name("GNDP")
     assert nl.on(u, "CN3-14") == nl.name("NUC_3V3")
     assert nl.on(u, "CN3-1") == nl.name("NUC_VIN")
@@ -352,6 +359,42 @@ def test_test_jumper_sets_test_fitted_and_lights_a_warning(nl, sheets):
     assert V3V3P[0] * low_r / (low_r + high_r) >= LVC_VIH
     _, d = led(nl, "TEST_J")
     assert d.mpn == "KT-0603R"
+
+
+# What reads TEST_FITTED (trips_input sheet), by part number: the most a low may be, V, at 3V3P's lowest and highest
+# (3.234-3.366 V). SN74LVC1G02 (U315): VIL 0.8 V at VCC 3-3.6 V (SCES213Y p. 4). SN74LVC1G0832 (U308): SCES606E
+# p. 5 leaves VIL's maximum at VCC 3-3.6 V blank; the same LVC input, 0.8 V, is taken. TMUX1101 and TMUX1102 SEL
+# (U306, U307): VIL 0.8 V at VDD 3.3 V ±10%, -40 to 125 °C (SCDS410D p. 7).
+TEST_READERS_VIL = {"SN74LVC1G": 0.8, "TMUX110": 0.8}
+# The Nucleo's PA4 (CN3-9, A3: UM2397 Table 11, with no solder bridge to another pin), an STM32G431 TT_a pin: VIH
+# 0.7 VDD, at VDD's highest 3.6 V; input leakage 150 nA at most (pins.md, DS12288 p. 128)
+NUC_VIH_SHARE, NUC_LEAK = 0.7, 150e-9
+
+
+def test_nucleo_cannot_select_the_test_mode(nl, sheets):
+    """Ruling BH: PA4 reads the jumper through a resistor of about 1 MOhm into TEST_FITTED. Driven high, to the
+    Nucleo's 3.6 V at most, it lifts TEST_FITTED against R314 (100 kOhm to GNDP, 1.65% high) only to under every
+    reader's VIL, so firmware cannot select the 13 A trip, the 10 µs limit and TEST_PULSE. With the jumper fitted and
+    PA4 an input, its 150 nA of leakage through the resistor leaves the pin above 0.7 VDD."""
+    u = nucleo(nl)
+    pin = nl.on(u, "CN3-9")
+    assert pin != nl.name("TEST_FITTED")
+    assert {ref for ref, _ in nl.net(pin)} == {u.ref, one(nl, pin, "TEST_FITTED").ref}
+    series = val(one(nl, pin, "TEST_FITTED"))
+    trips = sheets["trips_input"]
+    pull = val(one(trips, "TEST_FITTED", "GNDP"))
+    readers = [trips.parts[r] for r, _ in trips.net("TEST_FITTED") if r.startswith("U")]
+    assert len(readers) == 4
+    vil = min(next(v for k, v in TEST_READERS_VIL.items() if p.mpn.startswith(k)) for p in readers)
+    lifted = NUC_3V3[1] * pull * (1 + RF) / (pull * (1 + RF) + series * (1 - RF))
+    assert lifted < vil, f"TEST_FITTED at {lifted:.2f} V with PA4 high, against VIL {vil} V"
+    # the jumper fitted: 3V3P at its lowest through R212 at its highest, against R314 at its lowest and the pin's
+    # leakage drawn out through the series resistor
+    feed = val(one(nl, "TEST_J", "TEST_FITTED")) * (1 + RF)
+    low = pull * (1 - RF)
+    fitted = (V3V3P[0] / feed - NUC_LEAK) / (1 / feed + 1 / low)
+    read = fitted - NUC_LEAK * series * (1 + RF)
+    assert read >= NUC_VIH_SHARE * NUC_3V3[1], f"PA4 reads {read:.2f} V with the jumper fitted"
 
 
 # ----------------------------------------------------------------------------------------------- back-powering

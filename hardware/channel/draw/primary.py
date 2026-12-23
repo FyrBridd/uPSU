@@ -60,6 +60,10 @@ Thermostat: U202 (TMP709, SBOS583B) on 3V3P with C202 = 100 nF. SET to GNDP thro
 Test jumper (design 4.4): J202 joins 3V3P to TEST_J. R212 = 10k drives TEST_FITTED against R314 (100k to GNDP):
     3.234 x 98.35 / (98.35 + 10.165) = 2.93 V, above the LVC inputs' 2.0 V. R213 = 470 Ohm and D207 (red) light
     the warning: (3.37 - 1.8) / 462 = 3.4 mA at most. With the jumper out TEST_J floats and TEST_FITTED rests low.
+    The Nucleo reads the jumper on PA4 (CN3-9, TEST_FITTED_IN) through R216 = 1 MOhm (Ruling BH), so firmware cannot
+    select the test mode: PA4 driven to 3.6 V lifts TEST_FITTED against R314 only to 3.6 x 101.65 / (101.65 +
+    983.5) = 0.34 V, under the 0.8 V VIL of U306-U308 and U315. Fitted, PA4's 150 nA of leakage through R216 leaves
+    it at 2.93 - 0.15 = 2.78 V, above 0.7 VDD (2.52 V at 3.6 V).
 
 Back-powering
     (a) The board unpowered, the Nucleo on its USB. Every pin the Nucleo drives meets here only resistors,
@@ -205,7 +209,7 @@ for n, net in (("CN4-2", "TX_P"), ("CN4-1", "RX_P"), ("CN4-5", "RUN_OFF"), ("CN4
     stub(u[n], net, "r")
 for n, net in (("CN4-11", "LED_AMBER"), ("CN4-12", "FAN"), ("CN4-13", "LED_RED"), ("CN3-15", "LED_GREEN")):
     stub(u[n], net, "r", 17.78)
-for n, net in (("CN3-12", "TRIP_PWM_P"), ("CN3-11", "BUTTON_N"), ("CN3-9", "TEST_FITTED"), ("CN3-6", "FAN_TEMP")):
+for n, net in (("CN3-12", "TRIP_PWM_P"), ("CN3-11", "BUTTON_N"), ("CN3-9", "TEST_FITTED_IN"), ("CN3-6", "FAN_TEMP")):
     stub(u[n], net, "l")
 for n in ("CN3-10", "CN3-8", "CN3-7", "CN3-5"):  # A2, A4, A5, A7
     s.no_connect(u[n])
@@ -318,7 +322,7 @@ label("FAN_TEMP", (261.62, ot[1]), "r")
 
 # ------------------------------------------------------------------------------------------- test jumper
 s.note("Saturation test jumper (design 4.4): J202 joins 3V3P to TEST_J,\nwhich sets TEST_FITTED (2.93 V at least) "
-       "and lights D207.", (25.4, 177.8))
+       "and lights D207.\nThe Nucleo reads it through R216, 1M: driving PA4 high gives only 0.34 V.", (25.4, 177.8))
 j = s.part("Connector_Generic:Conn_01x02", "J202", "TEST", (38.1, 203.2), mirror="y", part="hdr_1x2")
 assert j["1"] == (43.18, 203.2) and j["2"] == (43.18, 205.74), (j["1"], j["2"])
 path(j["1"], (45.72, 203.2), (45.72, 195.58))
@@ -327,8 +331,11 @@ r213 = two("R213", "470", "r470r_0603", (60.96, 205.74))
 r212 = two("R212", "10k", "r10k_0603", (71.12, 205.74), "r")
 path(j["2"], (48.26, 205.74), r212["1"], dots=[r213["1"]])
 s.local("TEST_J", (48.26, 205.74))
-s.wire(r212["2"], (83.82, 205.74))
-label("TEST_FITTED", (83.82, 205.74), "r")
+r216 = two("R216", "1M", "r1m_0603", (86.36, 205.74))
+path(r212["2"], (93.98, 205.74), dots=[r216["1"]])
+label("TEST_FITTED", (93.98, 205.74), "r")
+s.wire(r216["2"], (86.36, 218.44))
+s.local("TEST_FITTED_IN", (86.36, 218.44), rot=270)
 led = s.part("Device:LED", "D207", "KT-0603R", (60.96, 222.25), rot=90, part="kt0603r")
 assert led["2"] == (60.96, 218.44) and led["1"] == (60.96, 226.06), (led["1"], led["2"])
 path(r213["2"], (60.96, 215.9), led["2"])

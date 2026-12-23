@@ -2997,7 +2997,7 @@
 		)
 		(uuid "a4f83253-f1f9-5c8a-bb20-903f4563f6aa")
 	)
-	(text "Saturation test jumper (design 4.4): J202 joins 3V3P to TEST_J,\nwhich sets TEST_FITTED (2.93 V at least) and lights D207."
+	(text "Saturation test jumper (design 4.4): J202 joins 3V3P to TEST_J,\nwhich sets TEST_FITTED (2.93 V at least) and lights D207.\nThe Nucleo reads it through R216, 1M: driving PA4 high gives only 0.34 V."
 		(exclude_from_sim no)
 		(at 25.4 177.8 0)
 		(effects
@@ -3006,7 +3006,7 @@
 			)
 			(justify left)
 		)
-		(uuid "c026b0f4-752d-5cf7-90df-a61c7c09d7a7")
+		(uuid "dda633f3-292a-509e-bff6-a22b8b254ee0")
 	)
 	(text "Primary controller (design 4.7): a NUCLEO-G431KB on the input side, from 10V. Every net that leaves is a port, or one of the input side's rails 3V3P, GNDP and 10V. Sums in primary.py."
 		(exclude_from_sim no)
@@ -3100,6 +3100,12 @@
 		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "afa36ee1-8ead-53a3-a5b7-b8aef1a1f664")
+	)
+	(junction
+		(at 86.36 205.74)
+		(diameter 1.016)
+		(color 0 0 0 0)
+		(uuid "b263e7ae-9a20-549c-8f3b-b1936bfdc406")
 	)
 	(junction
 		(at 58.42 66.04)
@@ -3933,6 +3939,16 @@
 	)
 	(wire
 		(pts
+			(xy 78.74 205.74) (xy 86.36 205.74)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "9268a6b4-bb0d-5c35-8a16-ad188d044bad")
+	)
+	(wire
+		(pts
 			(xy 223.52 147.32) (xy 223.52 149.86)
 		)
 		(stroke
@@ -4103,6 +4119,16 @@
 	)
 	(wire
 		(pts
+			(xy 86.36 205.74) (xy 93.98 205.74)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "bc5a218d-a90d-5ccc-8182-29731db42f12")
+	)
+	(wire
+		(pts
 			(xy 299.72 154.94) (xy 299.72 157.48)
 		)
 		(stroke
@@ -4180,6 +4206,16 @@
 			(type default)
 		)
 		(uuid "c4a31757-8170-5cd8-bb4a-15e8eb2da96e")
+	)
+	(wire
+		(pts
+			(xy 86.36 213.36) (xy 86.36 218.44)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "cfbe6ca5-985a-52bf-a99d-765573e195c9")
 	)
 	(wire
 		(pts
@@ -4421,16 +4457,6 @@
 		)
 		(uuid "fce6da98-8bf7-59fe-bcc3-03baf97d2ce9")
 	)
-	(wire
-		(pts
-			(xy 78.74 205.74) (xy 83.82 205.74)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "fe121395-ff68-5f45-af87-57a067282d2f")
-	)
 	(label "LED_RED_A"
 		(at 198.12 132.08 0)
 		(effects
@@ -4531,6 +4557,16 @@
 		)
 		(uuid "5c82fe34-8f42-54ba-b97d-c465418f32b6")
 	)
+	(label "TEST_FITTED_IN"
+		(at 86.36 218.44 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "69efbc19-d62c-53f1-aa79-1c874b8f833c")
+	)
 	(label "LED_AMBER"
 		(at 116.84 116.84 0)
 		(effects
@@ -4600,6 +4636,16 @@
 			(justify right bottom)
 		)
 		(uuid "ab5ef0e8-7e26-5adb-81fa-2cc9b4839bf2")
+	)
+	(label "TEST_FITTED_IN"
+		(at 50.8 109.22 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "af3b0b14-7658-5f01-93f7-bda73821cccc")
 	)
 	(label "LED_AMBER"
 		(at 177.8 116.84 180)
@@ -5261,6 +5307,17 @@
 			)
 		)
 	)
+	(hierarchical_label "TEST_FITTED"
+		(shape output)
+		(at 93.98 205.74 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "035461a8-f65f-526a-be1e-bf2492249ece")
+	)
 	(hierarchical_label "HK_OFF"
 		(shape output)
 		(at 101.6 104.14 0)
@@ -5271,17 +5328,6 @@
 			(justify left)
 		)
 		(uuid "2e3781af-676f-56ae-b396-3fead6983ebf")
-	)
-	(hierarchical_label "TEST_FITTED"
-		(shape output)
-		(at 50.8 109.22 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "34002aa4-e4db-523f-b0bf-13fa52982af8")
 	)
 	(hierarchical_label "TEST_PULSE"
 		(shape output)
@@ -5359,17 +5405,6 @@
 			(justify left)
 		)
 		(uuid "64ed359b-d61c-5388-9cf7-b2b12c6eec09")
-	)
-	(hierarchical_label "TEST_FITTED"
-		(shape output)
-		(at 83.82 205.74 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "66b005aa-48b9-5f39-8573-92ee36e00d68")
 	)
 	(hierarchical_label "RUN"
 		(shape input)
@@ -7896,6 +7931,109 @@
 			(project ""
 				(path "/336dbea8-281f-5b1a-9dbf-94ad1ee338e2"
 					(reference "TP216")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 86.36 209.55 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "7aae9108-2a62-551d-a222-5962c334f342")
+		(property "Reference" "R216"
+			(at 88.646 208.28 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "1M"
+			(at 88.646 210.82 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 86.36 209.55 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 86.36 209.55 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 86.36 209.55 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "0603WAF1004T5E"
+			(at 86.36 209.55 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C22935"
+			(at 86.36 209.55 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "106fb754-5f4f-5837-ac64-3219133922fd")
+		)
+		(pin "2"
+			(uuid "57114ffb-cbfe-59d8-bd7b-f4edd91749f0")
+		)
+		(instances
+			(project ""
+				(path "/336dbea8-281f-5b1a-9dbf-94ad1ee338e2"
+					(reference "R216")
 					(unit 1)
 				)
 			)
