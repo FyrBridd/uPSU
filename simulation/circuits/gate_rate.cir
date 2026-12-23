@@ -1,0 +1,39 @@
+The power stage and its trips driven by a fixed gate train, which may be faster than the blanking allows for
+* SPDX-FileCopyrightText: 2026 The μPSU contributors
+* SPDX-License-Identifier: GPL-3.0-or-later
+* The gate request is a pulse train from a source, not the controller: @width@ s high (plus its 5 ns edges) in every
+* @period@ s. MID starts at @mid0@ V into @rload@ Ohm. The trips act as modelled (trips.inc), with the blanking at
+* @tblank@. Used by tests/test_power_stage.py for C1 (Ruling BG): nothing limits how often the gate may pulse.
+.include @models@/options.inc
+.include @models@/source.inc
+.include @models@/t1.inc
+.include @models@/power.inc
+.include @models@/trips.inc
+Xsrc in 0 source v=@vin@ ilim=20
+Viin in vin 0
+Xpow vin 0 mid com gate sr zero ipri vsw power vin0=@vin@ mid0=@mid0@
+Xtr mid out com ipri 0 vsw thr gin srin rst gate sr kill tripped trips tblank=@tblank@
+Vzero zero com 0
+Vsrin srin com 0
+Vrst rst com 0
+Vout out com 0
+Vthr thr com 1
+Vcom com 0 0
+Rload mid com @rload@
+Vg gin 0 PULSE(0 1 1u 5n 5n @width@ @period@)
+.tran 5n @stop@ uic
+.control
+run
+* the clamp's power: its current times the voltage across it, drain to the drawn VIN
+let pcl=i(v.xpow.vz)*(v(xpow.drain)-v(xpow.vf))
+* the snubber resistor's power (power.inc: Rsn, 68 Ohm)
+let psn=(v(xpow.s1)-v(xpow.sn))^2/68
+* the primary's peak over the whole run; the powers averaged from @from@
+meas tran i_pk max i(v.xpow.vpri) from=0 to=@stop@
+meas tran p_clamp avg pcl from=@from@ to=@stop@
+meas tran p_snub avg psn from=@from@ to=@stop@
+meas tran mid_avg avg v(mid) from=@from@ to=@stop@
+meas tran tripped_max max v(tripped) from=0 to=@stop@
+quit
+.endc
+.end

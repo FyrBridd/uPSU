@@ -7,6 +7,7 @@ import re
 import pytest
 
 import sim
+from known_open import KnownOpen
 from test_hw_input import FET_HOT, FET_RDS_ON, FUSE_R, VAK_REG_MAX
 
 INPUT_SHEET_W = 0.35    # W, the input sheet's loss at full load: design section 5.1's estimate at its most
@@ -113,3 +114,45 @@ def test_stress_on_parts(vin, duty, iload):
     assert m["icer_rms"] <= 2.5
     assert m["p_clamp"] <= 1.8  # shared by two suppressors in SMC packages
     assert m["isn_rms"] ** 2 * 68 <= 1.0  # half the snubber resistor's 2 W rating
+
+
+# ---------------------------------------------- C1: nothing limits how often the gate may pulse (Ruling BG, known open)
+# A gate train into an empty, unloaded MID (its capacitors at 0 V), VIN 29.4 V, with the trips as modelled and the
+# blanking at the drawn sheet's least and most (157 and 302 ns, design section 4.4). Firmware's 200 kHz keeps the
+# primary inside the 9 A trip's 10.3 A window; a wrong period of 1 MHz (500 ns on, 500 off), which nothing on the
+# board stops, does not. The trips_input sheet's own test of the same item is
+# test_hw_trips_input.py::test_no_gate_train_passes_more_than_the_200_khz_case.
+WINDOW = 10.3           # A: the 9 A trip at its latest (trips_input sheet; Rulings AM and AR)
+T1_POINT = 11.4         # A: T1's 0.32 T point (design section 4.3)
+CLAMP_PART_W = 1.5      # W: each of the clamp's two SMCJ20A (parts.csv; design section 4.3), which share its power
+BLANKINGS = ["157n", "302n"]
+RATE_RUN, RATE_FROM = 200e-6, 150e-6    # s: the run, and where its powers are averaged from
+# 1 MHz, recorded 2026-12-23: (primary peak, A; the clamp's power, W) at each blanking. Simulated, so +-5%.
+FAST_RECORDED = {"157n": (12.90, 20.86), "302n": (21.98, 68.95)}
+
+
+def gate_rate(on: float, period: float, blanking: str) -> dict:
+    return sim.run("gate_rate", None, dict(vin=29.4, width=repr(on - 5e-9), period=repr(period), mid0=0, rload=1e6,
+                                           tblank=blanking, stop=repr(RATE_RUN), **{"from": repr(RATE_FROM)})).meas
+
+
+@pytest.mark.parametrize("blanking", BLANKINGS)
+def test_at_200_khz_the_primary_stays_inside_the_trip_window(blanking):
+    """Firmware's longest pulse, 4.25 µs in 5 µs, from an empty MID."""
+    m = gate_rate(4.25e-6, 5e-6, blanking)
+    assert m["i_pk"] <= WINDOW and m["p_clamp"] / 2 <= CLAMP_PART_W, m
+
+
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason="C1 (Ruling BG): a 1 MHz gate train passes the 9 A trip's "
+                                                         "window, T1's 0.32 T point and the clamp's rating")
+@pytest.mark.parametrize("blanking", BLANKINGS)
+def test_a_1_mhz_gate_train_keeps_the_power_stage_inside_its_ratings(blanking):
+    """The recorded figures must hold within 5%, so the test fails if the item is cured or gets worse."""
+    m = gate_rate(500e-9, 1e-6, blanking)
+    peak, clamp = FAST_RECORDED[blanking]
+    figures = f"primary peak {m['i_pk']:.2f} A against {WINDOW} A and T1's {T1_POINT} A; clamp {m['p_clamp']:.1f} W, " \
+              f"{m['p_clamp'] / 2:.1f} W in each SMCJ20A against {CLAMP_PART_W} W; no trip latched " \
+              f"({m['tripped_max']:.2f})"
+    assert m["i_pk"] == pytest.approx(peak, rel=0.05) and m["p_clamp"] == pytest.approx(clamp, rel=0.05), figures
+    if m["i_pk"] > WINDOW or m["p_clamp"] / 2 > CLAMP_PART_W:
+        raise KnownOpen(figures)

@@ -33,6 +33,7 @@ from netlist import kind, si
 from test_hw_input import PARTS, ROOT
 from test_hw_input import SHEET as INPUT_SHEET
 from test_hw_link import SHEET as LINK_SHEET
+from known_open import KnownOpen
 from test_hw_pins import PINS
 
 SHEET = ROOT / "hardware" / "channel" / "trips_input.kicad_sch"
@@ -616,3 +617,56 @@ def test_only_a_rising_edge_of_run_set_sets_run(nl):
     m = run(nl, "meas tran held max v(run) from=0 to=9.9u\nmeas tran edge min v(run) from=10.1u to=12u", "12u",
             drives={"RUN_SET": "PWL(0 3.3 5u 3.3 5.002u 0 10u 0 10.002u 3.3)", "RUN_OFF": "0", "TEST_FITTED": "0"})
     assert m["held"] < LOW and m["edge"] > 3.0
+
+
+# --------------------------------------------- C1: nothing limits how often the gate may pulse (Ruling BG, known open)
+# 20 A held in R401, past the 9 A trip, while GATE_P pulses. At firmware's 200 kHz the blanking ends each pulse early.
+# Pulses shorter than the blanking are never cut, and the latch re-arms in the off-time, so a train of them passes
+# whole: the 9 A trip and the on-time limit bound each pulse, not the rate. Firmware alone holds 200 kHz.
+HELD = "20"                         # A
+PERIOD = 5e-6                       # s: firmware's 200 kHz
+FIRMWARE_ON = 4.25e-6               # s: its longest pulse
+TRAINS = [(150e-9, 150e-9), (180e-9, 140e-9)]   # s on, s off: on-times shorter than the blanking
+PULSES = 12
+# GATE_DRV's duty, measured on the drawn sheet (2026-12-23), for each train at the short (-1) and long (+1)
+# blanking corner; a simulated figure, so a band of RECORDED_BAND either way. Firmware's 200 kHz case lets through
+# 0.032 (short) and 0.061 (long). At the short corner the 180 ns pulses are cut at the blanking, yet still pass 0.494.
+TRAIN_DUTY = {(150e-9, 150e-9, -1): 0.500, (150e-9, 150e-9, 1): 0.500,
+              (180e-9, 140e-9, -1): 0.494, (180e-9, 140e-9, 1): 0.563}
+RECORDED_BAND = 0.02
+
+
+def train_duty(nl, on: float, off: float, s: int, pulses=PULSES) -> tuple[float, float]:
+    """GATE_DRV's duty over pulses 3 to `pulses` of a GATE_P train, 20 A held, and PULSE_OK's lowest there."""
+    per = on + off
+    first, last = T0 + 2 * per, T0 + pulses * per
+    m = run(nl, f"meas tran duty avg v(gate_drv) from={first} to={last}\n"
+                f"meas tran pok min v({node(nl, 'PULSE_OK')}) from={first} to={last}", f"{last + 0.1e-6}",
+            drives={"RUN_SET": SET, "GATE_P": f"PULSE(0 3.3 {T0} 2n 2n {on - 2e-9} {per})", "RUN_OFF": "0",
+                    "TEST_FITTED": "0"}, isense=HELD, c=corner(nl, "blank", s))
+    return m["duty"] / 3.3, m["pok"]
+
+
+@pytest.mark.parametrize("s", [-1, 1], ids=["short", "long"])
+def test_at_200_khz_the_blanking_ends_each_pulse(nl, s):
+    """Firmware's longest pulse at 200 kHz with 20 A flowing: the drive ends at the blanking, 157-302 ns (design
+    section 4.4), on every pulse."""
+    duty, pok = train_duty(nl, FIRMWARE_ON, PERIOD - FIRMWARE_ON, s, pulses=4)
+    assert duty * PERIOD <= 0.35e-6 and pok < LOW, f"{duty * PERIOD * 1e9:.0f} ns a pulse, PULSE_OK {pok:.2f} V"
+
+
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason="C1 (Ruling BG): pulses shorter than the blanking pass "
+                                                         "whole at any rate; firmware alone holds 200 kHz")
+@pytest.mark.parametrize("on,off", TRAINS, ids=lambda v: f"{v * 1e9:.0f}ns")
+@pytest.mark.parametrize("s", [-1, 1], ids=["short", "long"])
+def test_no_gate_train_passes_more_than_the_200_khz_case(nl, on, off, s):
+    """No GATE_P waveform may let more of the gate through, 20 A flowing, than firmware's 200 kHz case does: that
+    duty is what the power stage's ratings were checked at. The recorded figure must hold within its band, so the
+    test fails if the item is cured or gets worse."""
+    limit, _ = train_duty(nl, FIRMWARE_ON, PERIOD - FIRMWARE_ON, s, pulses=4)
+    duty, pok = train_duty(nl, on, off, s)
+    figures = f"duty {duty:.3f} of a commanded {on / (on + off):.3f}, PULSE_OK at least {pok:.2f} V; 200 kHz " \
+              f"lets {limit:.3f}"
+    assert duty == pytest.approx(TRAIN_DUTY[(on, off, s)], abs=RECORDED_BAND), figures
+    if duty > limit:
+        raise KnownOpen(figures)

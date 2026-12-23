@@ -730,6 +730,10 @@ POWER_FIGURES = {
 GATE_DRIVE = {"R402": (38e-9, "10V", "Q401's gate charge at 10 V (flyback sheet)"),
               "R406": (40.7e-9, "+9V3", "Q402's gate charge at 10 V (flyback sheet)")}
 F_SW = 200e3                    # Hz: the flyback's highest (flyback sheet)
+# Every rating and budget here that scales with the switching rate assumes F_SW, which only firmware holds: nothing
+# on the board limits how often the gate may pulse (C1, Ruling BG, known open; test_snubber_resistor_at_a_wrong_
+# gate_rate here, test_hw_trips_input.py::test_no_gate_train_passes_more_than_the_200_khz_case and
+# test_power_stage.py::test_a_1_mhz_gate_train_keeps_the_power_stage_inside_its_ratings).
 for _ref, (_qg, _rail, _why) in GATE_DRIVE.items():
     POWER_FIGURES[_ref] = (_qg * RAILS[_rail][1] * F_SW, None, f"gate drive: {_why} x {RAILS[_rail][1]} V x "
                                                               f"{F_SW / 1e3:.0f} kHz, all of it here")
@@ -780,6 +784,39 @@ def test_no_part_takes_more_than_60_percent_of_its_power_rating(nl, dc):
         elif max_w:
             found.append(f"{p.ref} ({p.mpn}): rated {max_w} W, no figure")
     assert found == []
+
+
+# C1 (Ruling BG): nothing on the board limits how often the gate may pulse. The snubber's resistor R405 takes C V²
+# at every cycle, so at the normal duty its power is in proportion to the gate's rate: POWER_FIGURES' 0.9 W
+# (simulated) holds at firmware's 200 kHz only. The sum takes the swing at VSW's highest, MID at its 35.5 V trip.
+WRONG_RATE = 1e6            # Hz: a wrong HRTIM period on the channel controller, the review's case
+SNUBBER_RECORDED = 4.855    # W at WRONG_RATE: a sum, so exact
+
+
+def snubber_watts(nl, rate: float) -> tuple[float, float]:
+    """R405's power at `rate` from the drawn snubber capacitor, C V² f, and its rating."""
+    r = nl.parts["R405"]
+    (mid,) = [n for n in set(r.pins.values()) if n != nl.name("COM")]
+    (c,) = [p for p in nl.between("VSW", mid) if kind(p) == "C"]
+    return si(c.value, "F") * NODES["VSW"][1] ** 2 * rate, rating(r, "max_w")
+
+
+def test_snubber_resistor_at_200_khz_by_c_v2_f(nl):
+    watts, max_w = snubber_watts(nl, F_SW)
+    assert watts <= POWER_SHARE * max_w, f"{watts:.3f} W against {POWER_SHARE * max_w:.3f} W"
+
+
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason="C1 (Ruling BG): at a wrong gate rate the snubber's "
+                                                         "resistor passes its rating; only firmware holds 200 kHz")
+def test_snubber_resistor_at_a_wrong_gate_rate(nl):
+    """The figure must stay as recorded, so the test fails if the item is cured or gets worse."""
+    watts, max_w = snubber_watts(nl, WRONG_RATE)
+    highest = POWER_SHARE * max_w / (watts / WRONG_RATE)
+    figures = f"R405 {watts:.3f} W at {WRONG_RATE / 1e3:.0f} kHz against {POWER_SHARE * max_w:.2f} W (60% of " \
+              f"{max_w} W), which holds up to {highest / 1e3:.0f} kHz"
+    assert watts == pytest.approx(SNUBBER_RECORDED, abs=0.0005), figures
+    if watts > POWER_SHARE * max_w:
+        raise KnownOpen(figures)
 
 
 def pulse_curve(mpn: str) -> list[tuple[float, float]]:
@@ -861,7 +898,7 @@ LOADS = {
     "-5V": {"linear": (14.5e-3, "the amplifiers 5.8 mA, the sink 8.6 mA"), "control": (0.20e-3, "AIN5's divider"),
             "trips_output": (1.1e-6, "R732")},
     # straight from the raw rail, not through a regulator
-    "+9V3": {"flyback": (8.4e-3, "the rectifier's gate drive at 200 kHz"),
+    "+9V3": {"flyback": (8.4e-3, "the rectifier's gate drive at 200 kHz, which only firmware holds (F_SW)"),
              "trips_output": (3.4e-3, "REF3425, LM2901AV, R714-R715"),
              "control": (3.6e-3, "VDAC: DAC, REF5025, divider, TLV767"),
              "linear": (5.8e-3, "VAMP, while MID_F is under about 9 V")},
@@ -879,7 +916,7 @@ HOUSEKEEPING_10V = (rails.BOARD_10V + 3.8e-3, "the bridge's simulated mean at th
                                               "driver's own IDD (task 10 report)")
 VCLK_LOAD = 6.5e-3              # tests/test_hw_housekeeping.py vclk_load: the TPS70933's most
 NUCLEO = 60e-3                  # assumed: UM2397 gives none; the board feeds only the STM32G431 and LD39050
-FLYBACK_10V = 8.4e-3            # the primary's gate drive (flyback sheet)
+FLYBACK_10V = 8.4e-3            # the primary's gate drive at 200 kHz, which only firmware holds (F_SW; flyback sheet)
 
 
 def hold_down_load() -> float:
