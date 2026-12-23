@@ -32,7 +32,7 @@ def switch(name, ohms, control):
 
 @pytest.mark.parametrize("v,i,amps,ready", [
     (5, 1.5, .136, 125),
-    pytest.param(5, 3, .319, 60, marks=pytest.mark.xfail(strict=True, reason=(
+    pytest.param(5, 3, .319, 60, marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
         "known open: with R102 in the model the firmware's input hold acts after the load step, "
         "MID sags and the output setting follows it down; firmware plan"))),
     (9, 3, .649, 36), (15, 3, 1.11, READY), (20, 3, 1.5, READY)])

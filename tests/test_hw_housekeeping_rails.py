@@ -549,6 +549,12 @@ BOARD_START_OPEN = {"high": "known open: at the board's loads the start's RMS ov
                             "(task 16 fix report)"}
 
 
+# The figures each known-open case gives now (task 16 report), which it must keep: simulated, so within a band
+BOARD_FLOOR_RECORDED = {("low", "slowest"): 7.442, ("low", "fastest"): 7.457}       # V, the lower raw rail
+BOARD_START_RECORDED = {("high", "slowest"): 0.454e-3, ("high", "fastest"): 0.455e-3}  # s above 0.3 A RMS
+FLOOR_BAND, START_BAND = 0.01, 0.005e-3
+
+
 def corners(known: dict) -> list:
     return [pytest.param(c, marks=pytest.mark.xfail(strict=True, raises=KnownOpen, reason=known[c])) if c in known
             else c for c in CORNERS]
@@ -580,9 +586,12 @@ def test_board_loads_keep_both_raw_rails_at_7v5(corner, edge):
     """Both raw rails at least 7.5 V at the board's loads, so each regulator has its input and dropout and the
     rectifier's gate driver its supply."""
     m = board(corner, edge)
+    figures = f"+9V3 {m['pos_min']:.3f} V, -9V3 {m['neg_min']:.3f} V against {RAIL_FLOOR} V"
+    if corner in BOARD_FLOOR_OPEN:
+        assert min(m["pos_min"], m["neg_min"]) == pytest.approx(BOARD_FLOOR_RECORDED[corner, edge],
+                                                                abs=FLOOR_BAND), f"{figures}: not as recorded"
     if min(m["pos_min"], m["neg_min"]) < RAIL_FLOOR:
-        raise (KnownOpen if corner in BOARD_FLOOR_OPEN else AssertionError)(
-            f"+9V3 {m['pos_min']:.3f} V, -9V3 {m['neg_min']:.3f} V against {RAIL_FLOOR} V")
+        raise (KnownOpen if corner in BOARD_FLOOR_OPEN else AssertionError)(figures)
 
 
 @pytest.mark.parametrize("edge", EDGES)
@@ -590,6 +599,9 @@ def test_board_loads_keep_both_raw_rails_at_7v5(corner, edge):
 def test_board_loads_start_inside_the_accepted_exception(corner, edge):
     """The start's length above 0.3 A RMS at the board's loads, against the exception's guard."""
     m = board(corner, edge)
+    figures = f"{m['start_settle'] * 1e3:.3f} ms against {START_SETTLE_MAX * 1e3:.2f} ms"
+    if corner in BOARD_START_OPEN:
+        assert m["start_settle"] == pytest.approx(BOARD_START_RECORDED[corner, edge], abs=START_BAND), \
+            f"{figures}: not as recorded"
     if m["start_settle"] > START_SETTLE_MAX:
-        raise (KnownOpen if corner in BOARD_START_OPEN else AssertionError)(
-            f"{m['start_settle'] * 1e3:.3f} ms against {START_SETTLE_MAX * 1e3:.2f} ms")
+        raise (KnownOpen if corner in BOARD_START_OPEN else AssertionError)(figures)

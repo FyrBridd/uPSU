@@ -536,7 +536,8 @@ def lt3081_figures(nl, dc, p) -> dict[tuple[str, str], tuple[float, str]]:
                    for q in feeds)
     # SET's clamp: diodes with 400 Ohm (3081fc p. 4, note 6), which gives no tolerance. Taken exactly; with the drawn
     # R802, OUT-SET reaches 80% at 434 Ohm and 10 V at 598 Ohm, and SET's current 80% of 25 mA at 151 Ohm; it stays
-    # under 25 mA even at 0 Ohm (22.0 mA). A larger resistance moves the first, a smaller the second.
+    # under 25 mA even at 0 Ohm (22.0 mA). A larger resistance moves the first, a smaller the second. SET-OUT's
+    # 0.887 V and SET-IN's 34.213 V (LT3081_EXCEPTIONS) rest on it too.
     set_amps = (out_hi - CLAMP_VF) / (r_set + 400.0)
     imon = next(a for (k, n), (a, _) in CURRENT_OUTPUTS.items() if p.mpn.startswith(k) and n == "IMON")
     temp = next(a for (k, n), (a, _) in CURRENT_OUTPUTS.items() if p.mpn.startswith(k) and n == "TEMP")
@@ -716,7 +717,7 @@ POWER_FIGURES = {
                           "(linear sheet)"),
     "R806": (2e-4, None, "OUT_B to OUT_SENSE: the ballast's 0.1 V at 2 A"),
     "R809": (4.4e-4, None, "IMON: 200 µA/A into 1k, at 3 A, above the LT3081's limit"),
-    "R811": (5.1e-5, None, "REG_TEMP: 160 µA at 150 °C into 2k"),
+    "R811": (5.4e-5, None, "REG_TEMP: 165 µA at 150 °C into 2k (CURRENT_OUTPUTS)"),
     "R814": (2.9e-3, None, "the divider's lower leg: 35.5 V / 6.6 across 10k"),
     "R818": (2.9e-3, None, "as R814"),
     "R822": (0.044, None, "U802's compensation: the most a full 40.65 V swing could put across 36k"),
@@ -970,11 +971,40 @@ FAN_OPEN = ("known open: with housekeeping at the board's loads (106.6 mA from 1
             "board's sums without the 5% (task 16 fix report)")
 
 
+FAN_RECORDED = 97.095e-3   # A: a sum, so exact
+
+
+def keep(figure: float, recorded: float, tol: float, figures: str) -> None:
+    """A known-open item's figure must stay as recorded, within tol (exact for a sum, a band for a simulation), so
+    that its test fails if the item gets worse as well as if it is cured (review M1)."""
+    assert figure == pytest.approx(recorded, abs=tol), f"{figures}: not the recorded {recorded:.6g}"
+
+
 @pytest.mark.xfail(strict=True, raises=KnownOpen, reason=FAN_OPEN)
 def test_10v_leaves_room_for_the_fan():
     """The fan header (J201) takes a fan of up to 1 W at 10 V: 0.1 A."""
+    figures = f"{left_for_the_fan() * 1e3:.3f} mA"
+    keep(left_for_the_fan(), FAN_RECORDED, 1e-7, figures)
     if left_for_the_fan() < 0.1:
-        raise KnownOpen(f"{left_for_the_fan() * 1e3:.1f} mA")
+        raise KnownOpen(figures)
+
+
+# Known open (Ruling BF): housekeeping's input power at the board's loads, against the design's 1.0 W (section 5.4)
+HOUSEKEEPING_TARGET = 1.0       # W from 10V
+HOUSEKEEPING_RECORDED = 1.1339  # W: (106.6 + 3.8 + 6.5) mA at 9.7 V, a sum, so exact
+HOUSEKEEPING_OPEN = ("known open (Ruling BF): at the board's loads, with 5% added, the bridge, its driver and VCLK "
+                     "take 116.9 mA from 10V at the low corner, 1.13 W at 9.7 V, against the 1.0 W the design set "
+                     "(section 4.5)")
+
+
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=HOUSEKEEPING_OPEN)
+def test_housekeeping_takes_at_most_1_w():
+    amps = HOUSEKEEPING_10V[0] + VCLK_LOAD
+    watts = amps * rails.V10[0]
+    figures = f"{amps * 1e3:.1f} mA at {rails.V10[0]} V: {watts:.4f} W against {HOUSEKEEPING_TARGET} W"
+    keep(watts, HOUSEKEEPING_RECORDED, 5e-5, figures)
+    if watts > HOUSEKEEPING_TARGET:
+        raise KnownOpen(figures)
 
 
 def capacitance(nl, rail: str, ground: str) -> float:
@@ -1303,6 +1333,7 @@ KILL_OPEN = {"3V3": "known open: a lost 3V3 is held at 1.44 V by the ADC clamps 
                     "the trip latch sets while 3V3 falls through 1.65 V (test_a_lost_3v3_on_its_own), but U706, on "
                     "3V3, is specified only down to 1.5 V for data retention, so at 1.44 V TRIP_OK may sit up to "
                     "1.44 V, against Q702's 0.146 V (task 16 fix report)"}
+KILL_RECORDED = {"3V3": 1.4405}     # V at the MOSFET's gate: backfeed()'s solution, within 1 mV
 
 
 def kill_chain(nl) -> list:
@@ -1346,10 +1377,12 @@ def test_kill_rises_with_a_rail_lost(nl, lost):
     assert found, f"no MOSFET of KILL's chain is driven from {lost}"
     paths = ", ".join(f"{w} {a * 1e6:.1f} µA" for w, a in sorted(into.items(), key=lambda x: -x[1]) if a > 0)
     for ref, volts in found:
+        figures = (f"{lost} lost, held at {levels[rail]:.3f} V ({paths}): {ref}'s gate at {volts:.3f} V against "
+                   f"{limit:.3f} V ({sink * 1e6:.1f} µA)")
+        if lost in KILL_OPEN:
+            keep(volts, KILL_RECORDED[lost], 0.001, figures)
         if volts > limit:
-            raise (KnownOpen if lost in KILL_OPEN else AssertionError)(
-                f"{lost} lost, held at {levels[rail]:.3f} V ({paths}): {ref}'s gate at {volts:.3f} V against "
-                f"{limit:.3f} V ({sink * 1e6:.1f} µA)")
+            raise (KnownOpen if lost in KILL_OPEN else AssertionError)(figures)
 
 
 def test_a_lost_minus_5v_is_held_down_by_d809(nl):
@@ -1493,14 +1526,51 @@ def mid_least(nl) -> float:
     return c
 
 
+def mid_hazard_premises(nl) -> None:
+    """What the known-open MID items (the falling 3.3 V window, a repeated test pulse) rest on, read from the drawn
+    board, so that a drawn cure turns them into failures rather than leaving stale markers (review M3): GATE_DRV is
+    still the AND of RUN, PULSE_OK and GATE_SRC alone (no least period, no other limit); GATE_SRC is still U308's
+    choice of GATE_P or, with the jumper, TEST_PULSE; GATE_P still comes from the ISO7762F (determined only above
+    2.25 V); and nothing on the input side senses MID."""
+    def driver_of(net):
+        (ref,) = [r for r, pin in nl.net(net) if nl.types.get((r, pin), "").startswith("output")]
+        return nl.parts[ref]
+
+    def inputs(part):
+        return {n for pin, n in part.pins.items() if nl.types.get((part.ref, pin), "").startswith("input")}
+    gate = driver_of("GATE_DRV")
+    assert gate.mpn.startswith("SN74LVC1G11") and inputs(gate) == {nl.name(n) for n in ("RUN", "PULSE_OK",
+                                                                                         "GATE_SRC")}, gate
+    src = driver_of("GATE_SRC")
+    assert src.mpn.startswith("SN74LVC1G0832") and inputs(src) == {nl.name(n) for n in ("GATE_P", "TEST_PULSE",
+                                                                                        "TEST_FITTED")}, src
+    assert driver_of("GATE_P").mpn.startswith("ISO7762F")
+    # MID and the signals it reaches through resistors, up to three steps, not through a rail or ground; an IC on
+    # one of those nets and on GNDP senses it
+    rails = {nl.name(r) for r in [*RAILS, "COM", "QGND", "GNDP"] if r not in ("MID", "MID_F")}
+    nets, edge = {nl.name("MID")}, {nl.name("MID")}
+    for _ in range(3):
+        edge = {n for p in fitted(nl) if kind(p) == "R" and edge & set(p.pins.values())
+                for n in p.pins.values()} - nets - rails
+        nets |= edge
+    sensing = [p.ref for p in fitted(nl) if kind(p) not in ("R", "C") and nets & set(p.pins.values())
+               and nl.name("GNDP") in p.pins.values()]
+    assert sensing == [], f"the input side senses MID through {sensing}: revisit this known-open item"
+
+
 # Known open (task 16 review 2)
 WINDOW_OPEN = ("known open: while 3V3 falls from 2.25 to 1.7 V the ISO7762F's GATE_P is undetermined (SLLSER1H p. "
                "29, note 1), for up to 33 ms with the regulator lost and 29 ms with housekeeping stopped by HK_OFF. "
                "The input side then ends each pulse at 4.75 µs or 10.3 A, 0.53 mJ from zero current, but limits "
                "neither their number nor their rate, and the isolated trips cannot reach it: 101 pulses, 0.50 ms at "
                "200 kHz or inside the window at any rate above 3.4 kHz, take MID (316 µF at least) from 35.5 V to the "
-               "LT3081's 40 V, 368 pulses to its capacitors' 50 V; only the primary's clamp, about 80 V, bounds it "
-               "(task 16 fix report)")
+               "LT3081's 40 V, 368 pulses to its capacitors' 50 V; only the primary's clamp bounds it, at about 80 V "
+               "nominal (48 V x 10/6) and 83 V with both SMCJ20A at their highest breakdown, and only while the clamp "
+               "survives (task 16 fix report; final fix report)")
+
+
+WINDOW_RECORDED = {"regulator": 32.90e-3, "HK_OFF": 29.29e-3}    # s: sums by backfeed(), within 10 µs
+WINDOW_TO_40, WINDOW_TO_50 = 100.89, 368.15                          # pulses from 35.5 V: sums
 
 
 @pytest.mark.xfail(strict=True, raises=KnownOpen, reason=WINDOW_OPEN)
@@ -1520,6 +1590,7 @@ def test_a_falling_3v3_keeps_mid_inside_its_ratings(nl):
     hybrids 20% low, the ceramics at 32 V), needs a pulse train only as long as asserted here to pass the LT3081's
     40 V and its capacitors' 50 V. 200 kHz is the controller's rate, not a bound: any rate above the figure given
     reaches 40 V inside the shorter window. It is a known open while that train fits inside either window."""
+    mid_hazard_premises(nl)
     windows = {way: undetermined_window(nl, lost) for way, lost in LOST_3V3.items()}
     for way, lost in LOST_3V3.items():
         held = backfeed(nl, lost)[0][nl.name("3V3")]
@@ -1534,8 +1605,53 @@ def test_a_falling_3v3_keeps_mid_inside_its_ratings(nl):
     figures = (", ".join(f"{w} {t * 1e3:.1f} ms" for w, t in windows.items()) + f"; {pulse * 1e3:.3f} mJ a pulse, "
                f"MID {c * 1e6:.0f} µF: {to_40:.0f} pulses to 40 V ({to_40 / F_SW * 1e3:.2f} ms at 200 kHz, or "
                f"any rate above {math.ceil(to_40) / shortest / 1e3:.1f} kHz), {to_50:.0f} to 50 V")
+    for way, recorded in WINDOW_RECORDED.items():
+        keep(windows[way], recorded, 1e-5, figures)
+    keep(to_40, WINDOW_TO_40, 0.05, figures)
+    keep(to_50, WINDOW_TO_50, 0.05, figures)
     if math.ceil(to_40) / F_SW < shortest:
         raise KnownOpen(figures)
+
+
+# Known open (Ruling BH): with the saturation-test jumper fitted, a TEST_PULSE that repeats
+TEST_TRIP = (11.5, 14.5)        # A: the 13 A trip at its earliest and latest (trips_input sheet, TRIP_13A)
+TEST_ON = (9.2e-6, 10.8e-6)     # s: the test mode's on-time limit, 10 µs ± 8% (trips_input sheet, TEST_ON_TIME)
+# (least and most energy a pulse, J; fewest and most pulses from empty past 50 V): sums, so exact
+JUMPER_RECORDED = (1.2101e-3, 2.3020e-3, 171.70, 591.40)
+JUMPER_OPEN = ("known open (Ruling BH): with the test jumper fitted, each TEST_PULSE stores up to 2.3 mJ in T1 and "
+               "nothing on the input side stops a train of them: about 170 pulses take MID from empty past its "
+               "capacitors' 50 V. Bench rule: single pulses only, with MID watched; the cure, sensing MID from the "
+               "input side, is shared with Ruling BD")
+
+
+def jumper_pulse_energy(l: float, t_on: float, trip: float) -> float:
+    """J stored in T1's primary by one test pulse from zero current at VIN's highest: it ends at the on-time limit or
+    the 13 A trip, whichever comes first. T1 is taken as linear, which overstates it past its 11.4 A point."""
+    return l * min(VIN_MAX * t_on / l, trip) ** 2 / 2
+
+
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=JUMPER_OPEN)
+def test_a_repeated_test_pulse_keeps_mid_inside_its_ratings(nl):
+    """With the jumper fitted, TEST_FITTED selects TEST_PULSE for the gate (U308) and the 13 A trip and 10 µs limit
+    for each pulse; OUTPUT_ENABLE_P trips the isolated side, whose trips cannot reach the input side. The primary
+    firmware may repeat TEST_PULSE, and the only limit is per pulse: no count, no rate, and nothing on the input side
+    reads MID. The figures: the energy a pulse, least and most over T1's 18.3-22 µH, the trip's window and the
+    on-time's; the pulses that take MID from empty past 50 V, at its least capacitance with the most energy and at
+    its most with the least. A cure (input-side MID sensing) fails mid_hazard_premises() and so this test."""
+    mid_hazard_premises(nl)
+    knee = VIN_MAX * TEST_ON[1] / TEST_TRIP[1]
+    most = max(jumper_pulse_energy(l, TEST_ON[1], TEST_TRIP[1]) for l in (L_T1_MIN, L_T1_MAX, knee)
+               if L_T1_MIN <= l <= L_T1_MAX)
+    least = min(jumper_pulse_energy(l, TEST_ON[0], TEST_TRIP[0]) for l in (L_T1_MIN, L_T1_MAX))
+    c_least, c_most = mid_least(nl), mid_energy(nl)[0]
+    fewest, most_n = c_least * CAP_TOP ** 2 / 2 / most, c_most * CAP_TOP ** 2 / 2 / least
+    to_40 = c_least * MID_TOP ** 2 / 2 / most
+    figures = (f"{least * 1e3:.2f}-{most * 1e3:.2f} mJ a pulse; MID {c_least * 1e6:.0f}-{c_most * 1e6:.0f} µF from "
+               f"empty: {fewest:.0f}-{most_n:.0f} pulses past {CAP_TOP:.0f} V, {to_40:.0f} at the least past the "
+               f"LT3081's {MID_TOP:.0f} V")
+    for figure, recorded in zip((least, most, fewest, most_n), JUMPER_RECORDED):
+        keep(figure, recorded, abs(recorded) * 1e-4, figures)
+    raise KnownOpen(figures)
 
 
 # Known open (task 16 ruling 1): not guaranteed, and could do harm
@@ -1543,6 +1659,9 @@ RECT_OPEN = ("known open: with 3V3 lost and held at 1.44 V, U713 (on 3V3) is not
              "up to 1.44 V, above the UCC27517A's VIN_L (1.0 V at least); VIN_H has no minimum. Held on with the "
              "primary off, Q402 puts MID (573 µF, 0.36 J at 35.5 V) across T1's secondary, its current rising at "
              "0.64 A/µs; T1's saturation and Q402's pulse rating are not checked for it (task 16 fix report)")
+
+
+RECT_RECORDED = 1.4405     # V: 3V3 held, backfeed()'s solution, within 1 mV
 
 
 @pytest.mark.xfail(strict=True, raises=KnownOpen, reason=RECT_OPEN)
@@ -1556,6 +1675,7 @@ def test_a_lost_3v3_leaves_the_rectifier_off(nl):
     sources = [r for r, pin in nl.net("RECT_DRV") if r.startswith("U") and r != drv.ref
                and nl.types.get((r, pin), "").startswith("output")]
     assert sources and all(nl.name("3V3") in nl.parts[r].pins.values() for r in sources)
+    keep(held, RECT_RECORDED, 0.001, f"RECT_DRV up to {held:.4f} V")
     if held > UCC_VIN_L_MIN:
         c, energy = mid_energy(nl)
         raise KnownOpen(f"RECT_DRV up to {held:.2f} V against VIN_L {UCC_VIN_L_MIN} V; MID {c * 1e6:.0f} µF, "
@@ -1577,6 +1697,10 @@ FIT_OPEN = {
     ("front", "inner"): "known open: the front needs 5,750 mm² of its 2 x 2,100 (137%) with Q803's and the LT3081's "
                         "copper on inner layers (task 16 fix report)",
 }
+# (top, bottom) mm² of each known-open region as fit.py places it now: sums, within 0.5 mm²
+FIT_RECORDED = {("back", "outer"): (1673.6, 1087.1), ("back", "inner"): (1131.1, 1087.1),
+                ("front", "outer"): (6813.3, 2500.0), ("front", "inner"): (3651.8, 2098.3)}
+STRIP_RECORDED = 51.29      # mm: T1, T2 and the isolator across the channel, a sum
 STRIP_OPEN = ("known open: across the channel T1 takes 36.39 mm, T2 9.5 and the isolator 5.4: 51.29 mm against 50 "
               "(task 16 fix report)")
 
@@ -1602,9 +1726,12 @@ def test_each_region_fits_on_each_side(plans, name, way):
     """Tall and high-current parts on top, the rest below until the bottom is full (hardware/tools/fit.py), with
     the copper the ratings need on the outer layers or on inner ones."""
     r = plans[way].by_region[name]
+    figures = f"{name}, {way}: top {r.top:.1f} and bottom {r.bottom:.1f} mm² of {r.capacity:.0f}"
+    if (name, way) in FIT_OPEN:
+        keep(r.top, FIT_RECORDED[name, way][0], 0.5, figures)
+        keep(r.bottom, FIT_RECORDED[name, way][1], 0.5, figures)
     if r.top > r.capacity or r.bottom > r.capacity:
-        raise (KnownOpen if (name, way) in FIT_OPEN else AssertionError)(
-            f"{name}, {way}: top {r.top:.0f} and bottom {r.bottom:.0f} mm² of {r.capacity:.0f}")
+        raise (KnownOpen if (name, way) in FIT_OPEN else AssertionError)(figures)
 
 
 @pytest.mark.xfail(strict=True, raises=KnownOpen, reason=STRIP_OPEN)
@@ -1614,9 +1741,11 @@ def test_t2_and_the_isolator_fit_beside_t1(nl):
     from its pads (hardware/tools/fit.py along_barrier)."""
     sides = side(nl)
     lengths = {r: fit.along_barrier(nl.parts[r], sides) for r in ("T401", "T601", "U501")}
+    figures = " + ".join(f"{r} {v:.2f}" for r, v in lengths.items()) \
+        + f" = {sum(lengths.values()):.2f} mm across the {CHANNEL_WIDTH:.0f} mm channel"
+    keep(sum(lengths.values()), STRIP_RECORDED, 0.005, figures)
     if sum(lengths.values()) > CHANNEL_WIDTH:
-        raise KnownOpen(" + ".join(f"{r} {v:.2f}" for r, v in lengths.items())
-                        + f" = {sum(lengths.values()):.2f} mm across the {CHANNEL_WIDTH:.0f} mm channel")
+        raise KnownOpen(figures)
 
 
 # ------------------------------------------------------------------------------------------------------ parts list
