@@ -7,7 +7,7 @@ An open source, micro-sized triple bench power supply with three isolated output
 - Full voltage from any USB source. A weaker source gives less current, never less voltage.
 - Isolated channels that software can place in series, in parallel, or as a split supply
 
-**Status: simulation of a single 30 V channel.** No hardware has been built yet. Do not build from these files.
+**Status: schematic of the single-channel prototype board.** One 30 V channel has been simulated, and its prototype board's schematic is drawn and checked against the simulation and the datasheets. It does not yet fit its area, and several choices wait for the owner. No board has been laid out or built. Do not build from these files.
 
 ## How it works
 
@@ -19,6 +19,8 @@ The idea started from Analog Devices' [CN0508](https://www.analog.com/cn0508).
 |---|---|
 | [Specification](docs/superpowers/specs/2026-12-15-upsu-design.md) | What it should do, the design, and the reasons |
 | [Simulation results](docs/results/stage1-simulation.md) | What the simulation shows, and part values for the hardware |
+| [Channel board design](docs/superpowers/specs/2026-12-16-channel-board-design.md) | The prototype board, its cost, and every change made while drawing it (section 12) |
+| [Channel board schematic](docs/results/channel-board-schematic.pdf) | All twelve sheets, as a PDF |
 
 ## Running the simulations
 
@@ -29,7 +31,7 @@ sudo apt install ngspice gcc make python3-venv
 make setup
 make test-unit      # control code only, a few seconds
 make test           # control code and simulations, about two hours
-make test-hardware  # the schematic's checks, which need KiCad
+make test-hardware  # the schematic's checks, which need KiCad, about two hours with JOBS=2
 ```
 
 The control code in `firmware/ctrl` is plain C. The tests compile the same files into ngspice, so the simulated converter runs the code that the hardware will run.
@@ -43,7 +45,11 @@ The control code in `firmware/ctrl` is plain C. The tests compile the same files
 | `firmware/ctrl` | Control code: regulator, sequencing, power budget, trip threshold, current sharing |
 | `simulation` | ngspice models and circuits, and the runner that checks their results |
 | `simulation/ltspice` | Reference circuit for the linear stage, which needs LTspice |
-| `hardware/tools` | Python that draws KiCad sheets and reads their netlists for the tests |
+| `hardware/channel` | The channel board: `board.kicad_pro`, its schematic sheets (`*.kicad_sch`, top sheet `board.kicad_sch`), the parts list `bom.csv`, and the controllers' pin assignment (`pins.csv`, `pins.md`) |
+| `hardware/channel/draw` | The Python that drew each sheet. It is removed after the final review; from then on the KiCad files are the source |
+| `hardware/lib` | Parts with their order codes (`parts.csv`), pin maps read from datasheets, symbols and footprints KiCad lacks (T1's included), and ngspice models of the parts |
+| `hardware/tools` | Python that draws KiCad sheets, reads their netlists for the tests, turns sheets into ngspice circuits, writes the parts list and checks the fit |
+| `docs` | The specification, the channel board design, the plans, and the results |
 | `tests` | Tests for the control code, the simulated circuits and the schematic |
 
 ## Licences

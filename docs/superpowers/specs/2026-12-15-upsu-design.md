@@ -342,12 +342,12 @@ The main board has an unpopulated footprint for a capacitor across the barrier (
 
 This keeps the circuit in the sim: a push-pull driven 760301105 at 425 kHz, rectified and followed by an LT3032-5 for ±5 V. At 10 V drive it uses about 11.5 V·µs of the transformer's 25.2 V·µs.
 
-Still to design:
+These were still to design here, and the channel board's schematic settles them ([channel board design](2026-12-16-channel-board-design.md), sections 4.1 and 4.5):
 
-- The primary driver, which is a pair of ideal sources in the sim.
-- The 10 V primary rail, which must be made from 4.5–29.4 V. It also powers the primary gate driver.
-- The connection from the LT3032-5 to the ±5 V nets. In the sim, ideal sources feed them.
-- A 3.3 V rail for the channel controller, from a switching regulator to save power.
+- The primary driver: a UCC27524A drives the 760301105 as a full bridge from 10 V, at 417 kHz from an LTC6900 oscillator, not as a push-pull at 425 kHz.
+- The 10 V primary rail, made from 4.5–29.4 V by an LM51581 SEPIC converter. It also powers the primary gate driver.
+- The ±5 V nets: an LT3032-5 from about ±9.3 V, made from one secondary by a diode bridge and two charge pumps.
+- The 3.3 V rail for the channel controller: a TPS560430X switching regulator from +9.3 V.
 
 | Parameter | Value |
 |---|---|
@@ -391,8 +391,8 @@ Measurement uses an ADC with at least 16 noise-free bits for voltage and current
 
 | Item | Choice | |
 |---|---|---|
-| Channel controller | STM32G474 family, for its 184 ps timer resolution and on-chip comparators | P |
-| Primary controller, stage 1 | A plug-in development board on a header, to reduce prototype risk. Its own USB port gives the serial link | P |
+| Channel controller | STM32G474 family, for its 184 ps timer resolution and on-chip comparators. The channel board uses the STM32G474CBT6 (LQFP-48) | P |
+| Primary controller, stage 1 | A plug-in development board on a header, to reduce prototype risk. Its own USB port gives the serial link. The channel board uses a NUCLEO-G431KB, with four changes by hand before it is fitted (channel board design, section 4.7) | P |
 | USB data, stage 2 | FTDI FT230X or similar, with the same serial commands as stage 1 | D for FTDI |
 | PD sink controller, stage 2 | HUSB238A (6,000 in stock at JLCPCB) or AP33772S (under 30). Both use I²C and support 28 V | P |
 | Gate signal | Digital isolator, low by default, then trip logic and an ordinary gate driver on the input side. The primary current trip can then act without crossing the barrier | P |
@@ -531,6 +531,8 @@ Boards are assembled by JLCPCB where possible (D). How parts are chosen (P):
 | FT230X | 835 | About $10 each. CH340E at about $0.70 is an alternative |
 | 760301105 | Not listed | Fit by hand |
 
+The channel board's stock and prices, read on 2026-12-23, are in its design's sections 8, 8.1 and 8.2. The LT3081 then had 33 and the LTC6900 10.
+
 T1's cores and the output sockets are also fitted by hand.
 
 Suggested repository layout: `hardware/`, `simulation/`, `firmware/`, `docs/`.
@@ -551,7 +553,7 @@ Part choices not named here, modulation method, loop tuning, command names, and 
 | A firmware fault raises the current limit | Accepted: limited by the LT3081 to about 2 A. The adjustable voltage trip still applies |
 | ngspice becomes too slow or unstable with the whole channel | A trial converter worked. QSPICE is the fallback |
 | A main IC goes out of stock at JLCPCB | Stock checked before ordering, with a named alternative |
-| Three channels do not fit the enclosure | Stage 1 proves the 50 × 110 mm area and its temperature. The 220 mm long Hammond 1455T2201 is the next size up |
+| Three channels do not fit the enclosure | Stage 1 proves the 50 × 110 mm area and its temperature. The 220 mm long Hammond 1455T2201 is the next size up. The channel board's schematic, as drawn, does not fit the 50 × 110 mm area (channel board design, section 6); the owner chooses among its options before layout |
 | Relay and wiring resistance upsets current sharing | Measured in stage 1 with two boards; the trim corrects the steady error |
 | Full load leaves less than 5% margin at 140 W | Firmware trims available current by about 2% |
 

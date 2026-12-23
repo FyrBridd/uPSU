@@ -222,7 +222,7 @@ def test_every_own_symbol_and_main_part_has_a_pin_table():
         assert row["mpn"] in pinouts(), f"{row['key']} ({row['mpn']}) has no rows in pinouts.csv"
     table = DESIGN.read_text().split("### 8.1")[1].split("\n#")[0]
     main = re.findall(r"^\| ([A-Z0-9][^|, ]*)[^|]*\| (C\d+[^|]*)\|", table, re.M)
-    assert len(main) == 14
+    assert len(main) == 17
     for name, codes in main:
         row = [r for r in parts() if r["mpn"].startswith(name)]
         assert row, f"{name} from section 8.1 is not in parts.csv"

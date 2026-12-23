@@ -42,6 +42,7 @@ The simulation says the channel works. This board finds out whether it does, in 
 | Input | 4.5–29.4 V |
 | Isolation | 70 V DC working, 500 V DC test. At least 1.5 mm along a surface and 0.4 mm through the board |
 | Protection | Everything in section 3.6 of the spec works with the firmware stopped or wrong |
+| Operating ambient | 0–55 °C around the board, for the owner to confirm. The schematic's checks use it: the fail-safe load's limits, the LT3081's junction and the parts' heat (Ruling AV) |
 | Spending | Nothing is ordered until the owner approves the finished layout and a live quote |
 
 ## 3. Approaches considered
@@ -90,7 +91,7 @@ T2 is the housekeeping transformer. GNDP is the input ground and COM is the chan
 
 The spec asked for an isolated gate driver. This design uses a digital isolator, logic on the input side, and an ordinary driver instead. The reason is the 9 A current trip: the current is measured on the input side, so the trip must act there, without a round trip across the barrier.
 
-One ISO7762F carries every signal. Its outputs go low when the other side has no power. The primary controller's pins reach it only through logic with Ioff on 3V3P, so a Nucleo running from its own USB cannot power 3V3P through the isolator.
+One ISO7762F carries every signal. Its outputs go low when the other side has no power: below its 1.7 V undervoltage lockout. While that side's supply falls between 2.25 and 1.7 V they are not determined (section 4.4, "While 3V3 falls"). The primary controller's pins reach it only through logic with Ioff on 3V3P, so a Nucleo running from its own USB cannot power 3V3P through the isolator.
 
 | Signal | Direction | When low or lost |
 |---|---|---|
@@ -111,6 +112,7 @@ One ISO7762F carries every signal. Its outputs go low when the other side has no
 | Primary current | 10 mΩ, 3 W, 2512 resistor in the source |
 | Clamp | Two SMCJ20A suppressors in series with an ES1D, from drain to input |
 | Rectifier snubber | 68 Ω and 680 pF |
+| Gate resistors | 2.2 Ω, pulse-proof 1206 (CRCW12062R20FKEAHP), one at each MOSFET's gate (section 12) |
 | MID capacitors | Three EEHZA1H101P (300 µF, 9.3 mΩ) and ceramics leaving 12 µF at 32 V |
 | Bleed | 54 Ω: two 27 Ω pulse-rated 2512 parts (CRGP2512F27R) in series, switched, with a hardware limiter |
 | Ripple filter | 1 µH (FNR5020S1R0MT) with 100 Ω across it, ceramics leaving 22 µF at 32 V, and 47 µF (EEHZC1H470P) in series with 0.2 Ω |
@@ -142,7 +144,8 @@ None of these needs firmware.
 - The trips use their own 2.5 V reference (REF3425), separate from the one the DAC and ADC use. One failed reference cannot both raise the output and hide it. On the isolated side it runs from +9V3.
 - **The threshold.** TRIP_PWM (20 kHz, duty = threshold / 35 V) switches a gate on the trips' reference between COM and the reference, before two RC stages (470 µs each), so the isolator's own output level does not count. 100% is 2.5 V, 35 V at the output. The comparator's offset is multiplied by 14 there, which is why the A grade is used. THR, read by the channel controller, has its own 100 kΩ from the same gate.
 - The trip latch clears on the rising edge of reset only, and never while a fault is present.
-- The transistor that pulls the LT3081's SET pin to zero is switched on from MID itself and has to be actively held off. This covers a controller that is blank or in reset. Its gate, KILL, comes from MID through 39 kΩ with a 10 V Zener, and two BSS138 in series hold it low: one on the trip latch's TRIP_OK, one on +5V. So KILL rises when the latch is set and whenever 3V3, +5V or both are missing, with MID from 3 V up. This holds for +5V; for 3V3 only once it is below about 0.15 V at Q702's gate, which the ADC's clamps prevent while MID and OUT are up: a lost 3V3 is held at 1.44 V, where the latch is not specified (section 12, the task 16 rows; known open).
+- The transistor that pulls the LT3081's SET pin to zero is switched on from MID itself and has to be actively held off. This covers a controller that is blank or in reset. Its gate, KILL, comes from MID through 39 kΩ with a 10 V Zener, and two BSS138 in series hold it low: one on the trip latch's TRIP_OK, one on +5V. So KILL rises when the latch is set and whenever 3V3, +5V or both are missing, with MID from 3 V up. This holds for +5V, which R431 holds down once it is lost; for 3V3 only once it is below about 0.15 V at Q702's gate, which the ADC's clamps prevent while MID and OUT are up: a lost 3V3 is held at 1.44 V, where the latch is not specified (section 12, the task 16 rows; known open).
+- **While 3V3 falls.** The isolator's outputs are not determined while its isolated supply is between 2.25 and 1.7 V, which can last about 33 ms. If GATE_P toggles then, the input side gives a pulse at each rise, which the isolated trips cannot stop, and MID can be pumped past the LT3081's 40 V and its capacitors' 50 V. Known open, with the two items above: what the board does with the isolated 3.3 V lost is one decision for the owner (section 12, Ruling BD).
 - **Losing the isolated supply.** Pulling SET to zero is not enough here. The LT3081's own operating current, up to 5 mA, flows to the output, and the 8 mA sink that normally absorbs it needs −5 V. MID could then hold an open output at several volts for some seconds. A depletion-mode MOSFET (BSP129) with a source resistor, held off by the −5 V rail, therefore loads the output whenever that rail is missing. The output must stay below 1 V. 91 Ω in its source limits its current to at most 31 mA (section 12), which adds to the drain on a battery left connected to an unpowered channel. With a battery holding 33 V on the output that is up to 0.94 W for as long as it stays connected, so the MOSFET's tab needs 6 cm² of copper (section 12). A second BSP129, its gate on −5 V too, holds SET at COM once −5 V is missing, because KILL does not rise when only −5 V is lost (section 12).
 
 ### 4.5 Housekeeping
@@ -151,7 +154,7 @@ None of these needs firmware.
 |---|---|
 | Drive | An LTC6900 oscillator set by one resistor runs at 833 kHz (794–874 kHz at worst). It and its logic run from their own 3.3 V regulator on 10 V (VCLK). A flip-flop halves the clock to 417 kHz. Its Q drives one driver input and its /Q the other, with nothing between, so each half cycle lasts exactly one clock period: 50%, apart from up to 20 ns that the spread of the flip-flop's and the driver's delays can add to one half. A retriggerable monostable (SN74LVC1G123), retriggered by each rise of the clock, turns the driver off 1.53–2.28 µs after the last rise if the clock stops; it never acts while the clock runs. A UCC27524A drives T2 as a full bridge from 10 V, through 3.9 Ω and a 4.7 µF capacitor that blocks DC |
 | T2 | Würth 760301105, fitted by hand |
-| Raw rails | About ±9.3 V (7.6–10.0 V simulated, at least 7.5 V because the rectifier's gate driver runs from +9.3 V) from one secondary. A diode bridge makes +9.3 V. A charge pump on each end of the winding makes −9.3 V |
+| Raw rails | About ±9.3 V (7.6–10.0 V simulated, at least 7.5 V because the rectifier's gate driver runs from +9.3 V) from one secondary. At the board's summed loads, with 5% added, +9.3 V falls to 7.44 V at the low corner (7.55 V without the 5%): known open (section 12). A diode bridge makes +9.3 V. A charge pump on each end of the winding makes −9.3 V |
 | On/off | The primary controller can stop the driver. A second flip-flop, clocked on the clock's fall, changes the enable only halfway through a half cycle, so stops and starts leave T2's core centred. A supervisor clears the monostable, and so holds the driver off, until VCLK has been good for 120 ms. With no controller fitted it runs |
 | ±5 V | LT3032-5. The adjustable LT3032 fits the same pads, with two resistor pairs that are drawn but not fitted |
 | 3.3 V | TPS560430X switching regulator from +9.3 V |
@@ -162,9 +165,9 @@ T2's flux has two limits. Running, starting and commanded stops (HK_OFF, power-u
 
 The delays' spread can make one half cycle up to 20 ns longer than the next. Then the secondary carries DC, and T2's core carries it as a flux offset of 260 µH times the mean current. With the full 20 ns, at both corners and both clock extremes (simulated): once the rails have charged (from 1 ms after the start) the flux stays inside 11.1 µVs, within 14.91 µVs; while they charge at the start it reaches 18.2 µVs, within 24.99 µVs. The secondary's mean is 21–23 mA at the low corner and 3.2–3.5 mA at the high one, an offset of up to 6.0 µVs; it is held through the flux, not on its own. With no spread the mean stays inside 1 mA. This relaxes the 14.91 µVs limit for the start under the worst spread only (a ruling of the review). On the bench: measure the two half cycles' widths at the driver's outputs; they must differ by 20 ns or less.
 
-Each start drives more current than the driver's 0.3 A continuous output rating. The datasheet does not allow this; it is an accepted exception. From empty, at the high corner, the primary carries 0.79 A RMS over the first 0.3 ms and peaks at 1.35 A, and its RMS over one bridge period stays above 0.3 A for 0.37 ms. At the low corner it is 0.36 A, 0.61 A and 0.17 ms. The heat: 2.1 × 10⁻⁴ A²s in the first 0.9 ms (simulated), through at most 8.5 Ω of output resistance (7.5 Ω pull-up and 1 Ω pull-down, SLUSBP4C p. 6), puts at most 1.8 mJ in the driver. Taken to stay in a silicon die of 1 mm² and 0.3 mm (the size is assumed; silicon holds 0.7 J/(g·K) at 2.33 g/cm³), that warms it by 3.6 K. A soft start would remove the exception if it is not accepted.
+Each start drives more current than the driver's 0.3 A continuous output rating. The datasheet does not allow this; it is an accepted exception. From empty, at the high corner, the primary carries 0.79 A RMS over the first 0.3 ms and peaks at 1.35 A, and its RMS over one bridge period stays above 0.3 A for 0.37 ms. At the low corner it is 0.36 A, 0.61 A and 0.17 ms. At the board's summed loads (section 12) the high corner gives 0.81 A, 1.35 A and 0.455 ms, against the 0.42 ms the tests accept: known open. The heat: 2.1 × 10⁻⁴ A²s in the first 0.9 ms (simulated), through at most 8.5 Ω of output resistance (7.5 Ω pull-up and 1 Ω pull-down, SLUSBP4C p. 6), puts at most 1.8 mJ in the driver. Taken to stay in a silicon die of 1 mm² and 0.3 mm (the size is assumed; silicon holds 0.7 J/(g·K) at 2.33 g/cm³), that warms it by 3.6 K. A soft start would remove the exception if it is not accepted.
 
-Estimated input power is 0.92 W per channel, with VCLK's 6.5 mA at most from 10 V (67 mW). The spec's target was 0.8 W, so this design raises it to 1.0 W. The power budget already assumed 1.5 W with the primary controller included, so available output current does not change.
+Estimated input power is 0.92 W per channel, with VCLK's 6.5 mA at most from 10 V (67 mW). The spec's target was 0.8 W, so this design raises it to 1.0 W. The power budget already assumed 1.5 W with the primary controller included, so available output current does not change. On the drawn board the 10 V rail then leaves 97.1 mA for the fan, against the 100 mA a 1 W fan needs (section 12; known open).
 
 ### 4.6 Linear stage, measurement and control
 
@@ -174,15 +177,15 @@ These follow the simulated circuit in [`linear.inc`](../../../simulation/models/
 |---|---|
 | Regulator | LT3081 in TO-263-7 |
 | Loop amplifiers | Three LTC2057HV in SO-8, from VAMP (MID_F or +9V3, whichever is higher, each through a BAT46WJ) and −5 V |
-| DAC | DAC80502, strapped to start at zero |
-| ADC | AD7124-4: OUT, IMON, LT3081 temperature, and board temperature |
-| Reference | REF5025, 3 ppm/°C, shared by DAC and ADC |
+| DAC | DAC80502, strapped to start at zero. It and the reference run from their own rail, VDAC (5.21–5.35 V from a TLV76701 on +9V3), not from +5V. Q901, a BSP129 with its gate on −9V3, holds DAC_V at COM while the rails are down (section 12) |
+| ADC | AD7124-4: OUT_SENSE, the output at the sockets, through 300 kΩ over 10 kΩ; IMON through 100 kΩ into 100 nF; the LT3081's temperature through 100 kΩ (R925); board temperature; and +5V and −5V through dividers on AIN4 and AIN5 (section 12) |
+| Reference | REF5025, 3 ppm/°C, shared by DAC and ADC, on VDAC |
 | Dividers | 0.1%, 10 ppm/°C, with firmware correction from the board temperature |
 | Voltage sense | Two matched dividers, before and after the ballast, and a TMUX7219 analogue switch on VAMP. After the ballast, it senses at the output socket; 100 Ω from the ballast's output keeps the loop closed if that track opens |
 | Ballast | 50 mΩ, 3 W |
 | Output capacitors | 4.7 µF ceramic at the LT3081, and 22 µF, 40 mΩ, 50 V polymer (MA50V22M6X6) |
 | Minimum load | 8 mA sink to −5 V, with a BCP56 in SOT-223 |
-| Channel controller | STM32G474CBT6, LQFP-48. It reads MID, OUT, IMON and the transformer winding with its own fast ADC for control |
+| Channel controller | STM32G474CBT6, LQFP-48. It reads MID, OUT, IMON and the transformer winding with its own fast ADC for control; the winding's divider is scaled for 84 V. Each pin that meets another part's output or an analog node does so through a series resistor, so no firmware state can harm the board. The fast inputs have BAT54S clamps, and R913 (1 kΩ) bleeds 3V3 so that the clamps cannot lift it out of reset. IMON reaches the pin through 100 kΩ and 10 kΩ, so the loop's feedback node is not loaded (section 12) |
 | Temperature | One sensor beside the LT3081 and one near the MOSFETs and T1 |
 | Unfitted | A current amplifier (INA240A1) across the ballast, a common-mode choke at the output (bridged by two 0 Ω links), a spare pad pair beside each loop resistor and capacitor, and a 0–1 nF capacitor across the barrier |
 
@@ -201,6 +204,13 @@ The LT3081 model carries about 25% of uncertainty, so a real 22 µF could miss 1
 A NUCLEO-G431KB plugs into a header. It runs from the 10 V rail, so the output keeps running when the PC is unplugged, and its own USB port gives the serial link and programming. It connects the input ground to the PC's ground.
 
 It drives a fan header, the green, amber and red indicator, and reads the on/off button. Turning off also works through the RUN latch if it has hung.
+
+As drawn (section 12):
+
+- The Nucleo needs four changes by hand before it is fitted: remove the HW1 jumper, close SB8 and SB11, and open SB4 (`hardware/channel/pins.md`).
+- Its VIN comes from 10 V through a low-leakage diode (BAS116), and the I²C pull-ups go to its own 3.3 V, so a Nucleo on its USB cannot power the unpowered board.
+- The fan runs unless the Nucleo turns it off, so it also runs with no Nucleo fitted. A TMP709 thermostat on 3V3P, set to 60.5 °C, gives FAN_TEMP, which only the Nucleo reads.
+- The button reaches the logic through a Schmitt buffer.
 
 ## 5. Transformer T1
 
@@ -229,6 +239,8 @@ Calculated with a double Fourier series for the part inside the core, in [`plana
 
 The worst leakage is exactly at its limit. Missing it does no damage: it only makes the clamp warmer and lowers efficiency.
 
+The drawn footprint's copper, by a 2D estimate made in task 16, gives 0.377 µH nominal and about 0.415 µH at worst, against the 0.40 µH the models use. The clamp then takes 0.86 W of each part's 1.5 W (57%). This is for the owner to accept; tighter vias or a measurement in stage 1 settle it.
+
 ### 5.1 Efficiency
 
 The flyback was simulated again with these resistances, the worst leakage and the 10 mΩ current resistor. These figures are now in the tested models (step 1 of section 7). Gate drive, core loss and part of the switching loss are not in the model. They should add 0.3–0.8 W, and the fuse, reverse protection, current resistor (R102) and input filter another 0.2–0.35 W. Both are hand estimates.
@@ -236,6 +248,8 @@ The flyback was simulated again with these resistances, the worst leakage and th
 The simulated column is the flyback stage alone, from the drawn VIN net to MID. L101 and R102 are now in the model, before that net, and the tests check the input sheet's loss on its own against the 0.35 W above: the modelled L101 and R102, plus the fuse and the ideal diode at their worst hot figures. At 20 V the tests read 0.31 W for the input sheet, and 0.17 W at 28 V.
 
 The simulation runs with the dead times the drawn interlock makes (section 4.4; Ruling AS): 272 ns from the gate's end to the rectifier's start and 211 ns from the rectifier's end to the gate's start, nominal, and 455 and 306 ns at worst. Before the interlock was drawn it ran with 50 ns, and read 90.1% at 20 V and 91.7% at 28 V. Q402's body diode carries for the difference: 0.24 W at 20 V nominal, 0.39 W at worst, against 0.04 W with 50 ns. The model's body diode drops 0.82–0.86 V at 2–4 A, against 0.70–0.72 V typical in the datasheet, so this side is pessimistic by about 0.04 W. The model leaves out the diode's reverse recovery, which by hand adds 0.03–0.06 W at 20 V and 0.04–0.08 W at 28 V; the expected column includes it.
+
+Only this open-loop efficiency run (`tests/test_power_stage.py`) uses the drawn dead times. The interlock in `trips.inc` and the closed-loop simulations (`tests/test_channel.py`, `test_mid_loop.py`, `test_faults.py`, `test_parallel.py`) still use the model's own. The drawn interlock is checked on its own sheet (`tests/test_hw_trips_output.py`) and in `tests/test_trips.py`'s drawn case.
 
 Efficiency is measured from the input socket to MID, with housekeeping power measured separately and subtracted, because the power budget already counts it separately.
 
@@ -280,7 +294,17 @@ The channel area:
 ```
 
 - **Barrier.** The primary connects at the back end of T1 and the secondary at the front. One straight barrier crosses the board, passing under the isolator, T1 and T2. About 9 mm is left on each side of T1 for the isolator and for T2. T2's body size must be checked against that before layout.
-- **Area, estimated.** Parts need about 3,300 mm². One side has about 4,000 mm² free beside T1, so a single-sided board would be very tight. **Parts go on both sides**: hot, tall and noise-critical parts on top, small passives and logic below. T1's stack-up already requires JLCPCB's standard assembly service, which allows this.
+- **Area.** The first estimate was about 3,300 mm² of parts. **Parts go on both sides**: hot, tall and noise-critical parts on top, small passives and logic below. T1's stack-up already requires JLCPCB's standard assembly service, which allows this.
+- **The drawn schematic does not fit as placed** (known open, for the owner before layout). Each sheet's parts were placed in a region by their side of the barrier, with their courtyards and the copper each part needs (`hardware/tools/fit.py`). The parts' share of each region's area, with the outer layers carrying the copper or the inner layers taking it:
+
+  | Region | Area a side | Outer copper | Inner copper |
+  |---|---|---|---|
+  | Back (22 × 50 mm) | 1,100 mm² | 125% | 101% |
+  | Middle (46 × 50 mm) | 2,300 mm² | 71% | 71% |
+  | Front (42 × 50 mm) | 2,100 mm² | 222% | 137% |
+  | Beside the channel area (test parts) | 12,500 mm² | 24% | 24% |
+
+  Options: move the control and output-trips sheets' parts into the test area for the prototype; a longer front; heat copper on the inner layers; a wider board. Across the barrier strip, T1 (36.39 mm), T2 (9.5 mm with its margin) and the isolator (5.4 mm) need 51.29 mm of the 50 mm width. Options: a jogged barrier, a wider board, or an isolator in another package. Neither is a cost to stage 1, which runs on this larger test board; both matter for stage 2's 50 mm channel.
 - **High-current loops.** Input capacitor, T1, MOSFET and current resistor form one tight loop; MID ceramics, T1 and rectifier form the other. No copper from other circuits passes under T1.
 - **Quiet parts.** DAC, reference, ADC and loop amplifiers sit at the far end from the MOSFETs, on their own quiet ground area joined to COM at one point.
 - **2 oz copper** needs at least 0.16 mm between tracks, so no part has a lead pitch below 0.5 mm.
@@ -302,6 +326,8 @@ The channel area:
 | **Total** | **About 9.5 W** |
 
 This needs airflow, as the spec already assumes for the enclosure. The LT3081 sits at the front and T1 in the middle, so they do not heat each other. Each gets copper on all layers of its own side, with vias beneath the LT3081. The fan blows along the 110 mm length from the front, so the LT3081 gets the coolest air.
+
+At its worst steady case (MID 2.5 V above OUT, the most the firmware allows, at 1.5 A and the 8 mA sink) the LT3081 takes 3.77 W. At 55 °C ambient its junction is then 115.3 °C, 9.7 K under its 125 °C, on the datasheet's row for 225 mm² of copper on top and 2,500 mm² below (3081fc, Table 5). That backside copper does not fit the front region's bottom layer, so inner layers would have to carry it (section 6). The figure rests on the firmware keeping MID within 2.5 V of OUT; with a firmware fault at 1.5 A, only the part's own thermal limit holds it. This is one of the LT3081's named exceptions for the owner (section 12).
 
 ## 7. Order of work
 
@@ -334,16 +360,18 @@ The T1 primary link is a solder bridge, so the flyback can be disconnected while
 
 ## 8. Cost
 
-JLCPCB prices were read on 2026-12-16. "Quote" means their live quote page; "estimate" is mine.
+JLCPCB's stock and prices were read from their parts pages on 2026-12-23, for every order code in [`bom.csv`](../../../hardware/channel/bom.csv), and their assembly price list on the same day. The bare boards' quote is from 2026-12-16 and was not read again. "Quote" means their live quote page; "estimate" is mine. As before, the basis is one order: five bare boards, two of them assembled.
+
+The drawn board has 541 parts that JLCPCB fits, of 161 order codes (34 Basic, 127 Extended). By hand: T1's core, T2, the Nucleo and the four output sockets. JP401, the two net ties and the test points are bare copper. 29 places are drawn but not fitted.
 
 | Item | Cost | Source |
 |---|---|---|
-| Five bare boards, 120 × 150 mm, this stack-up and 2 oz copper | $132 | Quote |
-| Parts for two boards, with spares | About $275 | Stock prices for the main parts, estimate for the rest |
-| Assembly: two-sided setup $51, stencils $16, fixtures $16, about 75 part types at $1.53, inspection and soldering | About $220 | Their price list, with an estimated part count |
+| Five bare boards, 120 × 150 mm, this stack-up and 2 oz copper | $132 | Quote, 2026-12-16 |
+| Parts for two boards: each order code bought as JLCPCB sells it (twice the board's quantity, plus their attrition, and at least their minimum) | $417 | Their prices |
+| Assembly, two boards, standard service, both sides: setup $51.12, stencils $16.42, fixtures $16.42, feeder loading for 161 part types at $1.53 ($246.33), 3,064 SMT joints at $0.0016 ($4.90), 64 through-hole joints at $0.0164 and $3.58 of labour ($4.63), X-ray of about 20 leadless parts at $0.82 ($16.40), placement check $0.45 | About $357 | Their price list. Which parts they X-ray is my estimate |
 | Delivery | $25–40 | Quote for bare boards, estimate assembled |
-| UK VAT, 20% | About $130 | Estimate |
-| **Two assembled boards and three bare** | **About $790, or £600 at $1.33 to £1** | |
+| UK VAT, 20% | About $190 | Estimate |
+| **Two assembled boards and three bare** | **About $1,125, or £850 at $1.33 to £1** | |
 | Cores, T2, two Nucleo boards, programmer, sockets, fan, tape | About £90 | Estimate |
 | LCR meter | £90–130 | Needed for step 1 |
 | Insulation tester, 500 V | About £70 | Needed for step 2 |
@@ -351,30 +379,48 @@ JLCPCB prices were read on 2026-12-16. "Quote" means their live quote page; "est
 | Enclosure, fan and heater resistors | About £60 | Needed for step 7 |
 | 5½-digit meter and electronic load | Borrow if possible. Not priced | Step 7. Accuracy cannot be confirmed without the meter, so that test may come last |
 
-**In total, about £700 for the boards and £220–340 for tools and the enclosure, without the meter or electronic load.** The three loop amplifiers ($38), LT3081 ($16), DAC ($14) and ADC ($10) make up over half of each board's parts.
+**In total, about £850 for the boards and £220–340 for tools and the enclosure, without the meter or electronic load.** The design's first estimate (2026-12-16) was £600, for about 75 part types; the drawn board has 161. Each board's parts cost about $208 in this order ($189 at single-part prices). The three loop amplifiers ($38), LT3081 ($16), DAC ($14) and ADC ($10) are $77 of that. Feeder loading, $1.53 for every part type, is now the largest assembly cost.
 
 The finished layout gives the exact figure. The order waits for the owner's approval of it.
 
-### 8.1 Main parts, stock on 2026-12-16
+### 8.1 Main parts, stock on 2026-12-23
+
+"Each" is JLCPCB's price for 1 to 9.
 
 | Part | JLCPCB number | Stock | Each | If it runs out |
 |---|---|---|---|---|
-| LT3081ER, TO-263-7 | C117395, C670320 | 60 | $15.83 | Buy elsewhere and send, or fit by hand |
-| LTC2057HVIS8 | C679277 | 119 | $12.60 | Same |
-| LT3032EDE-5 | C514419 | 80 | $8.70 | Adjustable LT3032, C117386, 162 in stock |
-| DAC80502DRX | C2861168 | 291 | $13.61 | Second listing, C1880990, 75 in stock |
-| AD7124-4BRUZ | C462194 | 5,700 | $10.06 | |
-| REF5025IDGKR | C544628 | 719 | $2.50 | REF3425, with more drift |
-| STM32G474CBT6 | C5270356, C730123 | 3,900 | $4.64 | |
-| ISO7762FDBQR | C2877506 | 1,560 | $2.42 | ISO7741F and ISO7721F together |
-| LM51581RTER | C5219219 | 2,754 | $2.53 | |
-| BSC093N15NS5 | C454270 | 4,720 | $1.57 | Any 150 V, ≤ 12 mΩ part in the same package |
-| BSC070N10NS5 | C534364 | 25,000 | $0.55 | Any 100 V, ≤ 10 mΩ part in the same package |
-| EEHZA1H101P | C109086 | 4,215 | $0.80 | |
-| EEHZC1H470P | C454346 | 714 | $0.61 | |
-| MA50V22M6X6 | C46550474 | 45,000 | $0.19 | 33 µF, C48971039 |
+| LT3081ER, TO-263-7 | C117395, C670320 | **33** and 12 | $15.81 | Buy elsewhere and send, or fit by hand |
+| LTC2057HVIS8 | C679277 | 99 | $12.59 | Same. Three on each board |
+| LT3032EDE-5 | C514419 | 75 | $8.70 | Adjustable LT3032, C117386, 126 in stock |
+| DAC80502DRX | C2861168 | 208 | $13.60 | The second listing, C1880990, now has none. Buy elsewhere and send |
+| AD7124-4BRUZ | C462194 | 6,000 | $10.04 | |
+| REF5025IDGKR | C544628 | 675 | $2.49 | REF3425, with more drift |
+| STM32G474CBT6 | C730123, C5270356 | 531 and 2,335 | $4.31 | |
+| ISO7762FDBQR | C2877506 | 1,313 | $2.42 | ISO7741F and ISO7721F together |
+| LM51581RTER | C5219219 | 2,673 | $2.52 | |
+| BSC093N15NS5 | C454270 | 4,529 | $1.57 | Any 150 V, ≤ 12 mΩ part in the same package |
+| BSC070N10NS5 | C534364 | 24,901 | $0.55 | Any 100 V, ≤ 10 mΩ part in the same package |
+| EEHZA1H101P | C109086 | 3,886 | $0.80 | |
+| EEHZC1H470P | C454346 | 574 | $0.61 | |
+| MA50V22M6X6 | C46550474 | 44,186 | $0.19 | 33 µF, C48971039 |
+| LTC6900IS5 | C689588 | **10** | $4.29 | The C grade, LTC6900CS5 (C117330, 7 in stock), tested from 0 to 70 °C only; or the LTC1799IS5 (C678789, 35 in stock), the same pins with R601 at 12 kΩ. Both are thin too, so buy elsewhere and send if they go |
+| INA237AIDGSR | C2864837 | 10,615 | $1.85 | |
+| LM2901AVQDRQ1 | C2878677 | 108 | $1.01 | LM2901AVQPWRQ1 (C133810, 2,341 in stock), a TSSOP on another land |
 
 T2 and the cores come from DigiKey, Mouser or Farnell.
+
+### 8.2 Other parts with thin stock, 2026-12-23
+
+These had fewer than 1,000 in stock. Every order code not listed in section 8.1 or here had at least 1,000.
+
+| Part | JLCPCB number | Stock | On each board |
+|---|---|---|---|
+| TMUX1101DBVR | C1852057 | 61 | 3 |
+| CRGP2512F27R | C2075378 | 198 | 2 |
+| SRF1280-470M | C3273529 | 426 | 1 |
+| TPS3809K33DBVR | C61364 | 642 | 3 |
+| SN74LVC1G0832DBVR | C206101 | 679 | 1 |
+| RT0603BRE0711K5L, 11.5 kΩ 0.1% | C705803 | 910 | 1 |
 
 ## 9. Left to the builder
 
@@ -390,7 +436,7 @@ T2 and the cores come from DigiKey, Mouser or Farnell.
 | T1's windings are wrong, which would mean new boards | The Fourier calculation agrees with a simpler formula within about 10%, and covers JLCPCB's tolerances. Inductance is adjustable with film. Measured on spare boards before power is applied |
 | Efficiency may miss both targets: 88% at 20 V and 90% at 28 V, socket to MID. The interlock's dead times (272 / 211 ns nominal, 455 / 306 ns at worst, against 50 ns) leave Q402's body diode carrying; section 5.1 expects 87.8–88.6% and 89.6–90.5% (Ruling AS) | The owner chooses. (1) Accept it: the dead times cost 0.21 W per channel at 20 V and 0.18 W at 28 V at full load, nominal (0.36 and 0.31 W at worst), 0.5–1.1 W for three channels; with all three at full load from 140 W the firmware trims the total by 1.5–2.8% instead of about 2% (spec section 3.2). (2) Turn the rectifier on from the winding voltage: a comparator on VSW starts RECT_DRV once the secondary has swung, so the dead time after the gate shrinks to tens of ns and about 0.3–0.6 point returns. It puts that one comparator in charge of "never overlap" after the gate: a false reading from ringing or a fault in it turns the rectifier on while the primary conducts. The tests keep the design limits as known open until then. Section 5.1 lists the further steps if the prototype falls short |
 | Q402's reverse recovery, which the model leaves out, raises the rectifier's peak voltage: by hand 109–113 V at 28 V against 120 V (105 V simulated) | Measured on the bench with the drawn dead times, at 28 V and full load. The snubber (68 Ω, 680 pF) has spare pads to change |
-| The circuit does not fit 50 × 110 mm | Found at layout, before any money is spent. The larger Hammond case is the fallback |
+| The circuit does not fit 50 × 110 mm | Found before layout: as drawn it does not fit (section 6; back 125%, front 222% with outer copper, and the barrier strip 51.29 mm of 50 mm). The owner chooses among the options in section 6 before layout. The larger Hammond case is the fallback |
 | The LT3081 is less stable than its model | Loop parts are 0603 or larger, with spare pads, so they can be changed by hand |
 | Switching noise reaches the output through T1 and T2 | Measured. The unfitted barrier capacitor and a place for a common-mode choke at the output allow changes |
 | Two-sided assembly hides parts under the core or near its plate | No parts or test points within 2 mm of the core's outline on either side |
@@ -469,5 +515,8 @@ T2 and the cores come from DigiKey, Mouser or Farnell.
 | R431, 2.2 kΩ from +5V to COM on the flyback sheet (task 16 review) | With +5V lost and 3V3 up, the clamps of U404 (the bleed's comparator, on +5V) pass about 38 µA into +5V from BLEED_REF and the request, and held it at 0.67 V. Q703 then stays on and KILL does not rise. Q703 may sink 12.4 µA at most (KILL from MID at its 3 V low case through 39 kΩ, to the linear sheet's 2.5 V), so its gate must stay below 0.146 V: the BSS138LT1G's least threshold, 0.5 V at 1 mA, taken 0.75 of that hot, less 0.120 V for each decade of current below 1 mA. R431 holds +5V at 0.079 V and the gate at 0.072 V. It costs 2.37 mA on +5V. The comparator's network is unchanged | `tests/test_hw_board.py`: `test_kill_rises_with_a_rail_lost`; `tests/test_hw_flyback.py`, `tests/test_hw_flyback_bleed.py` |
 | R402 and R406, the gate resistors, are 2.2 Ω pulse proof 1206 (Vishay CRCW12062R20FKEAHP) instead of 0603 (task 16 review) | The driver gives typical output resistances only, so each resistor is taken to absorb all its gate's energy: 78 mW and 83 mW at 200 kHz, above 60% of an 0603's 0.1 W. The 1206 is rated 0.25 W on the standard footprint, and its continuous-pulse curve allows 400 W at 1 µs against the 49 W, 8 ns peaks | `tests/test_hw_board.py`: `test_no_part_takes_more_than_60_percent_of_its_power_rating`, `test_gate_resistors_stand_their_pulses` |
 | R925, from REG_TEMP to the AD7124's AIN2, is 100 kΩ instead of 10 kΩ (task 16 ruling 1) | Firmware may set PA5 high (through R934, 22 kΩ) while a mis-set AD7124 drives AIN2 (IOUT or VBIAS) to AVDD. With 10 kΩ both together lifted the LT3081's TEMP pin to 1.05 V above an output at 0 V, against its 1 V rating; with 100 kΩ, 0.67 V, inside 80%. The reading: the AD7124's 4.9 nA across 101.7 kΩ is 0.5 mV, 0.25 °C, and R925 with C924 (100 nF) is a 10 ms filter instead of 1 ms | `tests/test_hw_control.py`: `test_reg_temp_stays_inside_80_percent_with_pa5_and_ain2_high`, `test_adc_reads_reg_temp_through_its_filter`; `tests/test_hw_board.py`: `test_no_part_stands_more_than_80_percent_of_its_voltage_rating` |
-| Known open (Ruling BC, for the owner): KILL with only 3V3 lost | 3V3's regulator stopping while MID and OUT are up leaves 3V3 held at 1.44 V by the ADC clamps and VREF. Guaranteed there: the STM32 is in reset (BOR0, 1.60 V at least), the primary gate is off (the ISO7762F's VCC2 is under its 1.7 V UVLO, so GATE_P takes its low default; on the way down GATE_P is undetermined while 3V3 is between 2.25 and 1.7 V, for up to 33 ms with its regulator lost and 29 ms with HK_OFF, and the input side by itself could pump MID past its capacitors' 40 V in about 0.5 ms: a known open of its own), the trip latch sets while 3V3 still falls through 1.65 V (0.25 ms at least from the TPS3809's threshold, against its 10 µs), and the DAC, on VDAC, keeps its codes unless a 24-edge frame arrives. Not guaranteed: at 1.44 V the latch is under its 1.5 V data retention, so TRIP_OK may turn Q702 back on and KILL may fall; the rectifier's driver may read RECT_DRV (up to 1.44 V) as high, which would hold MID's 0.36 J across T1's secondary (a known open of its own); the bleed may turn on, which only empties MID inside its one-pulse rating. If KILL does not rise, the loops hold the output at the DAC's last setpoint until MID's capacitors discharge. The cures (a threshold part at Q702's gate, clamps that cannot feed 3V3, a heavier bleed) are the owner's choice, with the fit | `tests/test_hw_board.py`: `test_a_lost_3v3_on_its_own`, `test_kill_rises_with_a_rail_lost[3V3]`, `test_a_lost_3v3_leaves_the_rectifier_off` and `test_a_falling_3v3_keeps_mid_inside_its_ratings` (strict xfails) |
+| Known open (Ruling BC, for the owner): KILL with only 3V3 lost | 3V3's regulator stopping while MID and OUT are up leaves 3V3 held at 1.44 V by the ADC clamps and VREF. Guaranteed there: the STM32 is in reset (BOR0, 1.60 V at least), the primary gate is off (the ISO7762F's VCC2 is under its 1.7 V UVLO, so GATE_P takes its low default; on the way down GATE_P is undetermined while 3V3 is between 2.25 and 1.7 V, for up to 33 ms with its regulator lost and 29 ms with HK_OFF, and the input side by itself could pump MID past the LT3081's 40 V in about 0.5 ms, and past its capacitors' 50 V after 368 pulses, about 1.8 ms at 200 kHz: a known open of its own, Ruling BD, the next row), the trip latch sets while 3V3 still falls through 1.65 V (0.25 ms at least from the TPS3809's threshold, against its 10 µs), and the DAC, on VDAC, keeps its codes unless a 24-edge frame arrives. Not guaranteed: at 1.44 V the latch is under its 1.5 V data retention, so TRIP_OK may turn Q702 back on and KILL may fall; the rectifier's driver may read RECT_DRV (up to 1.44 V) as high, which would hold MID's 0.36 J across T1's secondary (a known open of its own); the bleed may turn on, which only empties MID inside its one-pulse rating. In the falling-3V3 case only the primary clamp bounds MID, at about 80 V; the rectifier Q402 then sees about 129 V of its 150 V before the leakage spike, so it is not shown inside its rating either. If KILL does not rise, the loops hold the output at the DAC's last setpoint until MID's capacitors discharge. The cures (a threshold part at Q702's gate, clamps that cannot feed 3V3, a heavier bleed) are the owner's choice, with the fit | `tests/test_hw_board.py`: `test_a_lost_3v3_on_its_own`, `test_kill_rises_with_a_rail_lost[3V3]`, `test_a_lost_3v3_leaves_the_rectifier_off` and `test_a_falling_3v3_keeps_mid_inside_its_ratings` (strict xfails) |
+| Known open (Ruling BD, for the owner): MID while 3V3 falls | The ISO7762F's outputs are not determined while its isolated supply is between 2.25 and 1.7 V (SLLSER1H p. 29, note 1). At its longest that lasts about 33 ms with 3V3's regulator lost and 29 ms with HK_OFF (near the longest, not a strict bound). If GATE_P toggles then, the input side by itself gives a pulse at each rise: each ends at the on-time limit or the 9 A trip, and nothing sets a least off-time. From zero current a pulse stores 0.532 mJ. The isolated trips cannot reach the primary. MID at its least is 316 µF; from 35.5 V it passes the LT3081's 40 V (IN–OUT, IN–SET) after 101 pulses (0.50 ms at 200 kHz, or any rate above 3.4 kHz) and its capacitors' 50 V after 368. Only the primary clamp then bounds MID, at about 80 V, where Q402 sees about 129 V of its 150 V before the leakage spike. Options: the input side limits itself (a least off-time, or a limit on pulse rate or count); the isolated side's loss is made determinate (a supervisor that pulls the isolator's supply below 1.7 V fast, or an isolator determined down to its UVLO); or MID is sensed on the primary side and stops RUN above about 38 V. This, KILL with 3V3 lost and the rectifier with 3V3 lost are one decision: what the board does when the isolated 3.3 V is lost | `tests/test_hw_board.py`: `test_a_falling_3v3_keeps_mid_inside_its_ratings` (strict xfail) |
+| Named exceptions on the LT3081 (Rulings BA, BE and BB, for the owner to accept) | Its pin pairs are checked against every pair in 3081fc p. 2's table. Six cannot meet 80% of their 40 V: IN–OUT 35.5 V (89%), with the output shorted while MID is at its highest; OUT above IN 33.326 V (83%), a battery or source holding OUT at the OUT trip's 33.25 V with MID lost, which the part is made to take (p. 22); OUT above IMON and above TEMP, 33.326 V (83%); IN–SET 35.5 V (89%) and SET above IN 34.213 V (86%) (Ruling BE). The SET figures rest on the SET clamp's 400 Ω, which the datasheet gives without a tolerance. Its junction reaches 115.3 °C at 3.77 W and 55 °C (section 6.1). Ruling BB: an IC's supply pins are judged against the recommended operating range at the rail's highest, not against 80% of the absolute maximum | `tests/test_hw_board.py`: `test_lt3081_exceptions_keep_their_figures` (each figure exact and still over 80%, so a change either way is seen), `test_lt3081_junction_stays_under_its_limit`, `test_no_part_stands_more_than_80_percent_of_its_voltage_rating` |
+| Known for the owner (Ruling AU): the SET clamp's steady current with a battery on an unpowered channel | With up to 33 V held on OUT and the channel off, KILL holds SET at COM and the LT3081's SET clamp carries a steady 17.1 mA at 7.4 V. That is inside its ±25 mA and ±10 V (3081fc p. 2), and p. 22 allows it, but note 6 speaks of transient overloads only. R802 (1.5 kΩ) is the approved design's and `linear.inc`'s value. Options: accept; ask Analog Devices; or raise R802 to 4.7 kΩ (6.4 mA) or 6.8 kΩ (4.5 mA) with the loop simulations redone. It also drains a battery left connected | `tests/test_hw_board.py`: `test_lt3081_set_pin_current_is_inside_80_percent`; `tests/test_hw_linear.py`: `test_set_pin_resistor_takes_a_battery_on_the_output` |
 | Housekeeping simulated at the board's summed loads (task 16 ruling 1) | 3V3 105 mA (the STM32G474 at 125 °C with its peripherals), +5V 5 mA, −5V 15.5 mA and 22.5 mA straight from +9V3, each about 5% over the board's sums, at both corners. The driver, T2, the rectifiers and R617 stay inside their ratings, and the bridge then draws 106.6 mA from 10V, which leaves 97 mA for the fan. Known open: +9V3 falls to 7.44 V at the low corner, against the 7.5 V the rectifier's gate driver needs (7.55 V at the sums without the 5%); the start's RMS stays above 0.3 A for 0.455 ms at the high corner, against the accepted 0.42 ms; and the fan is left 97 mA, against the 1 W fan the header is for | `tests/test_hw_housekeeping_rails.py`: `test_board_loads_stay_inside_every_rating`, `test_board_loads_keep_both_raw_rails_at_7v5`, `test_board_loads_start_inside_the_accepted_exception`; `tests/test_hw_board.py`: the budget tests, `test_10v_leaves_room_for_the_fan` |

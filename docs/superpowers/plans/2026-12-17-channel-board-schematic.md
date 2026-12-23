@@ -1,5 +1,7 @@
 # Channel Board Simulation Update and Schematic Implementation Plan
 
+> **Notes added in Task 17.** The input monitor became the INA237, not the INA226 named below (design section 12). The drawing scripts in `hardware/channel/draw/` are not deleted in Task 17: they are deleted after the final review of the whole branch, whose fixes are made through them.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A complete, checked KiCad schematic of the single-channel board, whose protection and linear stage pass the same tests as the simulation, and proof that its parts fit 50 × 110 mm.
