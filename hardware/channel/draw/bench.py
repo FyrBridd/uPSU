@@ -13,17 +13,19 @@ Coax: J1003 (BWSMA-KE-Z001): centre OUT, shell OUT_RTN, for the noise measuremen
 
 Load step: Q1001 (NTMFS5C628NL, onsemi Rev. 3) between LS_D and OUT_RTN; the external resistor goes on J1004
     (KF301, 300 V, 16 A) between OUT and LS_D. Its on-resistance is specified at VGS 4.5 V at the least (p. 2),
-    more than 3V3 gives, so U1001 (SN74LV1T34, TI SCLS743A) on +5V, with C1001 = 100 nF, drives the gate through
-    R1001 = 100 Ohm. +5V is 4.83-5.17 V; VOH is VCC - 0.1 V at -20 µA (p. 7), 4.73 V at least, and R1003 =
+    more than 3V3 gives, so U1001 (SN74LV1T34, TI SCLS743E) on +5V, with C1001 = 100 nF, drives the gate through
+    R1001 = 220 Ohm. +5V is 4.83-5.17 V; VOH is VCC - 0.1 V at -20 µA (p. 6), 4.73 V at least, and R1003 =
     1 MOhm, the gate's pull-down to COM, draws 5.26 µA at most. U1001's input is LOAD_STEP: VIH 2.11 V at most at
-    VCC 5.5 V (p. 7), against 3V3's 3.248 V; its inputs take -0.5 to 7 V whatever VCC is (pp. 1, 6) and leak 1 µA
-    at most, VCC 0 to 5.5 V (p. 7). R1002 = 100 kOhm holds LOAD_STEP to COM (pins.csv: low, received here), so a
+    VCC 5.5 V (p. 6), against 3V3's 3.248 V; its inputs take -0.5 to 7 V whatever VCC is (pp. 1, 5) and leak 1 µA
+    at most, VCC 0 to 5.5 V (p. 6). R1002 = 100 kOhm holds LOAD_STEP to COM (pins.csv: low, received here), so a
     blank controller, one in reset (its pins float) or an unpowered one leaves the output low and the MOSFET off;
-    with +5V gone U1001 drives nothing and R1003 holds the gate at COM. Gate drive: VOL/VOH within 0.35 V at 8 mA,
-    VCC 4.5 V (p. 7), so the gate charges at about 8 mA, a few µs for the MOSFET's tens of nC. At 2 A, the
-    channel's limit, RDS(on) of a few mOhm loses milliwatts. VDS 60 V (p. 1) against OUT's 35 V. D1001
-    (PMEG6020ER) across the terminals takes a wound resistor's inductive current at turn-off. Off, Q1001 leaks at most 10 µA at 25 °C (p. 2) through the
-    external resistor. OUT_RTN is COM through R805 (0 Ohm, linear sheet), so the gate drive is against COM.
+    with +5V gone U1001 drives nothing and R1003 holds the gate at COM. Gate drive: VOH 3.95 V at least
+    at -8 mA, VCC 4.5 V (p. 6), so the output is 69 Ohm at most; the gate starts charging at 5.17 V / (220 x
+    0.9835) = 23.9 mA at most, inside the 25 mA continuous output (p. 5), and at 4.83 V / (223.6 + 69) = 16.5 mA at
+    least, falling as the gate rises: a few µs for the MOSFET's tens of nC. At 2 A, the channel's limit, RDS(on)
+    of a few mOhm loses milliwatts. VDS 60 V (p. 1) against OUT's 35 V. D1001 (PMEG6020ER) across the terminals
+    takes a wound resistor's inductive current at turn-off. Off, Q1001 leaks at most 10 µA at 25 °C (p. 2) through
+    the external resistor. OUT_RTN is COM through R805 (0 Ohm, linear sheet), so the gate drive is against COM.
 
 Debug header: J1005 (DC3-2.54-20PAS) with the ST-LINK/V2-ISOL's 20-pin SWD pinout (UM1075 Rev 10, Table 5, p.
     13): 1 and 2 VAPP to 3V3, 7 SWDIO, 9 SWCLK, 15 NRST, 3, 5, 12, 18 and 20 on COM. Open, as Table 5 leaves them
@@ -146,7 +148,7 @@ stub(c["2"], "COM", "d")
 path((vcc[0], 55.88), c["1"])
 path(gnd, (gnd[0], 96.52))
 label("COM", (gnd[0], 96.52), "d")
-r = two("R1001", "100", "r100r_0603", (182.88, YL), "r")
+r = two("R1001", "220", "r220r_0603", (182.88, YL), "r")
 path(u["4"], (172.72, YL), r["1"])
 s.local("LS_DRV", (172.72, YL))
 q = s.part("Transistor_FET:NTMFS016N06CT1G", "Q1001", "NTMFS5C628NL", (213.36, YL), part="ntmfs5c628nl")

@@ -5550,7 +5550,7 @@
 				)
 			)
 		)
-		(property "Value" "100"
+		(property "Value" "220"
 			(at 186.69 76.454 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5593,7 +5593,7 @@
 				)
 			)
 		)
-		(property "MPN" "0603WAF1000T5E"
+		(property "MPN" "0603WAF2200T5E"
 			(at 186.69 78.74 90)
 			(hide yes)
 			(show_name no)
@@ -5604,7 +5604,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C22775"
+		(property "LCSC" "C22962"
 			(at 186.69 78.74 90)
 			(hide yes)
 			(show_name no)

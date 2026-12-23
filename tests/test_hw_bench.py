@@ -4,7 +4,7 @@
 sockets, the coaxial output for noise, the load-step MOSFET with terminals for its external resistor, and the
 channel controller's debug header.
 
-Datasheets: UM1075 Rev 10 (ST-LINK/V2-ISOL, Table 5, p. 13); NTMFS5C628NL/D Rev. 3; SN74LV1T34 SCLS743A;
+Datasheets: UM1075 Rev 10 (ST-LINK/V2-ISOL, Table 5, p. 13); NTMFS5C628NL/D Rev. 3; SN74LV1T34 SCLS743E;
 PMEG6020ER (Nexperia, 1 January 2023); BWSMA-KE-Z001; KF301-5.0-2P; DC3-2.54-20PAS.
 """
 import re
@@ -29,10 +29,11 @@ OUT_MAX = 35.0                              # V: the highest MID the trips allow
 # specified at (p. 2)
 Q_VDS, Q_VGS_SPEC = 60.0, 4.5
 GATE_R_MAX = 220.0                          # Ohm: a fast edge for the load step
-# SN74LV1T34 (TI SCLS743A), the gate driver on +5V. p. 7: VIH at most 2.03 V at VCC 4.5-5.0 V and 2.11 V at 5.5 V,
-# -40 to 125 °C; VOH at least VCC - 0.1 V at IOH -20 µA, VCC 1.65-5.5 V. p. 6: the input takes -0.5 to 7 V
-# whatever VCC is. p. 1: DBV pins 1 NC, 2 A, 3 GND, 4 Y, 5 VCC.
-DRV_VIH_MAX, DRV_VOH_DROP, DRV_IOH = 2.11, 0.1, 20e-6
+# SN74LV1T34 (TI SCLS743E), the gate driver on +5V. p. 6: VIH at most 2.03 V at VCC 4.5-5.0 V and 2.11 V at 5.5 V,
+# -40 to 125 °C; VOH at least VCC - 0.1 V at IOH -20 µA, VCC 1.65-5.5 V. p. 5: the input takes -0.5 to 7 V
+# whatever VCC is. p. 4: DBV pins 1 NC, 2 A, 3 GND, 4 Y, 5 VCC. p. 5: continuous output current ±25 mA at
+# most, which the gate's charging current, +5V at its highest across the gate resistor alone, stays inside.
+DRV_VIH_MAX, DRV_VOH_DROP, DRV_IOH, DRV_IO_MAX = 2.11, 0.1, 20e-6, 25e-3
 # UM1075 Rev 10, Table 5 (p. 13), the ST-LINK/V2-ISOL's 20-pin connector in SWD: 1 and 2 the target's VDD (VAPP,
 # which it senses and powers its target-side buffers from), 7 SWDIO, 9 SWCLK, 15 NRST, GND on 3, 5, 12, 18 and 20
 # ("at least one ... recommended to connect all of them", note 3). Not connected on the target: 4, 6, 8, 11, 16,
@@ -107,14 +108,15 @@ def test_coax_carries_out_against_out_rtn(nl):
 
 
 def test_load_step_is_off_by_default(nl):
-    """Q10xx (NTMFS5C628NL) switches an external resistor, on the terminals J10xx, between OUT and OUT_RTN. Its
-    on-resistance is specified at VGS 4.5 V at the least, more than 3V3 gives, so its gate comes from an SN74LV1T34
-    on +5V, through at most 220 Ohm: VOH is +5V's 4.83 V less 0.1 V, past 4.5 V, while the gate's pull-down to COM
-    draws no more than the 20 µA that VOH is specified at. The driver's input is LOAD_STEP, which 3V3 drives to
-    3.248 V at least, against VIH's 2.11 V; LOAD_STEP rests low through at most 100 kOhm to COM (pins.csv, received
-    here), so a blank controller, or one in reset or unpowered, leaves the MOSFET off; with +5V gone the gate's
-    pull-down holds it off. A diode across the terminals takes the external resistor's inductance at turn-off.
-    VDS 60 V against OUT's 35 V."""
+    """Q10xx (NTMFS5C628NL) switches an external resistor, on the terminals J10xx, between OUT and OUT_RTN. Its on-
+    resistance is specified at VGS 4.5 V at the least, more than 3V3 gives, so its gate comes from an SN74LV1T34 on +5V,
+    through at most 220 Ohm: VOH is +5V's 4.83 V less 0.1 V, past 4.5 V, while the gate's pull-down to COM draws no more
+    than the 20 µA that VOH is specified at. The gate's charging current, 5.17 V across the resistor 1.65% low (the
+    driver's own resistance taken as none), stays inside the driver's 25 mA continuous output. The driver's input is
+    LOAD_STEP, which 3V3 drives to 3.248 V at least, against VIH's 2.11 V; LOAD_STEP rests low through at most 100 kOhm
+    to COM (pins.csv, received here), so a blank controller, or one in reset or unpowered, leaves the MOSFET off; with
+    +5V gone the gate's pull-down holds it off. A diode across the terminals takes the external resistor's inductance at
+    turn-off. VDS 60 V against OUT's 35 V."""
     q = nl.one("NTMFS5C628NL")
     assert nl.on(q, "S") == nl.name("OUT_RTN")
     drain, gate = nl.on(q, "D"), nl.on(q, "G")
@@ -122,7 +124,10 @@ def test_load_step_is_off_by_default(nl):
     assert nl.on(drv, "VCC") == nl.name("+5V") and nl.on(drv, "GND") == nl.name("COM")
     assert any(si(p.value, "F") >= 100e-9 for p in nl.between("+5V", "COM") if kind(p) == "C")
     assert nl.on(drv, "2") == nl.name("LOAD_STEP")
-    assert val(one(nl, nl.on(drv, "4"), gate)) <= GATE_R_MAX
+    gate_r = val(one(nl, nl.on(drv, "4"), gate))
+    assert gate_r <= GATE_R_MAX
+    peak = P5V[1] / (gate_r * (1 - RF))
+    assert peak <= DRV_IO_MAX, f"the gate charges at up to {peak * 1e3:.1f} mA"
     down = one(nl, gate, "COM")
     assert P5V[1] / (val(down) * (1 - RF)) <= DRV_IOH
     assert P5V[0] - DRV_VOH_DROP >= Q_VGS_SPEC
