@@ -64,8 +64,8 @@ Input path at 2.6 A, hot and at its largest
     EN must stay below 6.5 V (p. 4): R112 = R113 = 100k gives 10.28 * 1.13 * 101/(99 + 101) = 5.9 V at most
     and 9.72 * 99/(99 + 101) = 4.8 V at least, above 0.9 V (p. 6). Output 4.7 µF X5R, 25 V: 1.5 to 47 µF
     effective is needed (section 8.1.1, p. 15), so DC bias at 3.3 V may take up to 68% (assumed, not checked).
-    No power-good output. Load: at most 50 mA, from 212.1 °C/W (DBV, p. 5) and TJ 125 °C, with 50 °C around it
-    (assumed; the design gives none): (125 - 50) / 212.1 / (10.3 - 3.3 V) = 51 mA.
+    No power-good output. Load: at most 47 mA, from 212.1 °C/W (DBV, p. 5) and TJ 125 °C, with 55 °C around it
+    (the design's highest ambient, section 2): (125 - 55) / 212.1 / (10.3 - 3.3 V) = 47 mA.
 """
 import pathlib
 import sys
@@ -178,7 +178,7 @@ path(ina["SDA"], (38.1, ina["SDA"][1]))
 s.port("SDA", (38.1, ina["SDA"][1]), rot=180, shape="bidirectional")
 path(ina["SCL"], (17.78, ina["SCL"][1]))
 s.port("SCL", (17.78, ina["SCL"][1]), rot=180, shape="input")
-s.note("SDA and SCL are pulled up on the primary sheet,\nto the Nucleo's 3.3 V (Ruling AW)", (17.78, 106.68))
+s.note("SDA and SCL are pulled up on the primary sheet,\nto the Nucleo's 3.3 V (Ruling AW)", (17.78, 149.86))
 
 # ---------------------------------------------------------------------------------------- 10 V rail
 s.note("10 V rail: LM51581 as a SEPIC, 4.5-29.4 V in, 0.3 A out", (162.56, 27.94), size=2)
@@ -264,7 +264,7 @@ path(ldo["GND"], (ldo["GND"][0], LDO_GROUND))
 line(LDO_GROUND, [170.18, 175.26, 185.42, ldo["GND"][0], 231.14])
 gnd((170.18, LDO_GROUND), rot=180)
 s.no_connect(ldo["NC"])
-s.note("3V3P has no power-good output. Load it with at most 50 mA. At 50 °C around U103:\n"
-       "(125 - 50 °C) / 212 °C/W / (10.3 - 3.3 V) = 51 mA.", (167.64, 218.44))
+s.note("3V3P has no power-good output. Load it with at most 47 mA. At 55 °C around U103:\n"
+       "(125 - 55 °C) / 212 °C/W / (10.3 - 3.3 V) = 47 mA.", (167.64, 218.44))
 
 s.save(ROOT / "hardware" / "channel" / "input.kicad_sch")

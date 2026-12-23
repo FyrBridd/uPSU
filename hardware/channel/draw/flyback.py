@@ -193,7 +193,7 @@ sys.path.insert(0, str(ROOT / "hardware" / "tools"))
 
 import sheet  # noqa: E402
 
-s = sheet.Sheet("Flyback: T1, primary MOSFET, rectifier, MID, bleed and ripple filter", paper="A2")
+s = sheet.Sheet("Flyback: T1, MOSFETs, MID, bleed, ripple filter", paper="A2")
 
 
 def gnd(at, rot=270):

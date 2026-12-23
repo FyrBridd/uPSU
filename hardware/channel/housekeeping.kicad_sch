@@ -6,6 +6,8 @@
 	(paper "A3")
 	(title_block
 		(title "Housekeeping: isolated ±9.3 V, ±5 V and 3.3 V through T2")
+		(date "2026-12-23")
+		(rev "0.1")
 	)
 	(lib_symbols
 		(symbol "74xGxx:74AUC1G74"
@@ -3437,355 +3439,355 @@
 	)
 	(junction
 		(at 233.68 106.68)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "03f3e689-a67a-53a7-9274-1089868d8c67")
 	)
 	(junction
+		(at 30.48 139.7)
+		(diameter 1.016)
+		(color 0 0 0 0)
+		(uuid "046fa831-c357-5044-95bb-cd1ab56f62f2")
+	)
+	(junction
 		(at 238.76 185.42)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "0659485a-f169-5561-9c2e-cf5d234b9229")
 	)
 	(junction
 		(at 276.86 124.46)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "0878d966-853a-575d-afae-0b2c4456546c")
 	)
 	(junction
 		(at 307.34 124.46)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "0916de2b-f46e-5a15-ab48-77f4286f017c")
 	)
 	(junction
 		(at 335.28 185.42)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "11f08c50-d744-5957-b2c3-65904f8d2b02")
 	)
 	(junction
 		(at 246.38 50.8)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "21588a75-51b2-5420-b88e-fb8f28b05280")
 	)
 	(junction
 		(at 347.98 185.42)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "26d18e6d-ebee-5a3d-9297-12b3a6727efb")
 	)
 	(junction
 		(at 220.98 69.85)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "2faee607-bdf9-5712-8fea-4101f18b97a8")
 	)
 	(junction
 		(at 215.9 50.8)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "32023a50-8a6c-5060-9a04-ad5f48bd8567")
 	)
 	(junction
 		(at 322.58 205.74)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "392590f0-dff5-52bc-8bf7-418d059371c4")
 	)
 	(junction
 		(at 251.46 185.42)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "39452f03-90db-5111-8937-7279d23e3c77")
 	)
 	(junction
 		(at 381 50.8)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "3b6f021c-ce2f-5e22-90db-c352c1accc46")
 	)
 	(junction
 		(at 68.58 114.3)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "3bfdcc73-8866-55d3-8b0b-6332e91f5bf4")
 	)
 	(junction
 		(at 86.36 144.78)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "3f06b0e8-368f-5f31-9ef6-fda194b429ba")
 	)
 	(junction
 		(at 20.32 127)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "40d30372-c346-5f60-99d7-0a2615bb1750")
 	)
 	(junction
 		(at 68.58 134.62)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "4c5bd26b-189a-58cd-a549-4f4e6cedb298")
 	)
 	(junction
 		(at 271.78 50.8)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "4dde62be-2f19-5e0e-bc83-b4ee1ab27683")
 	)
 	(junction
 		(at 220.98 50.8)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "517fb92a-88f7-56ca-b554-75e62f3aa6bb")
 	)
 	(junction
 		(at 25.4 40.64)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "53ff6363-6d25-552c-b007-afa35269c651")
 	)
 	(junction
 		(at 73.66 114.3)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "55c5371d-337d-5141-b887-9eaf8ced65a9")
 	)
 	(junction
 		(at 264.16 106.68)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "5a6b24fb-5232-5300-b57e-62277f156588")
 	)
 	(junction
 		(at 294.64 124.46)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "6316fa0b-a935-552d-a77f-abc362d39f99")
 	)
 	(junction
 		(at 264.16 88.9)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "69d9fadf-464e-5b8e-bdd4-669205c7d0cd")
 	)
 	(junction
 		(at 298.45 185.42)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "701a2d22-2518-530e-8ce8-15b3bab694a7")
 	)
 	(junction
 		(at 63.5 134.62)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "780fa440-abdb-5c30-a5a8-0bf918d41d57")
 	)
 	(junction
 		(at 368.3 50.8)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "7981833a-2129-5afb-b224-44b0711458b3")
 	)
 	(junction
 		(at 55.88 40.64)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "80376c2f-245e-5a7f-ba7b-91e65119a06c")
 	)
 	(junction
 		(at 264.16 124.46)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "808c863f-a330-506a-85cd-e908ad95cbe6")
 	)
 	(junction
 		(at 320.04 66.04)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "8165607c-4b00-516b-831b-dca3cb0a50ed")
 	)
 	(junction
 		(at 154.94 114.3)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "881bf34a-1866-57c3-a0ae-ced7376d5c46")
 	)
 	(junction
 		(at 381 101.6)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "8b9cda62-dd87-583f-91c7-16598a939706")
 	)
 	(junction
 		(at 363.22 140.97)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "914cdceb-c3f4-5291-b63f-38a43506a3b6")
 	)
 	(junction
 		(at 246.38 88.9)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "92cc2e88-99d7-5922-b3eb-317f685b0e0c")
 	)
 	(junction
 		(at 233.68 88.9)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "937f1515-84cb-527b-8eb8-e36c605a2b1f")
 	)
 	(junction
 		(at 104.14 86.36)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "93940e24-1150-5e9f-85a7-f757722c86d0")
 	)
 	(junction
 		(at 246.38 69.85)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "94bbf40c-cd2a-5f44-852c-34362d0ef41c")
 	)
 	(junction
-		(at 27.94 127)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "9806faab-fbfb-582e-b6b5-ca9525eb4bd2")
-	)
-	(junction
 		(at 309.88 50.8)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "9f265a1b-346a-571f-b534-d31e8308665d")
 	)
 	(junction
 		(at 139.7 114.3)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "a5749862-de82-50f9-a3b3-c97aad3ab3ca")
 	)
 	(junction
 		(at 337.82 140.97)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "aa06b805-539f-5e58-a7d5-5a8f230841dc")
 	)
 	(junction
 		(at 40.64 40.64)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "b983c095-3830-58dd-9aaa-c00b91de446f")
 	)
 	(junction
 		(at 322.58 185.42)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "ba8612d7-1957-5e97-9c2a-4f1f8b8359a3")
 	)
 	(junction
 		(at 190.5 114.3)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "bd43403e-3e2f-5d31-8fed-d2893ea8df37")
 	)
 	(junction
 		(at 132.08 154.94)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "c074de63-7fbc-5615-b23b-152a049ee5fe")
 	)
 	(junction
-		(at 27.94 139.7)
-		(diameter 0)
+		(at 30.48 127)
+		(diameter 1.016)
 		(color 0 0 0 0)
-		(uuid "c2ae005e-7c01-5a62-b6a2-f273be977f11")
+		(uuid "c2e7eab0-e51e-5240-9f7d-91ff8e133c54")
 	)
 	(junction
 		(at 284.48 88.9)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "c4a48485-d9f3-533d-8982-6e588abd5dc4")
 	)
 	(junction
 		(at 53.34 76.2)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "c81270d8-f9d5-5310-b651-8c9bb124bcd6")
 	)
 	(junction
 		(at 170.18 40.64)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "c89d3be8-fd0e-5c6b-b1e2-8a0aa80b5c94")
 	)
 	(junction
 		(at 116.84 114.3)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "cf5828ef-5cfa-5065-95af-a10afc14ccfe")
 	)
 	(junction
 		(at 284.48 124.46)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "d4dbeabc-e54a-5668-a15c-8b8ce6c6dab0")
 	)
 	(junction
 		(at 121.92 114.3)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "d9bf5225-d7ff-552f-9c0b-37711648efaa")
 	)
 	(junction
 		(at 162.56 40.64)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "dc01813c-b748-5bdd-a178-6e4f64250e6e")
 	)
 	(junction
 		(at 314.96 78.74)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "dda95533-9e38-5d81-90b7-6afc8796a11e")
 	)
 	(junction
 		(at 271.78 88.9)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "e1f41770-fb38-5fc4-b6a0-65ca7cea48d3")
 	)
 	(junction
 		(at 45.72 40.64)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "e77c09b2-04c2-5040-b662-c76157f5603c")
 	)
 	(junction
 		(at 66.04 40.64)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "ee9f82f9-5986-5800-9581-30b266a5bbbc")
 	)
 	(junction
 		(at 375.92 101.6)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "f1c0fbf7-4a21-5e36-9ab8-3f91933c9758")
 	)
 	(junction
 		(at 226.06 88.9)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "f200085a-1949-52bd-a952-a9345a221c6d")
 	)
 	(junction
 		(at 264.16 185.42)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "feca389f-16c5-5650-92a7-2f7adcd93b41")
 	)
@@ -3812,6 +3814,16 @@
 	(no_connect
 		(at 208.28 68.58)
 		(uuid "e5d92d89-b19c-5438-9461-9dc2bd53c902")
+	)
+	(wire
+		(pts
+			(xy 20.32 127) (xy 30.48 127)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "0095a35b-5e27-5632-87a2-6774b001c4be")
 	)
 	(wire
 		(pts
@@ -3852,6 +3864,16 @@
 			(type default)
 		)
 		(uuid "09a49cac-3f43-522c-b613-faa0361d48a6")
+	)
+	(wire
+		(pts
+			(xy 30.48 127) (xy 35.56 127)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "09e5f227-474e-5d1c-b254-174c2745c44b")
 	)
 	(wire
 		(pts
@@ -4205,16 +4227,6 @@
 	)
 	(wire
 		(pts
-			(xy 27.94 139.7) (xy 38.1 139.7)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "2e05ea30-2312-549c-abd8-4b7720ef82b2")
-	)
-	(wire
-		(pts
 			(xy 264.16 185.42) (xy 269.24 185.42)
 		)
 		(stroke
@@ -4302,16 +4314,6 @@
 			(type default)
 		)
 		(uuid "3c6bef3f-c7e1-59f9-907c-7fe06b515489")
-	)
-	(wire
-		(pts
-			(xy 15.24 127) (xy 20.32 127)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "3cbb27c6-8dac-5bf6-b103-677e1324b79c")
 	)
 	(wire
 		(pts
@@ -4655,6 +4657,16 @@
 	)
 	(wire
 		(pts
+			(xy 30.48 134.62) (xy 30.48 139.7)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "72a3e642-9c82-53f2-8d24-868033abe78c")
+	)
+	(wire
+		(pts
 			(xy 365.76 101.6) (xy 375.92 101.6)
 		)
 		(stroke
@@ -4872,6 +4884,16 @@
 			(type default)
 		)
 		(uuid "8fd83211-ffe4-5a59-8373-45999626f054")
+	)
+	(wire
+		(pts
+			(xy 20.32 121.92) (xy 20.32 127)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "90d5b779-c5c5-50e8-b82e-b19e7d166811")
 	)
 	(wire
 		(pts
@@ -5215,26 +5237,6 @@
 	)
 	(wire
 		(pts
-			(xy 27.94 127) (xy 35.56 127)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "c143aad1-f59b-500a-8e75-6ae7f112c96d")
-	)
-	(wire
-		(pts
-			(xy 20.32 127) (xy 27.94 127)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "c1b66ba4-394d-5a1e-9745-5ab6f5539cb9")
-	)
-	(wire
-		(pts
 			(xy 134.62 91.44) (xy 139.7 91.44)
 		)
 		(stroke
@@ -5372,6 +5374,16 @@
 			(type default)
 		)
 		(uuid "d5749ff4-e3b1-55d6-8882-f1ef1a8b5847")
+	)
+	(wire
+		(pts
+			(xy 30.48 139.7) (xy 38.1 139.7)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "d57c417d-aba5-5a91-bb46-f75cf6ce8536")
 	)
 	(wire
 		(pts
@@ -5522,16 +5534,6 @@
 			(type default)
 		)
 		(uuid "ecdde4b0-33a5-5e00-9691-df25a69d56f3")
-	)
-	(wire
-		(pts
-			(xy 27.94 134.62) (xy 27.94 139.7)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "ef42c49d-7a90-544e-a851-4a441a558754")
 	)
 	(wire
 		(pts
@@ -6343,28 +6345,6 @@
 			)
 		)
 	)
-	(global_label "10V"
-		(shape passive)
-		(at 15.24 127 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "3ff76341-b714-5254-a945-1320057148eb")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 15.24 127 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-	)
 	(global_label "GNDP"
 		(shape passive)
 		(at 71.12 81.28 270)
@@ -6477,28 +6457,6 @@
 	)
 	(global_label "GNDP"
 		(shape passive)
-		(at 27.94 147.32 270)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "845a38a7-9a6c-5875-a473-8d07df9eccf0")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 27.94 147.32 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-	)
-	(global_label "GNDP"
-		(shape passive)
 		(at 116.84 162.56 270)
 		(effects
 			(font
@@ -6531,6 +6489,50 @@
 		(uuid "c220c571-7602-5be2-a24c-a905ea998c7b")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 68.58 185.42 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "10V"
+		(shape passive)
+		(at 20.32 121.92 90)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "d2fc5665-d18d-5163-b1e0-529568b83223")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 20.32 121.92 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "GNDP"
+		(shape passive)
+		(at 30.48 147.32 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "df70ef78-a930-5de6-8417-c351833e492e")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 30.48 147.32 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7087,7 +7089,7 @@
 		(dnp yes)
 		(uuid "04f78d43-fc12-51b3-8a88-2d3db2f4582e")
 		(property "Reference" "R607"
-			(at 340.106 133.35 0)
+			(at 341.376 133.35 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -7098,7 +7100,7 @@
 			)
 		)
 		(property "Value" "46k4"
-			(at 340.106 135.89 0)
+			(at 341.376 135.89 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -12360,7 +12362,7 @@
 	)
 	(symbol
 		(lib_id "Device:R")
-		(at 27.94 130.81 0)
+		(at 30.48 130.81 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -12370,7 +12372,7 @@
 		(dnp no)
 		(uuid "dbad2975-8512-535e-8694-60d4920c9cbe")
 		(property "Reference" "R615"
-			(at 30.226 129.54 0)
+			(at 32.766 129.54 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -12381,7 +12383,7 @@
 			)
 		)
 		(property "Value" "100k"
-			(at 30.226 132.08 0)
+			(at 32.766 132.08 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -12392,7 +12394,7 @@
 			)
 		)
 		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
-			(at 27.94 130.81 0)
+			(at 30.48 130.81 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12403,7 +12405,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 27.94 130.81 0)
+			(at 30.48 130.81 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12414,7 +12416,7 @@
 			)
 		)
 		(property "Description" "Resistor"
-			(at 27.94 130.81 0)
+			(at 30.48 130.81 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12425,7 +12427,7 @@
 			)
 		)
 		(property "MPN" "0603WAF1003T5E"
-			(at 27.94 130.81 0)
+			(at 30.48 130.81 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12436,7 +12438,7 @@
 			)
 		)
 		(property "LCSC" "C25803"
-			(at 27.94 130.81 0)
+			(at 30.48 130.81 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12574,7 +12576,7 @@
 		(dnp yes)
 		(uuid "e05a8791-a03f-50e5-bc71-d60d45be7731")
 		(property "Reference" "R608"
-			(at 340.106 144.78 0)
+			(at 341.376 144.78 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -12585,7 +12587,7 @@
 			)
 		)
 		(property "Value" "15k"
-			(at 340.106 147.32 0)
+			(at 341.376 147.32 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -12677,7 +12679,7 @@
 		(dnp yes)
 		(uuid "e3413a73-4a7c-5bbd-9bad-b1dffbfe896a")
 		(property "Reference" "R610"
-			(at 365.506 144.78 0)
+			(at 366.776 144.78 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -12688,7 +12690,7 @@
 			)
 		)
 		(property "Value" "15k"
-			(at 365.506 147.32 0)
+			(at 366.776 147.32 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -12882,7 +12884,7 @@
 	)
 	(symbol
 		(lib_id "Device:R")
-		(at 27.94 143.51 0)
+		(at 30.48 143.51 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -12892,7 +12894,7 @@
 		(dnp no)
 		(uuid "ed086fe1-b413-57d8-8480-de6d4d5dd25d")
 		(property "Reference" "R616"
-			(at 30.226 142.24 0)
+			(at 32.766 142.24 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -12903,7 +12905,7 @@
 			)
 		)
 		(property "Value" "100k"
-			(at 30.226 144.78 0)
+			(at 32.766 144.78 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -12914,7 +12916,7 @@
 			)
 		)
 		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
-			(at 27.94 143.51 0)
+			(at 30.48 143.51 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12925,7 +12927,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 27.94 143.51 0)
+			(at 30.48 143.51 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12936,7 +12938,7 @@
 			)
 		)
 		(property "Description" "Resistor"
-			(at 27.94 143.51 0)
+			(at 30.48 143.51 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12947,7 +12949,7 @@
 			)
 		)
 		(property "MPN" "0603WAF1003T5E"
-			(at 27.94 143.51 0)
+			(at 30.48 143.51 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12958,7 +12960,7 @@
 			)
 		)
 		(property "LCSC" "C25803"
-			(at 27.94 143.51 0)
+			(at 30.48 143.51 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12995,7 +12997,7 @@
 		(dnp yes)
 		(uuid "f1fe395d-d8f4-5c87-aa86-cd8a25077ebf")
 		(property "Reference" "R609"
-			(at 365.506 133.35 0)
+			(at 366.776 133.35 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -13006,7 +13008,7 @@
 			)
 		)
 		(property "Value" "46k4"
-			(at 365.506 135.89 0)
+			(at 366.776 135.89 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects

@@ -165,7 +165,7 @@ Back-powering (3V3P at 0 V, the Nucleo on its own USB)
 Loads
     3V3P: REF3425 95 µA and its load (dividers 22.6 + 84 + 22.7 µA, ramp 0.83 mA while the gate is off) 1.06 mA;
     TLV3201 3 x 65 µA; TMUX1102 3 x 1 µA; TPS3809 25 µA; seven LVC parts 7 x 10 µA; R315 or R316 33 µA each while
-    their pin is low; R317 1.5 mA. About 3.0 mA. With the link sheet's 9.5 mA, 12.5 mA of the TPS70933's 50 mA.
+    their pin is low; R317 1.5 mA. About 3.0 mA. With the link sheet's 9.5 mA, 12.5 mA of the TPS70933's 47 mA.
     C319 and C320 add only their leakage.
     10V: nothing on this sheet.
 """

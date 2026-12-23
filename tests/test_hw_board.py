@@ -872,7 +872,7 @@ LOADS = {
 SIMULATED = {**dict(rails.BOARD), "LT3032_GND": rails.I_GND[0]}
 BUCK_EFFICIENCY = rails.EFFICIENCY[0]   # the TPS560430X at its highest load, as the simulation assumes
 V3V3_MAX, V9V3_MIN = 3.377, 7.5
-LDO_3V3P = 50e-3                # TPS70933 from 10V: (125 - 50) °C / 212.1 °C/W / (10.3 - 3.3) V = 51 mA (input sheet)
+LDO_3V3P = 47e-3                # TPS70933 from 10V: (125 - 55) °C / 212.1 °C/W / (10.3 - 3.3) V = 47 mA (input sheet)
 # 10V, 0.3 A from the LM51581 (tests/test_hw_input.py I_10V)
 I_10V = 0.3
 HOUSEKEEPING_10V = (rails.BOARD_10V + 3.8e-3, "the bridge's simulated mean at the board's loads, low corner, and the "

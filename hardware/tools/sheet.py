@@ -31,6 +31,9 @@ PARTS = LIB / "parts.csv"
 GRID = 1.27
 FORMAT = 20250114       # KiCad 9; kicad-cli upgrades it to the current one
 SHAPES = ("input", "output", "bidirectional", "tri_state", "passive")
+# Every sheet's title block: the day the schematic was last exported and its revision
+DATE, REV = "2026-12-23", "0.1"
+JUNCTION = 1.016  # mm, KiCad's usual dot
 
 
 class Q(str):
@@ -217,7 +220,8 @@ class Sheet:
                         for xy in (p[1:] if p[0] == "pts" else [p]):
                             for sx, sy in ((-1, -1), (1, 1)) if p[0] == "center" else ((0, 0),):
                                 points.append(_turn(float(xy[1]) + sx * radius, float(xy[2]) + sy * radius, rot, mirror))
-        fields = self._fields(points, [(px - x, py - y) for _, _, (px, py) in pins], 1.27 * max(len(ref), len(value)))
+        fields = self._fields(points, [(px - x, py - y) for _, _, (px, py) in pins], 1.27 * max(len(ref), len(value)),
+                              pad=GRID if dnp else 0.0)
         if ref.startswith("#"):     # power symbols and flags: KiCad numbers them, nobody reads the number
             fields["Value"] = fields.pop("Reference")
         row = _parts(PARTS)[part] if part else {}
@@ -250,12 +254,13 @@ class Sheet:
         return Placed(ref, pins)
 
     @staticmethod
-    def _fields(points, pins, width: float) -> dict:
-        """Offsets of reference and value: beside the body, on a side without pins. width: of the longer text."""
+    def _fields(points, pins, width: float, pad: float = 0.0) -> dict:
+        """Offsets of reference and value: beside the body, on a side without pins. width: of the longer text.
+        pad: more room from the body, for an unfitted part, whose cross KiCad draws a little beyond it."""
         if not points:
             points = pins or [(0, 0)]
-        left, right = min(p[0] for p in points), max(p[0] for p in points)
-        top, bottom = min(p[1] for p in points), max(p[1] for p in points)
+        left, right = min(p[0] for p in points) - pad, max(p[0] for p in points) + pad
+        top, bottom = min(p[1] for p in points) - pad, max(p[1] for p in points) + pad
         free = lambda test: not any(test(px, py) for px, py in pins)
         cx, cy = (left + right) / 2, (top + bottom) / 2
         if free(lambda px, py: px > right):
@@ -266,7 +271,7 @@ class Sheet:
             spots = (left - 1.27, cy - 1.27), (left - 1.27, cy + 1.27), "right"
         elif free(lambda px, py: py > bottom):
             spots = (cx, bottom + 1.27), (cx, bottom + 3.81), ""
-        elif free(lambda px, py: py < top and px < left + width + 1.27):
+        elif not pad and free(lambda px, py: py < top and px < left + width + 1.27):
             # pins on every side: inside the top left corner, if the top pins leave room
             spots = (left, top - 3.81), (left, top - 1.27), "left"
         else:
@@ -283,8 +288,9 @@ class Sheet:
             self._add(("wire", a, b), ["wire", ["pts", ["xy", *a], ["xy", *b]], ["stroke", ["width", 0], ["type", "default"]], ["uuid", None]])
 
     def junction(self, at):
+        """A dot of a set size: with the default size (0), kicad-cli's PDF draws no dot at all."""
         (at,) = _on_grid(at)
-        self._add(("junction", at), ["junction", ["at", *at], ["diameter", 0], ["color", 0, 0, 0, 0], ["uuid", None]])
+        self._add(("junction", at), ["junction", ["at", *at], ["diameter", JUNCTION], ["color", 0, 0, 0, 0], ["uuid", None]])
 
     def no_connect(self, at):
         (at,) = _on_grid(at)
@@ -426,7 +432,8 @@ class Sheet:
             node.append(["instances", ["project", Q(path.stem), ["path", Q(f"/{root}"), ["page", Q(str(page))]]]])
             items.append(node)
         tree = ["kicad_sch", ["version", FORMAT], ["generator", Q("eeschema")], ["generator_version", Q("9.0")], ["uuid", root],
-                ["paper", Q(self.paper)], ["title_block", ["title", Q(self.title)]], ["lib_symbols", *self._symbols.values()],
+                ["paper", Q(self.paper)], ["title_block", ["title", Q(self.title)], ["date", Q(DATE)], ["rev", Q(REV)]],
+                ["lib_symbols", *self._symbols.values()],
                 *items, ["sheet_instances", ["path", Q("/"), ["page", Q("1")]]], ["embedded_fonts", "no"]]
         path.write_text(_dump(tree) + "\n")
         kicad.cli("sch", "upgrade", path.name, cwd=path.parent)

@@ -6,6 +6,8 @@
 	(paper "A4")
 	(title_block
 		(title "Bench: output sockets, coax, load step, debug header")
+		(date "2026-12-23")
+		(rev "0.1")
 	)
 	(lib_symbols
 		(symbol "74xGxx:74LVC1G34"
@@ -2556,67 +2558,73 @@
 	)
 	(junction
 		(at 63.5 149.86)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "1e3bdae8-c902-554d-b001-bfb8938def7d")
 	)
 	(junction
 		(at 132.08 78.74)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "2293a468-ae56-5e25-8285-75ff0609c421")
 	)
 	(junction
 		(at 228.6 63.5)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "3e239f0f-0520-57c6-9e94-318803770143")
 	)
 	(junction
 		(at 195.58 78.74)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "479798fe-4740-5535-8059-9105bc9b0ea0")
 	)
 	(junction
 		(at 152.4 55.88)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "5b763fa7-a658-56ee-9d05-d676b1ae5230")
 	)
 	(junction
 		(at 53.34 119.38)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "61e7c355-e2f6-57ae-bc45-2cb18ea50429")
 	)
 	(junction
+		(at 38.1 132.08)
+		(diameter 1.016)
+		(color 0 0 0 0)
+		(uuid "8b105b0b-9725-53c0-a4ce-39e966474fa3")
+	)
+	(junction
 		(at 63.5 152.4)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "9d77a390-4503-5873-bdaf-59708d6aef25")
 	)
 	(junction
 		(at 238.76 50.8)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "9f7449b0-16d8-5dbc-a557-e3a8f4810b59")
 	)
 	(junction
 		(at 86.36 53.34)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "a064db20-345c-578f-8992-d9fca90dfaa0")
 	)
 	(junction
 		(at 50.8 53.34)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "b06d3f96-7294-5c03-a4f4-113740c3bf1f")
 	)
 	(junction
 		(at 83.82 81.28)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "cb8dbf61-f307-5bae-828b-bf54fb1a66b3")
 	)
@@ -2943,6 +2951,16 @@
 			(type default)
 		)
 		(uuid "8a810315-44ee-55d3-8026-4d33a8ad6568")
+	)
+	(wire
+		(pts
+			(xy 38.1 132.08) (xy 35.56 132.08)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "8b013f97-a4f7-5874-a26d-e370c8d00a58")
 	)
 	(wire
 		(pts
@@ -3378,17 +3396,6 @@
 		)
 		(uuid "238acacd-4913-5af5-b6fa-4ad3bb9688d5")
 	)
-	(hierarchical_label "COM"
-		(shape passive)
-		(at 38.1 132.08 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "2edb0a24-ae7b-5bd1-9eaf-c169cfa53e6e")
-	)
 	(hierarchical_label "OUT_SENSE"
 		(shape output)
 		(at 33.02 45.72 180)
@@ -3465,6 +3472,17 @@
 			(justify right)
 		)
 		(uuid "7439ba55-6856-5106-9539-ce1862ac47f7")
+	)
+	(hierarchical_label "COM"
+		(shape passive)
+		(at 35.56 132.08 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "7a7c056a-18dc-5724-981b-7a25e9d4947d")
 	)
 	(hierarchical_label "SWCLK"
 		(shape output)

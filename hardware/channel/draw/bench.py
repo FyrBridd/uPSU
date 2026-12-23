@@ -174,7 +174,8 @@ path(h["1"], (XJ - 7.62, h["1"][1]), (XJ - 7.62, top), (XJ + 10.16, top), (XJ + 
      dots=[(XJ + 2.54, top)])
 stub((XJ + 2.54, top), "3V3", "u")
 path(h["3"], (XJ - 12.7, h["3"][1]), (XJ - 12.7, h["5"][1]), h["5"])
-label("COM", (XJ - 12.7, h["3"][1]), "l")
+stub((XJ - 12.7, h["3"][1]), "COM", "l")
+s.junction((XJ - 12.7, h["3"][1]))
 for n, net in (("7", "SWDIO"), ("9", "SWCLK"), ("15", "NRST")):
     stub(h[n], net, "l", 5.08)
 xb = XJ + 12.7

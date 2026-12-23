@@ -78,7 +78,7 @@ sys.path.insert(0, str(ROOT / "hardware" / "tools"))
 import sheet  # noqa: E402
 
 
-s = sheet.Sheet("Linear stage: LT3081, loops, sensing, sink, fail-safe load, output", paper="A2")
+s = sheet.Sheet("Linear stage: LT3081, loops, sink, fail-safe load", paper="A2")
 flags = iter(range(1, 20))
 tps = iter(range(801, 860))
 

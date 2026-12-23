@@ -260,16 +260,16 @@ u = s.part("Reference_Voltage:REF5025IDGK", "U904", "REF5025", (X4, Y4), part="r
 for n in ("3", "1", "7", "8"):
     s.no_connect(u[n])
 top = mv(u["2"], 0, -5.08)
-path(u["2"], top, (X4 - 35.56, top[1]), dots=[(X4 - 17.78, top[1]), (X4 - 27.94, top[1])])
-label("VDAC", (X4 - 35.56, top[1]), "l")
+path(u["2"], top, (X4 - 38.1, top[1]), dots=[(X4 - 17.78, top[1]), (X4 - 30.48, top[1])])
+label("VDAC", (X4 - 38.1, top[1]), "l")
 to_ground("C904", "100n", "c100n_0603", (X4 - 17.78, top[1]), "QGND")
-to_ground("C903", "1u", "c1u_0603", (X4 - 27.94, top[1]), "QGND")
+to_ground("C903", "1u", "c1u_0603", (X4 - 30.48, top[1]), "QGND")
 stub(u["4"], "QGND", "d")
 vo = u["6"]
-path(vo, (X4 + 43.18, vo[1]), dots=[(X4 + 25.4, vo[1]), (X4 + 35.56, vo[1])])
-label("VREF", (X4 + 43.18, vo[1]), "r")
+path(vo, (X4 + 45.72, vo[1]), dots=[(X4 + 25.4, vo[1]), (X4 + 38.1, vo[1])])
+label("VREF", (X4 + 45.72, vo[1]), "r")
 to_ground("C905", "10u", "c10u_1206", (X4 + 25.4, vo[1]), "QGND")
-to_ground("C906", "100n", "c100n_0603", (X4 + 35.56, vo[1]), "QGND")
+to_ground("C906", "100n", "c100n_0603", (X4 + 38.1, vo[1]), "QGND")
 nr = u["5"]
 path(nr, (X4 + 17.78, nr[1]))
 s.local("REF_NR", nr)
@@ -318,18 +318,18 @@ YS = Y - 63.5
 vdds = [u[n] for n in ("1", "24", "36", "48")]
 caps = [("C908", "100n", "c100n_0603"), ("C909", "100n", "c100n_0603"), ("C910", "100n", "c100n_0603"),
         ("C911", "100n", "c100n_0603"), ("C912", "4.7u", "c4u7_0805"), ("R913", "1k", "r1k_0603")]
-xs = [X - 12.7 - 10.16 * i for i in range(len(caps))]
-path((X - 68.58, YS), (X + 10.16, YS), dots=[(p[0], YS) for p in vdds] + [(x, YS) for x in xs])
-label("3V3", (X - 68.58, YS), "l")
+xs = [X - 12.7 - 12.7 * i for i in range(len(caps))]
+path((X - 81.28, YS), (X + 10.16, YS), dots=[(p[0], YS) for p in vdds] + [(x, YS) for x in xs])
+label("3V3", (X - 81.28, YS), "l")
 for p in vdds:
     s.wire(p, (p[0], YS))
 for x, (ref, value, key) in zip(xs, caps):
     to_ground(ref, value, key, (x, YS))
 two("FB901", "220R", "blm18pg221", (X + 10.16, YS), "r")
-vdda = [(X + 27.94, "C913", "1u", "c1u_0603"), (X + 38.1, "C914", "100n", "c100n_0603"),
-        (X + 48.26, "C915", "1u", "c1u_0603"), (X + 58.42, "C916", "100n", "c100n_0603")]
-path((X + 17.78, YS), (X + 66.04, YS), dots=[(X + 22.86, YS)] + [(x, YS) for x, *_ in vdda])
-label("VDDA", (X + 66.04, YS), "r")
+vdda = [(X + 27.94, "C913", "1u", "c1u_0603"), (X + 40.64, "C914", "100n", "c100n_0603"),
+        (X + 53.34, "C915", "1u", "c1u_0603"), (X + 66.04, "C916", "100n", "c100n_0603")]
+path((X + 17.78, YS), (X + 73.66, YS), dots=[(X + 22.86, YS)] + [(x, YS) for x, *_ in vdda])
+label("VDDA", (X + 73.66, YS), "r")
 for x, ref, value, key in vdda:
     to_ground(ref, value, key, (x, YS))
 path(u["21"], mv(u["21"], 0, -10.16), (X + 22.86, Y - 50.8), (X + 22.86, YS))
@@ -407,7 +407,8 @@ to_ground("R912", "4.7k", "r4k7_0603", (R + 30.48, p[1]))
 xf = 236.22
 s.note("Fast ADC inputs, VREF+ = 3V3: MID and VSW 1.5 kOhm at most (24.5 cycles),\nOUT 4.7 kOhm (92.5 cycles); "
        "80-95% of full scale at MID 35 V, OUT 33 V, VSW 84 V.\nBAT54S clamps at the pins. IMON: 100k into 10 nF, "
-       "BAS116\nclamps to COM and VREF, and 10k to PB15.", (xf - 10.16, Y - 99.06))
+       "BAS116\nclamps to COM and VREF, and 10k to PB15. The BAT54S pin named COM is its middle pin,\n"
+       "not the net COM.", (xf - 10.16, Y - 99.06))
 
 
 def divider(y, net, tops, bottom, tap_net, d):
@@ -467,10 +468,10 @@ s.note("DAC80502: RSTSEL and SPI2C to AGND (zero code at power-up, SPI).\nVREFIO
        (Xd - 66.04, Yd - 43.18))
 u = s.part("Analog_DAC:DAC80502", "U902", "DAC80502", (Xd, Yd), part="dac80502")
 ys = Yd - 25.4
-path(u["1"], (Xd, ys), (Xd - 35.56, ys), dots=[(Xd - 20.32, ys), (Xd - 30.48, ys)])
-label("VDAC", (Xd - 35.56, ys), "l")
+path(u["1"], (Xd, ys), (Xd - 38.1, ys), dots=[(Xd - 20.32, ys), (Xd - 33.02, ys)])
+label("VDAC", (Xd - 38.1, ys), "l")
 to_ground("C919", "100n", "c100n_0603", (Xd - 20.32, ys), "QGND")
-to_ground("C920", "1u", "c1u_0603", (Xd - 30.48, ys), "QGND")
+to_ground("C920", "1u", "c1u_0603", (Xd - 33.02, ys), "QGND")
 stub(u["4"], "QGND", "d")
 # straps
 path(u["5"], (Xd - 17.78, u["5"][1]), (Xd - 17.78, u["3"][1]))
@@ -524,17 +525,17 @@ u = s.part("upsu:AD7124-4", "U903", "AD7124-4", (Xa, Ya), part="ad7124_4")
 # supplies: AVDD through R920, IOVDD straight from 3V3, each with 1 µF and 100 nF
 av = u["22"]
 ys = Ya - 35.56
-path(av, (Xa, ys), (Xa - 25.4, ys), dots=[(Xa - 7.62, ys), (Xa - 17.78, ys)])
+path(av, (Xa, ys), (Xa - 25.4, ys), dots=[(Xa - 12.7, ys), (Xa - 25.4, ys)])
 s.local("ADC_AVDD", (Xa, ys), rot=90)
-to_ground("C929", "1u", "c1u_0603", (Xa - 7.62, ys), "QGND")
-to_ground("C930", "100n", "c100n_0603", (Xa - 17.78, ys), "QGND")
+to_ground("C929", "1u", "c1u_0603", (Xa - 12.7, ys), "QGND")
+to_ground("C930", "100n", "c100n_0603", (Xa - 25.4, ys), "QGND")
 r = two("R920", "10", "r10r_0603", (Xa - 33.02, ys), "r")
 stub(r["1"], "3V3", "l")
 io = u["6"]
-path(io, (io[0], ys), (Xa + 27.94, ys), dots=[(Xa + 10.16, ys), (Xa + 20.32, ys)])
-label("3V3", (Xa + 27.94, ys), "r")
-to_ground("C931", "1u", "c1u_0603", (Xa + 10.16, ys), "QGND")
-to_ground("C932", "100n", "c100n_0603", (Xa + 20.32, ys), "QGND")
+path(io, (io[0], ys), (Xa + 33.02, ys), dots=[(Xa + 12.7, ys), (Xa + 25.4, ys)])
+label("3V3", (Xa + 33.02, ys), "r")
+to_ground("C931", "1u", "c1u_0603", (Xa + 12.7, ys), "QGND")
+to_ground("C932", "100n", "c100n_0603", (Xa + 25.4, ys), "QGND")
 j = mv(u["19"], 0, 2.54)
 path(u["7"], mv(u["7"], 0, 2.54), j, mv(u["19"], 0, 5.08), dots=[j])
 s.wire(u["19"], j)

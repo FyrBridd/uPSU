@@ -83,7 +83,7 @@ sys.path.insert(0, str(ROOT / "hardware" / "tools"))
 
 import sheet  # noqa: E402
 
-s = sheet.Sheet("Primary controller: Nucleo-G431KB, button, indicators, fan, test jumper", paper="A3")
+s = sheet.Sheet("Primary: Nucleo, button, indicators, fan, test jumper", paper="A3")
 flags = iter(range(1, 20))
 tps = iter(range(201, 260))
 

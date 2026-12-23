@@ -6,6 +6,8 @@
 	(paper "A3")
 	(title_block
 		(title "Link: ISO7762F across the barrier")
+		(date "2026-12-23")
+		(rev "0.1")
 	)
 	(lib_symbols
 		(symbol "74xGxx:74LVC1G11"
@@ -1493,85 +1495,85 @@
 	)
 	(junction
 		(at 185.42 137.16)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "08599d2e-23af-52e6-8363-050d9df1be18")
 	)
 	(junction
 		(at 167.64 124.46)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "1ddc5aad-0bbc-50d6-b6e3-048b1c208fc7")
 	)
 	(junction
 		(at 106.68 40.64)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "22a41321-5c25-5cec-aabf-e186e7efcc90")
 	)
 	(junction
 		(at 208.28 80.01)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "2bfc5072-4d2d-5492-bb14-a9f2c3a9af26")
 	)
 	(junction
 		(at 198.12 137.16)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "5096dc92-c112-583f-9878-fb1ef8374f6b")
 	)
 	(junction
 		(at 101.6 116.84)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "5e3d0b14-4b07-5313-8740-59120efdb8d3")
 	)
 	(junction
 		(at 198.12 80.01)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "6021123c-645d-5b20-a974-0ee22aeb197b")
 	)
 	(junction
 		(at 106.68 60.96)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "61ab078a-351c-595c-ac11-28104b315977")
 	)
 	(junction
 		(at 241.3 129.54)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "7aa63103-2eac-5243-8f91-d96412bf64f9")
 	)
 	(junction
 		(at 241.3 142.24)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "7abc260d-4a61-58a9-98a3-a1416d1a34ce")
 	)
 	(junction
 		(at 241.3 154.94)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "90701e55-9791-5292-a07c-24fcb78f1e10")
 	)
 	(junction
 		(at 139.7 147.32)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "a979358d-1339-5e2f-a62f-5fd47c764eaa")
 	)
 	(junction
 		(at 106.68 101.6)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "ea229383-6061-554c-bdd9-cf652bfcc12d")
 	)
 	(junction
 		(at 208.28 137.16)
-		(diameter 0)
+		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "eb36d09a-d74d-5c11-a747-778dc66ab721")
 	)
@@ -3946,7 +3948,7 @@
 		(dnp yes)
 		(uuid "b3591af7-524c-5e4b-93bd-56b51bee7da4")
 		(property "Reference" "C504"
-			(at 203.2 141.478 90)
+			(at 203.2 140.208 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -3956,7 +3958,7 @@
 			)
 		)
 		(property "Value" "1n"
-			(at 203.2 144.018 90)
+			(at 203.2 142.748 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects

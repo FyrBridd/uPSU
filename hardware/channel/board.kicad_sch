@@ -6,6 +6,8 @@
 	(paper "A4")
 	(title_block
 		(title "Micro triple bench supply: one channel board")
+		(date "2026-12-23")
+		(rev "0.1")
 	)
 	(lib_symbols)
 	(text "ISOLATED SIDE: COM"
@@ -449,7 +451,7 @@
 			)
 		)
 		(instances
-			(project ""
+			(project "board"
 				(path "/3bbb0951-2e05-59cf-83d0-2ca0afbcb746"
 					(page "3")
 				)
@@ -514,7 +516,7 @@
 			)
 		)
 		(instances
-			(project ""
+			(project "board"
 				(path "/3bbb0951-2e05-59cf-83d0-2ca0afbcb746"
 					(page "2")
 				)
@@ -769,7 +771,7 @@
 			)
 		)
 		(instances
-			(project ""
+			(project "board"
 				(path "/3bbb0951-2e05-59cf-83d0-2ca0afbcb746"
 					(page "4")
 				)
@@ -914,7 +916,7 @@
 			)
 		)
 		(instances
-			(project ""
+			(project "board"
 				(path "/3bbb0951-2e05-59cf-83d0-2ca0afbcb746"
 					(page "5")
 				)

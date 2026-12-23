@@ -628,7 +628,8 @@ stub(f["~{Q}"], "RECT_OK", "r", 5.08)
 # ------------------------------------------------------------------------------------------- zero current
 s.note("Zero current: the TLV3501 reads VSW through the BSS131 cascode (its gate at 3V3, so VSW_S stays below about "
        "2.5 V with VSW up to 110 V) and the BAT54S clamp;\nZC_N falls once the drain rises past -3.2 mV. U723 stops "
-       "the rectifier at that, after the blanking, or at the on-time limit.", (25.4, 449.58))
+       "the rectifier at that, after the blanking, or at the on-time limit.\n"
+       "D701's pin named COM is the BAT54S's middle pin, on VSW_C, not the net COM.", (25.4, 449.58))
 y4 = 492.76
 q = s.part("Transistor_FET:BSS138", "Q701", "BSS131", (71.12, y4), part="bss131")
 stub(q["D"], "VSW", "u", 10.16)
