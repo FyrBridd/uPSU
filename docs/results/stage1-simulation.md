@@ -6,7 +6,7 @@ A simulation only shows what its models contain. These do not include layout, ma
 
 ## Results
 
-Where a test has several cases, the table shows the worst one. `simulation/report.py` writes it. This table joins runs from three days, each made after the last change to the models it uses: the whole suite on 2026-12-21, the closed-loop channel, MID loop, fault and parallel tests on 2026-12-22 (after the linear model's changes), and the linear model's own tests on 2026-12-23. No model has changed since.
+Where a test has several cases, the table shows the worst one. `simulation/report.py` writes it. This table joins runs from three days, each made after the last change to the models it uses: the whole suite on 2026-12-21, on 2026-12-22 the closed-loop channel tests, after the linear model's amplifier-supply and output-clamp changes but before its fail-safe resistor became 91 Ω (which acts only with −5V lost, a case those tests do not run), then the MID loop, fault and parallel tests, after all three; and the linear model's own tests on 2026-12-23. No model has changed since.
 
 <!-- table begins -->
 

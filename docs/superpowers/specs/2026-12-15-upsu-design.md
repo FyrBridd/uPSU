@@ -340,7 +340,7 @@ The main board has an unpopulated footprint for a capacitor across the barrier (
 
 ### 5.4 Housekeeping supply
 
-This keeps the circuit in the sim: a push-pull driven 760301105 at 425 kHz, rectified and followed by an LT3032-5 for ±5 V. At 10 V drive it uses about 11.5 V·µs of the transformer's 25.2 V·µs.
+The sim drives the 760301105 as a push-pull at 425 kHz, rectified and followed by an LT3032-5 for ±5 V. At 10 V drive it uses about 11.5 V·µs of the transformer's 25.2 V·µs. The channel board drives it differently (below).
 
 These were still to design here, and the channel board's schematic settles them ([channel board design](2026-12-16-channel-board-design.md), sections 4.1 and 4.5):
 
@@ -351,7 +351,7 @@ These were still to design here, and the channel board's schematic settles them 
 
 | Parameter | Value |
 |---|---|
-| Power drawn from USB, one channel enabled | ≤ 1.0 W, excluding the primary controller |
+| Power drawn from USB, one channel enabled | ≤ 1.0 W, excluding the primary controller. The drawn channel board takes about 1.13 W at its 10 V rail at its summed loads (channel board design, section 4.5) |
 | Power drawn, channel disabled | ≤ 0.1 W |
 | Start-up | Isolated rails valid before the flyback can be enabled |
 
