@@ -34,10 +34,10 @@ LIB = ROOT / "hardware" / "lib"
 EXTRA = 1.4                 # tracks and vias
 TALL = 2.5                  # mm: taller than this goes on top
 CAPACITY = {"back": 22 * 50, "middle": 46 * 50, "front": 42 * 50, "beside": 150 * 120 - 50 * 110}   # mm², a side
-# Sheets by reference hundreds, and the region each goes to; the input sheet's protection and monitor go beside,
-# its 10 V rail to the back; flyback and housekeeping split by side of the barrier
+# Sheets by reference hundreds, and the region each goes to; the old input sheet's protection and monitor, none of
+# them on the module, go beside, the inlet to the back; flyback and housekeeping split by side of the barrier
 SHEET_REGION = {1: "back", 2: "beside", 3: "back", 5: "middle", 7: "front", 8: "front", 9: "front", 10: "beside"}
-INPUT_BESIDE = {"J101", "J102", "F101", "D101", "C101", "R101", "Q101", "U104", "C115", "C116", "C117", "L101",
+INPUT_BESIDE = {"J102", "F101", "D101", "C101", "R101", "Q101", "U104", "C115", "C116", "C117", "L101",
                 "R102", "U101", "C102"}
 MIDDLE = {"T401", "T601"}
 BOTH_SIDES = {"T401"}       # T1's core stands 3.7 mm above the board and 4.4 mm below it (design section 6)

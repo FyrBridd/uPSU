@@ -1658,21 +1658,20 @@ def test_a_lost_3v3_leaves_the_rectifier_off(nl):
 # ------------------------------------------------------------------------------------------------------------ fit
 
 CHANNEL_WIDTH = 50.0        # mm across the channel area (design section 6)
-# Known open (task 16 fix report), by region and way of counting copper (hardware/tools/fit.py). The back passes with
-# its copper on inner layers only because fit.py still counts J101 "beside": that was the old board's input socket, and
-# is now the module's 26-way header, 290 mm². With it at the back, the top takes 1,196 mm² of 1,100, and 1,739 with the
-# copper outside. The module's length replaces these regions.
+# Known open (task 16 fix report), by region and way of counting copper (hardware/tools/fit.py)
 FIT_OPEN = {
-    ("back", "outer"): "known open: the back needs 2,453 mm² of its 2 x 1,100 (111%), without J101's 290: the input "
-                       "side's flyback parts 1,280 (Q401 and Q402 600 mm² each on top), the inlet 305, trips_input "
-                       "534, the bridge driver 333 (task 16 fix report)",
+    ("back", "outer"): "known open: the back needs 2,743 mm² of its 2 x 1,100 (125%): the input side's flyback parts "
+                       "1,280 (Q401 and Q402 600 mm² each on top), the inlet 596 (J101 290), trips_input 534, the "
+                       "bridge driver 333 (task 6 fix report)",
+    ("back", "inner"): "known open: the back's top needs 1,196 mm² of its 1,100 (109%) with Q401's and Q402's copper "
+                       "on inner layers; both sides together need 2,200 of 2,200 (task 6 fix report)",
     ("front", "outer"): "known open: the front needs 9,313 mm² of its 2 x 2,100 (222%): the LT3081's 2,500 mm² of "
                         "backside copper alone is more than the region's bottom (task 16 fix report)",
     ("front", "inner"): "known open: the front needs 5,750 mm² of its 2 x 2,100 (137%) with Q803's and the LT3081's "
                         "copper on inner layers (task 16 fix report)",
 }
 # (top, bottom) mm² of each known-open region as fit.py places it now: sums, within 0.5 mm²
-FIT_RECORDED = {("back", "outer"): (1448.6, 1003.9),
+FIT_RECORDED = {("back", "outer"): (1738.8, 1003.9), ("back", "inner"): (1196.2, 1003.9),
                 ("front", "outer"): (6813.3, 2500.0), ("front", "inner"): (3651.8, 2098.3)}
 STRIP_RECORDED = 51.29      # mm: T1, T2 and the isolator across the channel, a sum
 STRIP_OPEN = ("known open: across the channel T1 takes 36.39 mm, T2 9.5 and the isolator 5.4: 51.29 mm against 50 "
