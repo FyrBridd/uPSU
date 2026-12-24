@@ -11,7 +11,7 @@
 | `safe` | The level a resistor holds the net at while no controller drives it. `any`: no resistor is needed |
 | `loader` | What ST's loader does with the pin: `drives`, `listens` or `none`, then the loader's signal |
 
-Local names: `SPI_SCK`, `SPI_MOSI`, `SPI_MISO`, `DAC_CS_N`, `ADC_CS_N` and `ADC_RDY_N` (the AD7124's DOUT/RDY, `ADC_DOUT` on the control sheet, on an interrupt pin) join the controller to the DAC80502 and AD7124-4. `BOARD_TEMP` is the sensor near the MOSFETs and T1. `LED_GREEN`, `LED_AMBER` and `LED_RED` drive the indicator. `FAN_TEMP` is the TMP709 thermostat's output (open drain, 60.5 °C), which the Nucleo reads and answers by turning the fan on. It does not drive the fan itself, so a Nucleo that hangs with `FAN` low leaves the fan off.
+Local names: `SPI_SCK`, `SPI_MOSI`, `SPI_MISO`, `DAC_CS_N`, `ADC_CS_N` and `ADC_RDY_N` (the AD7124's DOUT/RDY, `ADC_DOUT` on the control sheet, on an interrupt pin) join the controller to the DAC80502 and AD7124-4. `BOARD_TEMP` is the sensor near the MOSFETs and T1. `LED_GREEN`, `LED_AMBER` and `LED_RED` drive the indicator. `TEST_FITTED` reaches the primary controller through 1 MΩ, on the net and connector pin `TEST_FITTED_IN`. `BUTTON_READ` is the carrier's name for the debounced button line, `BUTTON`, after the series resistor to the Nucleo's pin.
 
 ## Sources
 
@@ -22,29 +22,35 @@ Local names: `SPI_SCK`, `SPI_MOSI`, `SPI_MISO`, `DAC_CS_N`, `ADC_CS_N` and `ADC_
 
 ## Changes to the Nucleo before it is fitted
 
-The primary needs 18 signal pins. As delivered, the Nucleo-32 header has 14 free signal nets, so:
+The primary needs 14 signal pins, and the Nucleo-32 header has 14 free signal nets as delivered. Every one is used. One change by hand remains, and no soldering:
 
-- **Remove the HW1 jumper** between D2 and GND (CN4-5 and CN4-4). It also stops the Nucleo plugging into a socket.
-- **Close SB8 and SB11**, so that D7 and D8 reach PF0 and PF1 (`BOOT0_P` and `LED_AMBER`). Leave SB9, SB10 and SB13 open: the crystal stays off, and firmware runs from HSI. If SB8 is left open, `BOOT0_P` rests low and the channel cannot start its loader.
-- **Open SB4**, so that D13 (PB3) no longer reaches the ST-LINK's SWO input (`LED_GREEN`). SWD programming does not need SWO.
+- **Pull off the HW1 jumper** between D2 and GND (CN4-5 and CN4-4): it stops the Nucleo plugging into a socket. The circuit does not need the change, because D2 is not used.
 
-As delivered, SB2 and SB3 join A4 to D4 (PB7, with PA5) and A5 to D5 (PA15, with PA6). The board wires `SDA` and `SCL` to D4 and D5 only and leaves A4 and A5 (CN3-8, CN3-7) unconnected. A7 (PA2) is the USB serial link and A2 is not connected: both stay unconnected.
+Every solder bridge stays as delivered:
 
-A red and green indicator that mixes amber would need one pin fewer, and SB4 could then stay closed.
+- **SB8 and SB11 stay open.** D7 and D8 (PF0 and PF1) are not used. SB9, SB10 and SB13 stay open too: the crystal is off, and firmware runs from HSI.
+- **SB4 stays closed.** D13 (PB3) is the ST-LINK's SWO line and is not used.
+- **SB2 and SB3 stay closed.** They join A4 to D4 (PB7, with PA5) and A5 to D5 (PA15, with PA6). The board wires `LED_GREEN` and `LED_AMBER` to D4 and D5 only.
+
+A2, A4, A5, A7, D2, D7, D8 and D13 (CN3-10, CN3-8, CN3-7, CN3-5, CN4-5, CN4-10, CN4-11 and CN3-15) stay unconnected on the carrier. A7 (PA2) is the USB serial link. No signal net is left over: one more signal would need one of the bridges changed.
+
+The sheet `primary.kicad_sch` still shows the pins as they were before this table changed. It is replaced by the carrier.
 
 ## Resistors to the safe level
 
 Every signal whose `safe` is `low` or `high` gets a resistor to that level, on the side that receives it:
 
-- **At most 100 kΩ** where no pull inside a controller opposes the level, which holds for every row but `SDA`, `SCL` and `SENSE_SEL` (the test checks this against AN2606 and the datasheets). Input leakage is at most 150 nA (DS12288 Rev 6, p. 128), 15 mV across 100 kΩ.
-- **At most 4.7 kΩ** where an internal pull opposes it. Those pulls are 25–55 kΩ (DS12288 p. 128). A 4.7 kΩ pull-down against 25 kΩ to 3.6 V gives 0.57 V, below 0.8 V and 0.3 VDD. A 4.7 kΩ pull-up against 25 kΩ to ground gives 0.84 VDD, 2.53 V at VDD = 3.0 V, above 2.0 V and 0.7 VDD. This applies to the INA237's I²C pull-ups: while the Nucleo's loader runs, PA5 pulls `SDA` down and PA6 pulls `SCL` down through SB2 and SB3.
+- **At most 100 kΩ** where no pull inside a controller opposes the level, which holds for every row but `SENSE_SEL` (the test checks this against AN2606 and the datasheets). Input leakage is at most 150 nA (DS12288 Rev 6, p. 128), 15 mV across 100 kΩ.
+- **At most 4.7 kΩ** where an internal pull opposes it. Those pulls are 25–55 kΩ (DS12288 p. 128). A 4.7 kΩ pull-down against 25 kΩ to 3.6 V gives 0.57 V, below 0.8 V and 0.3 VDD. A 4.7 kΩ pull-up against 25 kΩ to ground gives 0.84 VDD, 2.53 V at VDD = 3.0 V, above 2.0 V and 0.7 VDD. No row of the table is in this case; the spare PA10 is (R912, below). `SENSE_SEL` is not held against the loader, which drives it: see below.
+
+`BUTTON_READ` has no resistor of its own. The module's pull-up on `BUTTON` holds it high through the carrier's series resistor.
 
 ## Pins that take at most 3.6 V
 
 These pins are TT_a, not 5 V tolerant (DS12288 Rev 6 and DS12589 Rev 6, Table 12). Their nets stay within 0 to 3.3 V, or are clamped:
 
 - Channel: `VSW` (PA0; it also swings below zero), `MID` (PA1), `RX` (PA3), `BOARD_TEMP` (PA4), `REG_TEMP` (PA5), `THR` (PB0), `OUT` (PB1), `VREF` (PB2), `LOAD_STEP` (PB10), `TRIPPED` (PB11; driven by the trip latch, an SN74LVC1G74 on the channel's 3V3), `GATE_CMD` (PB12), `RECT_CMD` (PB13), `IMON` (PB15). The spares PA6, PA7 and PB14 are TT_a too.
-- Primary: `TRIP_PWM_P` (PA0), `BUTTON_N` (PA1), `TEST_FITTED` (PA4, which reads it through R216, 1 MΩ, on `TEST_FITTED_IN`, so that the pin set high cannot select the test mode: Ruling BH), `FAN_TEMP` (PA7), `HK_OFF` (PB0), and `SDA` and `SCL`, which reach PA5 and PA6 through SB2 and SB3. A2 and A7 are unused.
+- Primary: `TRIP_PWM_P` (PA0), `BUTTON_READ` (PA1), `TEST_FITTED` (PA4, which reads it through R216, 1 MΩ, on `TEST_FITTED_IN`, so that the pin set high cannot select the test mode: Ruling BH), `BOOT0_P` (PA7), `HK_OFF` (PB0), and `LED_GREEN` and `LED_AMBER`, which reach PA5 and PA6 through SB2 and SB3. A2 and A7 are unused.
 
 ## For the sheets and firmware
 
@@ -55,8 +61,9 @@ These pins are TT_a, not 5 V tolerant (DS12288 Rev 6 and DS12589 Rev 6, Table 12
 - **`REG_TEMP` and `BOARD_TEMP`** go both to the AD7124 and to these STM32 pins.
 - **Series resistors.** Firmware may set any pin as an output, so a pin that meets another part's output or an analog node does so through a resistor (control sheet): `REG_TEMP` 22 kΩ, `BOARD_TEMP` and `VREF` 10 kΩ, `RX`, `TRIPPED`, `BOOT0` and `SPI_MISO` 1 kΩ. Firmware reads `REG_TEMP`, `BOARD_TEMP` and `VREF` with 640.5-cycle sampling (33 kΩ at most, DS12288 Table 67).
 - **Rails.** The check of its rails at start-up uses dividers on spare AD7124 inputs and the `VREF` reading on PB2. No pin is assigned for it.
-- If LD2 joins D13 to PB8-BOOT0 (UM2397 section 6.6.1), `LED_GREEN`'s pull-down keeps the Nucleo out of its own loader. Firmware drives PB3 and leaves PB8 an input.
-- Primary firmware sets PA5 and PA6 as floating inputs (UM2397 Table 9).
+- LD2 is on PB8-BOOT0 as delivered (UM2397 section 6.6.1). Nothing on the carrier reaches PB8 or PB3. Firmware leaves both alone, so that the Nucleo starts as ST delivers it.
+- **`LED_AMBER` may glow** from reset until firmware sets its pin: PA15 has a pull-up of 25–55 kΩ after reset. While the Nucleo's loader runs, PA6 may light it. Neither means anything.
+- Primary firmware sets PA5 and PA6 as floating inputs (UM2397 Table 9), because PB7 and PA15 drive `LED_GREEN` and `LED_AMBER` on the same nets.
 - The channel's PF0, PF1, PC14 and PC15 are kept free for crystals.
 - **`TRIP_PWM`** runs at 20 kHz (`TRIP_PWM_P`, TIM2_CH1 on the primary).
 - **The DAC80502** starts with its internal reference on and the external one fed to VREFIO through 10 Ω (control sheet). Firmware's first DAC writes: a soft reset (code 1010 in TRIGGER's SOFT-RESET bits, SBAS793A p. 22), then REF-PWDWN = 1 in CONFIG, then the gains, then the codes. It writes the DAC again before it clears a trip.

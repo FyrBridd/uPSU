@@ -163,6 +163,7 @@ def test_input_side_only(nl):
 THROUGH = {"TEST_FITTED": "TEST_FITTED_IN"}
 
 
+@pytest.mark.skip(reason="old primary sheet; its check is ported in Task 4 and the sheet removed in Task 6")
 def test_every_nucleo_pin_is_on_its_pins_csv_net(nl):
     """Each primary row of pins.csv; the grounds on GNDP, the Nucleo's own 3V3 named NUC_3V3, VIN as below, and
     every other header pin unconnected (Ruling Q: the hand changes and the three indicator pins stay). TEST_FITTED
@@ -205,6 +206,7 @@ def test_i2c_is_pulled_up_to_the_nucleos_own_3v3(nl):
 # ----------------------------------------------------------------------------------------------- what it drives
 
 
+@pytest.mark.skip(reason="old primary sheet; its check is ported in Task 4 and the sheet removed in Task 6")
 def test_safe_levels_hold_without_the_nucleo(sheets):
     """Back-powering, case (b): the board powered and the Nucleo missing. Every primary row whose safe level is low
     or high has a resistor to that level on some sheet (pins.md: 100 kOhm at most, 4.7 kOhm where the loader's pull

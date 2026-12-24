@@ -20,8 +20,8 @@ CHANNEL_NEEDS = {
     "BLEED_CMD", "TRIP_RESET", "SENSE_SEL", "LOAD_STEP", "TRIPPED", "BOOT0", "SWDIO", "SWCLK", "NRST",
 }
 PRIMARY_NEEDS = {
-    "TX_P", "RX_P", "TRIP_PWM_P", "FAN", "TEST_PULSE", "RUN_SET", "RUN_OFF", "HK_OFF", "BOOT0_P",
-    "LED_GREEN", "LED_AMBER", "LED_RED", "RUN", "BUTTON_N", "TEST_FITTED", "FAN_TEMP", "SDA", "SCL",
+    "TX_P", "RX_P", "TRIP_PWM_P", "TEST_PULSE", "RUN_SET", "RUN_OFF", "HK_OFF", "BOOT0_P",
+    "LED_GREEN", "LED_AMBER", "LED_RED", "RUN", "BUTTON_READ", "TEST_FITTED",
 }
 # Outputs that turn power on, bleed MID, clear a trip or stop housekeeping when high. A blank controller, or one
 # running ST's loader, must leave them low.
@@ -32,7 +32,7 @@ POWER_ON = {
 GPIO = {
     "channel": {"DAC_CS_N", "ADC_CS_N", "ADC_RDY_N", "BLEED_CMD", "TRIP_RESET", "SENSE_SEL", "LOAD_STEP", "TRIPPED"},
     "primary": {"RUN_SET", "RUN_OFF", "HK_OFF", "BOOT0_P", "LED_GREEN", "LED_AMBER", "LED_RED",
-                "RUN", "BUTTON_N", "TEST_FITTED", "FAN_TEMP"},
+                "RUN", "BUTTON_READ", "TEST_FITTED"},
 }
 
 # What ST's loader does with each pin, from AN2606 Rev 71: Table 118 (STM32G47x, pp. 284-286) and Table 116
@@ -54,8 +54,6 @@ STRENGTH = ["none", "listens", "drives"]
 # Rows whose resting level the loader opposes, and why that is harmless. Never a POWER_ON signal.
 LOADER_AGAINST_SAFE = {
     ("channel", "SENSE_SEL"): "the loader drives PA9 high, so the output is sensed before the ballast: only a reading",
-    ("primary", "SDA"): "the I2C pull-up, at most 4.7 kOhm, holds the bus high against PA5's pull-down",
-    ("primary", "SCL"): "the I2C pull-up, at most 4.7 kOhm, holds the bus high against PA6's pull-down",
 }
 
 # Pins that take at most 3.6 V (TT_a): DS12288 Rev 6 and DS12589 Rev 6, Table 12, I/O structure column.
@@ -202,9 +200,7 @@ def test_primary_functions_do_their_jobs():
     rx = re.fullmatch(r"USART(\d)_RX", pr["TX_P"]["function"])  # TX_P runs from the channel to the primary
     tx = re.fullmatch(r"USART(\d)_TX", pr["RX_P"]["function"])
     assert rx and tx and rx[1] == tx[1] != "2", "one USART, not USART2, which the Nucleo wires to its USB"
-    sda, scl = re.fullmatch(r"I2C(\d)_SDA", pr["SDA"]["function"]), re.fullmatch(r"I2C(\d)_SCL", pr["SCL"]["function"])
-    assert sda and scl and sda[1] == scl[1]
-    for s in ("TRIP_PWM_P", "FAN", "TEST_PULSE"):
+    for s in ("TRIP_PWM_P", "TEST_PULSE"):
         assert re.fullmatch(r"TIM\d+_CH\d", pr[s]["function"]), s
     for s in GPIO["primary"]:
         assert pr[s]["function"] == "GPIO", s
