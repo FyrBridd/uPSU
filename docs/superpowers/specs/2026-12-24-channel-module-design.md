@@ -109,7 +109,7 @@ Two 2.54 mm two-row pin headers on the module's underside, pins down: one at the
 | 6 | GNDP | |
 | 2 | 10V | 9.7–10.3 V at the pins, the window every check already assumes. The module draws up to about 0.15 A and keeps its own reservoir |
 | 1 each | RUN_SET, RUN_OFF, HK_OFF, BOOT0_P, RX_P, TRIP_PWM_P, TEST_PULSE | From the primary controller |
-| 1 each | RUN, TX_P, TEST_FITTED | To the primary controller. TEST_FITTED through the module's 1 MΩ |
+| 1 each | RUN, TX_P, TEST_FITTED | To the primary controller. TEST_FITTED through the module's 1 MΩ, so the pin is the net `TEST_FITTED_IN` |
 | 1 | BUTTON | The debounced button line: a switch to GNDP through its resistor, with its capacitor. The module pulls it up |
 | 3 | Spare | Not connected on the module |
 
