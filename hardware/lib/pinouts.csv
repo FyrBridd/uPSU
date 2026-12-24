@@ -503,3 +503,45 @@ SN74LV1T34DBVR,SOT-23-5 (DBV),2,A,TI SN74LV1T34 SCLS743E,4
 SN74LV1T34DBVR,SOT-23-5 (DBV),3,GND,TI SN74LV1T34 SCLS743E,4
 SN74LV1T34DBVR,SOT-23-5 (DBV),4,Y,TI SN74LV1T34 SCLS743E,4
 SN74LV1T34DBVR,SOT-23-5 (DBV),5,VCC,TI SN74LV1T34 SCLS743E,4
+PZ254-2-13-Z-8.5,"2 x 13, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",1,Pin_1,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-13-Z-8.5,"2 x 13, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",2,Pin_2,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-13-Z-8.5,"2 x 13, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",3,Pin_3,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-13-Z-8.5,"2 x 13, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",4,Pin_4,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-13-Z-8.5,"2 x 13, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",5,Pin_5,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-13-Z-8.5,"2 x 13, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",6,Pin_6,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-13-Z-8.5,"2 x 13, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",7,Pin_7,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-13-Z-8.5,"2 x 13, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",8,Pin_8,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-13-Z-8.5,"2 x 13, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",9,Pin_9,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-13-Z-8.5,"2 x 13, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",10,Pin_10,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-13-Z-8.5,"2 x 13, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",11,Pin_11,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-13-Z-8.5,"2 x 13, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",12,Pin_12,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-13-Z-8.5,"2 x 13, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",13,Pin_13,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-13-Z-8.5,"2 x 13, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",14,Pin_14,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-13-Z-8.5,"2 x 13, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",15,Pin_15,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-13-Z-8.5,"2 x 13, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",16,Pin_16,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-13-Z-8.5,"2 x 13, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",17,Pin_17,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-13-Z-8.5,"2 x 13, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",18,Pin_18,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-13-Z-8.5,"2 x 13, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",19,Pin_19,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-13-Z-8.5,"2 x 13, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",20,Pin_20,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-13-Z-8.5,"2 x 13, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",21,Pin_21,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-13-Z-8.5,"2 x 13, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",22,Pin_22,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-13-Z-8.5,"2 x 13, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",23,Pin_23,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-13-Z-8.5,"2 x 13, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",24,Pin_24,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-13-Z-8.5,"2 x 13, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",25,Pin_25,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-13-Z-8.5,"2 x 13, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",26,Pin_26,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-08-Z-8.5,"2 x 8, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",1,Pin_1,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-08-Z-8.5,"2 x 8, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",2,Pin_2,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-08-Z-8.5,"2 x 8, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",3,Pin_3,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-08-Z-8.5,"2 x 8, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",4,Pin_4,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-08-Z-8.5,"2 x 8, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",5,Pin_5,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-08-Z-8.5,"2 x 8, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",6,Pin_6,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-08-Z-8.5,"2 x 8, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",7,Pin_7,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-08-Z-8.5,"2 x 8, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",8,Pin_8,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-08-Z-8.5,"2 x 8, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",9,Pin_9,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-08-Z-8.5,"2 x 8, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",10,Pin_10,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-08-Z-8.5,"2 x 8, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",11,Pin_11,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-08-Z-8.5,"2 x 8, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",12,Pin_12,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-08-Z-8.5,"2 x 8, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",13,Pin_13,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-08-Z-8.5,"2 x 8, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",14,Pin_14,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-08-Z-8.5,"2 x 8, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",15,Pin_15,HCTL PZ254-2-N-Z-8.5-XX rev A,1
+PZ254-2-08-Z-8.5,"2 x 8, 2.54 mm; odd pins in one row, even in the other (connectors.md; the drawing numbers no pin)",16,Pin_16,HCTL PZ254-2-N-Z-8.5-XX rev A,1

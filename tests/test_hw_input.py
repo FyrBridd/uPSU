@@ -99,9 +99,6 @@ VF = 0.53
 # Ceramics anywhere from nothing (DC bias) to 10% over.
 HYBRID_TOL, HYBRID_ESR, CERAMIC = 0.20, 0.030, (0.0, 1.1)
 
-# TPS70933, TI SBVS186G: EN must stay below 6.5 V (p. 4); on above 0.9 V (p. 6).
-EN_MAX, EN_ON = 6.5, 0.9
-
 
 @pytest.fixture(scope="module")
 def nl():
@@ -501,25 +498,6 @@ def test_10v_starts_below_the_lowest_input(nl):
     off_min = UVLO_FALL[0] * (1 + t0 / b1) - I_UVLO[1] * t1
     assert on_max <= VIN_MIN - path_drop(nl)
     assert off_min >= BIAS_MIN
-
-
-# ------------------------------------------------------------------------------------------------------- 3V3P
-
-
-def test_3v3p_regulator_runs_from_10v_alone(nl):
-    ldo = nl.one("TPS70933")
-    assert nl.on(ldo, "IN") == nl.name("10V")
-    assert nl.on(ldo, "OUT") == nl.name("3V3P")
-    assert nl.on(ldo, "GND") == nl.name("GNDP")
-    en = nl.on(ldo, "EN")
-    assert en.startswith("Net-("), f"EN is on a labelled net, {en}, which could reach another sheet"
-    top, bottom = one(nl.between("10V", en), "R"), one(nl.between(en, "GNDP"), "R")
-    assert refs(nl, en) == {ldo.ref, top.ref, bottom.ref}
-    rail = Rail(nl)
-    lo, hi = rail.vout()
-    (t0, t1), (b0, b1) = span(top), span(bottom)
-    assert hi * OVP * b1 / (b1 + t0) <= EN_MAX
-    assert lo * b0 / (b0 + t1) >= EN_ON
 
 
 # ------------------------------------------------------------------------------------------------------ sheet

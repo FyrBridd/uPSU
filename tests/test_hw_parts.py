@@ -35,7 +35,9 @@ FIRST_PAD = {"upsu:NUCLEO-32": "CN4-1"}
 CENTRE_PAD = {"Connector_Coaxial:SMA_Amphenol_901-144_Vertical": "pad 1 is the centre pin, inside four ground pads"}
 NOT_ROUND = {"upsu:NUCLEO-32": "two sockets numbered CN3-n and CN4-n, each from the USB end",
              "upsu:L_Bourns_SRF1280": "Bourns numbers 1, 2 along one side and 4, 3 along the other, clockwise (p. 1)",
-             "Connector_IDC:IDC-Header_2x10_P2.54mm_Vertical": "odd pins along one row, even along the other (UM1075 Table 4)"}
+             "Connector_IDC:IDC-Header_2x10_P2.54mm_Vertical": "odd pins along one row, even along the other (UM1075 Table 4)",
+             "Connector_PinHeader_2.54mm:PinHeader_2x13_P2.54mm_Vertical": "odd pins one row, even the other (connectors.md)",
+             "Connector_PinHeader_2.54mm:PinHeader_2x08_P2.54mm_Vertical": "odd pins one row, even the other (connectors.md)"}
 
 # Rows of pinouts.csv for a tab or exposed pad that the datasheet names but does not number.
 UNNUMBERED = ("TAB", "EP")

@@ -18,7 +18,9 @@ import pytest
 import erc
 import kicad
 import netlist
-from netlist import kind, si
+from netlist import kind
+from test_hw_inlet import (DT, LED_I, LED_IF_MAX, LED_VF_MAX, NUC_3V3, PULL_MAX, PULL_OPPOSED, RF, V3V3P, VT_MINUS_MIN,
+                           VT_PLUS, caps, led, one, val)
 from test_hw_input import PARTS, ROOT
 from test_hw_input import SHEET as INPUT_SHEET
 from test_hw_link import SHEET as LINK_SHEET
@@ -30,15 +32,10 @@ HOUSEKEEPING_SHEET = ROOT / "hardware" / "channel" / "housekeeping.kicad_sch"
 PORTS = ["TX_P", "RX_P", "SDA", "SCL", "TRIP_PWM_P", "BOOT0_P", "RUN_SET", "RUN_OFF", "TEST_PULSE", "RUN",
          "BUTTON_N", "TEST_FITTED", "HK_OFF"]
 GLOBAL = {"3V3P", "GNDP", "10V"}
-DT = 65.0                                   # K: 25 to 90 °C on the board
-RF = 0.01 + 100e-6 * DT                     # 0603WAF: 1%, 100 ppm/K
 RT = 0.001 + 25e-6 * DT                     # RT0603BRD: 0.1%, 25 ppm/K
-PULL_MAX, PULL_OPPOSED = 100e3, 4.7e3       # pins.md
 DECOUPLING = 100e-9
 
-V3V3P = (3.3 * 0.98, 3.3 * 1.02)            # TPS70933 (SBVS186H p. 5): ±2% over load, line and temperature
 V10 = (9.72, 10.28)                         # input.py: LM51581 with 1% resistors
-NUC_3V3 = (3.0, 3.6)                        # UM2397 Table 4: the Nucleo's 3V3, CN3-14
 NUC_VIN_MIN = 7.0                           # UM2397 Table 5 (p. 13): VIN 7-12 V
 # BAS116 (Nexperia, 5 August 2020): pins 1 A, 2 n.c., 3 K (p. 1); IF 215 mA (p. 2); VF at most 0.9 V at 1 mA and
 # 1.25 V at 150 mA, 25 °C (p. 3; it falls when hot); IR at most 80 nA at 75 V, 150 °C (p. 3), so at most that here
@@ -49,21 +46,7 @@ BAS116_VF_COLD = BAS116_VF_1MA + 0.05       # at 0 °C: about 2 mV/K more than a
 # VDS 20 V (p. 1). AO3400A (AOS Rev 3): 48 mOhm at VGS 2.5 V, VGS(th) at most 1.45 V, 100 nA (p. 2); 30 V (p. 1).
 FAN_FETS = {"AO3416": (1.8, 1.1, 20.0, 10e-6), "AO3400A": (2.5, 1.45, 30.0, 100e-9)}
 D205_VF = 0.53                              # PMEG6020ER at 2 A (primary.py), the fan's turn-off kick above 10V
-# LEDs (KENTO KT-0603R/Y/YG p. 3): VF 1.8-2.4 V at 10-20 mA, 25 mA continuous
-LED_VF_MAX, LED_IF_MAX = 2.4, 25e-3
-LED_I = (1e-3, 8e-3)                        # the indicators' current, at least visible and inside 8 mA a pin
-LVC_VIH = 2.0                               # SN74LVC1G at VCC 3.0-3.6 V (SCES487J p. 5 and the like)
-LVC_EDGE = 10e-9                            # s/V: the slowest input edge an LVC gate takes at 3.3 V (SCES487J p. 5)
-# SN74LVC3G17 (SCES470F p. 5): VT+ 1.5-1.87 V at VCC 3 V and 2.16-2.74 V at 4.5 V, its most taken on the line
-# between; VT- at least 0.84 V at 3 V; VOH at least 2.3 V at -24 mA, VCC 3 V, so at most 29 Ohm out.
-VT_PLUS = (1.5, 1.87 + (2.74 - 1.87) * (V3V3P[1] - 3.0) / 1.5)
-VT_MINUS_MIN = 0.84
-SCHMITT_ROUT = (3.0 - 2.3) / 24e-3
-BUTTON_N_LOAD = 50e-12                      # F: U313's 5 pF, the Nucleo's pin, a test point and the tracks
 BOUNCE, BUTTON_SLOW = 5e-3, 20e-3           # s: the contacts settle within 5 ms; a press is seen within 20 ms
-# A pin set as an output against the buffer: at most 20 mA, the STM32G431's IIO (DS12589 Rev 6, Table 15, p. 69),
-# and inside the SN74LVC3G17's ±50 mA continuous output current (SCES470F p. 4)
-NUC_IIO, LVC_IO = 20e-3, 50e-3
 # TMP709 SBOS583B: RSET(kOhm) = 0.0012 T^2 - 0.9308 T + 96.147 (p. 9); ±3 °C from 60 to 100 °C (p. 5);
 # HYST to VCC gives 10 °C (p. 9); OT leaks at most 1 µA (p. 5); ICC at most 55 µA (p. 5)
 TMP709_ACCURACY = 3.0
@@ -84,20 +67,6 @@ def nl():
 def sheets(nl):
     return {"input": netlist.read(INPUT_SHEET), "trips_input": netlist.read(TRIPS_SHEET),
             "link": netlist.read(LINK_SHEET), "housekeeping": netlist.read(HOUSEKEEPING_SHEET), "primary": nl}
-
-
-def val(part) -> float:
-    return si(part.value, "Ω" if kind(part) == "R" else "F")
-
-
-def one(nl, a, b, which="R"):
-    found = [p for p in nl.between(a, b) if kind(p) == which]
-    assert len(found) == 1, f"{a}-{b}: {[p.ref for p in found]}"
-    return found[0]
-
-
-def caps(nl, a, b) -> list[float]:
-    return [val(p) for p in nl.between(a, b) if kind(p) == "C"]
 
 
 def primary_rows() -> list[dict]:
@@ -167,7 +136,7 @@ THROUGH = {"TEST_FITTED": "TEST_FITTED_IN"}
 def test_every_nucleo_pin_is_on_its_pins_csv_net(nl):
     """Each primary row of pins.csv; the grounds on GNDP, the Nucleo's own 3V3 named NUC_3V3, VIN as below, and
     every other header pin unconnected (Ruling Q: the hand changes and the three indicator pins stay). TEST_FITTED
-    reaches PA4 through R216 (test_nucleo_cannot_select_the_test_mode)."""
+    reaches PA4 through R216 (test_test_mode_cannot_be_selected_from_a_pin)."""
     u = nucleo(nl)
     used = set()
     for row in primary_rows():
@@ -232,15 +201,11 @@ def test_safe_levels_hold_without_the_nucleo(sheets):
         assert found, row["signal"]
 
 
-def test_button_is_debounced_to_button_n(nl, sheets):
+def test_button_is_debounced_to_button_n(nl):
     """The button pulls an RC node to GNDP through 1 kOhm with 100 nF on the node, and a 100 kOhm pull-up to 3V3P
-    raises it when released. A Schmitt buffer, an SN74LVC3G17 on 3V3P, makes BUTTON_N from that slow edge, so that
-    U313 (an SN74LVC1G11 on the trips_input sheet, 10 ns/V at most) and the Nucleo's PA1 see a fast one.
-    Pressed: the node falls in 0.1 ms to 34 mV, under VT-. Released: it crosses VT+ 5.1-11.5 ms later, after the
-    contacts have settled. The buffer reaches BUTTON_N through a resistor: the Nucleo's PA1, set as an output against
-    it, then drives at most 20 mA, and the buffer's 29 Ohm with the resistor into 50 pF still moves BUTTON_N, at U313
-    and at PA1 alike, within 10 ns/V. BUTTON_N carries no capacitor on any sheet. With the Nucleo missing the
-    buffer, on 3V3P, still drives BUTTON_N high."""
+    raises it when released; the node drives a Schmitt buffer, an SN74LVC3G17. Pressed: the node falls in 0.1 ms to
+    34 mV, under VT-. Released: it crosses VT+ 5.1-11.5 ms later, after the contacts have settled. The buffer and
+    what follows it are on the module: tests/test_hw_inlet.py."""
     sw = [p for p in nl.parts.values() if p.symbol == "Switch:SW_Push"]
     assert len(sw) == 1
     nets = set(sw[0].pins.values())
@@ -249,15 +214,7 @@ def test_button_is_debounced_to_button_n(nl, sheets):
     r = [p for p in nl.parts.values() if kind(p) == "R" and contact in p.pins.values()]
     assert len(r) == 1
     node = next(n for n in r[0].pins.values() if n != contact)
-    buf = nl.one("SN74LVC3G17")
-    assert nl.on(buf, "VCC") == nl.name("3V3P") and nl.on(buf, "GND") == nl.name("GNDP")
-    gates = {"1": "7", "3": "5", "6": "2"}             # 1A-1Y, 2A-2Y, 3A-3Y (SCES470F p. 3)
-    used = [a for a in gates if buf.pins[a] == node]
-    assert len(used) == 1
-    rs = one(nl, buf.pins[gates[used[0]]], "BUTTON_N")
-    for a in gates:
-        if a != used[0]:
-            assert buf.pins[a] in (nl.name("GNDP"), nl.name("3V3P")), f"unused input {a} held"
+    assert node in nl.one("SN74LVC3G17").pins.values()
     c = caps(nl, node, "GNDP")
     assert len(c) == 1
     pull = one(nl, node, "3V3P")
@@ -268,29 +225,9 @@ def test_button_is_debounced_to_button_n(nl, sheets):
     first = rp * (1 - RF) * rc * 0.9 * math.log((V3V3P[1] - pressed) / (V3V3P[1] - VT_PLUS[0]))
     last = rp * (1 + RF) * rc * 1.1 * math.log(V3V3P[0] / (V3V3P[0] - VT_PLUS[1]))
     assert BOUNCE <= first and last <= BUTTON_SLOW, f"{first * 1e3:.2f}-{last * 1e3:.2f} ms"
-    for sheet in sheets.values():
-        try:
-            sheet.net("BUTTON_N")
-        except KeyError:
-            continue
-        assert not [p for ref, _ in sheet.net("BUTTON_N") for p in [sheet.parts[ref]] if kind(p) == "C"]
-    assert 2.2 * (SCHMITT_ROUT + val(rs) * (1 + RF)) * BUTTON_N_LOAD / (0.8 * V3V3P[0]) <= LVC_EDGE
-    assert max(NUC_3V3[1], V3V3P[1]) / (val(rs) * (1 - RF)) <= min(NUC_IIO, LVC_IO)
-    assert one(sheets["trips_input"], "BUTTON_N", "3V3P")
 
 
 INDICATORS = {"LED_GREEN": "KT-0603YG", "LED_AMBER": "KT-0603Y", "LED_RED": "KT-0603R"}
-
-
-def led(nl, net: str):
-    """The LED driven from net through one resistor, cathode (pin 1, K) on GNDP: (resistor, LED)."""
-    found = []
-    for p in nl.parts.values():
-        if p.symbol == "Device:LED" and p.pins["1"] == nl.name("GNDP"):
-            rs = [r for r in nl.between(net, p.pins["2"]) if kind(r) == "R"]
-            found += [(r, p) for r in rs]
-    assert len(found) == 1, f"{net}: {found}"
-    return found[0]
 
 
 def test_three_indicators(nl):
@@ -348,55 +285,6 @@ def test_thermostat_is_read_by_the_nucleo(nl):
     assert nl.on(u, "~{OT}") == nl.name("FAN_TEMP")
     assert val(one(nl, "FAN_TEMP", "NUC_3V3")) <= PULL_MAX
     assert not [p for p in nl.between("FAN_TEMP", "3V3P") if kind(p) == "R"]
-
-
-def test_test_jumper_sets_test_fitted_and_lights_a_warning(nl, sheets):
-    """The jumper joins 3V3P to TEST_J; TEST_J drives TEST_FITTED through a resistor, against R314 (100 kOhm to
-    GNDP, trips_input sheet), above the LVC inputs' 2.0 V, and lights a red LED."""
-    j = [p for p in nl.parts.values() if p.symbol == "Connector_Generic:Conn_01x02" and not p.mpn.startswith("B2B")]
-    assert len(j) == 1 and set(j[0].pins.values()) == {nl.name("3V3P"), nl.name("TEST_J")}
-    r = one(nl, "TEST_J", "TEST_FITTED")
-    pull = one(sheets["trips_input"], "TEST_FITTED", "GNDP")
-    low_r, high_r = val(pull) * (1 - RF), val(r) * (1 + RF)
-    assert V3V3P[0] * low_r / (low_r + high_r) >= LVC_VIH
-    _, d = led(nl, "TEST_J")
-    assert d.mpn == "KT-0603R"
-
-
-# What reads TEST_FITTED (trips_input sheet), by part number: the most a low may be, V, at 3V3P's lowest and highest
-# (3.234-3.366 V). SN74LVC1G02 (U315): VIL 0.8 V at VCC 3-3.6 V (SCES213Y p. 4). SN74LVC1G0832 (U308): SCES606E
-# p. 5 leaves VIL's maximum at VCC 3-3.6 V blank; the same LVC input, 0.8 V, is taken. TMUX1101 and TMUX1102 SEL
-# (U306, U307): VIL 0.8 V at VDD 3.3 V ±10%, -40 to 125 °C (SCDS410D p. 7).
-TEST_READERS_VIL = {"SN74LVC1G": 0.8, "TMUX110": 0.8}
-# The Nucleo's PA4 (CN3-9, A3: UM2397 Table 11, with no solder bridge to another pin), an STM32G431 TT_a pin: VIH
-# 0.7 VDD, at VDD's highest 3.6 V; input leakage 150 nA at most (pins.md, DS12288 p. 128)
-NUC_VIH_SHARE, NUC_LEAK = 0.7, 150e-9
-
-
-def test_nucleo_cannot_select_the_test_mode(nl, sheets):
-    """Ruling BH: PA4 reads the jumper through a resistor of about 1 MOhm into TEST_FITTED. Driven high, to the
-    Nucleo's 3.6 V at most, it lifts TEST_FITTED against R314 (100 kOhm to GNDP, 1.65% high) only to under every
-    reader's VIL, so firmware cannot select the 13 A trip, the 10 µs limit and TEST_PULSE. With the jumper fitted and
-    PA4 an input, its 150 nA of leakage through the resistor leaves the pin above 0.7 VDD."""
-    u = nucleo(nl)
-    pin = nl.on(u, "CN3-9")
-    assert pin != nl.name("TEST_FITTED")
-    assert {ref for ref, _ in nl.net(pin)} == {u.ref, one(nl, pin, "TEST_FITTED").ref}
-    series = val(one(nl, pin, "TEST_FITTED"))
-    trips = sheets["trips_input"]
-    pull = val(one(trips, "TEST_FITTED", "GNDP"))
-    readers = [trips.parts[r] for r, _ in trips.net("TEST_FITTED") if r.startswith("U")]
-    assert len(readers) == 4
-    vil = min(next(v for k, v in TEST_READERS_VIL.items() if p.mpn.startswith(k)) for p in readers)
-    lifted = NUC_3V3[1] * pull * (1 + RF) / (pull * (1 + RF) + series * (1 - RF))
-    assert lifted < vil, f"TEST_FITTED at {lifted:.2f} V with PA4 high, against VIL {vil} V"
-    # the jumper fitted: 3V3P at its lowest through R212 at its highest, against R314 at its lowest and the pin's
-    # leakage drawn out through the series resistor
-    feed = val(one(nl, "TEST_J", "TEST_FITTED")) * (1 + RF)
-    low = pull * (1 - RF)
-    fitted = (V3V3P[0] / feed - NUC_LEAK) / (1 / feed + 1 / low)
-    read = fitted - NUC_LEAK * series * (1 + RF)
-    assert read >= NUC_VIH_SHARE * NUC_3V3[1], f"PA4 reads {read:.2f} V with the jumper fitted"
 
 
 # ----------------------------------------------------------------------------------------------- back-powering
@@ -464,12 +352,10 @@ def test_3v3p_and_10v_are_not_lifted_by_a_nucleo_on_its_usb(sheets):
 
 
 def test_supply_loads(nl):
-    """For the report: 3V3P feeds the TMP709 (55 µA), the fan's pull-up while FAN is low ((3.3 - 0.3) / 10 kOhm),
-    and the test jumper's LED and TEST_FITTED while it is fitted; 10V feeds the Nucleo and the fan."""
+    """For the report: 3V3P feeds the TMP709 (55 µA) and the fan's pull-up while FAN is low ((3.3 - 0.3) / 10 kOhm);
+    10V feeds the Nucleo and the fan. The test jumper's LED: tests/test_hw_inlet.py."""
     pu = one(nl, "FAN_PU", "FAN")
     assert V3V3P[1] / (val(pu) * (1 - RF)) <= 0.5e-3
-    r, _ = led(nl, "TEST_J")
-    assert V3V3P[1] / (val(r) * (1 - RF)) <= LED_I[1]
 
 
 TEST_POINTS = ["3V3P", "GNDP", "10V", "NUC_3V3", "RUN_SET", "RUN_OFF", "RUN", "TEST_PULSE", "TRIP_PWM_P", "HK_OFF",
