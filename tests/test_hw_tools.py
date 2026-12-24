@@ -2,11 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The tools that draw a KiCad sheet and read it back, checked against KiCad itself."""
 import itertools
+import subprocess
+import sys
 import xml.etree.ElementTree as ET
 
 import pytest
 
 import kicad
+import netdiff
 import netlist
 import sheet
 from netlist import si
@@ -313,3 +316,73 @@ def test_a_power_flag_shows_its_value_only():
     (_, node), = s._items
     shown = [p[1] for p in node if p[0] == "property" and ["hide", "yes"] not in p[4]]
     assert shown == ["Value"]
+
+
+def unnamed(folder, value="4k7", other="COM", extra=None):
+    """VIN - 10k - 4k7 - COM with no name on the net between them, and a 1k from VIN to other."""
+    folder.mkdir()
+    s = sheet.Sheet("Unnamed")
+    r1 = s.part("Device:R", "R1", "10k", (50.8, 50.8), part="r10k")
+    r2 = s.part("Device:R", "R2", value, (50.8, 63.5))
+    r10 = s.part("Device:R", "R10", "1k", (76.2, 50.8), dnp=True)
+    s.wire(r1["2"], r2["1"])
+    for net, at in (("VIN", r1["1"]), ("COM", r2["2"]), ("VIN", r10["1"]), (other, r10["2"])):
+        s.power(net, at)
+    if extra:
+        r = s.part("Device:R", extra, "1k", (101.6, 50.8))
+        s.power("VIN", r["1"])
+        s.power("COM", r["2"])
+    s.save(folder / "unnamed.kicad_sch")
+    return folder / "unnamed.kicad_sch"
+
+
+@pytest.fixture(scope="module")
+def plain(parts, tmp_path_factory):
+    """The sheet the comparisons start from: its path and its netlist."""
+    path = unnamed(tmp_path_factory.mktemp("netdiff") / "plain")
+    return path, netlist.read(path)
+
+
+def test_dump_is_the_same_for_the_same_sheet_drawn_twice(plain, tmp_path):
+    """In order of reference, R2 before R10, and with KiCad's own name for the middle net replaced."""
+    nl = plain[1]
+    assert nl.parts["R1"].pins["2"].startswith("Net-(")
+    assert netdiff.dump(nl) == netdiff.dump(netlist.read(unnamed(tmp_path / "again"))) == (
+        "R1\t10k\tRC0603FR-0710KL\tC98220\tResistor_SMD:R_0603_1608Metric\tfitted\t1=VIN\t2=R1.2\n"
+        "R2\t4k7\t\t\t\tfitted\t1=R1.2\t2=COM\n"
+        "R10\t1k\t\t\t\tnot fitted\t1=VIN\t2=COM\n")
+
+
+def test_diff_names_a_changed_value(plain, tmp_path):
+    changed = netlist.read(unnamed(tmp_path / "value", value="5k1"))
+    assert netdiff.diff(plain[1], changed) == ["R2 changed: value 4k7 -> 5k1"]
+
+
+def test_diff_names_a_part_moved_to_another_net(plain, tmp_path):
+    moved = netlist.read(unnamed(tmp_path / "net", other="OUT"))
+    assert netdiff.diff(plain[1], moved) == ["R10 changed: pin 2 COM -> OUT"]
+
+
+def test_diff_names_an_added_and_a_removed_part(plain, tmp_path):
+    more = netlist.read(unnamed(tmp_path / "more", extra="R3"))
+    assert netdiff.diff(plain[1], more) == ["R3 added: 1k, fitted, pin 1 VIN, pin 2 COM"]
+    assert netdiff.diff(more, plain[1]) == ["R3 removed: 1k, fitted, pin 1 VIN, pin 2 COM"]
+
+
+def test_diff_of_a_sheet_with_itself_is_empty(plain, tmp_path):
+    """Read twice, so by two exports of KiCad's."""
+    assert netdiff.diff(plain[1], netlist.read(plain[0])) == []
+
+
+def test_netdiff_command_saves_a_dump_and_compares_a_sheet_with_it(plain, tmp_path):
+    def run(*args):
+        done = subprocess.run([sys.executable, netdiff.__file__, *map(str, args)], capture_output=True, text=True)
+        assert done.stderr == ""
+        return done.returncode, done.stdout
+
+    code, dump = run(plain[0])
+    assert (code, dump) == (0, netdiff.dump(plain[1]))
+    (tmp_path / "saved.txt").write_text(dump)
+    assert run(tmp_path / "saved.txt", plain[0]) == (0, "")
+    changed = unnamed(tmp_path / "value", value="5k1")
+    assert run(tmp_path / "saved.txt", changed) == (1, "R2 changed: value 4k7 -> 5k1\n")
