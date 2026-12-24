@@ -25,7 +25,7 @@ NO_FOOTPRINT_YET: set[str] = set()
 
 # Parts that need no pin table: two-terminal parts that may be fitted either way round, and one-pin sockets.
 NON_POLAR = {"Device:L", "Device:R", "Device:C", "Device:Fuse", "Device:D_TVS", "Connector_Generic:Conn_01x01",
-             "Jumper:SolderJumper_2_Open", "Device:NetTie_2", "Device:FerriteBead"}
+             "Jumper:SolderJumper_2_Open", "Device:NetTie_2", "Device:FerriteBead", "Connector:TestPoint"}
 
 # The datasheet names these pins NC but lets them connect: LT3032-5 pins 2 and 8 take the adjustable part's divider.
 NC_MAY_CONNECT = {("upsu:LT3032-5", "2"), ("upsu:LT3032-5", "8")}
@@ -37,7 +37,8 @@ NOT_ROUND = {"upsu:NUCLEO-32": "two sockets numbered CN3-n and CN4-n, each from 
              "upsu:L_Bourns_SRF1280": "Bourns numbers 1, 2 along one side and 4, 3 along the other, clockwise (p. 1)",
              "Connector_IDC:IDC-Header_2x10_P2.54mm_Vertical": "odd pins along one row, even along the other (UM1075 Table 4)",
              "Connector_PinHeader_2.54mm:PinHeader_2x13_P2.54mm_Vertical": "odd pins one row, even the other (connectors.md)",
-             "Connector_PinHeader_2.54mm:PinHeader_2x08_P2.54mm_Vertical": "odd pins one row, even the other (connectors.md)"}
+             "Connector_PinHeader_2.54mm:PinHeader_2x08_P2.54mm_Vertical": "odd pins one row, even the other (connectors.md)",
+             "Package_TO_SOT_THT:TO-220-3_Vertical": "three leads in one row"}
 
 # Rows of pinouts.csv for a tab or exposed pad that the datasheet names but does not number.
 UNNUMBERED = ("TAB", "EP")
@@ -189,6 +190,18 @@ KICAD_NAMES = {
     ("74xGxx:74LVC3G17", "5"): ("2Y", ""),
     ("74xGxx:74LVC3G17", "6"): ("3A", ""),
     ("74xGxx:74LVC3G17", "7"): ("1Y", ""),
+    ("74xx:74AHCT125", "1"): ("1~{OE}", ""),
+    ("74xx:74AHCT125", "2"): ("1A", ""),
+    ("74xx:74AHCT125", "3"): ("1Y", ""),
+    ("74xx:74AHCT125", "4"): ("2~{OE}", ""),
+    ("74xx:74AHCT125", "5"): ("2A", ""),
+    ("74xx:74AHCT125", "6"): ("2Y", ""),
+    ("74xx:74AHCT125", "8"): ("3Y", ""),
+    ("74xx:74AHCT125", "9"): ("3A", ""),
+    ("74xx:74AHCT125", "10"): ("3~{OE}", ""),
+    ("74xx:74AHCT125", "11"): ("4Y", ""),
+    ("74xx:74AHCT125", "12"): ("4A", ""),
+    ("74xx:74AHCT125", "13"): ("4~{OE}", ""),
     # a two-terminal current resistor on a four-pad land: 1 and 2 are one end, 3 and 4 the other
     ("Device:R_Shunt", "1"): ("A", ""),
     ("Device:R_Shunt", "2"): ("A", ""),
