@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
+import join
 import kicad
 import netdiff
 import netlist
@@ -386,3 +387,132 @@ def test_netdiff_command_saves_a_dump_and_compares_a_sheet_with_it(plain, tmp_pa
     assert run(tmp_path / "saved.txt", plain[0]) == (0, "")
     changed = unnamed(tmp_path / "value", value="5k1")
     assert run(tmp_path / "saved.txt", changed) == (1, "R2 changed: value 4k7 -> 5k1\n")
+
+
+def board(folder, name, connector, nets, parts, pins=4):
+    """A sheet with one connector, its pins on the nets given in order (None: a spare), and 1k resistors, each
+    reference between two nets. An "" is a net with no name, shared by all that have it."""
+    s = sheet.Sheet(name)
+    j = s.part(f"Connector_Generic:Conn_01x{pins:02d}", connector, "", (50.8, 50.8))
+    at = {str(i): net for i, net in enumerate(nets, 1)}
+    loose = []
+    for pin, net in at.items():
+        if net is None:
+            s.no_connect(j[pin])
+        elif net:
+            s.local(net, j[pin])
+        else:
+            loose.append(j[pin])
+    for i, (ref, ends) in enumerate(parts.items()):
+        r = s.part("Device:R", ref, "1k", (101.6 + 25.4 * i, 50.8), part="r10k")
+        for pin, net in zip("12", ends):
+            if net:
+                s.local(net, r[pin])
+            else:
+                loose.append(r[pin])
+    for a, b in zip(loose, loose[1:]):
+        s.wire(a, (a[0], 101.6), (b[0], 101.6), b)
+    path = folder / f"{name}.kicad_sch"
+    s.save(path)
+    return netlist.read(path)
+
+
+@pytest.fixture(scope="module")
+def mated(parts, tmp_path_factory):
+    """A module and a base that share SUPPLY and GND on one connector; the module's SIG is the base's LINE. Pin 4 is a
+    spare on the module and the base's EXTRA."""
+    folder = tmp_path_factory.mktemp("join")
+    module = board(folder, "module", "J1", ["SUPPLY", "GND", "SIG", None], {"R1": ("SUPPLY", "SIG"),
+                                                                           "R2": ("SIG", "INNER"),
+                                                                           "R3": ("INNER", "GND")})
+    base = board(folder, "base", "J11", ["SUPPLY", "GND", "LINE", "EXTRA"], {"R11": ("LINE", "OUTER"),
+                                                                             "R12": ("OUTER", "GND"),
+                                                                             "R13": ("EXTRA", "GND")})
+    return folder, module, base
+
+
+def test_join_gives_a_joined_net_the_modules_name(mated):
+    _, module, base = mated
+    nl = join.join(module, base, {"J1": "J11"})
+    assert isinstance(nl, netlist.Netlist)
+    assert nl.net("SIG") == {("R1", "2"), ("R2", "1"), ("R11", "1")}
+    assert nl.net("GND") == {("R3", "2"), ("R12", "2"), ("R13", "2")}
+    assert nl.parts["R11"].pins == {"1": "SIG", "2": "OUTER"}
+    with pytest.raises(KeyError, match="LINE"):
+        nl.net("LINE")
+
+
+def test_join_keeps_the_names_of_the_nets_it_does_not_join(mated):
+    """A spare pin joins nothing: the net on the other board's side of it stays its own."""
+    _, module, base = mated
+    nl = join.join(module, base, {"J1": "J11"})
+    assert nl.net("INNER") == {("R2", "2"), ("R3", "1")} and nl.net("OUTER") == {("R11", "2"), ("R12", "1")}
+    assert nl.net("EXTRA") == {("R13", "1")}
+
+
+def test_a_joined_netlist_is_read_like_any_other(mated):
+    """The connectors are gone, from the parts and from the nets, and both boards' parts answer; neither of the netlists
+    that went in has changed."""
+    _, module, base = mated
+    before = netdiff.dump(module), netdiff.dump(base)
+    nl = join.join(module, base, {"J1": "J11"})
+    assert set(nl.parts) == {"R1", "R2", "R3", "R11", "R12", "R13"}
+    refs = {ref for part in nl.parts.values() for net in part.pins.values() for ref, _ in nl.net(net)}
+    assert refs == set(nl.parts) == {ref for ref, _ in nl.types}
+    assert nl.value("SIG", "OUTER") == 1e3 and nl.on(nl.parts["R12"], "2") == "GND"
+    assert nl.numbers(nl.parts["R12"]) == nl.numbers(nl.parts["R1"]) == {"1", "2"}
+    assert (netdiff.dump(module), netdiff.dump(base)) == before
+
+
+def test_join_refuses_a_reference_both_boards_have(mated):
+    folder, module, _ = mated
+    base = board(folder, "same_ref", "J11", ["SUPPLY", "GND", "LINE", None], {"R2": ("LINE", "GND")})
+    with pytest.raises(ValueError, match="R2"):
+        join.join(module, base, {"J1": "J11"})
+
+
+def test_join_refuses_a_net_name_both_boards_have_and_no_pin_joins(mated):
+    """INNER is inside both. SIG on the wrong pin, too: the module's SIG would meet LINE, and another SIG remain."""
+    folder, module, _ = mated
+    inner = board(folder, "same_net", "J11", ["SUPPLY", "GND", "LINE", None], {"R11": ("LINE", "INNER")})
+    with pytest.raises(ValueError, match="INNER"):
+        join.join(module, inner, {"J1": "J11"})
+    crossed = board(folder, "crossed", "J11", ["SUPPLY", "GND", "LINE", "SIG"], {"R11": ("LINE", "SIG")})
+    with pytest.raises(ValueError, match="SIG"):
+        join.join(module, crossed, {"J1": "J11"})
+
+
+def test_join_refuses_to_short_two_of_the_modules_nets(mated):
+    """One net of the base's on pins 1 and 2, the module's SUPPLY and GND: neither name would be true."""
+    folder, module, _ = mated
+    short = board(folder, "short", "J11", ["BUS", "BUS", "LINE", None], {"R11": ("LINE", "BUS")})
+    with pytest.raises(ValueError, match="GND.*SUPPLY"):
+        join.join(module, short, {"J1": "J11"})
+
+
+def test_two_of_the_other_boards_nets_on_one_of_the_modules_become_one(parts, tmp_path):
+    base = board(tmp_path, "base", "J11", ["SUPPLY", "GND", "LINE"], {"R11": ("LINE", "GND")}, pins=3)
+    module = board(tmp_path, "module", "J1", ["SUPPLY", "BUS", "BUS"], {"R1": ("SUPPLY", "BUS")}, pins=3)
+    assert join.join(module, base, {"J1": "J11"}).net("BUS") == {("R1", "2"), ("R11", "1"), ("R11", "2")}
+
+
+def test_join_refuses_connectors_that_do_not_mate(mated):
+    """A connector that a board does not have, and two with different numbers of pins."""
+    folder, module, base = mated
+    with pytest.raises(ValueError, match="J2 "):
+        join.join(module, base, {"J2": "J11"})
+    with pytest.raises(ValueError, match="J12 "):
+        join.join(module, base, {"J1": "J12"})
+    five = board(folder, "five", "J11", ["SUPPLY", "GND", "LINE", None, None], {"R11": ("LINE", "GND")}, pins=5)
+    with pytest.raises(ValueError, match="J1 .*J11"):
+        join.join(module, five, {"J1": "J11"})
+
+
+def test_two_unnamed_nets_join_under_the_modules_name(parts, tmp_path):
+    """KiCad names an unnamed net after a pin on it, here maybe the connector's; the joined net is still one."""
+    module = board(tmp_path, "module", "J1", ["", "GND"], {"R1": ("", "GND")}, pins=2)
+    base = board(tmp_path, "base", "J11", ["", "GND"], {"R11": ("", "GND")}, pins=2)
+    nl = join.join(module, base, {"J1": "J11"})
+    net = nl.parts["R1"].pins["1"]
+    assert net == module.parts["R1"].pins["1"] and net.startswith("Net-(")
+    assert nl.net(net) == {("R1", "1"), ("R11", "1")} and len(nl.between(net, "GND")) == 2

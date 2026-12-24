@@ -28,6 +28,7 @@ import fit
 import kicad
 import netlist
 import test_hw_housekeeping_rails as rails
+from hw_common import check_rail
 from known_open import KnownOpen
 from netlist import kind, si
 
@@ -920,7 +921,6 @@ LOADS = {
 # here) with the LT3032's ground current at its most, in A
 SIMULATED = {**dict(rails.BOARD), "LT3032_GND": rails.I_GND[0]}
 BUCK_EFFICIENCY = rails.EFFICIENCY[0]   # the TPS560430X at its highest load, as the simulation assumes
-V3V3_MAX, V9V3_MIN = 3.377, 7.5
 LDO_3V3P = 47e-3                # TPS70933 from 10V: (125 - 55) °C / 212.1 °C/W / (10.3 - 3.3) V = 47 mA (input sheet)
 HOUSEKEEPING_10V = (rails.BOARD_10V + 3.8e-3, "the bridge's simulated mean at the board's loads, low corner, and the "
                                               "driver's own IDD (task 10 report)")
@@ -943,27 +943,12 @@ def test_3v3p_is_inside_its_regulators_heat_limit():
 
 @pytest.mark.parametrize("rail", ("3V3", "+5V", "-5V"))
 def test_isolated_rails_are_inside_what_housekeeping_was_simulated_at(rail):
-    """The sums here against the loads tests/test_hw_housekeeping_rails.py runs the rails at (BOARD), where it
-    checks the regulators, the driver and T2; the raw rails' floor at those loads is known open there."""
-    assert total(rail) <= SIMULATED[rail], f"{rail}: {total(rail) * 1e3:.2f} mA against {SIMULATED[rail] * 1e3:.1f} mA"
-
-
-def raw_rails(loads) -> tuple[float, float]:
-    """The current T2's rectified rails give, from +9V3 at its least: straight, the LT3032's positive side and its
-    ground current, and the buck's input; from -9V3: the LT3032's negative side and ground current."""
-    buck = V3V3_MAX * loads["3V3"] / BUCK_EFFICIENCY / V9V3_MIN
-    plus = loads["+9V3"] + loads["+5V"] + SIMULATED["LT3032_GND"] + buck
-    minus = loads["-9V3"] + loads["-5V"] + SIMULATED["LT3032_GND"]
-    return plus, minus
+    check_rail(rail, {r: total(r) for r in LOADS}, SIMULATED, BUCK_EFFICIENCY)
 
 
 @pytest.mark.parametrize("rail", ("+9V3", "-9V3"))
 def test_raw_rails_carry_no_more_than_housekeeping_was_simulated_at(rail):
-    """What T2 and its rectifiers see is the sum: straight, through the LT3032 and through the buck."""
-    i = ("+9V3", "-9V3").index(rail)
-    board = raw_rails({r: total(r) for r in LOADS})[i]
-    simulated = raw_rails({**SIMULATED, "-9V3": 0.0})[i]
-    assert board <= simulated, f"{rail}: {board * 1e3:.1f} mA against {simulated * 1e3:.1f} mA"
+    check_rail(rail, {r: total(r) for r in LOADS}, SIMULATED, BUCK_EFFICIENCY)
 
 
 def keep(figure: float, recorded: float, tol: float, figures: str) -> None:

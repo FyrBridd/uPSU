@@ -52,3 +52,25 @@ def other(nl, part, net: str) -> str:
 
 def refs(nl, net: str) -> set[str]:
     return {ref for ref, _ in nl.net(net)}
+
+
+# ------------------------------------------------------------------------------------------------- the isolated rails
+
+V3V3_MAX, V9V3_MIN = 3.377, 7.5
+
+
+def raw_rails(loads: dict[str, float], lt3032_gnd: float, buck_efficiency: float) -> dict[str, float]:
+    """The current T2's rectified rails give, from +9V3 at its least: straight, the LT3032's positive side and its
+    ground current, and the buck's input; from -9V3: the LT3032's negative side and ground current."""
+    buck = V3V3_MAX * loads["3V3"] / buck_efficiency / V9V3_MIN
+    return {"+9V3": loads["+9V3"] + loads["+5V"] + lt3032_gnd + buck, "-9V3": loads["-9V3"] + loads["-5V"] + lt3032_gnd}
+
+
+def check_rail(rail: str, loads: dict[str, float], simulated: dict[str, float], buck_efficiency: float) -> None:
+    """The rail's loads, in A, against those tests/test_hw_housekeeping_rails.py runs housekeeping at, where it checks
+    the regulators, the driver and T2; the raw rails' floor at those loads is known open there. On a raw rail, what T2
+    and its rectifiers see is the sum: straight, through the LT3032 and through the buck."""
+    if rail in ("+9V3", "-9V3"):
+        gnd = simulated["LT3032_GND"]
+        loads, simulated = (raw_rails(x, gnd, buck_efficiency) for x in (loads, {**simulated, "-9V3": 0.0}))
+    assert loads[rail] <= simulated[rail], f"{rail}: {loads[rail] * 1e3:.2f} mA against {simulated[rail] * 1e3:.2f} mA"
