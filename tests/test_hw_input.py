@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 The μPSU contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The input sheet: sockets, fuse, reverse protection, input current, the 10 V rail and 3V3P.
+"""The base board's input sheet, parked in hardware/base/: fuse, reverse protection, input current and the 10 V rail.
 
 Every check reads the fitted parts from the sheet's netlist and takes the worst case of all their tolerances
 together. Datasheet figures carry their source and page.
@@ -14,16 +14,19 @@ import re
 
 import pytest
 
+import erc
 import kicad
 import netlist
 from netlist import kind, si
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SHEET = ROOT / "hardware" / "channel" / "input.kicad_sch"
+SHEET = ROOT / "hardware" / "base" / "input.kicad_sch"
+# VIN_RAW: from the input connector, ahead of the fuse. 3V3B: the base board's own 3.3 V, not designed yet
+PORTS = ["VIN_RAW", "SDA", "SCL", "3V3B"]
 with open(ROOT / "hardware" / "lib" / "parts.csv", newline="") as f:
     PARTS = {row["mpn"]: row for row in csv.DictReader(f)}
 
-VIN_MIN, VIN_MAX = 4.5, 29.4    # V at the sockets (design section 2)
+VIN_MIN, VIN_MAX = 4.5, 29.4    # V at the input connector (design section 2)
 I_BOARD = 2.6                   # A, the board's input current at full load (brief)
 I_10V = 0.3                     # A, what the 10 V rail must supply (brief)
 FUSE_RATING = 5.0               # A, design section 4.1
@@ -65,12 +68,14 @@ SHUNT_TCR, HOT_RISE = 200e-6, 75
 # p. 6: SDA and SCL high from 1.2 V. p. 17: A0 and A1 at GND give address 1000000.
 INA_SHUNT_MAX, INA_BUS_MAX, INA_ABS, INA_DIFF = 163.84e-3, 85.0, (-0.3, 85.0), 40.0
 INA_VS, INA_VIH = (2.7, 5.5), 1.2
-# Ruling AW: SDA and SCL are pulled up on the primary sheet, to the Nucleo's own 3.3 V, so that the Nucleo on its USB
-# cannot lift an unpowered 3V3P through them. TI INA237 SBOSA20A (English), May 2022, p. 3: SDA and SCL take -0.3 to
+# Ruling AW: SDA and SCL are pulled up beside the controller, to its own 3.3 V, so that a controller on its USB
+# cannot lift an unpowered 3V3B through them. TI INA237 SBOSA20A (English), May 2022, p. 3: SDA and SCL take -0.3 to
 # 6 V whatever VS is (ALERT is VS + 0.3 V at most, and is left open here); at most 5 mA into any pin.
 INA_DIGITAL_MAX, INA_PIN_CURRENT = 6.0, 5e-3
 NUCLEO_3V3_MAX = 3.6                 # V: the Nucleo's 3V3 at most (UM2397 Rev 2 Table 6, p. 13)
-V3V3P = (3.3 * 0.99, 3.3 * 1.01)     # TPS70933 output, ±1% (TI SBVS186G p. 6)
+# What 3V3B must be: the range the parked circuits had from 3V3P, a TPS70933 (SBVS186H p. 5: ±2% over load, line and
+# temperature). hardware/base/README.md asks it of the base board's regulator.
+V3V3B = (3.3 * 0.98, 3.3 * 1.02)
 
 # LM51581, TI SNVSBZ7 (October 2021).
 VREF = (0.99, 1.01)                     # p. 8
@@ -163,14 +168,12 @@ def protection(nl):
 # ---------------------------------------------------------------------------------------------------------- input
 
 
-def test_socket_fuse_mosfet_filter_in_order(nl):
-    red, black = nl.one("FCR7350R"), nl.one("FCR7350B")
+def test_port_fuse_mosfet_filter_in_order(nl):
     fuse, tvs = nl.one("0154005"), nl.one("SMCJ30CA")
     fet, ideal, source, drain = protection(nl)
     shunt, filt = nl.one("ERJ-8BWFR010V"), nl.one("SPM6530T-R47M170")
-    assert nl.on(black, "1") == nl.name("GNDP")
-    plus = nl.on(red, "1")
-    assert refs(nl, plus) == {red.ref, fuse.ref}, "nothing may bypass the fuse"
+    plus = nl.name("VIN_RAW")
+    assert refs(nl, plus) == {fuse.ref}, "nothing may bypass the fuse"
     fused = other(nl, fuse, plus)
     assert source == fused
     # the suppressor sits after the fuse, so the fuse opens if it shorts
@@ -284,7 +287,7 @@ def test_ideal_diode_wiring_rating_and_gate_clamp(nl):
 
 
 def test_mosfet_gate_drive_at_4v5(nl):
-    """With 4.5 V at the sockets, ANODE is below them by the fuse's drop only, and stays inside the controller's
+    """With 4.5 V at the input connector, ANODE is below it by the fuse's drop only, and stays inside the controller's
     operating range at 2.6 A and at the fuse's 5 A. Its pump then gives at least 8 V above ANODE, more than the
     voltage the fitted MOSFET's on-resistance is given at. (At ANODE above 3.2 V the pump has at least the headroom it
     has at 3.2 V.)"""
@@ -324,23 +327,23 @@ def test_monitor_measures_after_fuse_and_mosfet(nl):
     assert nl.on(ina, "8") in (nl.on(ina, "9"), nl.on(ina, "10"))
     for pin in ("A0", "A1", "GND"):
         assert nl.on(ina, pin) == nl.name("GNDP")
-    assert nl.on(ina, "VS") == nl.name("3V3P")
-    assert INA_VS[0] <= V3V3P[0] and V3V3P[1] <= INA_VS[1]
-    assert any(kind(p) == "C" for p in nl.between("3V3P", "GNDP")), "VS needs its 0.1 µF (ZHCSNF5A p. 34)"
+    assert nl.on(ina, "VS") == nl.name("3V3B")
+    assert INA_VS[0] <= V3V3B[0] and V3V3B[1] <= INA_VS[1]
+    assert any(kind(p) == "C" for p in nl.between("3V3B", "GNDP")), "VS needs its 0.1 µF (ZHCSNF5A p. 34)"
     for bus in ("SDA", "SCL"):
         assert nl.on(ina, bus) == nl.name(bus)
-    assert nl.on(ina, "3") not in (nl.name("SDA"), nl.name("SCL"), nl.name("3V3P"))     # ALERT, open
+    assert nl.on(ina, "3") not in (nl.name("SDA"), nl.name("SCL"), nl.name("3V3B"))     # ALERT, open
     assert VIN_MAX <= INA_BUS_MAX
     assert FUSE_RATING * span(shunt)[1] * (1 + SHUNT_TCR * HOT_RISE) <= INA_SHUNT_MAX
 
 
-def test_i2c_is_pulled_up_on_the_primary_sheet_only(nl):
-    """Ruling AW: SDA and SCL meet only the INA237 here; their pull-ups are on the primary sheet, to the Nucleo's
-    3.3 V (tests/test_hw_primary.py). The INA237's SDA and SCL take that 3.3 V with VS at 0 (SBOSA20A p. 3)."""
+def test_i2c_is_not_pulled_up_here(nl):
+    """Ruling AW: SDA and SCL meet only the INA237 here; their pull-ups go beside the controller, to its own 3.3 V
+    (hardware/base/README.md). The INA237's SDA and SCL take that 3.3 V with VS at 0 (SBOSA20A p. 3)."""
     ina = nl.one("INA237")
     for bus in ("SDA", "SCL"):
         assert {ref for ref, _ in nl.net(bus)} == {ina.ref}, f"{bus} meets {sorted(nl.net(bus))}"
-        assert not nl.between(bus, "3V3P")
+        assert not nl.between(bus, "3V3B")
     assert NUCLEO_3V3_MAX <= INA_DIGITAL_MAX
     assert INA_VIH <= 0.7 * 3.0, "high from the Nucleo's 3.3 V at its least (3.0 V, UM2397 Table 6)"
 
@@ -509,14 +512,22 @@ def test_references_are_1xx_and_parts_are_listed(nl):
         assert part.mpn in PARTS, f"{part.ref}: {part.mpn!r} is not in parts.csv"
 
 
-def test_erc_reports_only_the_ports():
-    """Alone, the sheet has no parent for its ports SDA and SCL. Since Ruling AW took their pull-ups to the primary
-    sheet, each port meets only the INA237's pin, which KiCad calls isolated, and nothing drives SCL, an input pin,
-    until the Nucleo's sheet joins it. KiCad reports nothing else."""
-    found = kicad.erc(SHEET)
+def test_ports_and_global_labels():
+    """The input side's rails are global labels, as on the module's sheets; every other net that leaves is a port."""
+    text = SHEET.read_text()
+    assert set(re.findall(r'\(global_label "([^"]+)"', text)) == {"VIN", "10V", "GNDP"}
+    assert sorted(re.findall(r'\(hierarchical_label "([^"]+)"', text)) == sorted(PORTS)
+
+
+def test_erc_reports_only_the_ports(nl):
+    """Alone, the sheet has no parent for its ports. Each of VIN_RAW, SDA and SCL meets one pin here, which KiCad calls
+    isolated, and nothing drives SCL, an input pin, until the controller's sheet joins it. 3V3B's own regulator is not
+    drawn yet (tests/erc.py). KiCad reports nothing else."""
+    found = erc.alone(kicad.erc(SHEET), nl, own=("GNDP", "10V"))
     ports = [re.fullmatch(r"Hierarchical label '(\w+)' in root sheet cannot be connected to non-existent parent sheet",
                           v.description) for v in found]
-    assert sorted(m[1] for m in ports if m) == ["SCL", "SDA"]
+    assert sorted(m[1] for m in ports if m) == sorted(PORTS)
     rest = sorted((v.type, re.sub(r" at \(.*\)$", "", v.where)) for v, m in zip(found, ports) if not m)
     assert rest == [("isolated_pin_label", "/: Hierarchical Label 'SCL'"), ("isolated_pin_label", "/: Hierarchical Label 'SDA'"),
+                    ("isolated_pin_label", "/: Hierarchical Label 'VIN_RAW'"),
                     ("pin_not_driven", "/: Symbol U101 Pin 5 [SCL, Input, Line]")]

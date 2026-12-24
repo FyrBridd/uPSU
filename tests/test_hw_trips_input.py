@@ -31,12 +31,12 @@ import sim
 import spice
 from netlist import kind, si
 from test_hw_input import PARTS, ROOT
-from test_hw_input import SHEET as INPUT_SHEET
 from test_hw_link import SHEET as LINK_SHEET
 from known_open import KnownOpen
 from test_hw_pins import PINS
 
 SHEET = ROOT / "hardware" / "channel" / "trips_input.kicad_sch"
+INPUT_SHEET = ROOT / "hardware" / "channel" / "input.kicad_sch"     # the channel's own, not the base board's parked copy
 PORTS = ["3V3P", "GNDP", "ISENSE", "ISENSE_RTN", "GATE_P", "GATE_DRV", "RUN_SET", "RUN_OFF", "BUTTON_N",
          "TEST_PULSE", "TEST_FITTED", "RUN", "OUTPUT_ENABLE_P"]
 HIER = [p for p in PORTS if p not in ("3V3P", "GNDP")]

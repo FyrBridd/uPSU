@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 The μPSU contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The input sheet when a supply is switched onto the sockets through bench leads, the right way round and reversed.
+"""The base board's input sheet when a supply is switched onto its input through bench leads, the right way round and
+reversed.
 
 ngspice runs a circuit written here from the sheet's netlist: each value is read from the fitted part, and what a
 part does beyond its value comes from its datasheet, with the source given. Everything on the input nodes must stay
@@ -118,8 +119,8 @@ def circuit(nl, volts: float, lead_l: float, lead_r: float, hybrid_tol: float) -
                       f"R{part.ref} {part.ref}_e 0 {OUT_HYBRID_ESR_LOW}"]
         else:
             lines += [f"C{part.ref} out {part.ref}_e {span(part)[0]}", f"R{part.ref} {part.ref}_e 0 {CERAMIC_ESR}"]
-    # the feedback and EN dividers as loads on 10V: R110 + R111 and R112 + R113
-    lines += ["Rfb out 0 30k", "Ren out 0 200k"]
+    # the feedback divider as a load on 10V: R110 + R111
+    lines += ["Rfb out 0 30k"]
     return "\n".join(lines)
 
 

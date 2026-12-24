@@ -10,9 +10,11 @@ tests/test_hw_board.py checks the whole board's ERC.
 import re
 
 # Each shared supply and where the whole board drives it. The input side's three are driven on the inlet sheet in the
-# module, and on the old input sheet for as long as that is the one under board.kicad_sch.
+# module, and on the old input sheet for as long as that is the one under board.kicad_sch. For the base board's parked
+# sheets, GNDP and 10V are driven on hardware/base/input.kicad_sch.
 DRIVEN = {"GNDP": "inlet sheet, PWR_FLAG (input sheet, PWR_FLAG)", "10V": "inlet sheet, PWR_FLAG (input sheet, PWR_FLAG)",
           "3V3P": "inlet sheet, U103 (input sheet, U103)",
+          "3V3B": "nothing yet: the base board's own 3.3 V regulator, to be designed (hardware/base/README.md)",
           "COM": "housekeeping sheet, PWR_FLAG", "+9V3": "housekeeping sheet, PWR_FLAG",
           "-9V3": "housekeeping sheet, PWR_FLAG", "+5V": "housekeeping sheet, U604",
           "-5V": "housekeeping sheet, U604", "3V3": "control sheet, PWR_FLAG"}
