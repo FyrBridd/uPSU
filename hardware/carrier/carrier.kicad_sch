@@ -5897,6 +5897,17 @@
 		)
 		(uuid "141eec6e-ebc2-5f33-b42c-42af9404329f")
 	)
+	(text "R1204: this side's ground returns by OUT_RTN if the\nmodule's one COM pin is open. Without it U1201's supply\ncurrent, and a debug probe's, would lift COM and the\ngate, and turn the load step on."
+		(exclude_from_sim no)
+		(at 513.08 166.37 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "1823be40-49a8-59d5-95e8-a8ee863ffb19")
+	)
 	(text "J1201, the module's isolated-side socket.\n8 and 9 are spare."
 		(exclude_from_sim no)
 		(at 403.86 40.64 0)
@@ -5907,17 +5918,6 @@
 			(justify left)
 		)
 		(uuid "1cc06875-fb44-5a7d-a94c-5797a43e8f55")
-	)
-	(text "R1204: this side's ground returns by OUT_RTN if the\nmodule's one COM pin is open. Without it U1201's own\nsupply current would lift COM and the gate, and turn\nthe load step on."
-		(exclude_from_sim no)
-		(at 513.08 166.37 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "1e036c15-4046-5867-b281-994bc62e9340")
 	)
 	(text "Test carrier (module design, section 7): through-hole parts only. Sums and datasheets in carrier.py."
 		(exclude_from_sim no)
@@ -17002,7 +17002,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "10k"
+		(property "Value" "220"
 			(at 533.146 152.4 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -17046,7 +17046,7 @@
 				)
 			)
 		)
-		(property "MPN" "MRS25000C1002FCT00"
+		(property "MPN" "MRS25000C2200FCT00"
 			(at 530.86 151.13 0)
 			(hide yes)
 			(show_name no)

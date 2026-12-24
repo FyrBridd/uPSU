@@ -6,8 +6,8 @@ J101-J1101 and J1001-J1201.
 Checked here: the Nucleo, powered alone, cannot power the module's 3V3P through any of its pins; every signal between
 supplies ends at a part that blocks; each Nucleo pin meets what pins.csv says it does; the isolated rails carry the
 carrier's loads too; and the load step stays off without its signal or its supply, and with the outlet's one COM pin
-open. With that pin open and a debug probe plugged in it does not: known open. Datasheets: TI SN74AHCT125 SCLS264R; the
-others as in the two boards' own tests.
+open, with a debug probe plugged in or not. Datasheets: TI SN74AHCT125 SCLS264R; the others as in the two boards' own
+tests.
 """
 import copy
 import heapq
@@ -21,7 +21,6 @@ import join
 import netlist
 import test_hw_board as board
 from hw_common import PARTS, ROOT, check_rail
-from known_open import KnownOpen
 from netlist import kind
 from test_hw_carrier import (CLAMP_VTH, DRV_II, DRV_VIL, LEAK, P5V, Q_IGSS, SHEET as CARRIER, THROUGH, TMUX_SEL, V3V3,
                              load_step, primary_rows)
@@ -236,6 +235,7 @@ def test_rails_carry_the_carriers_loads_too(nl, carrier, rail):
 # ------------------------------------------------------------------------------------------------- the load step
 
 RIMON_V_PER_A = 0.2     # IMON: 1 kOhm at 1/5000 of the output current (linear sheet)
+L801_OHMS = 34e-3       # DLW5BTM102TQ2L, a winding (linear sheet)
 GATE_OFF = CLAMP_VTH[0] / 2     # V: Q1201 is off, as in tests/test_hw_carrier.py: half the IRLZ44N's least threshold
 
 
@@ -295,43 +295,28 @@ def check_com_open(cut, ground: str, probe: bool) -> str:
     returns = ("COM", "OUT_RTN", "QGND")
     reset, low = lifted_ground(cut, returns, probe), lifted_ground(cut, (*returns, "LOAD_STEP"), probe)
     leak = Q_IGSS * val(one(cut, q.pins["1"], ground)) * (1 + RF)
-    figures = (f"the carrier's ground up to {reset:.3f} V with the controller in reset, {low:.3f} V with LOAD_STEP "
-               f"held low, and Q1201's gate {leak:.3f} V more, against {GATE_OFF} V; LOAD_STEP up to {reset:.3f} V against "
+    figures = (f"the carrier's ground up to {reset:.3f} V with the controller in reset, {low:.3f} V with "
+               f"LOAD_STEP held low, and Q1201's gate {leak:.3f} V more, against {GATE_OFF} V; LOAD_STEP up to {reset:.3f} V against "
                f"{TT_A_MAX} V")
     return "" if max(reset, low) + leak < GATE_OFF and reset <= TT_A_MAX else figures
 
 
-def test_load_step_is_off_with_the_com_pin_open(nl, carrier):
-    """J1001's COM pin open, no probe on the debug header. The carrier's COM is then a net of its own: U1201's ground
-    and enable, the pull-downs of LOAD_STEP and the gate, the spare inputs, the header's grounds. R1204 ties it to
-    OUT_RTN, which has three pins and is the module's COM through R805. U1201's output is no lower than its own
-    ground (VO is at least 0 V to it), and R1203 ties the gate to it too, so the gate stands at the lifted ground:
-    20 µA in 10 kOhm, 1.65% high, 0.203 V, and 0.022 V for the gate's leakage. U1201's input clamp is not counted:
-    the datasheet gives its current only. SWDIO, SWCLK and NRST meet only the header, so nothing drives them."""
+@pytest.mark.parametrize("probe", (False, True), ids=("no_probe", "probe"))
+def test_load_step_is_off_with_the_com_pin_open(nl, carrier, probe):
+    """J1001's COM pin open, without and with a debug probe on the header. The carrier's COM is then a net of its own:
+    U1201's ground and enable, the pull-downs of LOAD_STEP and the gate, the spare inputs, the header's grounds. R1204
+    ties it to OUT_RTN, which has three pins and is the module's COM through R805. U1201's output is no lower than its
+    own ground (VO is at least 0 V to it), and R1203 ties the gate to it too, so the gate stands at the lifted ground
+    and its leakage's 0.022 V more. In 220 Ohm, 1.65% high, U1201's 20 µA make 4 mV, and with the probe's 1 mA
+    (PROBE_I, an assumption) 0.228 V: the probe may take 2.1 mA before the gate reaches GATE_OFF. U1201's input clamp is
+    not counted: the datasheet gives its current only. SWDIO, SWCLK and NRST meet only the header."""
     cut, ground = with_pin_open(nl, carrier, "COM")
     header = cut.one("DC3-2.54-20PAS")
     for net in ("SWDIO", "SWCLK", "NRST"):
         assert {r for r, _ in cut.net(net) if r in carrier.parts
                 and carrier.parts[r].symbol != "Connector:TestPoint"} == {header.ref}, net
-    figures = check_com_open(cut, ground, probe=False)
+    figures = check_com_open(cut, ground, probe)
     assert not figures, figures
-
-
-PROBE_OPEN = ("known open (Task 7): J1001's COM pin open with a debug probe plugged in. The probe's current from 3V3, "
-              "taken as 1 mA, returns through R1204 too: 10 kOhm lets the carrier's ground, and with it the load "
-              "step's gate, rise to 3V3, 3.38 V, against the 1.0 V at which Q1201 may start to conduct. 220 Ohm would "
-              "hold it at 0.23 V")
-PROBE_OPEN_RECORDED = 3.377             # V: the lifted ground, a sum
-
-
-@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=PROBE_OPEN)
-def test_load_step_is_off_with_the_com_pin_open_and_a_probe_plugged_in(nl, carrier):
-    """As test_load_step_is_off_with_the_com_pin_open, with the probe's PROBE_I from 3V3 into the header's grounds."""
-    cut, ground = with_pin_open(nl, carrier, "COM")
-    figures = check_com_open(cut, ground, probe=True)
-    if figures:
-        board.keep(lifted_ground(cut, ("COM", "OUT_RTN", "QGND"), probe=True), PROBE_OPEN_RECORDED, 0.001, figures)
-        raise KnownOpen(figures)
 
 
 def test_an_open_3v3_pin_reaches_no_part_of_the_load_step(nl, carrier):
@@ -344,15 +329,23 @@ def test_an_open_3v3_pin_reaches_no_part_of_the_load_step(nl, carrier):
 
 
 def test_the_resistor_from_com_to_out_rtn_carries_next_to_nothing(nl):
-    """With every pin joined R1204 is across R805, which carries the output's return from OUT_RTN to COM. R805 is a 0
-    Ohm link of 50 mOhm at most (the choke L801's winding, if ever fitted in its place, 34 mOhm): 1.5 A drops 75 mV, and
-    75 mV / 9.835 kOhm = 7.6 µA goes round by R1204 and the COM pin. No current is sensed in the return (IMON is the
-    LT3081's), and 7.6 µA is far under the 2 mA of output current that IMON_ERROR_MAX allows. OUT_SENSE is read against
-    COM, which moves by 7.6 µA x 50 mOhm = 0.4 µV against OUT_RTN, far under the same 0.4 mV."""
+    """With every pin joined R1204 is across what carries the output's return from OUT_RTN to COM on the module: R805, a
+    0 Ohm link of 50 mOhm at most, at 1.5 A; or the choke L801's winding if ever fitted in its place, 34 mOhm, taken at
+    the 9 A that the outlet's three OUT_RTN pins are rated for. 75 mV or 306 mV across 216 Ohm divert 0.35 or 1.41 mA by
+    R1204 and the COM pin. No current is sensed in the return (IMON is the LT3081's); the limit is IMON_ERROR_MAX's,
+    0.4 mV on 0.2 V/A, 2 mA of output current. OUT_SENSE is read against COM, which moves against OUT_RTN by the
+    diverted current in the same resistance: 17 or 48 µV, under the same 0.4 mV. R1204 loses 0.43 mW at most here, and
+    less with the COM pin open."""
     between = {p.ref: p for p in nl.between("COM", "OUT_RTN")}
     link = between.pop("R805")
     (r,) = between.values()
     ohms = float(re.search(r"at most (\d+) mOhm", PARTS[link.mpn]["description"])[1]) * 1e-3
-    amps = board.OUT_CURRENT * ohms / (val(r) * (1 - RF))
-    assert amps <= IMON_ERROR_MAX / RIMON_V_PER_A, f"{amps * 1e6:.1f} µA"
-    assert amps * ohms <= IMON_ERROR_MAX, f"{amps * ohms * 1e6:.2f} µV"
+    pins = connectors.PIN_RATING * len(connectors.signals("outlet")["OUT_RTN"])
+    rating = board.POWER_SHARE * float(PARTS[r.mpn]["max_w"])
+    for way, amps in ((ohms, board.OUT_CURRENT), (L801_OHMS, pins)):
+        volts = amps * way
+        diverted = volts / (val(r) * (1 - RF))
+        assert diverted <= IMON_ERROR_MAX / RIMON_V_PER_A, f"{diverted * 1e3:.2f} mA"
+        assert diverted * way <= IMON_ERROR_MAX, f"{diverted * way * 1e6:.1f} µV"
+        assert volts * diverted <= rating, f"{volts * diverted * 1e3:.2f} mW"
+    assert (DRV_ICC + PROBE_I) ** 2 * val(r) * (1 + RF) <= rating
