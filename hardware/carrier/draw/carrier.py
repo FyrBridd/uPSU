@@ -24,8 +24,10 @@ Main input: J1102 (red) and J1103 (black), 4 mm sockets; F1101 = 5 A, 5 x 20 mm 
   C1101 = 220 µF 63 V (Nichicon UHE1J221MPD, CAT.8100M p. 5: ±20%, 10 x 25 mm, 0.20 Ohm at most at 20 °C, 595 mA at
     105 °C) in series with R1101 = 0.18 Ohm (Vishay AC03, 28730, 05-Dec-2024: 5%, 3 W at 40 °C, 2.5 W at 70 °C, 13 x
     4.8 mm, p. 10). They damp the leads against the module's ceramics. 29.4 V switched on through 0.5-5 µH and 20-50 mOhm
-    (tests/test_hw_carrier.py, simulated): VIN reaches 37.6 V at most, D1101 stays under 2 mA, F1101 sees 0.97 A²s, and VIN
-    rises at 5.1 V/µs at most. Ripple: all of the flyback's 2.68 A RMS through R1101 would lose 1.36 W, 54%
+    (tests/test_hw_carrier.py, simulated): VIN reaches 37.6 V at most, with D1101 at its largest breakdown, where it
+    passes about 1 mA. At its lowest, 33.4 V at 0 °C, and with the least slope (Fig. 7, typical, 1.0 V at 24 A) it passes
+    28.6 A and takes 39 mJ at most, in microseconds, against 30.1 A and 1.5 J in its 10/1000 µs pulse. F1101 sees 0.97 A²s,
+    and VIN rises at 5.1 V/µs at most. Ripple: all of the flyback's 2.68 A RMS through R1101 would lose 1.36 W, 54%
     of 2.5 W. In fact the module's ceramics, 19 µF at 29.4 V (41 mOhm at 200 kHz), take most of it: with a tenth of its
     0.20 Ohm as resistance, C1101 carries 0.57 A.
 
@@ -137,8 +139,9 @@ def two(ref, value, key, p1, d="d"):
     return p
 
 
-def flag(at):
-    s.part("power:PWR_FLAG", f"#FLG11{next(flags):02d}", "PWR_FLAG", at)
+def flag(at, side=11):
+    """A PWR_FLAG on a supply that comes in through a connector, or for NUC_VIN through a diode: ERC sees no driver."""
+    s.part("power:PWR_FLAG", f"#FLG{side}{next(flags):02d}", "PWR_FLAG", at)
 
 
 def socket(ref, value, key, connector, at):
@@ -340,11 +343,14 @@ stub((530.86, 124.46), "OUT", "u")
 s.note("U1201's supply, and its spare gates with their inputs on COM.", (403.86, 175.26))
 g5 = s.part("74xx:74AHCT125", "U1201", "SN74AHCT125N", (424.18, 199.39), part="ahct125n", unit=5)
 top, bottom = g5["14"], g5["7"]
-path(top, (453.39, top[1]), dots=[(431.8, top[1])])
+path(top, (453.39, top[1]), dots=[(431.8, top[1]), (441.96, top[1])])
+flag((441.96, top[1]), 12)
 stub((431.8, top[1]), "+5V", "u")
 c = two("C1201", "100n", "c100n_tht", (453.39, top[1]))
 stub(c["2"], "COM", "d")
-stub(bottom, "COM", "d")
+path(bottom, mv(bottom, 0, 2.54), mv(bottom, 20.32, 2.54), dots=[mv(bottom, 10.16, 2.54)])
+flag(mv(bottom, 10.16, 2.54), 12)
+label("COM", mv(bottom, 20.32, 2.54), "r")
 for unit, x, (oe, a, y) in ((2, 474.98, "456"), (3, 510.54, ("10", "9", "8")), (4, 546.1, ("13", "12", "11"))):
     g = s.part("74xx:74AHCT125", "U1201", "SN74AHCT125N", (x, 193.04), part="ahct125n", unit=unit)
     s.no_connect(g[y])

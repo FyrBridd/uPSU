@@ -18,7 +18,6 @@ import re
 import pytest
 
 import connectors
-import erc
 import kicad
 import netlist
 import sim
@@ -46,6 +45,11 @@ FUSE_PULSE_SHARE = 0.2                      # of the melting I²t, so that switc
 # for 100 cycles at 60 Hz.
 TVS_VWM, TVS_VBR, TVS_VC, TVS_IPP, TVS_TC = 30.8, (34.2, 37.8), 49.9, 30.1, 0.99e-3
 TVS_RS = (TVS_VC - TVS_VBR[1]) / TVS_IPP
+# The suppressor's two corners in the surge case, (breakdown V, slope Ohm). For VIN's peak: the largest breakdown and
+# the slope to the clamp figure. For the suppressor's own current: the lowest breakdown, at 0 °C, and the least slope,
+# from the 1.5KE33's curve in Fig. 7 (p. 4, 8/20 µs, typical), about 1.0 V over the breakdown at 24 A.
+TVS_HIGH, TVS_LOW = (TVS_VBR[1], TVS_RS), (TVS_VBR[0] * (1 - 25 * TVS_TC), 1.0 / 24)
+TVS_JOULES = TVS_VC * TVS_IPP * 1e-3        # its 10/1000 µs pulse (p. 1), counted for the first 1 ms and no more
 TVS_IFSM = 200.0
 TVS_I2T_LONG = (60.0 / 2) ** 2 * 100 / 60   # A²s in 1.7 s: a half wave each cycle has half its peak as its RMS value
 # UHE1J221MPD, Nichicon CAT.8100M p. 5: impedance 0.20 Ohm at most (20 °C, 100 kHz), 595 mA RMS at 105 °C
@@ -156,13 +160,17 @@ def test_references_are_11xx_or_12xx_and_parts_are_listed(nl):
         assert not part.dnp, part.ref
 
 
-def test_erc_reports_nothing_but_the_modules_supplies(nl):
-    """No error and no warning of any other kind. +5V and COM come from the module, so U1201's two supply pins are not
-    driven here (tests/erc.py); KiCad says nothing else."""
+# ERC warnings that are right as they are, (type, where) to the reason. There are none: a new one fails the test until
+# it is mended or listed here.
+ERC_WARNINGS: dict[tuple[str, str], str] = {}
+
+
+def test_erc_reports_nothing():
+    """The carrier is a whole board, so nothing is left out: no error, and no warning that is not listed. The
+    supplies that come in through a connector, +5V and COM from the module among them, each have a PWR_FLAG."""
     found = kicad.erc(SHEET)
-    assert erc.alone(found, nl, own=("GNDP", "10V")) == []
-    undriven = {re.match(r"/: Symbol (\S+) Pin (\S+) ", v.where).groups() for v in found}
-    assert undriven == {("U1201", "14"), ("U1201", "7")}
+    assert [v for v in found if v.severity == "error"] == []
+    assert {(v.type, v.where) for v in found} == set(ERC_WARNINGS)
 
 
 def test_every_part_is_through_hole(nl):
@@ -235,9 +243,10 @@ def test_input_goes_through_the_fuse_first(nl):
 
 
 def test_input_suppressor(nl):
-    """One-way, after the fuse. It stands off 29.4 V, its breakdown when cold (0 °C) too. At I_SURGE, half as much again
-    as the old sheet's worst case and far above this board's (test_bench_leads_do_not_overstress_vin), hot at 90 °C,
-    its largest breakdown and slope stay under the 50 V that test_hw_input_surge.py allows on VIN.
+    """One-way, after the fuse. It stands off 29.4 V, its breakdown when cold (0 °C) too. At I_SURGE, hot at 90 °C, its
+    largest breakdown and slope stay under the 50 V that test_hw_input_surge.py allows on VIN. A part with that breakdown
+    hardly conducts on this board; one with a low breakdown takes more current, at a lower voltage: both corners are in
+    test_bench_leads_do_not_overstress_vin.
 
     Reversed leads: it conducts forward, and the fuse opens. A stiff supply: the fuse's melting I²t against the
     suppressor's in one 8.3 ms half wave. A supply limited to 10 A, 200%, at which the fuse takes 5 s at most, against
@@ -288,16 +297,19 @@ MEASURES = """
 meas tran vin_max max v(vin)
 meas tran node_max max v(node)
 meas tran tvs_i_max max i(vtvs)
+let ptvs = v(tvs) * i(vtvs)
+meas tran tvs_e integ ptvs
 let i2 = i(vs) * i(vs)
 meas tran lead_i2t integ i2
 meas tran pins_i_max max i(lpins)
 """
 
 
-def surge(nl, module, lead_l, lead_r, bulk_tol, bulk_esr, derate) -> dict:
+def surge(nl, module, lead_l, lead_r, bulk_tol, bulk_esr, derate, tvs) -> dict:
     """The circuit of tests/test_hw_input_surge.py with this board's parts: the supply switched on in 0.1 µs, the
     lead, the fuse at its cold resistance, the suppressor, the bulk capacitor and its resistor, the connector's pins and the
     module's ceramics."""
+    vbr, slope = tvs
     c, r = bulk(nl)
     _, (_, cold, _) = fuse(nl, "VIN_RAW", "VIN")
     ceramics = flyback_ceramics(module)
@@ -306,30 +318,39 @@ def surge(nl, module, lead_l, lead_r, bulk_tol, bulk_esr, derate) -> dict:
     circuit = "\n".join([
         f"Vs src 0 PWL(0 0 1u 0 1.1u {VIN_MAX})", f"Rlead src a1 {lead_r}", f"Llead a1 raw {lead_l}",
         f"Rfuse raw node {cold}", f"Ctvs node 0 {TVS_C}", "Vtvs node tvs 0",
-        f"Btvs tvs 0 I = {0.05 / TVS_RS} * (uramp((v(tvs) - {TVS_VBR[1]}) / 0.05)"
-        f" + ln(1 + exp(-abs((v(tvs) - {TVS_VBR[1]}) / 0.05))))",
+        f"Btvs tvs 0 I = {0.05 / slope} * (uramp((v(tvs) - {vbr}) / 0.05)"
+        f" + ln(1 + exp(-abs((v(tvs) - {vbr}) / 0.05))))",
         f"Cbulk node b1 {val(c) * (1 + bulk_tol)}", f"Rbulk b1 0 {span(r)[0] + bulk_esr}",
         f"Rpins node p1 {PIN_R / power + PIN_R / ground}", f"Lpins p1 vin {PAIR_L / power}",
         f"Cflyback vin fb_e {farads}", f"Rflyback fb_e 0 {CERAMIC_ESR / len(ceramics)}"])
     m = sim.run("drawn", None, {"lib": spice.MODELS, "subckt": "", "circuit": circuit, "step": "10n",
                                 "stop": f"{STOP} 0 20n", "measures": MEASURES}).meas
     m["vin_rise"] = m["pins_i_max"] / farads
-    print({k: f"{v:.4g}" for k, v in m.items()})
+    print({"vbr": f"{vbr:.4g}"} | {k: f"{v:.4g}" for k, v in m.items()})
     return m
 
 
 @pytest.mark.parametrize("lead_r", LEAD_R)
 @pytest.mark.parametrize("lead_l", LEAD_L)
 def test_bench_leads_do_not_overstress_vin(nl, module, lead_l, lead_r):
-    """29.4 V switched on through the leads of tests/test_hw_input_surge.py, against its limits: VIN inside the
-    ceramics' 50 V, the suppressor inside I_SURGE. The bulk capacitor at ±20%, with no resistance of its own and
-    with its largest impedance; the ceramics at half their value and at all of it. The fuse sees
-    at most a fifth of its melting I²t. VIN's fastest rise, the current into the module's ceramics over their capacitance, is Task 8's figure."""
+    """29.4 V switched on through the leads of tests/test_hw_input_surge.py. The bulk capacitor at ±20%, with no
+    resistance of its own and with its largest impedance; the ceramics at half their value and at all of it.
+
+    The suppressor at two corners. Its largest breakdown gives VIN's peak, 37.6 V, against that file's limits: 50 V on the
+    ceramics and I_SURGE. Its lowest breakdown, at 0 °C, with the least slope gives its own largest current, 28.6 A in
+    pulses of microseconds, against its own rating, 30.1 A for a 10/1000 µs pulse, and that pulse's energy. (I_SURGE is the
+    current at which test_input_suppressor works out the largest clamp level. VIN is simulated here, so it is not needed
+    for this corner, where VIN stays under 35 V.)
+
+    The fuse sees at most a fifth of its melting I²t. VIN's fastest rise, the current into the module's ceramics over their
+    capacitance, is Task 8's figure."""
     melts = FUSES["0235005."][2]
-    for tol, esr, derate in itertools.product((-HYBRID_TOL, HYBRID_TOL), (0.0, BULK_Z_MAX), (CERAMIC_DERATE, 1.0)):
-        m = surge(nl, module, lead_l, lead_r, tol, esr, derate)
+    for tvs, tol, esr, derate in itertools.product((TVS_HIGH, TVS_LOW), (-HYBRID_TOL, HYBRID_TOL), (0.0, BULK_Z_MAX),
+                                                   (CERAMIC_DERATE, 1.0)):
+        m = surge(nl, module, lead_l, lead_r, tol, esr, derate, tvs)
         assert max(m["vin_max"], m["node_max"]) <= FLYBACK_CERAMIC_V
-        assert m["tvs_i_max"] <= I_SURGE
+        assert m["tvs_i_max"] <= (I_SURGE if tvs is TVS_HIGH else TVS_IPP), f"{m['tvs_i_max']:.1f} A"
+        assert m["tvs_e"] <= TVS_JOULES, f"{m['tvs_e']:.3f} J"
         assert m["lead_i2t"] <= FUSE_PULSE_SHARE * melts
         assert m["vin_rise"] <= VIN_RISE_MAX, f"{m['vin_rise']:.3g} V/s"
 
