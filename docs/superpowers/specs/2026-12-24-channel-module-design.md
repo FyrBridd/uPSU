@@ -1,6 +1,6 @@
 # μPSU channel module: design
 
-Date: 2026-12-24. Status: for the owner's approval. Nothing is built until it is approved.
+Date: 2026-12-24. Status: approved by the owner on 2026-12-24, with the button's debounce kept beside the button (section 4) and the case's figures read from Hammond's drawings (section 6).
 
 This turns the single-channel test board into a plug-in module that the finished instrument reuses. It revises [the channel board design](2026-12-16-channel-board-design.md) ("the channel design" below) and takes in [the cost-down revision](2026-12-23-channel-board-cost-down-design.md) ("the cost-down"). The channel design stays the authority for what the channel's circuits do. This document changes which board each circuit is on, the board's shape, and how it is tested.
 
@@ -39,9 +39,10 @@ So the channel becomes a **module** (D): a small board that holds one channel an
 
 | Constraint | Value |
 |---|---|
-| Case | Hammond 1455U1601BK (191 × 66 × 160 mm outside) is the target; 1455U2201BK (191 × 66 × 220 mm) is the fallback (D). Both take a board 186.5 mm wide in slots. Front and rear panels will be circuit boards (D) |
+| Case | Hammond 1455U1601BK (191 × 66 × 160 mm outside) is the target; 1455U2201BK (191 × 66 × 220 mm) is the fallback (D). Both are the same extrusion, for a board 186 mm wide in slots. Front and rear panels will be circuit boards (D) |
+| Controls and connectors | Every button, indicator, socket and outside connector is on the base board or its panel boards (D). The module has none |
 | Stack | The module sits flat above the base board on pin headers (D) |
-| Module width | 57 mm, provisional (section 6) |
+| Module width | 56 mm (section 6) |
 | Module length | 125 mm or less is the goal, for the 160 mm case. 150 mm is the limit |
 | Assembly | JLCPCB fits the module, through-hole parts included (D, 2026-12-23). T1's core and T2 are fitted by hand, as before. The carrier is through-hole only and soldered by hand (D) |
 | Test supplies | A bench supply gives the input, and a second bench output gives 10 V (D) |
@@ -54,7 +55,7 @@ So the channel becomes a **module** (D): a small board that holds one channel an
 |---|---|---|
 | A stripped test board with only the core loop | About £550–600 by a rough count, and none of it reused | Dropped by the owner |
 | Straight to the three-channel board | About £1,500–1,700 for the minimum two, on a design whose transformer, noise and heat have never been built | Dropped |
-| **Module stacked above a base board on pin headers** | Cheapest connectors. The test carrier is a small copy of the final base. The shared circuits fit under the modules. The module's top face is about 17 mm above the case's floor | **Chosen by the owner** |
+| **Module stacked above a base board on pin headers** | Cheapest connectors. The test carrier is a small copy of the final base. The shared circuits fit under the modules. The module's top face is about 19 mm above the case's floor | **Chosen by the owner** |
 | Module end to end between a rear and a front board | Lower, with air on both sides. Needs right-angle connector pairs, two extra boards, supports for the modules and the deeper case | Dropped |
 | Module soldered down by plated edges | Cannot be unplugged, and edge plating costs extra | Dropped |
 | One-piece three-channel board later, from the same layout block | The cheapest finished product, but the two test boards are thrown away | Dropped: it is the cost the owner ruled out |
@@ -74,7 +75,8 @@ The schematic already has the right seam: the `channel` sheet against the `input
 | 10 V reservoir: the 47 µF hybrid capacitor and a 10 µF ceramic | Input sheet | Yes: section 5 | | |
 | 3V3P regulator (from 10 V) | Input sheet | Yes: my call, below | | |
 | Test jumper, its warning light, and the 1 MΩ that lets the controller read it | Primary sheet | Yes: my call, below | | |
-| Button's Schmitt buffer | Primary sheet | Yes: my call, below | | |
+| Button's input buffer, with hysteresis, and its pull-up | Primary sheet | Yes: below | | |
+| Button's debounce resistor and capacitor | Primary sheet | No (D) | With the button | With each button |
 | 10 V converter | Input sheet | No (D) | Second bench output | One, shared |
 | Reverse protection, input monitor and its sense resistor | Input sheet | No (D) | None (D) | One set |
 | Input filter inductor, bulk capacitor and its damping resistor | Input sheet | No | Through-hole bulk capacitor and resistor | One set |
@@ -85,11 +87,11 @@ The schematic already has the right seam: the `channel` sheet against the `input
 | Fan driver and thermostat | Primary sheet | No | Fan header on 10 V, always on | One |
 | Output sockets, coaxial output, load step, debug header | Bench sheet | No | Yes | Sockets and relays |
 
-Three calls of mine keep a small part on the module although something like it is shared:
+Three small parts stay on the module although something like them is shared. The first two are my calls:
 
 - **The 3V3P regulator stays on the module.** It is one small regulator of a type the module already uses for the housekeeping clock. Made from the module's own 10 V, the trip logic's supply rises and falls with the gate driver's, which is how every start and stop was checked. Brought from the base on its own pin, it could be present without 10 V or missing with it, and each of those cases would need checking. This departs from "anything shared moves", so it is the owner's to overrule.
 - **The test jumper stays on the module**, with its warning light. The saturation test mode must not be selectable from a connector pin: a pin can be driven by firmware, and the mode raises the current trip. The controller still only reads the jumper, through 1 MΩ.
-- **The button's Schmitt buffer moves onto the module.** The module then accepts a slow edge on its button pin, holds the pin high by itself and debounces it. The carrier needs only a switch to ground, with no 3.3 V supply of its own. The debounced signal goes back out on its own pin, `BUTTON_N`, for the primary controller to read, as it does now. In the finished instrument each channel's button goes to its own module.
+- **The button is debounced beside the button, and the module only receives it** (D). The switch, its series resistor and its capacitor are on the carrier, and later on the base beside each channel's button. The module keeps the pull-up to 3V3P and a buffer with hysteresis. The buffer is there because the RUN latch's logic needs a fast, clean edge whatever the base sends, the same treatment the controller's other signals already get. This is the present circuit, split at the connector. The primary controller reads the debounced line on its own board through a series resistor, large enough that a pin wrongly set as an output cannot hold the line high against a pressed button.
 
 The circuits that leave are not thrown away. Their drawings, scripts and tests (reverse protection, suppressor, input monitor, 10 V converter, fan driver, thermostat) move to `hardware/base/`. They are the start of the base board's design and are not in this order. A test that stands alone keeps passing. Where a circuit ran from 3V3P, it is drawn against a 3.3 V rail of the base's own, which that design will supply. A test that needs the whole board is dropped, with a line in `hardware/base/` saying what it checked.
 
@@ -107,9 +109,9 @@ Two 2.54 mm two-row pin headers on the module's underside, pins down: one at the
 | 6 | GNDP | |
 | 2 | 10V | 9.7–10.3 V at the pins, the window every check already assumes. The module draws up to about 0.15 A and keeps its own reservoir |
 | 1 each | RUN_SET, RUN_OFF, HK_OFF, BOOT0_P, RX_P, TRIP_PWM_P, TEST_PULSE | From the primary controller |
-| 1 each | RUN, TX_P, TEST_FITTED, BUTTON_N | To the primary controller. TEST_FITTED through the module's 1 MΩ |
-| 1 | BUTTON | A switch to GNDP |
-| 2 | Spare | Not connected on the module |
+| 1 each | RUN, TX_P, TEST_FITTED | To the primary controller. TEST_FITTED through the module's 1 MΩ |
+| 1 | BUTTON | The debounced button line: a switch to GNDP through its resistor, with its capacitor. The module pulls it up |
+| 3 | Spare | Not connected on the module |
 
 **Isolated-side connector, ground COM, 16 pins:**
 
@@ -134,9 +136,20 @@ Rules for both:
 
 ## 6. Outline, stack and case
 
-**Width: 57 mm, provisional.** Three modules sit side by side with 2 mm between them and 3 mm to each wall, inside the 1455U's slot rails. I took that inside width as about 183 mm from the 186.5 mm board. Hammond's site refused the download of its drawing, so this is checked against the drawing before layout starts. If the drawing gives less, the width falls and the fit is run again. At 57 mm, T1 (36.4 mm), T2 (9.5 mm) and the isolator (5.4 mm) fit across the barrier strip with 5.7 mm spare, which closes that known-open item.
+**The case, from Hammond's drawings of the 1455U1601 and 1455U2201** (supplied by the owner):
 
-**Length: 125 mm is the goal.** With the 10 V converter gone, the connectors added, and the heat copper of the MOSFETs and the LT3081 carried on inner layers, the fit tool's figures come to about 120–130 mm at this width. That is at the edge of the goal, and the layout decides. Up to 150 mm is accepted, and then the case is the 1455U2201BK.
+| Figure | Value |
+|---|---|
+| Inside width at the slots' floors | 186.48 ±1.20 mm, for a 186 mm board |
+| Inside width between the slot ribs' tips | About 181.5 mm. Not dimensioned; measured from the drawing's own geometry |
+| Inside height | 61.48 ±0.61 mm |
+| Slots | 2.0 mm wide with 1.5 mm ribs, so 3.5 mm apart, up both walls. The lowest is about 5 mm above the inside floor (measured from the drawing) |
+| Length | 160.00 or 220.00 mm, ±0.50 mm |
+| End panel | 191.00 × 66.00 mm, 1.63 mm thick, so a 1.6 mm circuit board replaces it directly. Four countersunk holes, 4.19 mm, on 181.50 × 58.02 mm centres |
+
+**Width: 56 mm.** Three modules sit side by side between the ribs' tips, with 2 mm between them and 3 mm to each rib: 178 mm. That leaves 3.5 mm at the drawing's nominal width and 2.3 mm at its narrowest. At 56 mm, T1 (36.4 mm), T2 (9.5 mm) and the isolator (5.4 mm) fit across the barrier strip with 4.7 mm spare, which closes that known-open item.
+
+**Length: 125 mm is the goal.** With the 10 V converter gone, the connectors added, and the heat copper of the MOSFETs and the LT3081 carried on inner layers, the fit tool's figures come to about 120–135 mm at this width. That is at the edge of the goal, and the layout decides. Up to 150 mm is accepted, and then the case is the 1455U2201BK.
 
 **Stack:**
 
@@ -153,7 +166,7 @@ Rules for both:
 - Board to board: 11 mm, a standard header in a standard 8.5 mm socket.
 - Parts on the module's underside: 2.5 mm at most, except T1's core. The base may then carry parts up to 6 mm under the core and 8 mm elsewhere.
 - Parts on the module's top: 15 mm at most. The tallest now is 10.5 mm.
-- With 3 mm under the base board for its solder joints, the module's top face is about 17 mm above the case's floor and its tallest part about 28 mm. The 1455U is 66 mm outside. Its inside height is also to be read from the drawing, but there is room to spare by any reading.
+- With the base board in the lowest slot, about 5 mm above the floor, the module's top face is about 19 mm up and a 15 mm part reaches about 34 mm, of the 60.9 mm the case has at its lowest. A 40 mm fan fits.
 - **Supports.** Four holes for M3, one near each corner. Each pillar is nylon, or metal that touches only its own side's ground. Their positions and the two connectors' positions go into one drawing that the carrier and the base both use.
 - **Airflow.** Front to back along the module's length, as the channel design assumed. The LT3081 stays at the front and T1 in the middle.
 
@@ -172,7 +185,7 @@ One carrier for each module: a two-layer board with through-hole parts only, sol
 | One suppressor across the input, after the fuse | A one-way 30 V part. It clamps the ringing of bench leads, which the surge checks assumed, and it conducts if the leads are reversed, so the fuse blows. There is no other reverse protection (D) |
 | Bulk capacitor with a series resistor | Damps the bench leads' ringing, as R101 and C101 did |
 | Nucleo header | Powered from 10 V through a diode, as now. No I²C, fan or thermostat pins are used, so the pin list is drawn again. Fewer hand changes to the Nucleo is a goal |
-| Button, three indicators | Indicators straight from the Nucleo's pins |
+| Button with its debounce resistor and capacitor, three indicators | The Nucleo reads the button's line through a series resistor. Indicators straight from the Nucleo's pins |
 | Fan header | On 10 V, always on |
 | Output sockets, coaxial output | OUT_SENSE joins OUT at the socket |
 | Load-step switch and terminals for its resistor | A through-hole logic-level MOSFET |
@@ -257,7 +270,7 @@ One order: five bare modules, two assembled. My count from the 2026-12-23 prices
 
 | Item | Drawn board | Module |
 |---|---|---|
-| Five bare boards | £99 | About £60: 57 × 125 mm against 120 × 150 mm, same stack-up |
+| Five bare boards | £99 | About £60: 56 × 125 mm against 120 × 150 mm, same stack-up |
 | Assembly, fixed part | £83 | £83 |
 | Feeder loading | £186 for 162 types | About £125 for 107–110 types |
 | LT3081, LTC2057, DAC, ADC, for two | £116 | £116 |
@@ -275,7 +288,7 @@ What the money buys has changed more than the total: £650 was the price of an i
 | Document | Change |
 |---|---|
 | Spec, section 2 | Stage 1 is two channel modules on test carriers. Stage 2 is the base board, the third module and the case |
-| Spec, section 3.5 | The case is the Hammond 1455U1601BK, or the 1455U2201BK if the module needs the length. Each channel has 57 mm of width |
+| Spec, section 3.5 | The case is the Hammond 1455U1601BK, or the 1455U2201BK if the module needs the length. Each channel has 56 mm of width |
 | Spec, sections 5.1 and 5.6 | The input unit and the primary controller are on the carrier now and the base board later |
 | Channel design, section 2 | Channel area and height, as section 2 here |
 | Channel design, sections 4.1 and 4.7 | Input circuits and the primary controller leave the board, as section 4 here |
@@ -296,12 +309,12 @@ What the money buys has changed more than the total: £650 was the price of an i
 
 | Risk | What is done about it |
 |---|---|
-| The module needs a board change after testing, so the two modules are not reused | Accepted. The change is then to a 57 × 125 mm board, not to the instrument |
+| The module needs a board change after testing, so the two modules are not reused | Accepted. The change is then to a 56 × 125 mm board, not to the instrument |
 | The module comes out longer than 125 mm | The 220 mm case is the agreed fallback |
-| The 1455U's inside width or height differs from my estimate | Read from Hammond's drawing before layout starts; the width is provisional until then |
+| The width between the ribs' tips is measured from the drawing, not dimensioned on it | 2.3 mm of margin at the narrowest. A bought case is measured before the base board is laid out |
 | Two supplies in place of one bring a start or stop that was never checked | Section 5's rules and their tests |
 | T1's worst leakage puts the clamp at or over its 1.8 W limit | Section 8: recorded, reported, and settled before layout |
 | Header pins add resistance and inductance in the input path | The flyback's own ceramics stay on the module; the pins carry at most half their rating |
 | The fit depends on inner layers carrying the heat copper | The layout's thermal check, as the channel design's section 6.1. The case now has height for a heat sink on the LT3081 if copper is not enough |
-| The base board later needs a signal the connectors lack | Two spare pins on each connector |
+| The base board later needs a signal the connectors lack | Three spare pins on the input side and two on the isolated side |
 | The saving is smaller than counted | The cap test fixes the part count. The money follows the live quote, which the owner approves before anything is ordered |
