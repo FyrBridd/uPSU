@@ -339,7 +339,7 @@ The kit: cost-down section 6.2. The part-by-part choices are in `.superpowers/sd
 The kit: cost-down section 6.3 and the study's section 2. Its rows for C107 and C108 no longer apply.
 
 **Files:**
-- Modify: as Task 12, for capacitors; `tests/test_hw_parts.py`
+- Modify: every script in `hardware/channel/draw/`, `hardware/lib/parts.csv`, each sheet's test file, `tests/test_hw_board.py`, `tests/test_hw_parts.py`, the channel design's section 12
 
 - [ ] **Step 1: Sheet by sheet**, input side first: change the tests that name a value, recalculate what the capacitor sets against the limit already in its test, then change the script. One package for each value; a second only with its reason beside the part. Timing and loop capacitors keep their values.
 - [ ] **Step 2: After each sheet, run** its own test file with `-n 2`. Expected: PASS. A change that cannot pass is dropped, with a `Ruling:`. `hardware/tools/netdiff.py` of each sheet against a dump saved at the start of this task shows only capacitors changed.
