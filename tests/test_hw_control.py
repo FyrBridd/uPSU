@@ -20,7 +20,7 @@ import erc
 import kicad
 import netlist
 from netlist import kind, si
-from test_hw_input import PARTS, ROOT
+from hw_common import PARTS, ROOT
 from test_hw_pins import PINS
 
 SHEET = ROOT / "hardware" / "channel" / "control.kicad_sch"
@@ -473,15 +473,19 @@ def test_every_command_and_reading_has_a_test_point(nl):
 # ----------------------------------------------------------------------------------------------- what firmware drives
 
 
-OTHER_SHEETS = ("linear", "link", "trips_output", "flyback", "bench")
+# The sheets that the control sheet's ports reach: the module's, and the test carrier past the outlet, whose nets have
+# the names of the connector's signals (tests/test_hw_carrier.py)
+OTHER_SHEETS = ("channel/linear", "channel/link", "channel/trips_output", "channel/flyback", "channel/outlet",
+                "carrier/carrier")
 # Pins of other parts that an STM32 pin may meet directly: inputs, which no firmware state can fight.
 INPUTS = {("ISO7762F", "10"): "INF (TX)", ("SN74LVC1G74", "1"): "C (TRIP_RESET)", ("SN74LVC1G04", "2"): "A (GATE_CMD)",
           ("SN74LVC1G11", "1"): "A (GATE_CMD, RECT_CMD)", ("TMUX7219", "6"): "SEL (SENSE_SEL)",
           ("AD7124", "1"): "DIN", ("AD7124", "2"): "SCLK", ("AD7124", "4"): "CS",
-          ("SN74LV1T34", "2"): "A (LOAD_STEP's gate driver)"}
-# Also allowed directly: resistors, capacitors, clamp diodes, test points, and the ST-LINK's header, whose SWD lines
-# and NRST belong to the probe while it is plugged in (bench sheet).
+          ("SN74AHCT125N", "2"): "1A (LOAD_STEP's gate driver, on the carrier)"}
+# Also allowed directly: resistors, capacitors, clamp diodes, test points, the pin header and socket between the boards,
+# and the ST-LINK's header, whose SWD lines and NRST belong to the probe while it is plugged in (carrier).
 CLAMPS, PROBE = ("BAT54S", "BAS116"), "DC3-2.54-20PAS"
+BETWEEN_BOARDS = ("PZ254-2-08", "PM254-2-08")
 # A pin set as an output against a logic output, through its resistor: at most 5 mA, inside the STM32's 20 mA a pin
 # (DS12288 Table 14, p. 82), the ISO7762F's 15 mA (SLLSER1H p. 6) and the AD7124's 10 mA (Rev. D p. 14).
 CONTENTION_MAX = 5e-3
@@ -502,7 +506,7 @@ TT_A_MAX = 3.6                          # pins.md: the TT_a pins take at most 3.
 
 @pytest.fixture(scope="module")
 def others():
-    return {n: netlist.read(ROOT / "hardware" / "channel" / f"{n}.kicad_sch") for n in OTHER_SHEETS}
+    return {n.split("/")[1]: netlist.read(ROOT / "hardware" / f"{n}.kicad_sch") for n in OTHER_SHEETS}
 
 
 def short(net: str) -> str:
@@ -512,8 +516,8 @@ def short(net: str) -> str:
 def test_firmware_cannot_set_a_pin_against_another_part(nl, others):
     """Design section 1: no firmware state may damage the board. Any STM32 pin may be set as an output, high or low,
     so each pin's net, on this sheet and through its port on the others, may hold only inputs, passives, clamps,
-    test points and the debug header. Another part's output, or an analog node it drives, is reached through a
-    resistor (the sums in test_a_pin_set_wrongly_harms_nothing)."""
+    test points, the connector between the boards and the debug header. Another part's output, or an analog node it
+    drives, is reached through a resistor (the sums in test_a_pin_set_wrongly_harms_nothing)."""
     u = nl.one("STM32G474")
     rails = {nl.name("3V3"), nl.name("COM"), nl.on(u, "21")}
     for pin, net in sorted(u.pins.items()):
@@ -528,7 +532,7 @@ def test_firmware_cannot_set_a_pin_against_another_part(nl, others):
         for sheet, ref, p in members:
             part = sheet.parts[ref]
             passive = kind(part) in ("R", "C") or part.symbol == "Connector:TestPoint"
-            if passive or part.mpn.startswith(CLAMPS + (PROBE,)):
+            if passive or part.mpn.startswith(CLAMPS + BETWEEN_BOARDS + (PROBE,)):
                 continue
             assert any(part.mpn.startswith(m) and p == n for m, n in INPUTS), \
                 f"pin {pin} ({short(net)}) meets {ref} pin {p} ({part.mpn}) directly"

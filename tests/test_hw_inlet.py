@@ -16,9 +16,8 @@ import connectors
 import erc
 import kicad
 import netlist
+from hw_common import OVP, PARTS, ROOT, only, refs, span
 from netlist import kind, si
-from test_hw_input import OVP, PARTS, ROOT, other, refs, span
-from test_hw_input import one as only
 from test_hw_link import SHEET as LINK_SHEET
 from test_hw_pins import PINS
 from test_hw_trips_input import SHEET as TRIPS_SHEET
@@ -39,8 +38,6 @@ V3V3P = (3.3 * 0.98, 3.3 * 1.02)            # TPS70933 (SBVS186H p. 5): ±2% ove
 NUC_3V3 = (3.0, 3.6)                        # UM2397 Table 4: the Nucleo's 3V3, CN3-14
 # TPS70933, TI SBVS186G: EN must stay below 6.5 V (p. 4); on above 0.9 V (p. 6).
 EN_MAX, EN_ON = 6.5, 0.9
-# LEDs (KENTO KT-0603R/Y/YG p. 3): VF 1.8-2.4 V at 10-20 mA, 25 mA continuous
-LED_VF_MAX, LED_IF_MAX = 2.4, 25e-3
 LED_I = (1e-3, 8e-3)                        # an indicator's current, at least visible and inside 8 mA a pin
 LVC_VIH = 2.0                               # SN74LVC1G at VCC 3.0-3.6 V (SCES487J p. 5 and the like)
 LVC_EDGE = 10e-9                            # s/V: the slowest input edge an LVC gate takes at 3.3 V (SCES487J p. 5)
@@ -265,7 +262,7 @@ def button_gate(nl):
 
 
 def test_button_is_buffered_to_button_n(nl, sheets):
-    """From tests/test_hw_primary.py's test_button_is_debounced_to_button_n, the part that is on the module: a
+    """From the old primary sheet's test_button_is_debounced_to_button_n, the part that is on the module: a
     Schmitt buffer, an SN74LVC3G17 on 3V3P, makes BUTTON_N from the base's slow edge, so that U313 (an SN74LVC1G11 on
     the trips_input sheet) sees a fast one (test_button_edge_needs_no_help_from_the_base). It reaches BUTTON_N through
     a resistor: a controller's pin set as an output against it then drives at most 20 mA. BUTTON_N carries no
@@ -273,7 +270,7 @@ def test_button_is_buffered_to_button_n(nl, sheets):
     pull-up holds it without the buffer."""
     buf, used, out = button_gate(nl)
     assert nl.on(buf, "VCC") == nl.name("3V3P") and nl.on(buf, "GND") == nl.name("GNDP")
-    assert any(c >= DECOUPLING for c in caps(nl, "3V3P", "GNDP"))
+    assert DECOUPLING in caps(nl, "3V3P", "GNDP"), "the buffer's own; the regulator's 4.7 µF does not count"
     rs = one(nl, buf.pins[out], "BUTTON_N")
     for a in SCHMITT_GATES:
         if a != used:
@@ -332,7 +329,7 @@ NUC_VIH_SHARE, NUC_LEAK = 0.7, 150e-9
 
 
 def test_test_mode_cannot_be_selected_from_a_pin(nl, sheets):
-    """Ruling BH, from tests/test_hw_primary.py's test_nucleo_cannot_select_the_test_mode: the controller reads the
+    """Ruling BH, from the old primary sheet's test_nucleo_cannot_select_the_test_mode: the controller reads the
     jumper on the connector's TEST_FITTED_IN, through a resistor of about 1 MOhm into TEST_FITTED. Driven high, to
     3.6 V at most, the pin lifts TEST_FITTED against R314 (100 kOhm to GNDP, 1.65% high) only to under every reader's
     VIL, so firmware cannot select the 13 A trip, the 10 µs limit and TEST_PULSE. With the jumper fitted and the
@@ -362,7 +359,7 @@ def test_test_mode_cannot_be_selected_from_a_pin(nl, sheets):
 
 
 def test_warning_light_load(nl):
-    """From tests/test_hw_primary.py's test_supply_loads: 3V3P feeds the warning light while the jumper is fitted."""
+    """From the old primary sheet's test_supply_loads: 3V3P feeds the warning light while the jumper is fitted."""
     r, _ = led(nl, "TEST_J")
     assert V3V3P[1] / (val(r) * (1 - RF)) <= LED_I[1]
 

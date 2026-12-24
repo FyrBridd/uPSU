@@ -14,17 +14,18 @@ import pytest
 import erc
 import kicad
 import netlist
+from hw_common import PARTS, ROOT
 from netlist import kind
 from test_hw_inlet import DECOUPLING, DT, NUC_3V3, PULL_MAX, RF, caps, one, val
-from test_hw_input import PARTS, ROOT, V3V3B
+from test_hw_input import V3V3B
 
 SHEET = ROOT / "hardware" / "base" / "cooling.kicad_sch"
 PORTS = ["FAN", "FAN_TEMP", "3V3B", "NUC_3V3"]
 RT = 0.001 + 25e-6 * DT                     # RT0603BRD: 0.1%, 25 ppm/K
 V10 = (9.72, 10.28)                         # hardware/base/draw/input.py: LM51581 with 1% resistors
-# BAS116 (Nexperia, 5 August 2020): pins 1 A, 2 n.c., 3 K (p. 1); IF 215 mA (p. 2); VF at most 0.9 V at 1 mA and
-# 1.25 V at 150 mA, 25 °C (p. 3; it falls when hot); IR at most 80 nA at 75 V, 150 °C (p. 3), so at most that here
-BAS116_VF_1MA, BAS116_VF_150MA, BAS116_IR = 0.9, 1.25, 80e-9
+# BAS116 (Nexperia, 5 August 2020): pins 1 A, 2 n.c., 3 K (p. 1); VF at most 0.9 V at 1 mA, 25 °C (p. 3; it falls when
+# hot)
+BAS116_VF_1MA = 0.9
 BAS116_VF_COLD = BAS116_VF_1MA + 0.05       # at 0 °C: about 2 mV/K more than at 25 °C (Fig. 2, p. 3)
 # The fan's MOSFET by MPN: (the least VGS its on-resistance is specified at, VGS(th) at most, VDS, gate leakage).
 # AO3416 (AOS Rev 5): RDS(on) at most 34 mOhm at VGS 1.8 V, VGS(th) 0.4-1.1 V, IGSS ±10 µA at ±8 V (p. 2);

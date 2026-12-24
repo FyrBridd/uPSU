@@ -15,7 +15,7 @@ import netlist
 import sim
 import spice
 from netlist import kind, si
-from test_hw_input import PARTS, ROOT
+from hw_common import PARTS, ROOT
 
 SHEET = ROOT / "hardware" / "channel" / "link.kicad_sch"
 PORTS = ["3V3P", "GNDP", "RX_P", "TRIP_PWM_P", "BOOT0_P", "OUTPUT_ENABLE_P", "GATE_P", "TX_P",

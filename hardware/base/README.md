@@ -35,7 +35,7 @@ The parts, values and references are the ones they had on the channel board's `i
 
 ## Checks that were dropped
 
-No whole test was dropped from the moved circuits. The checks below need a socket, a regulator, a controller or a whole board, so they cannot be stated on the parked sheets alone. Those from `tests/test_hw_primary.py` go when the old `primary` sheet does. The base board's design restores them all.
+No whole test was dropped from the moved circuits. The checks below need a socket, a regulator, a controller or a whole board, so they cannot be stated on the parked sheets alone. Those from `tests/test_hw_primary.py` went with the old `primary` sheet; the file is in git, at commit 38fbcff. The base board's design restores them all.
 
 | What it checked | Where it was |
 |---|---|
@@ -45,6 +45,8 @@ No whole test was dropped from the moved circuits. The checks below need a socke
 | A controller on its own USB, with the board unpowered, cannot lift the 3.3 V rail through `FAN`, `FAN_TEMP`, `SDA` or `SCL`, or lift `10V` by more than 10 mV through the converter's feedback divider | `test_3v3p_and_10v_are_not_lifted_by_a_nucleo_on_its_usb` in `tests/test_hw_primary.py` |
 | `FAN` has its resistor to the safe level that the controller's pin list gives | `test_safe_levels_hold_without_the_nucleo` in `tests/test_hw_primary.py` |
 | `10V`, `GNDP`, the 3.3 V rails, `SDA` and `SCL` have test points | `test_every_command_has_a_test_point` in `tests/test_hw_primary.py`. `FAN` and `FAN_TEMP` keep theirs here |
+| No part of these circuits runs above 80% of its voltage rating or 60% of its power rating, in steady state, from the whole board's net levels. The hand figures were C108 5.5 V, C110 29.6 V, C116 13.9 V, Q101 29.4 V; R101 0.72 W, R102 0.069 W, R109 0.1 mW. The parked tests still check the surge, Q101's gate, R101's power and the converter | `test_no_part_stands_more_than_80_percent_of_its_voltage_rating` and `test_no_part_takes_more_than_60_percent_of_its_power_rating` in `tests/test_hw_board.py`, which now cover the module only |
+| Every signal between two supplies passes a part that takes it: `SDA` and `SCL` into the monitor, which takes 6 V whatever its supply | `test_every_signal_between_supplies_is_accounted_for` in `tests/test_hw_board.py`, likewise |
 
 ## Known-open items that come with these circuits
 

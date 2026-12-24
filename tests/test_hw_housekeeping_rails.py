@@ -43,7 +43,7 @@ from test_hw_housekeeping import (ET_SHARE, LDO_START, LTC6900_DUTY, LTC6900_V_M
                                   SUP_VALID, SUP_VIT, T2_ET, T2_L, T_SKEW, UCC_EN_PULL, UCC_VEN_H, UCC_VEN_L, UCC_VIN_H,
                                   UCC_VIN_H_MIN, UCC_VIN_L, UCC_VOFF, UCC_VON, V10, V_CLK, drifted, fault_limit,
                                   on_net, oscillator, stop_delay, window)
-from test_hw_input import PARTS, span
+from hw_common import PARTS, span
 
 pytestmark = pytest.mark.xdist_group("housekeeping_rails")
 

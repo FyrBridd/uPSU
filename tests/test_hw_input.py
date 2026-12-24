@@ -6,10 +6,8 @@ Every check reads the fitted parts from the sheet's netlist and takes the worst 
 together. Datasheet figures carry their source and page.
 """
 import cmath
-import csv
 import itertools
 import math
-import pathlib
 import re
 
 import pytest
@@ -17,14 +15,12 @@ import pytest
 import erc
 import kicad
 import netlist
+from hw_common import FLYBACK_CERAMIC_V, FLYBACK_RIPPLE_RMS, OVP, PARTS, ROOT, only as one, other, refs, span
 from netlist import kind, si
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
 SHEET = ROOT / "hardware" / "base" / "input.kicad_sch"
 # VIN_RAW: from the input connector, ahead of the fuse. 3V3B: the base board's own 3.3 V, not designed yet
 PORTS = ["VIN_RAW", "SDA", "SCL", "3V3B"]
-with open(ROOT / "hardware" / "lib" / "parts.csv", newline="") as f:
-    PARTS = {row["mpn"]: row for row in csv.DictReader(f)}
 
 VIN_MIN, VIN_MAX = 4.5, 29.4    # V at the input connector (design section 2)
 I_BOARD = 2.6                   # A, the board's input current at full load (brief)
@@ -87,7 +83,6 @@ T_OFF_MAX = (1 - 0.80) / 2.2e6          # DMAX1 is at least 80% at 2.2 MHz, p. 8
 D_MAX_LOW_F = 0.90                      # DMAX2 is at least 90% at 220 kOhm, p. 8
 T_ON_MIN = 80e-9                        # typical, p. 8
 SW_MAX = 83.0                           # V, boost output, p. 6
-OVP = 1.13                              # FB rising, at most, p. 8
 UVLO_RISE, UVLO_FALL, I_UVLO = (1.425, 1.575), (1.370, 1.520), (4e-6, 6e-6)   # p. 7
 BIAS_MIN = 3.2                          # V, recommended, p. 6
 GM, ACS = 2e-3, 0.19                    # p. 8, typical only: taken as ±20%
@@ -108,37 +103,6 @@ HYBRID_TOL, HYBRID_ESR, CERAMIC = 0.20, 0.030, (0.0, 1.1)
 @pytest.fixture(scope="module")
 def nl():
     return netlist.read(SHEET)
-
-
-def tol(part) -> float:
-    """The tolerance in parts.csv's description, such as "1%"."""
-    m = re.search(r"(\d+(?:\.\d+)?) ?%", PARTS[part.mpn]["description"])
-    assert m, f"{part.ref} ({part.mpn}): no tolerance in parts.csv"
-    return float(m[1]) / 100
-
-
-def span(part) -> tuple[float, float]:
-    """Smallest and largest value of a resistor or capacitor."""
-    value, t = si(part.value, netlist.UNITS[kind(part)]), tol(part)
-    return value * (1 - t), value * (1 + t)
-
-
-def one(parts: list, letter: str):
-    found = [p for p in parts if kind(p) == letter]
-    assert len(found) == 1, f"{len(found)} of kind {letter}: {[p.ref for p in parts]}"
-    return found[0]
-
-
-def other(nl, part, net: str) -> str:
-    """The net on a two-pin part's other pin."""
-    nets = list(part.pins.values())
-    assert len(nets) == 2 and nl.name(net) in nets, f"{part.ref} is not on {net}"
-    nets.remove(nl.name(net))
-    return nets[0]
-
-
-def refs(nl, net: str) -> set[str]:
-    return {ref for ref, _ in nl.net(net)}
 
 
 def path_resistance(nl) -> float:
@@ -208,7 +172,6 @@ CHIP_PINS = {"INA237": {"8": INA_ABS, "9": INA_ABS, "10": INA_ABS},
              "LM74700": {"6": (-ANODE_ABS, ANODE_ABS), "3": (-ANODE_ABS, ANODE_ABS), "4": (-5.0, 60.0)},
              "LM51581": {"3": (-0.3, 65.0)}}
 LM51581_SW_MAX = 85.0           # V, SW to AGND, DC, p. 6: with the converter off SW sits at VIN through L102
-FLYBACK_CERAMIC_V = 50.0        # the 10 µF ceramics on VIN on the flyback sheet (design section 4.1)
 VIN_LEFT = 3.89                 # V, the most VIN can hold once the 10 V rail has stopped: its UVLO falling edge
 
 
@@ -300,13 +263,9 @@ def test_mosfet_gate_drive_at_4v5(nl):
     assert PUMP_MIN >= rated_at
 
 
-# R101 damps the bench leads against C101 (design section 12). The flyback's ripple in C101's branch at full load.
-# Worst input is 20 V at 1.5 A (tests/test_power_stage.py, open loop): the primary's current is 3.76 A RMS on 2.63 A
-# mean, so its ripple is sqrt(3.76² - 2.63²) = 2.68 A RMS. All of it is taken through R101, an upper bound:
-# simulated, the branch carries 0.44 A (power.inc, fed straight from the source) or 0.96 A (fed through L101).
-FLYBACK_RIPPLE_RMS = 2.68
-
-
+# R101 damps the bench leads against C101 (design section 12). All of the flyback's ripple (FLYBACK_RIPPLE_RMS) is taken
+# through R101, an upper bound: simulated, the branch carries 0.44 A (power.inc, fed straight from the source) or 0.96 A
+# (fed through L101).
 def test_damping_resistor_runs_below_60_percent_of_its_rating(nl):
     bulk = nl.one("EEHZA1H101P")
     damping = one(nl.between(other(nl, bulk, "VIN"), "GNDP"), "R")

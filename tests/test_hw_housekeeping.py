@@ -16,7 +16,7 @@ import erc
 import kicad
 import netlist
 from netlist import kind, si
-from test_hw_input import PARTS, one, other, refs, span
+from hw_common import PARTS, only as one, other, refs, span
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SHEET = ROOT / "hardware" / "channel" / "housekeeping.kicad_sch"

@@ -34,8 +34,6 @@ Every solder bridge stays as delivered:
 
 A2, A4, A5, A7, D2, D7, D8 and D13 (CN3-10, CN3-8, CN3-7, CN3-5, CN4-5, CN4-10, CN4-11 and CN3-15) stay unconnected on the carrier. A7 (PA2) is the USB serial link. No signal net is left over: one more signal would need one of the bridges changed.
 
-The sheet `primary.kicad_sch` still shows the pins as they were before this table changed. It is replaced by the carrier.
-
 ## Resistors to the safe level
 
 Every signal whose `safe` is `low` or `high` gets a resistor to that level, on the side that receives it:

@@ -24,7 +24,7 @@ import netlist
 import sim
 import spice
 from netlist import kind, si
-from test_hw_input import PARTS, ROOT
+from hw_common import PARTS, ROOT
 from test_hw_pins import PINS
 
 SHEET = ROOT / "hardware" / "channel" / "trips_output.kicad_sch"

@@ -7,8 +7,8 @@
 Signals run left to right. On the left, the input side: trips_input, whose ground is GNDP. In the middle, the three
 sheets that hold the barrier's parts: flyback (T401, T1), link (the isolator U501, and C504, the barrier capacitor,
 not fitted) and housekeeping (T601, T2); their input-side ports are on their left edge and their isolated ports
-on the right. On the right, the isolated side, whose ground is COM: trips_output, linear and control. Ports on the left go to the primary
-controller, those on the right to the bench sheet. VIN, 10V, 3V3P and GNDP are global and need no wire here.
+on the right. On the right, the isolated side, whose ground is COM: trips_output, linear and control. Ports on the left
+go to the inlet sheet, those on the right to the outlet sheet. VIN, 10V, 3V3P and GNDP are global and need no wire here.
 
 Every wire runs in a lane of its own in the gap between two columns; a net that also reaches the next gap crosses
 above the sheets on a row of its own (sheet.Sheet.route). The rows of pins in the middle column sit 1.27 mm off
@@ -25,10 +25,10 @@ import sheet  # noqa: E402
 
 HERE = ROOT / "hardware" / "channel"
 
-# To the primary controller (left) and to the bench sheet (right), in the order of the channel's pins on board.kicad_sch
-PRIMARY = ["RUN_SET", "RUN_OFF", "BUTTON_N", "TEST_PULSE", "TEST_FITTED", "RUN", "HK_OFF", "BOOT0_P", "RX_P", "TX_P",
-           "TRIP_PWM_P"]
-BENCH = ["+5V", "3V3", "COM", "OUT", "OUT_SENSE", "OUT_RTN", "LOAD_STEP", "NRST", "SWCLK", "SWDIO"]
+# To the inlet sheet (left) and to the outlet sheet (right), in the order of the channel's pins on board.kicad_sch
+INLET = ["RUN_SET", "RUN_OFF", "BUTTON_N", "TEST_PULSE", "TEST_FITTED", "RUN", "HK_OFF", "BOOT0_P", "RX_P", "TX_P",
+         "TRIP_PWM_P"]
+OUTLET = ["+5V", "3V3", "COM", "OUT", "OUT_SENSE", "OUT_RTN", "LOAD_STEP", "NRST", "SWCLK", "SWDIO"]
 
 # x of each column's left edge and its width; the gaps between them are where the wires run
 LABELS_L, A, B, C, LABELS_R = 25.4, 63.5, 152.4, 266.7, 381.0
@@ -63,9 +63,9 @@ SHEETS = [
 REGIONS = [(LABELS_L, A), (A + WIDE_A, B), (B + WIDE, C), (C + WIDE, LABELS_R)]
 # Nets that cross above a column take the rows from TOP upwards in this order; their ports sit on those rows
 ABOVE = ["HK_OFF", "BOOT0_P", "RX_P", "TX_P", "TRIP_PWM_P", "COM", "3V3", "+5V"]
-# The bench's other ports, beside the pins they join
-BENCH_ROWS = {"OUT": 139.7, "OUT_SENSE": 142.24, "OUT_RTN": 144.78, "LOAD_STEP": 193.04, "NRST": 195.58,
-              "SWCLK": 198.12, "SWDIO": 200.66}
+# The outlet's other ports, beside the pins they join
+OUTLET_ROWS = {"OUT": 139.7, "OUT_SENSE": 142.24, "OUT_RTN": 144.78, "LOAD_STEP": 193.04, "NRST": 195.58,
+               "SWCLK": 198.12, "SWDIO": 200.66}
 
 
 def shapes(file: str) -> dict[str, str]:
@@ -90,13 +90,13 @@ for file, x, wide, y, left, right in SHEETS:
         ends.setdefault(net, []).append(at)
 
 row = {net: round(TOP - 2.54 * i, 4) for i, net in enumerate(ABOVE)}
-for net in PRIMARY:
+for net in INLET:
     pins = ends[net]
     at = (LABELS_L, row[net] if net in row else pins[0][1])
     s.port(net, at, rot=180, shape=shape(net))
     ends[net].append(at)
-for net in BENCH:
-    at = (LABELS_R, row.get(net, BENCH_ROWS.get(net)))
+for net in OUTLET:
+    at = (LABELS_R, row.get(net, OUTLET_ROWS.get(net)))
     s.port(net, at, shape=shape(net))
     ends[net].append(at)
 

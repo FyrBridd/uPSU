@@ -6,7 +6,7 @@ sockets, the load step and the debug header.
 
 The netlist checks find each block by its wiring and do every sum from the drawn values at its worst. Where the
 other end of a net is on the module they read the module's sheets too. Much of this file is ported, limits unchanged,
-from tests/test_hw_bench.py and tests/test_hw_primary.py. Datasheets: Littelfuse 235 (12/19/13); Vishay 1.5KE 88301
+from the tests of the old bench and primary sheets. Datasheets: Littelfuse 235 (12/19/13); Vishay 1.5KE 88301
 (09-Aug-2022), BZX55 85604 Rev 2.0, 1N5401 88516, AC 28730; Nichicon UHE CAT.8100M; Infineon IRLZ44NPbF Rev. 2.1; onsemi
 1N3595 Rev. A; TI SN74AHCT125 SCLS264R; Kingbright WP710A10; UM2397 Rev 2; UM1075 Rev 10; the module's as in its tests.
 """
@@ -17,16 +17,18 @@ import re
 
 import pytest
 
+import bom
 import connectors
 import kicad
 import netlist
 import sim
 import spice
 import test_hw_parts as library
+from hw_common import FLYBACK_CERAMIC_V, FLYBACK_RIPPLE_RMS, PARTS, ROOT, other, refs, span
 from netlist import kind
 from test_hw_inlet import (CHANNEL, DT, LED_I, NUC_3V3, NUC_LEAK, NUC_VIH_SHARE, PULL_MAX, PULL_OPPOSED, RF, SCHMITT_II,
                            V10, V3V3P, VT_MINUS_MIN, VT_PLUS, caps, check_connector, led, one, on_the_sheets, val)
-from test_hw_input import FLYBACK_CERAMIC_V, FLYBACK_RIPPLE_RMS, I_SURGE, PARTS, ROOT, other, refs, span
+from test_hw_input import I_SURGE
 from test_hw_input_surge import CERAMIC_DERATE, CERAMIC_ESR, HYBRID_TOL, LEAD_L, LEAD_R, STOP, TVS_C
 from test_hw_link import SHEET as LINK_SHEET
 from test_hw_pins import PINS
@@ -75,15 +77,15 @@ D3595_VF_MIN = 0.52                         # V, at 1 mA, 25 °C (p. 2)
 # WP710A10YD DSAL0564 V.11B, 2.4 V at 10 mA, 30 mA; WP710A10SGD DSAL0544 V.7B, 2.5 V at 20 mA, 25 mA
 INDICATORS = {"LED_GREEN": ("WP710A10SGD", 2.5, 25e-3), "LED_AMBER": ("WP710A10YD", 2.4, 30e-3),
               "LED_RED": ("WP710A10ID", 2.3, 30e-3)}
-BOUNCE, BUTTON_SLOW = 5e-3, 20e-3           # s, from tests/test_hw_primary.py
+BOUNCE, BUTTON_SLOW = 5e-3, 20e-3           # s, from the old primary sheet's tests
 # Load step. IRLZ44NPbF p. 1-2: 55 V, 35 mOhm at most at VGS 4.0 V, VGS ±16 V, IGSS 100 nA. SN74AHCT125N, SCLS264R p. 5:
 # VIH 2 V, VIL 0.8 V, inputs -0.5 to 7 V whatever VCC is, output ±25 mA continuous; p. 6: VOH at least 4.4 V at -50 µA
 # and VCC 4.5 V; II ±1 µA at VCC 0-5.5 V. 1N5401, Vishay 88516 p. 2: 100 V, 3 A, 1.2 V at 3 A.
 Q_VDS, Q_VGS_SPEC, Q_VGS_MAX, Q_IGSS = 55.0, 4.0, 16.0, 100e-9
 DRV_VIH, DRV_VIL, DRV_VOH_DROP, DRV_IOH, DRV_II = 2.0, 0.8, 0.1, 50e-6, 1e-6
 KICK_V, KICK_VF = 100.0, 1.2
-# From tests/test_hw_bench.py: the driver's continuous output current, the gate's resistor, the highest OUT the trips
-# allow, and the module's +5V and 3V3 (housekeeping.py)
+# From the old bench sheet's tests: the driver's continuous output current, the gate's resistor, the highest OUT the
+# trips allow, and the module's +5V and 3V3 (housekeeping.py)
 DRV_IO_MAX, GATE_R_MAX, OUT_MAX = 25e-3, 220.0, 35.0
 P5V, V3V3 = (4.83, 5.17), (3.248, 3.377)
 # UM1075 Rev 10, Table 5 (p. 13), the ST-LINK/V2-ISOL's 20-pin connector in SWD: 1 and 2 the target's VDD, 7 SWDIO,
@@ -92,8 +94,8 @@ P5V, V3V3 = (4.83, 5.17), (3.248, 3.377)
 DEBUG = {"1": "3V3", "2": "3V3", "7": "SWDIO", "9": "SWCLK", "15": "NRST",
          **{n: "COM" for n in ("3", "5", "12", "18", "20")}}
 DEBUG_FREE = ["4", "6", "8", "10", "11", "13", "14", "16", "17", "19"]
-# Back-powering, from tests/test_hw_primary.py: leakage into an unpowered 3V3P from a pin held high, LVC parts' Ioff
-# 10 µA (SCES794G p. 5 and the like), TMUX1102 SEL 0.05 µA (SCDS410D p. 6)
+# Back-powering, from the old primary sheet's tests: leakage into an unpowered 3V3P from a pin held high, LVC parts'
+# Ioff 10 µA (SCES794G p. 5 and the like), TMUX1102 SEL 0.05 µA (SCDS410D p. 6)
 LEAK = {"SN74LVC": 10e-6}
 TMUX_SEL = 0.05e-6
 LIFT_MAX = 1.1 * 0.5                        # V on 3V3P: half the 1.1 V where the TPS3809 stops driving RESET
@@ -564,7 +566,7 @@ def test_fan_header_is_always_on(nl):
 
 
 def lift_current(sheets, high: set[str]) -> float:
-    """Ported from tests/test_hw_primary.py: the current into an unpowered 3V3P from the nets in high,
+    """Ported from the old primary sheet's tests: the current into an unpowered 3V3P from the nets in high,
     each at 3.6 V. Each may meet only parts that take it unpowered: a resistor (to 3V3P it adds 3.6 V / R; to a net with a logic pin supplied
     from 3V3P, that pin's leakage; to anything else, nothing), a capacitor, an LVC pin or a TMUX1102 SEL."""
     current = 0.0
@@ -691,3 +693,30 @@ def test_debug_header_fits_an_st_link(nl):
 def test_every_signal_has_a_test_point(nl, net):
     """Ported, and every signal of both connectors."""
     assert any(nl.parts[ref].symbol == "Connector:TestPoint" for ref, _ in nl.net(net)), net
+
+
+# ----------------------------------------------------------------------------------------------- parts list
+
+
+def carrier_rows() -> dict[str, dict]:
+    with bom.path("carrier").open(newline="") as f:
+        return {r["mpn"]: r for r in csv.DictReader(f)}
+
+
+def test_parts_list_is_the_schematics(nl):
+    """hardware/carrier/bom.csv as hardware/tools/bom.py writes it from the carrier's netlist."""
+    assert bom.path("carrier").read_text() == bom.text(nl), "run .venv/bin/python hardware/tools/bom.py carrier"
+
+
+def test_parts_list_has_what_the_drawing_has_no_symbol_for(nl):
+    """A holder for each fuse and the Nucleo's two socket strips, as those parts' descriptions in parts.csv say."""
+    rows = carrier_rows()
+    fuses = [p for p in nl.parts.values() if p.symbol == "Device:Fuse"]
+    assert rows["0031.8201"]["references"].split() == sorted(p.ref for p in fuses)
+    assert rows["0031.8201"]["quantity"] == str(len(fuses)) == "2"
+    for p in fuses:
+        assert "Schurter OGN 0031.8201 holder" in PARTS[p.mpn]["description"], p.ref
+    u, strips = nl.one("NUCLEO-G431KB"), rows["PM254-1-15-Z-8.5"]
+    assert (strips["references"], strips["quantity"]) == (u.ref, "2")
+    assert f"{strips['mpn']} ({strips['lcsc']})" in PARTS[u.mpn]["description"]
+    assert all(r["fitted"] != "no" for r in rows.values())

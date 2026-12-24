@@ -32,7 +32,7 @@ import sim
 import spice
 from netlist import kind, si
 from test_hw_flyback import MID_MAX, PARTS, SHEET, allowed, bleed_chain, curves, hot_low
-from test_hw_input import other
+from hw_common import other
 
 pytestmark = pytest.mark.xdist_group("flyback_bleed")
 

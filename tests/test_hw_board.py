@@ -1,13 +1,15 @@
 # SPDX-FileCopyrightText: 2026 The μPSU contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The whole board: board.kicad_sch, with the channel and its seven sheets under it, read as one netlist.
+"""The module: board.kicad_sch, with the inlet, the channel and its seven sheets, and the outlet under it, read as one
+netlist. What needs the board it plugs into as well is in tests/test_hw_join.py.
 
-Checked here: KiCad's ERC on the whole board; every port joins the sheets that share it; only the barrier's parts join
-the input side to the isolated side; every fitted part can be ordered or is fitted by hand; no part runs above 80% of
-its voltage rating or 60% of its power rating; the shared supplies carry no more than their sources can give; no
-supply can be lifted by another through a signal; the parts fit the floor plan (hardware/tools/fit.py); and bom.csv
-is the schematic's parts list. The sheets' own tests hold the detailed sums; this file adds what only the whole
-board shows, and cites those tests where it takes a figure from them. Known open cases are marked xfail, strictly.
+Checked here: KiCad's ERC on the whole module; that no circuit the modules can share is on it; every port joins the
+sheets that share it; only the barrier's parts join the input side to the isolated side; every fitted part can be
+ordered or is fitted by hand; no part runs above 80% of its voltage rating or 60% of its power rating; the shared
+supplies carry no more than their sources can give; no supply can be lifted by another through a signal; the parts fit
+the floor plan (hardware/tools/fit.py); and bom.csv is the schematic's parts list. The sheets' own tests hold the
+detailed sums; this file adds what only the whole module shows, and cites those tests where it takes a figure from
+them. Known open cases are marked xfail, strictly.
 """
 import collections
 import csv
@@ -21,6 +23,7 @@ import numpy as np
 import pytest
 
 import bom
+import connectors
 import fit
 import kicad
 import netlist
@@ -34,9 +37,9 @@ BOARD = HERE / "board.kicad_sch"
 with open(ROOT / "hardware" / "lib" / "parts.csv", newline="") as f:
     PARTS = {row["mpn"]: row for row in csv.DictReader(f)}
 
-# A part's sheet is its reference's hundreds: R101 is on input, U1001 on bench (common.md)
-SHEETS = {1: "input", 2: "primary", 3: "trips_input", 4: "flyback", 5: "link", 6: "housekeeping", 7: "trips_output",
-          8: "linear", 9: "control", 10: "bench"}
+# A part's sheet is its reference's hundreds: R112 is on inlet, J1001 on outlet (common.md)
+SHEETS = {1: "inlet", 3: "trips_input", 4: "flyback", 5: "link", 6: "housekeeping", 7: "trips_output", 8: "linear",
+          9: "control", 10: "outlet"}
 
 
 @functools.cache
@@ -59,7 +62,7 @@ def fitted(nl) -> list:
 
 # ------------------------------------------------------------------------------------------------------------ ERC
 
-# What KiCad still reports on the whole board, each with its reason
+# What KiCad still reports on the whole module, each with its reason
 WARNINGS = {
     ("ground_pin_not_ground", "/channel/link/: Symbol U501 Pin 9 [GND2, Power input, Line]"):
         "the isolator's GND2 is on COM, the isolated side's ground: a hierarchical net, not a ground symbol, because "
@@ -73,39 +76,75 @@ def test_erc_reports_no_error_and_only_the_listed_warnings():
     assert sorted((v.type, re.sub(r" at \(.*\)$", "", v.where)) for v in found) == sorted(WARNINGS)
 
 
+# -------------------------------------------------------------------------------------- what the module does not have
+
+# The parts of the circuits that module design section 4 keeps off the module, by the start of their part numbers.
+# Four more of those circuits' parts are types the module has uses of its own for: ONLY_FOR below.
+SHARED = {
+    "LM51581": "10 V converter", "SRF1280": "10 V converter's coupled inductor",
+    "LM74700": "reverse protection", "INA237": "input monitor", "ERJ-8BWFR010": "input monitor's sense resistor",
+    "SPM6530T": "input filter inductor", "RLP25FEER100": "input bulk capacitor's damping resistor",
+    "SMCJ30CA": "input suppressor", "0154005": "fuse", "FCR7350": "input and output sockets",
+    "NUCLEO": "primary controller", "TS665CJ": "button", "KT-0603Y": "green and amber indicators",
+    "AO3416": "fan driver", "B2B-XH": "fan header", "TMP709": "thermostat", "BWSMA": "coaxial output",
+    "KF301": "load step's terminals", "SN74LV1T34": "load step's gate driver", "DC3-2.54": "debug header",
+}
+# A type that a shared circuit used and the module uses too: the nets that tell the shared use, and what it was
+ONLY_FOR = {"EEHZA1H101P": (("VIN", "GNDP"), "input bulk capacitor"),
+            "NTMFS5C628NL": (("VIN", "OUT_RTN"), "reverse protection and load step"),
+            "PMEG6020ER": (("10V",), "10 V converter's rectifier and the fan's diode"),
+            "BAS116": (("10V", "3V3P"), "primary controller's supply and the fan's pull-up")}
+
+
+def test_no_shared_circuit_is_on_the_module(nl):
+    """Module design, section 4, the rows whose "Module" is "No"; and no button, indicator, socket or outside
+    connector: J101 and J1001 are the only connectors besides the saturation test's jumper, J103, whose warning light
+    is the only LED. Fitted or not: a shared part has no place on the module either way."""
+    parts = nl.parts.values()
+    assert [(p.ref, p.mpn, why) for p in parts for mpn, why in SHARED.items() if p.mpn.startswith(mpn)] == []
+    for mpn, (nets, why) in ONLY_FOR.items():
+        shared = {nl.name(n) for n in nets}
+        assert [p.ref for p in parts if p.mpn.startswith(mpn) and shared & set(p.pins.values())] == [], why
+    connecting = {p.ref for p in parts if p.symbol.startswith("Connector") and p.symbol != "Connector:TestPoint"
+                  or re.match(r"J\d", p.ref)}
+    assert connecting == {"J101", "J103", "J1001"}
+    assert {nl.name("3V3P"), nl.name("TEST_J")} == set(nl.parts["J103"].pins.values()), "the test jumper"
+    (light,) = [p for p in parts if p.symbol.startswith("Device:LED")]
+    assert nl.name("TEST_J_A") in light.pins.values(), "the jumper's warning light"
+    assert [p.ref for p in parts if p.symbol.startswith(("Switch:", "Device:Fuse"))] == []
+
+
 # ---------------------------------------------------------------------------------------------------- the net table
 
 # Each net between sheets and the sheets it joins: the sheets' ports (hierarchical labels) and the input side's four
 # global nets. Where common.md's table differs, the sheets and design section 12 rule (task 16 notes).
 NET_TABLE = {
-    "GNDP": {"input", "primary", "trips_input", "flyback", "link", "housekeeping"},
-    "VIN": {"input", "flyback"},
-    "10V": {"input", "primary", "flyback", "housekeeping"},
-    "3V3P": {"input", "primary", "trips_input", "link"},
-    "SCL": {"input", "primary"},
-    "SDA": {"input", "primary"},
-    "RUN_SET": {"primary", "trips_input"},
-    "RUN_OFF": {"primary", "trips_input"},
-    "RUN": {"primary", "trips_input"},
-    "BUTTON_N": {"primary", "trips_input"},
-    "TEST_PULSE": {"primary", "trips_input"},
-    "TEST_FITTED": {"primary", "trips_input"},
-    "HK_OFF": {"primary", "housekeeping"},
-    "BOOT0_P": {"primary", "link"},
-    "RX_P": {"primary", "link"},
-    "TX_P": {"primary", "link"},
-    "TRIP_PWM_P": {"primary", "link"},
+    "GNDP": {"inlet", "trips_input", "flyback", "link", "housekeeping"},
+    "VIN": {"inlet", "flyback"},
+    "10V": {"inlet", "flyback", "housekeeping"},
+    "3V3P": {"inlet", "trips_input", "link"},
+    "RUN_SET": {"inlet", "trips_input"},
+    "RUN_OFF": {"inlet", "trips_input"},
+    "RUN": {"inlet", "trips_input"},
+    "BUTTON_N": {"inlet", "trips_input"},
+    "TEST_PULSE": {"inlet", "trips_input"},
+    "TEST_FITTED": {"inlet", "trips_input"},
+    "HK_OFF": {"inlet", "housekeeping"},
+    "BOOT0_P": {"inlet", "link"},
+    "RX_P": {"inlet", "link"},
+    "TX_P": {"inlet", "link"},
+    "TRIP_PWM_P": {"inlet", "link"},
     "GATE_DRV": {"trips_input", "flyback"},
     "ISENSE": {"trips_input", "flyback"},
     "ISENSE_RTN": {"trips_input", "flyback"},
     "GATE_P": {"trips_input", "link"},
     "OUTPUT_ENABLE_P": {"trips_input", "link"},
-    "COM": {"flyback", "link", "housekeeping", "trips_output", "linear", "control", "bench"},
+    "COM": {"flyback", "link", "housekeeping", "trips_output", "linear", "control", "outlet"},
     "+9V3": {"flyback", "housekeeping", "trips_output", "linear", "control"},
     "-9V3": {"housekeeping", "control"},
-    "+5V": {"flyback", "housekeeping", "trips_output", "linear", "control", "bench"},
+    "+5V": {"flyback", "housekeeping", "trips_output", "linear", "control", "outlet"},
     "-5V": {"housekeeping", "trips_output", "linear", "control"},
-    "3V3": {"flyback", "link", "housekeeping", "trips_output", "control", "bench"},
+    "3V3": {"flyback", "link", "housekeeping", "trips_output", "control", "outlet"},
     "MID": {"flyback", "trips_output", "control"},
     "MID_F": {"flyback", "linear"},
     "VSW": {"flyback", "trips_output", "control"},
@@ -123,24 +162,24 @@ NET_TABLE = {
     "TRIPPED": {"trips_output", "control"},
     "TRIP_RESET": {"trips_output", "control"},
     "KILL": {"trips_output", "linear"},
-    "OUT": {"trips_output", "linear", "control", "bench"},
+    "OUT": {"trips_output", "linear", "control", "outlet"},
     "DAC_V": {"linear", "control"},
     "DAC_I": {"linear", "control"},
     "IMON": {"linear", "control"},
     "REG_TEMP": {"linear", "control"},
     "SENSE_SEL": {"linear", "control"},
-    "OUT_SENSE": {"linear", "control", "bench"},
-    "OUT_RTN": {"linear", "bench"},
-    "LOAD_STEP": {"control", "bench"},
-    "NRST": {"control", "bench"},
-    "SWCLK": {"control", "bench"},
-    "SWDIO": {"control", "bench"},
+    "OUT_SENSE": {"linear", "control", "outlet"},
+    "OUT_RTN": {"linear", "outlet"},
+    "LOAD_STEP": {"control", "outlet"},
+    "NRST": {"control", "outlet"},
+    "SWCLK": {"control", "outlet"},
+    "SWDIO": {"control", "outlet"},
 }
 GLOBALS = ("GNDP", "VIN", "10V", "3V3P")
 
 
 def labels(kind_: str) -> dict[str, set]:
-    """Each label of the kind on the ten sheets, and the sheets that have it."""
+    """Each label of the kind on the nine sheets, and the sheets that have it."""
     out = collections.defaultdict(set)
     for name in SHEETS.values():
         for label in re.findall(rf'\({kind_}\s+"([^"]*)"', (HERE / f"{name}.kicad_sch").read_text()):
@@ -202,10 +241,9 @@ def test_every_fitted_part_has_an_order_code_or_is_fitted_by_hand(nl):
 # the sheets' own business (tests/test_hw_input_surge.py, the clamp sums in tests/test_hw_flyback.py).
 RAILS = {
     "GNDP": (0.0, 0.0), "COM": (0.0, 0.0), "QGND": (0.0, 0.0),
-    "VIN": (0.0, 29.4),                 # design section 2: 4.5-29.4 V at the sockets
-    "10V": (0.0, 10.3),                 # tests/test_hw_input.py: 10 V ±3%
+    "VIN": (0.0, 29.4),                 # module design section 5: 4.5-29.4 V at J101
+    "10V": (0.0, 10.3),                 # module design section 5: 9.7-10.3 V at J101
     "3V3P": (0.0, 3.4), "VCLK": (0.0, 3.4),         # TPS70933, ±1% (tests/test_hw_housekeeping.py)
-    "NUC_VIN": (0.0, 10.3), "NUC_3V3": (0.0, 3.6),  # through D201; the Nucleo's 3V3 (UM2397 Table 6, p. 13)
     "+9V3": (0.0, 10.2), "-9V3": (-10.2, 0.0),      # design section 12: +9V3 is 7.5-10.2 V
     "+5V": (0.0, 5.15), "-5V": (-5.15, 0.0),        # LT3032-5, ±3% (tests/test_hw_housekeeping.py)
     "3V3": (0.0, 3.4), "VDDA": (0.0, 3.4),          # TPS560430X, 3.248-3.377 V
@@ -220,20 +258,16 @@ NODES = {
     "VSW": (-0.7, 35.5 + 29.4 * 10 / 6),
     # Q401's drain: VIN plus the clamp's 48 V (two SMCJ20A and an ES1D, design section 4.3)
     "Q401.D": (0.0, 29.4 + 48.0),
-    # LM51581 SEPIC (tests/test_hw_input.py): switch node up to VIN + 10V + a diode; the coupled winding swings to
-    # -VIN while the switch is on and to 10V + a diode while D103 conducts
-    "C110.2": (0.0, 29.4 + 10.3 + 0.5), "D103.A": (-29.4, 10.8),
     # T2's secondary, rectified to +9V3 by D601-D604; the pumps for -9V3 swing the other way
     "SEC_A": (-0.6, 10.8), "SEC_B": (-0.6, 10.8), "D605.A": (-10.8, 0.6), "D607.A": (-10.8, 0.6),
     # T2's primary: the bridge driver's outputs and the blocking capacitor's far end
     "U603.OUTA": (0.0, 10.3), "U603.OUTB": (0.0, 10.3), "T601.1": (-10.3, 10.3),
     # TPS560430X: switch node and the bootstrap above it
     "U605.SW": (-0.7, 10.2), "U605.CB": (-0.7, 15.2),
-    # the red socket, which reversed leads take below GNDP (design section 4.1)
-    "J101.1": (-29.4, 29.4),
+    # J101's signals, whichever way they go: the primary controller runs its pins from its own 3.3 V, 3.6 V at most
+    # (UM2397 Table 6, p. 13), and any of them may be set as an output
+    **{p.signal: (0.0, 3.6) for p in connectors.read() if p.connector == "inlet" and p.direction in ("in", "out")},
 }
-# ICs whose signal pins stay inside other levels than their supplies': the Nucleo runs its pins from its own 3.3 V
-IC_LEVELS = {"NUCLEO-G431KB": RAILS["NUC_3V3"]}
 # Parts through which a net's level spreads to its neighbours: plain passives, diodes, fuses, jumpers, net ties
 SPREAD = re.compile(r"Device:(R|C|L|Fuse|D|D_Schottky|NetTie_2|FerriteBead_Small|R_Shunt|C_Polarized)|"
                     r"Jumper:|Diode:|.*SolderJumper")
@@ -273,8 +307,6 @@ def levels(nl) -> dict[str, tuple[float, float]]:
                 others = [n for n in p.pins.values() if n != net]
                 if SPREAD.match(p.symbol):
                     found += [span.get(n) for n in others]
-                elif p.ref.startswith("U") and p.mpn in IC_LEVELS:
-                    found.append(IC_LEVELS[p.mpn])
                 elif p.ref.startswith("U"):
                     found += [span.get(n) for n in p.pins.values() if n in rails]
             new = hull(found)
@@ -310,8 +342,8 @@ def drivers(nl, span) -> dict[str, tuple[float, float]]:
             if re.fullmatch(r"(Q|T|J)\d+", p.ref):
                 found[net] = span[net]
             elif p.ref.startswith("U") and nl.types.get((p.ref, pin), "").split("+")[0] in DRIVING:
-                own = IC_LEVELS.get(p.mpn) or (min(span[n][0] for n in p.pins.values() if n in rails),
-                                                max(span[n][1] for n in p.pins.values() if n in rails))
+                own = (min(span[n][0] for n in p.pins.values() if n in rails),
+                       max(span[n][1] for n in p.pins.values() if n in rails))
                 old = found.get(net)
                 found[net] = own if not old else (min(old[0], own[0]), max(old[1], own[1]))
     return found
@@ -440,9 +472,6 @@ IC_PAIRS = {
                ("TEMP", "OUT", 1.0, 40.0, "TEMP relative to OUT 1 V, -40 V"),
                ("ILIM", "OUT", 0.2, 0.2, "ILIM relative to OUT ±0.2 V"),
                ("IMON", "OUT", 1.0, 40.0, "IMON relative to OUT 1 V, -40 V")],
-    "INA237": [("Vin+", "GND", 85.0, 85.0, "SBOSA20 p. 3: IN+, IN- and VBUS -0.3 to 85 V"),
-               ("Vbus", "GND", 85.0, 85.0, "VBUS"), ("Vin+", "Vin-", 40.0, 40.0, "±40 V across IN+ and IN-"),
-               ("VS", "GND", 6.0, 6.0, "VS 6 V")],
 }
 # Pins an IC's datasheet says may be left open, and are: no voltage is put on them
 LEFT_OPEN = {("LT3081", "ILIM"): "3081fc p. 10: if the programmable current limit is not used, leave ILIM open"}
@@ -455,7 +484,6 @@ IC_OPERATING = {
 }
 # Suppressors and clamps work at their breakdown by design; their power is checked below
 CLAMPS = {
-    "D101": "SMCJ30CA across the sockets; tests/test_hw_input.py and test_hw_input_surge.py check its clamp",
     "D402": "SMCJ20A in the primary clamp; design section 4.3",
     "D403": "SMCJ20A in the primary clamp; design section 4.3",
     "D702": "BZT52C10, KILL's 10 V clamp (trips_output); its current is limited by the 39k from MID",
@@ -463,28 +491,16 @@ CLAMPS = {
 # Parts with no voltage rating in parts.csv, and why none is needed
 NO_VOLTAGE_RATING = {
     "FB901": "ferrite bead between 3V3 and VDDA: 3.4 V at most, and next to none across it",
-    "J101": "binding post; the sockets' insulation is the enclosure's (design section 6)",
-    "J102": "binding post", "J1001": "binding post", "J1002": "binding post",
     "JP401": "solder jumper, open as fitted",
-    "L101": "input filter inductor: its DCR drop only",
-    "L102": "SEPIC coupled inductor: TI's calculator and tests/test_hw_input.py size it; winding-to-winding is "
-            "the coupling capacitor's voltage, 29.6 V, well inside a wound part's insulation",
     "L401": "ripple filter inductor: its DCR drop and the MID ripple, 50 mV at most",
     "L601": "buck inductor: 10.2 V at most across it",
-    "NT901": "net tie", "NT1001": "net tie",
-    "R101": "current plate resistor: no working voltage limit is given; its drop is I x 0.1 Ohm",
-    "R102": "current resistor: 2.6 A x 10 mOhm = 26 mV", "R401": "current resistor: 10.3 A x 10 mOhm = 0.10 V",
+    "NT901": "net tie",
+    "R401": "current resistor: 10.3 A x 10 mOhm = 0.10 V",
     "R801": "ballast: 2 A x 50 mOhm = 0.10 V",
     "T401": "T1, the planar transformer: its insulation is the footprint's (tests/test_hw_t1.py, test_planar.py)",
-    "U201": "the Nucleo: VIN 7-12 V (UM2397), NUC_VIN 10.3 V at most",
 }
 # A worst-case figure where the sum over the nets' bounds is too blunt: (volts, why)
 VOLTAGE_FIGURES = {
-    "C108": (5.5, "COMP's network: COMP is the LM51581's error amplifier output, inside its own VCC; assumed 5.5 V, "
-                  "the datasheet's COMP range is not in the repository's notes"),
-    "C110": (29.6, "the SEPIC's coupling capacitor holds VIN, 29.4 V at most, and a ripple of 0.3 A x D / (f C) = "
-                   "0.3 x 0.27 / (388 kHz x 1.9 µF) = 0.11 V (tests/test_hw_input.py)"),
-    "C116": (13.9, "the LM74700's pump: VCAP to ANODE stops at 13.9 V at most (tests/test_hw_input.py)"),
     "C805": (35.6, "U802's compensation: VO to V_CV, which sits at V_FB at DC: VAMP 35.5 V to V_FB, 0 V or a "
                    "diode's 0.1 V below with OUT reversed"),
     "C807": (35.6, "U804's compensation: IO to I_CI, which sits at I_FB at DC; I_FB is IA's 0 V or more"),
@@ -492,8 +508,6 @@ VOLTAGE_FIGURES = {
                   "with the capacitor between them"),
     "C819": (5.3, "as C818, for U803"),
     "C820": (5.3, "as C818, for U804"),
-    "Q101": (29.4, "reversed leads: the source at -29.4 V, the drain held near 0 V; forwards it conducts. The "
-                   "surge's ringing is the sheet's own business (tests/test_hw_input_surge.py)"),
     "Q805": (35.6, "PNP clamp, emitter on VO (35.5 V at most), collector through D802 to V_FB (0 V or a little "
                    "under): VCE 35.6 V at most"),
     "Q806": (35.5, "PNP clamp, emitter on OUT_B (MID_F, 35.5 V, at most), collector through 22k and D803 to VSET "
@@ -701,11 +715,6 @@ POWER_FIGURES = {
                                       "(tests/test_hw_linear.py); rated (150 - 25) °C / 70 K/W on its 6 cm² of copper"),
     "Q804": (0.29, None, "the 8 mA sink: 33.75 V x 8.6 mA (linear sheet)"),
     "Q901": (4e-5, None, "shorts DAC_V while the rails are down: 1.02 mA x 36 mV (control sheet)"),
-    "R101": (0.72, None, "damping: the flyback's 2.68 A RMS ripple, 2.68² x 0.1 Ohm (tests/test_hw_input.py)"),
-    "R102": (0.069, None, "2.6 A² x 10.15 mOhm, hot (tests/test_hw_input.py)"),
-    "R109": (1e-4, None, "COMP's network: ½ C V² = 7 µJ per full swing of 470 nF to 5.5 V"),
-    "R215": (1e-6, None, "BUTTON_N's 200 Ohm: U203's Ioff, 10 µA, in use. A fault, firmware making PA1 an output "
-                         "against U203, would put 3.6 V / 197 Ohm through it: 67 mW, inside its 0.1 W (primary sheet)"),
     "R301": (1.1e-3, None, "carries the share of R401's drop round ISENSE_RTN: 0.103 V at the 10.3 A trip"),
     "R401": (1.07, None, "10.3 A, the trip, taken as RMS: 10.3² x 10.1 mOhm"),
     "R405": (0.9, None, "the snubber: 0.9 W at 29.4 V in (tests/test_power_stage.py, flyback sheet)"),
@@ -728,7 +737,6 @@ POWER_FIGURES = {
     "R830": (5e-3, None, "IA's feedback: 11.5 x IMON, 0.66 V at 3 A, across 11.5k"),
     "R836": (8e-3, None, "U804's compensation: ½ x 10 nF x 40.65² = 8 µJ per full swing, a thousand a second"),
     "R917": (1.5e-6, None, "VREF to the DAC: 0.38 mA at most (control sheet) in 10 Ohm"),
-    "R1001": (1e-3, None, "the load step's gate: 3600 pF x 5.17² per cycle; under 1 mW at 10 kHz"),
 }
 # The gate resistors: (the gate's charge, the driver's supply, source). Each takes all the gate's energy, Qg x V at
 # every edge pair, the driver's own resistance taken as none (the UCC27517A gives typical figures only, p. 6)
@@ -883,11 +891,11 @@ STM32_TABLE_35 = {"HRTIM": 69.98, "ADC1/ADC2": 6.24, "ADC3/ADC4/ADC5": 8.21, "US
                   "AHB1 to APB1 bridge": 0.26, "AHB1 to APB2 bridge": 0.39, "SYSCFG/COMP/OPAMP/VREFBUF": 1.63}
 STM32_MHZ, STM32_ADCS, STM32_ADC_IDDA = 170, 4, 730e-6
 STM32 = STM32_RUN + sum(STM32_TABLE_35.values()) * 1e-6 * STM32_MHZ + STM32_ADCS * STM32_ADC_IDDA
-# Each rail's loads by sheet, at most, in A, from each sheet's notes ("Loads") unless said otherwise
+# Each rail's loads by sheet, at most, in A, from each sheet's notes ("Loads") unless said otherwise. What J1001's +5V
+# and 3V3 pins feed on the other board: tests/test_hw_join.py
 LOADS = {
-    "3V3P": {"input": (1e-3, "INA237 IQ, assumed 1 mA (the input sheet gives none)"),
-             "primary": (55e-6 + 0.31e-3 + 3.4e-3 + 0.33e-3 + 10e-6,
-                         "TMP709, R209, the test jumper's LED and R212, U203"),
+    "3V3P": {"inlet": (3.4e-3 + 0.33e-3 + 34e-6 + 10e-6, "the test jumper's LED and R116, R114 while the button is "
+                                                         "pressed, U105"),
              "trips_input": (3.0e-3, "REF3425 and its load, comparators, switches, logic, R317"),
              "link": (9.5e-3, "ISO7762F VCC1 9.4 mA, U502, U503, R505")},
     "3V3": {"control": (STM32 + 1.1e-3 + 15e-6 + 3.4e-3 + 4 * 0.34e-3 + 34e-6,
@@ -895,11 +903,10 @@ LOADS = {
                         "0.34 mA, R940"),
             "trips_output": (10e-3, "TLV3501 5 mA, comparators, logic, the timers while held"),
             "flyback": (0.49e-3, "U403, the bleed's limiter and request"),
-            "link": (7.6e-3, "ISO7762F VCC2 7.5 mA, R502-R504"),
-            "bench": (34e-6, "R1002 while LOAD_STEP is high")},
+            "link": (7.6e-3, "ISO7762F VCC2 7.5 mA, R502-R504")},
     "+5V": {"flyback": (lambda: 0.12e-3 + hold_down_load(), "U404 and its resistors, R431 read from the board"),
             "trips_output": (0.45e-3, "R734-R735"),
-            "control": (0.17e-3, "AIN4's divider"), "bench": (1.52e-3, "U1001 with its input at 3.4 V, R1003")},
+            "control": (0.17e-3, "AIN4's divider")},
     "-5V": {"linear": (14.5e-3, "the amplifiers 5.8 mA, the sink 8.6 mA"), "control": (0.20e-3, "AIN5's divider"),
             "trips_output": (1.1e-6, "R732")},
     # straight from the raw rail, not through a regulator
@@ -915,13 +922,9 @@ SIMULATED = {**dict(rails.BOARD), "LT3032_GND": rails.I_GND[0]}
 BUCK_EFFICIENCY = rails.EFFICIENCY[0]   # the TPS560430X at its highest load, as the simulation assumes
 V3V3_MAX, V9V3_MIN = 3.377, 7.5
 LDO_3V3P = 47e-3                # TPS70933 from 10V: (125 - 55) °C / 212.1 °C/W / (10.3 - 3.3) V = 47 mA (input sheet)
-# 10V, 0.3 A from the LM51581 (tests/test_hw_input.py I_10V)
-I_10V = 0.3
 HOUSEKEEPING_10V = (rails.BOARD_10V + 3.8e-3, "the bridge's simulated mean at the board's loads, low corner, and the "
                                               "driver's own IDD (task 10 report)")
 VCLK_LOAD = 6.5e-3              # tests/test_hw_housekeeping.py vclk_load: the TPS70933's most
-NUCLEO = 60e-3                  # assumed: UM2397 gives none; the board feeds only the STM32G431 and LD39050
-FLYBACK_10V = 8.4e-3            # the primary's gate drive at 200 kHz, which only firmware holds (F_SW; flyback sheet)
 
 
 def hold_down_load() -> float:
@@ -963,37 +966,14 @@ def test_raw_rails_carry_no_more_than_housekeeping_was_simulated_at(rail):
     assert board <= simulated, f"{rail}: {board * 1e3:.1f} mA against {simulated * 1e3:.1f} mA"
 
 
-def left_for_the_fan() -> float:
-    """10V's 0.3 A less the flyback's gate drive, housekeeping (bridge, driver, VCLK), 3V3P through its LDO and
-    the Nucleo (assumed): what the fan may take."""
-    return I_10V - FLYBACK_10V - HOUSEKEEPING_10V[0] - VCLK_LOAD - total("3V3P") - NUCLEO
-
-
-# Known open (task 16 ruling 1)
-FAN_OPEN = ("known open: with housekeeping at the board's loads (106.6 mA from 10V, simulated) and the Nucleo at "
-            "60 mA (assumed), 97 mA is left for the fan, against the 1 W fan the header is for; 103 mA at the "
-            "board's sums without the 5% (task 16 fix report)")
-
-
-FAN_RECORDED = 97.095e-3   # A: a sum, so exact
-
-
 def keep(figure: float, recorded: float, tol: float, figures: str) -> None:
     """A known-open item's figure must stay as recorded, within tol (exact for a sum, a band for a simulation), so
     that its test fails if the item gets worse as well as if it is cured (review M1)."""
     assert figure == pytest.approx(recorded, abs=tol), f"{figures}: not the recorded {recorded:.6g}"
 
 
-@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=FAN_OPEN)
-def test_10v_leaves_room_for_the_fan():
-    """The fan header (J201) takes a fan of up to 1 W at 10 V: 0.1 A."""
-    figures = f"{left_for_the_fan() * 1e3:.3f} mA"
-    keep(left_for_the_fan(), FAN_RECORDED, 1e-7, figures)
-    if left_for_the_fan() < 0.1:
-        raise KnownOpen(figures)
-
-
-# Known open (Ruling BF): housekeeping's input power at the board's loads, against the design's 1.0 W (section 5.4)
+# Known open (Ruling BF): housekeeping's draw at the module's 10V pins, at the board's loads, against the design's 1.0 W
+# (section 5.4)
 HOUSEKEEPING_TARGET = 1.0       # W from 10V
 HOUSEKEEPING_RECORDED = 1.1339  # W: (106.6 + 3.8 + 6.5) mA at 9.7 V, a sum, so exact
 HOUSEKEEPING_OPEN = ("known open (Ruling BF): at the board's loads, with 5% added, the bridge, its driver and VCLK "
@@ -1029,12 +1009,11 @@ def test_3v3p_charging_does_not_reset_housekeeping(nl):
 
 # ----------------------------------------------------------------------------------------------- back-powering
 
-# Supplies that are one for this purpose: VDDA is 3V3 through FB901, VREF comes from VDAC, the Nucleo's pins run
-# from its own 3.3 V
-SAME_SUPPLY = {"VDDA": "3V3", "VREF": "VDAC", "NUC_VIN": "NUC_3V3"}
+# Supplies that are one for this purpose: VDDA is 3V3 through FB901, VREF comes from VDAC
+SAME_SUPPLY = {"VDDA": "3V3", "VREF": "VDAC"}
 DRIVING_PINS = ("output", "bidirectional", "tri_state", "power_out")
 # Every signal from a part on one supply into an IC on another, on one side of the barrier, and why it cannot lift
-# the second supply beyond what its sheet allows. (from, to, net)
+# the second supply beyond what its sheet allows. (from, to, net). Those across the connectors: tests/test_hw_join.py
 CROSSINGS = {
     ("+5V", "3V3", "BLEED_DRV"): "into U405's SEL: the TMUX1101's logic takes 5.5 V whatever VDD (flyback sheet)",
     # crossings() keys a source by its driving part's supply: here U604, the LT3032 on +9V3, whose -5V output is
@@ -1042,7 +1021,6 @@ CROSSINGS = {
     ("+9V3", "3V3", "ZC_REF"): "-5V (U604's output) through R732, 4.7 MOhm: 1.1 µA (trips_output sheet)",
     ("3V3", "+5V", "BLEED_REF"): "into U404's IN-, whose clamp feeds a lost +5V: R431 holds it down "
                                  "(test_kill_rises_with_a_rail_lost)",
-    ("3V3", "+5V", "LOAD_STEP"): "U1001's input takes -0.5 to 7 V whatever VCC and leaks 1 µA (bench sheet)",
     ("3V3", "+9V3", "Net-(U605-FB)"): "the buck's own feedback from its output",
     ("3V3", "+9V3", "RECT_DRV"): "the UCC27517A's inputs take -6 to 20 V whatever VDD (flyback sheet)",
     ("3V3", "VAMP", "SENSE_SEL"): "3V3 comes from +9V3 through U605, and VAMP from +9V3 or MID_F: whenever 3V3 is "
@@ -1059,16 +1037,6 @@ CROSSINGS = {
     ("VDAC", "VAMP", "ISET"): "the DAC into U804's +IN through 10k: a junction 0.05 V into conduction (linear sheet)",
     ("VDAC", "VAMP", "VSET"): "as ISET, into U802",
 }
-for net in ("BUTTON_N", "RUN", "RUN_OFF", "RX_P", "SDA", "TX_P"):
-    CROSSINGS[("3V3P", "NUC_3V3", net)] = ("into the Nucleo: a fitted Nucleo runs whenever 10V is up, from its VIN "
-                                          "(primary sheet)")
-for net in ("BOOT0_P", "BUTTON_N", "RUN", "RUN_OFF", "RUN_SET", "RX_P", "TEST_FITTED", "TEST_PULSE", "TRIP_PWM_P"):
-    CROSSINGS[("NUC_3V3", "3V3P", net)] = ("the Nucleo on its USB with the board unpowered: 243 µA at most into 3V3P, "
-                                          "0.54 V (tests/test_hw_primary.py)")
-for net in ("SCL", "SDA"):
-    CROSSINGS[("NUC_3V3", "3V3P", net)] = "the INA237's bus pins take 6 V whatever VS (Ruling AW, input sheet)"
-CROSSINGS[("NUC_3V3", "VCLK", "HK_OFF")] = ("into U607's D: an LVC input, 6.5 V whatever VCC and no current with VCC "
-                                           "at 0 (Ioff; housekeeping sheet)")
 
 
 def crossings(nl) -> dict[tuple[str, str, str], set[str]]:
@@ -1153,7 +1121,6 @@ VF_HIGH = {"BAT46WJ": (0.35, "Nexperia BAT46WJ p. 4: 350 mV at most at 10 mA, 25
 # or None for every signal pin; the current each then passes, A; source)
 FAIL_SAFE = {
     "SN74LVC": (None, 10e-6, "Ioff: 6.5 V on any input or output with VCC at 0, 10 µA at most (trips_output sheet)"),
-    "SN74LV1T34": (None, 1e-6, "takes -0.5 to 7 V whatever VCC, 1 µA (bench sheet)"),
     "TMUX110": (("input",), 1e-6, "SEL, its logic input, takes 5.5 V whatever VDD (SCDS410D pp. 4, 17); its "
                                   "leakage taken 1 µA"),
 }
@@ -1213,7 +1180,7 @@ def backfeed(nl, lost: str | tuple[str, ...], held: dict[str, float] | None = No
     for p in parts:
         names = nl.names(p)
         by = {names.get(pin, pin): net for pin, net in p.pins.items()}
-        if p.ref.startswith("U") and p.mpn not in IC_LEVELS:
+        if p.ref.startswith("U"):
             for pin, net in p.pins.items():
                 type_ = nl.types.get((p.ref, pin), "").split("+")[0]
                 if net in grounds or type_.startswith("power") or net.startswith("unconnected-"):
@@ -1691,20 +1658,21 @@ def test_a_lost_3v3_leaves_the_rectifier_off(nl):
 # ------------------------------------------------------------------------------------------------------------ fit
 
 CHANNEL_WIDTH = 50.0        # mm across the channel area (design section 6)
-# Known open (task 16 fix report), by region and way of counting copper (hardware/tools/fit.py)
+# Known open (task 16 fix report), by region and way of counting copper (hardware/tools/fit.py). The back passes with
+# its copper on inner layers only because fit.py still counts J101 "beside": that was the old board's input socket, and
+# is now the module's 26-way header, 290 mm². With it at the back, the top takes 1,196 mm² of 1,100, and 1,739 with the
+# copper outside. The module's length replaces these regions.
 FIT_OPEN = {
-    ("back", "outer"): "known open: the back needs 2,761 mm² of its 2 x 1,100 (125%): the input side's flyback parts "
-                       "1,280 (Q401 and Q402 600 mm² each on top), the 10 V rail 613, trips_input 534, the bridge "
-                       "driver 333 (task 16 fix report)",
-    ("back", "inner"): "known open: the back needs 2,218 mm² of its 2 x 1,100 (101%) with Q401's and Q402's copper on "
-                       "inner layers (task 16 fix report)",
+    ("back", "outer"): "known open: the back needs 2,453 mm² of its 2 x 1,100 (111%), without J101's 290: the input "
+                       "side's flyback parts 1,280 (Q401 and Q402 600 mm² each on top), the inlet 305, trips_input "
+                       "534, the bridge driver 333 (task 16 fix report)",
     ("front", "outer"): "known open: the front needs 9,313 mm² of its 2 x 2,100 (222%): the LT3081's 2,500 mm² of "
                         "backside copper alone is more than the region's bottom (task 16 fix report)",
     ("front", "inner"): "known open: the front needs 5,750 mm² of its 2 x 2,100 (137%) with Q803's and the LT3081's "
                         "copper on inner layers (task 16 fix report)",
 }
 # (top, bottom) mm² of each known-open region as fit.py places it now: sums, within 0.5 mm²
-FIT_RECORDED = {("back", "outer"): (1673.6, 1087.1), ("back", "inner"): (1131.1, 1087.1),
+FIT_RECORDED = {("back", "outer"): (1448.6, 1003.9),
                 ("front", "outer"): (6813.3, 2500.0), ("front", "inner"): (3651.8, 2098.3)}
 STRIP_RECORDED = 51.29      # mm: T1, T2 and the isolator across the channel, a sum
 STRIP_OPEN = ("known open: across the channel T1 takes 36.39 mm, T2 9.5 and the isolator 5.4: 51.29 mm against 50 "
@@ -1758,12 +1726,12 @@ def test_t2_and_the_isolator_fit_beside_t1(nl):
 
 
 def test_parts_list_is_the_schematics(nl):
-    """hardware/channel/bom.csv as hardware/tools/bom.py writes it from the board's netlist."""
-    assert bom.BOM.read_text() == bom.text(nl), "run .venv/bin/python hardware/tools/bom.py"
+    """hardware/channel/bom.csv as hardware/tools/bom.py writes it from the module's netlist."""
+    assert bom.path("channel").read_text() == bom.text(nl), "run .venv/bin/python hardware/tools/bom.py channel"
 
 
 def test_parts_list_notes_the_stock_of_every_scarce_part(nl):
-    rows = {r["mpn"]: r for r in csv.DictReader(bom.BOM.open(newline="")) if r["fitted"] != "no"}
+    rows = {r["mpn"]: r for r in csv.DictReader(bom.path("channel").open(newline="")) if r["fitted"] != "no"}
     for mpn in bom.STOCK:
         assert rows[mpn]["stock"].startswith(bom.STOCK_DATE), mpn
 
@@ -1771,6 +1739,6 @@ def test_parts_list_notes_the_stock_of_every_scarce_part(nl):
 def test_parts_list_has_one_row_per_order_code():
     """Fitted and unfitted apart, each order code (or each part number fitted by hand) is one row, however the
     schematic spells its value."""
-    rows = list(csv.DictReader(bom.BOM.open(newline="")))
+    rows = list(csv.DictReader(bom.path("channel").open(newline="")))
     keys = [(r["lcsc"] if r["lcsc"] != "by hand" else r["mpn"], r["fitted"] == "no") for r in rows]
     assert sorted(k for k, n in collections.Counter(keys).items() if n > 1) == []

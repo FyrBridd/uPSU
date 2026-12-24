@@ -20,7 +20,7 @@ import netlist
 import sim
 import spice
 from netlist import kind, si
-from test_hw_input import PARTS, ROOT
+from hw_common import PARTS, ROOT
 
 SHEET = ROOT / "hardware" / "channel" / "linear.kicad_sch"
 LINEAR_INC = ROOT / "simulation" / "models" / "linear.inc"

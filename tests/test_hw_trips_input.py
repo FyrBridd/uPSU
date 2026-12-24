@@ -30,13 +30,13 @@ import netlist
 import sim
 import spice
 from netlist import kind, si
-from test_hw_input import PARTS, ROOT
+from hw_common import PARTS, ROOT
 from test_hw_link import SHEET as LINK_SHEET
 from known_open import KnownOpen
 from test_hw_pins import PINS
 
 SHEET = ROOT / "hardware" / "channel" / "trips_input.kicad_sch"
-INPUT_SHEET = ROOT / "hardware" / "channel" / "input.kicad_sch"     # the channel's own, not the base board's parked copy
+INLET_SHEET = ROOT / "hardware" / "channel" / "inlet.kicad_sch"
 PORTS = ["3V3P", "GNDP", "ISENSE", "ISENSE_RTN", "GATE_P", "GATE_DRV", "RUN_SET", "RUN_OFF", "BUTTON_N",
          "TEST_PULSE", "TEST_FITTED", "RUN", "OUTPUT_ENABLE_P"]
 HIER = [p for p in PORTS if p not in ("3V3P", "GNDP")]
@@ -365,17 +365,17 @@ C_STABLE = 47e-6        # F: the TPS70933 is stable with 1.5-47 µF effective (S
 # Each capacitor on 3V3P at its least: less its tolerance, its DC bias at 3.3 V and its temperature
 C_LEAST = {
     "CC0603KRX7R9BB104": 0.9 * 0.95 * 0.85,     # 100 nF 50 V X7R: 5% for DC bias at 3.3 V (assumed), 15% X7R
-    "CL21A475KAQNNNE": 0.9 * 0.32 * 0.85,       # 4.7 µF 25 V X5R: the input sheet's 68% for DC bias (assumed)
+    "CL21A475KAQNNNE": 0.9 * 0.32 * 0.85,       # 4.7 µF 25 V X5R: the inlet sheet's 68% for DC bias (assumed)
     "CL32A106KBJNNNE": 0.9 * 0.4281 * 0.85,     # 10 µF 50 V X5R: Samsung leaves 42.81% at 29.4 V, so more at 3.3 V
 }
 
 
 def test_3v3p_rises_no_faster_than_the_supervisor_is_given_for(nl):
-    """Ruling AP: the TPS70933's largest current limit into the least capacitance on 3V3P (the input, trips_input
+    """Ruling AP: the TPS70933's largest current limit into the least capacitance on 3V3P (the inlet, trips_input
     and link sheets) gives a rise of 15 µs/V or slower, inside the TPS3809's power-up reset. The most capacitance,
     each part 10% high and nothing lost, stays within what the TPS70933 is stable with."""
     least = most = 0.0
-    for sheet in (nl, netlist.read(LINK_SHEET), netlist.read(INPUT_SHEET)):
+    for sheet in (nl, netlist.read(LINK_SHEET), netlist.read(INLET_SHEET)):
         for p in sheet.parts.values():
             if kind(p) == "C" and not p.dnp and sheet.name("3V3P") in p.pins.values():
                 assert sorted(p.pins.values()) == sorted([sheet.name("3V3P"), sheet.name("GNDP")]), p.ref
