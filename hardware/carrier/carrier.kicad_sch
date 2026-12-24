@@ -5908,6 +5908,17 @@
 		)
 		(uuid "1cc06875-fb44-5a7d-a94c-5797a43e8f55")
 	)
+	(text "R1204: this side's ground returns by OUT_RTN if the\nmodule's one COM pin is open. Without it U1201's own\nsupply current would lift COM and the gate, and turn\nthe load step on."
+		(exclude_from_sim no)
+		(at 513.08 166.37 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "1e036c15-4046-5867-b281-994bc62e9340")
+	)
 	(text "Test carrier (module design, section 7): through-hole parts only. Sums and datasheets in carrier.py."
 		(exclude_from_sim no)
 		(at 25.4 22.86 0)
@@ -7183,6 +7194,16 @@
 	)
 	(wire
 		(pts
+			(xy 530.86 154.94) (xy 530.86 157.48)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "6e5ec402-3e33-502d-a5cf-cf5a41db617b")
+	)
+	(wire
+		(pts
 			(xy 228.6 73.66) (xy 233.68 73.66)
 		)
 		(stroke
@@ -7670,6 +7691,16 @@
 			(type default)
 		)
 		(uuid "a6b76db8-8a6c-5e8b-a6aa-04e495a95667")
+	)
+	(wire
+		(pts
+			(xy 530.86 147.32) (xy 530.86 144.78)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "abc67dd6-10e9-5c76-bfce-d2709cbc0957")
 	)
 	(wire
 		(pts
@@ -8981,6 +9012,16 @@
 		)
 		(uuid "7e4542e4-d742-58d7-b412-624262250e3c")
 	)
+	(label "OUT_RTN"
+		(at 530.86 144.78 90)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "813442a8-adfe-5def-818e-d772c3cdc406")
+	)
 	(label "LED_GREEN"
 		(at 215.9 172.72 0)
 		(effects
@@ -9190,6 +9231,16 @@
 			(justify right bottom)
 		)
 		(uuid "a6a6b720-26df-513e-b645-5aba03b5244f")
+	)
+	(label "COM"
+		(at 530.86 157.48 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "a87d8c6a-8535-563d-8431-cd19f3381e72")
 	)
 	(label "VIN"
 		(at 53.34 139.7 180)
@@ -16924,6 +16975,109 @@
 			(project "carrier"
 				(path "/990ef812-e2c0-5c9f-a124-e195653ca9d9"
 					(reference "D1106")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 530.86 151.13 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "e6e39a76-9cca-5a28-b8cd-c08ddeea09b0")
+		(property "Reference" "R1204"
+			(at 533.146 149.86 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "10k"
+			(at 533.146 152.4 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal"
+			(at 530.86 151.13 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 530.86 151.13 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 530.86 151.13 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "MRS25000C1002FCT00"
+			(at 530.86 151.13 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "by hand"
+			(at 530.86 151.13 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "8f4e44a3-a1aa-5cb7-afc4-a8666d540657")
+		)
+		(pin "2"
+			(uuid "82d7dc3a-20c4-5d48-ac07-ca24fd73250c")
+		)
+		(instances
+			(project "carrier"
+				(path "/990ef812-e2c0-5c9f-a124-e195653ca9d9"
+					(reference "R1204")
 					(unit 1)
 				)
 			)

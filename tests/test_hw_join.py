@@ -5,12 +5,14 @@ J101-J1101 and J1001-J1201.
 
 Checked here: the Nucleo, powered alone, cannot power the module's 3V3P through any of its pins; every signal between
 supplies ends at a part that blocks; each Nucleo pin meets what pins.csv says it does; the isolated rails carry the
-carrier's loads too; and the load step stays off without its signal or its supply. With the outlet's one COM pin open it
-does not: known open. Datasheets: TI SN74AHCT125 SCLS264R; the others as in the two boards' own tests.
+carrier's loads too; and the load step stays off without its signal or its supply, and with the outlet's one COM pin
+open. With that pin open and a debug probe plugged in it does not: known open. Datasheets: TI SN74AHCT125 SCLS264R; the
+others as in the two boards' own tests.
 """
 import copy
 import heapq
 import math
+import re
 
 import pytest
 
@@ -18,12 +20,12 @@ import connectors
 import join
 import netlist
 import test_hw_board as board
-from hw_common import ROOT, check_rail
+from hw_common import PARTS, ROOT, check_rail
 from known_open import KnownOpen
 from netlist import kind
 from test_hw_carrier import (CLAMP_VTH, DRV_II, DRV_VIL, LEAK, P5V, Q_IGSS, SHEET as CARRIER, THROUGH, TMUX_SEL, V3V3,
                              load_step, primary_rows)
-from test_hw_control import TT_A_MAX, TT_LEAK
+from test_hw_control import IMON_ERROR_MAX, TT_A_MAX, TT_LEAK
 from test_hw_inlet import NUC_3V3, PULL_MAX, PULL_OPPOSED, RF, one, val
 
 MODULE = ROOT / "hardware" / "channel" / "board.kicad_sch"
@@ -203,7 +205,8 @@ PROBE_I = 1e-3
 
 def carrier_loads(nl) -> dict[str, float]:
     """A, at most, that the carrier takes from each isolated rail: the driver with every input that is not on a ground
-    or its supply at 3.4 V, its gate's pull-down, LOAD_STEP's pull-down while the controller holds it high, the probe."""
+    or its supply at 3.4 V, its gate's pull-down, LOAD_STEP's pull-down while the controller holds it high, the
+    probe."""
     q, drv = load_step(nl)
     held = {nl.name("COM"), nl.name("+5V")}
     high = sum(1 for pin, net in drv.pins.items() if nl.types[drv.ref, pin] == "input" and net not in held)
@@ -214,7 +217,10 @@ def carrier_loads(nl) -> dict[str, float]:
 @pytest.mark.parametrize("rail", ("3V3", "+5V", "+9V3"))
 def test_rails_carry_the_carriers_loads_too(nl, carrier, rail):
     """The module's loads (board.LOADS) with the carrier's, against the regulators' limits there. +9V3 feeds both
-    regulators. Nothing else on the carrier meets +5V or 3V3, and nothing there meets a raw rail or -5V."""
+    regulators. Nothing else on the carrier meets +5V or 3V3, and nothing there meets a raw rail or -5V.
+
+    The debug probe's 1 mA on 3V3 (PROBE_I) is an assumption: twice a forum measurement, with no datasheet figure. With
+    it 3V3 carries 101.4 mA of 105 mA, so 3.6 mA remains: the probe may take 4.6 mA before the limit."""
     _, drv = load_step(nl)
     probe = nl.one("DC3-2.54-20PAS")
     for supply, allowed in (("+5V", {drv.ref}), ("3V3", {probe.ref})):
@@ -229,6 +235,7 @@ def test_rails_carry_the_carriers_loads_too(nl, carrier, rail):
 
 # ------------------------------------------------------------------------------------------------- the load step
 
+RIMON_V_PER_A = 0.2     # IMON: 1 kOhm at 1/5000 of the output current (linear sheet)
 GATE_OFF = CLAMP_VTH[0] / 2     # V: Q1201 is off, as in tests/test_hw_carrier.py: half the IRLZ44N's least threshold
 
 
@@ -268,45 +275,84 @@ def with_pin_open(nl, carrier, signal: str) -> tuple[netlist.Netlist, str]:
     return out, cut
 
 
-COM_OPEN = ("known open (Task 7): J1001 has one COM pin. With it open the carrier's isolated-side ground returns only "
-            "through R1202 into LOAD_STEP, which the module does not hold: U1201's supply current, 20 µA at most, "
-            "lifts that ground, and with it the load step's gate, up to +5V (5.17 V) while the controller is in "
-            "reset, and up to 2.03 V while it drives LOAD_STEP low, against the 1.0 V at which Q1201 may start to "
-            "conduct. LOAD_STEP, a TT_a pin that takes 3.6 V, is pulled to 5.17 V through 100 kOhm")
-COM_OPEN_RECORDED = (5.17, 2.033)       # V: the lifted ground, the controller in reset and driving low; sums
+def lifted_ground(cut, ends: tuple[str, ...], probe: bool = False) -> float:
+    """What the carrier's own ground can rise to, in V, once it has lost the module's COM and returns only through
+    resistors, each at its highest, to the nets in ends, which stay at the module's ground. All that U1201 takes
+    from +5V is its ICC, and it must leave by that ground. A probe on the debug header adds its own current, from
+    3V3 and so only up to 3V3. With no way back the ground follows the supply."""
+    _, drv = load_step(cut)
+    ends = {cut.name(n) for n in ends}
+    reached = series(cut, cut.on(drv, "7"), ends | {cut.name(n) for n in ("+5V", "3V3", "OUT")})
+    ohms = min((reached[n] for n in ends if n in reached), default=math.inf) * (1 + RF) / (1 - RF)
+    volts = min(P5V[1], DRV_ICC * ohms)
+    return max(volts, min(V3V3[1], (DRV_ICC + PROBE_I) * ohms)) if probe else volts
 
 
-@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=COM_OPEN)
+def check_com_open(cut, ground: str, probe: bool) -> str:
+    """Empty if the load step is off and LOAD_STEP within its pin's rating, with the controller in reset and with it
+    holding LOAD_STEP low; otherwise the figures."""
+    q, _ = load_step(cut)
+    returns = ("COM", "OUT_RTN", "QGND")
+    reset, low = lifted_ground(cut, returns, probe), lifted_ground(cut, (*returns, "LOAD_STEP"), probe)
+    leak = Q_IGSS * val(one(cut, q.pins["1"], ground)) * (1 + RF)
+    figures = (f"the carrier's ground up to {reset:.3f} V with the controller in reset, {low:.3f} V with LOAD_STEP "
+               f"held low, and Q1201's gate {leak:.3f} V more, against {GATE_OFF} V; LOAD_STEP up to {reset:.3f} V against "
+               f"{TT_A_MAX} V")
+    return "" if max(reset, low) + leak < GATE_OFF and reset <= TT_A_MAX else figures
+
+
 def test_load_step_is_off_with_the_com_pin_open(nl, carrier):
-    """J1001's COM pin open. The carrier's COM is then a net of its own: U1201's ground and enable, the pull-downs of
-    LOAD_STEP and the gate, the spare inputs, and the debug header's grounds. What leaves U1201's ground pin, ICC, must
-    return to the module by the resistors it finds: with none, that ground rises until U1201 has no supply left, to
-    +5V at most. U1201's output is no lower than its own ground (VO is at least 0 V to it), and R1203 ties the gate to
-    it too, so the gate stands at the lifted ground, against OUT_RTN, which is still the module's. U1201's input clamp
-    helps while the controller holds LOAD_STEP low, but the datasheet gives its current only, no voltage, so it is
-    not counted.
-
-    Safe: the gate under GATE_OFF, and LOAD_STEP, a TT_a pin, at most 3.6 V, with the controller in reset and with it
-    driving low. SWDIO, SWCLK and NRST meet only the debug header, so without a probe nothing drives them."""
+    """J1001's COM pin open, no probe on the debug header. The carrier's COM is then a net of its own: U1201's ground
+    and enable, the pull-downs of LOAD_STEP and the gate, the spare inputs, the header's grounds. R1204 ties it to
+    OUT_RTN, which has three pins and is the module's COM through R805. U1201's output is no lower than its own
+    ground (VO is at least 0 V to it), and R1203 ties the gate to it too, so the gate stands at the lifted ground:
+    20 µA in 10 kOhm, 1.65% high, 0.203 V, and 0.022 V for the gate's leakage. U1201's input clamp is not counted:
+    the datasheet gives its current only. SWDIO, SWCLK and NRST meet only the header, so nothing drives them."""
     cut, ground = with_pin_open(nl, carrier, "COM")
-    q, drv = load_step(cut)
     header = cut.one("DC3-2.54-20PAS")
     for net in ("SWDIO", "SWCLK", "NRST"):
         assert {r for r, _ in cut.net(net) if r in carrier.parts
                 and carrier.parts[r].symbol != "Connector:TestPoint"} == {header.ref}, net
-    returns = {cut.name(n) for n in ("COM", "OUT_RTN", "QGND")}
+    figures = check_com_open(cut, ground, probe=False)
+    assert not figures, figures
 
-    def lifted(ends: set[str]) -> float:
-        """The carrier's ground, with the nets in ends at the module's: R1202 and the rest at their highest."""
-        reached = series(cut, cut.on(drv, "7"), ends | {cut.name("+5V"), cut.name("3V3"), cut.name("OUT")})
-        ohms = min((reached[n] for n in ends if n in reached), default=math.inf) * (1 + RF) / (1 - RF)
-        return min(P5V[1], DRV_ICC * ohms)
 
-    reset, low = lifted(returns), lifted(returns | {cut.name("LOAD_STEP")})
-    leak = Q_IGSS * val(one(cut, q.pins["1"], ground)) * (1 + RF)
-    figures = (f"the carrier's ground and Q1201's gate up to {reset:.3f} V with the controller in reset, {low:.3f} V "
-               f"with LOAD_STEP driven low, against {GATE_OFF} V; LOAD_STEP up to {reset:.3f} V against {TT_A_MAX} V")
-    if max(reset, low) + leak >= GATE_OFF or reset > TT_A_MAX:
-        for volts, recorded in zip((reset, low), COM_OPEN_RECORDED):
-            board.keep(volts, recorded, 0.001, figures)
+PROBE_OPEN = ("known open (Task 7): J1001's COM pin open with a debug probe plugged in. The probe's current from 3V3, "
+              "taken as 1 mA, returns through R1204 too: 10 kOhm lets the carrier's ground, and with it the load "
+              "step's gate, rise to 3V3, 3.38 V, against the 1.0 V at which Q1201 may start to conduct. 220 Ohm would "
+              "hold it at 0.23 V")
+PROBE_OPEN_RECORDED = 3.377             # V: the lifted ground, a sum
+
+
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=PROBE_OPEN)
+def test_load_step_is_off_with_the_com_pin_open_and_a_probe_plugged_in(nl, carrier):
+    """As test_load_step_is_off_with_the_com_pin_open, with the probe's PROBE_I from 3V3 into the header's grounds."""
+    cut, ground = with_pin_open(nl, carrier, "COM")
+    figures = check_com_open(cut, ground, probe=True)
+    if figures:
+        board.keep(lifted_ground(cut, ("COM", "OUT_RTN", "QGND"), probe=True), PROBE_OPEN_RECORDED, 0.001, figures)
         raise KnownOpen(figures)
+
+
+def test_an_open_3v3_pin_reaches_no_part_of_the_load_step(nl, carrier):
+    """J1001's 3V3 pin open: on the carrier 3V3 goes to the debug header and nowhere else, so only the probe loses its
+    supply. The load step runs from +5V, and no path through a two-pin part leads from there to it."""
+    cut, supply = with_pin_open(nl, carrier, "3V3")
+    header = cut.one("DC3-2.54-20PAS")
+    assert {r for r, _ in cut.net(supply) if cut.parts[r].symbol != "Connector:TestPoint"} == {header.ref}
+    assert set(series(cut, supply, set())) == {supply}
+
+
+def test_the_resistor_from_com_to_out_rtn_carries_next_to_nothing(nl):
+    """With every pin joined R1204 is across R805, which carries the output's return from OUT_RTN to COM. R805 is a 0
+    Ohm link of 50 mOhm at most (the choke L801's winding, if ever fitted in its place, 34 mOhm): 1.5 A drops 75 mV, and
+    75 mV / 9.835 kOhm = 7.6 µA goes round by R1204 and the COM pin. No current is sensed in the return (IMON is the
+    LT3081's), and 7.6 µA is far under the 2 mA of output current that IMON_ERROR_MAX allows. OUT_SENSE is read against
+    COM, which moves by 7.6 µA x 50 mOhm = 0.4 µV against OUT_RTN, far under the same 0.4 mV."""
+    between = {p.ref: p for p in nl.between("COM", "OUT_RTN")}
+    link = between.pop("R805")
+    (r,) = between.values()
+    ohms = float(re.search(r"at most (\d+) mOhm", PARTS[link.mpn]["description"])[1]) * 1e-3
+    amps = board.OUT_CURRENT * ohms / (val(r) * (1 - RF))
+    assert amps <= IMON_ERROR_MAX / RIMON_V_PER_A, f"{amps * 1e6:.1f} µA"
+    assert amps * ohms <= IMON_ERROR_MAX, f"{amps * ohms * 1e6:.2f} µV"

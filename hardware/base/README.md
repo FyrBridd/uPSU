@@ -31,6 +31,7 @@ The parts, values and references are the ones they had on the channel board's `i
 - **Renumber the parts.** The references 1xx clash with the module's `inlet` sheet. The 2xx ones are kept from the old `primary` sheet.
 - **Design `3V3B`**, and add its regulator's checks.
 - **Pull `SDA` and `SCL` up** to the controller's own 3.3 V, not to `3V3B`, so that a controller on its USB cannot feed an unpowered `3V3B`. The old sheet used 4.7 kΩ (R201, R202).
+- **Rule on a second `COM` pin.** The module's outlet has one. With it open, the isolated-side circuits of the board it plugs into lose their ground, and the test carrier ties its own to `OUT_RTN` with a resistor (R1204, `hardware/carrier/draw/carrier.py`). A second `COM` pin on a spare outlet pin (8 or 9) would make this robust without a resistor. It is the owner's decision, because it changes `hardware/channel/connectors.csv`.
 - **Give the controller pins** for `FAN`, `FAN_TEMP`, `SDA` and `SCL`. `hardware/channel/pins.csv` lists the test carrier's controller, which has none of them.
 
 ## Checks that were dropped

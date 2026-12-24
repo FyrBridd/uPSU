@@ -679,6 +679,14 @@ def test_load_step_is_off_by_default(nl):
     assert OUT_MAX + KICK_VF <= 0.8 * Q_VDS and OUT_MAX <= 0.8 * KICK_V
 
 
+def test_com_is_tied_to_out_rtn_by_one_resistor(nl):
+    """The isolated side's ground keeps a way back with the module's one COM pin open (tests/test_hw_join.py has the
+    sums): one resistor on the isolated side, not a short, and no other part between the two."""
+    tie = one(nl, "COM", "OUT_RTN")
+    assert nl.between("COM", "OUT_RTN") == [tie]
+    assert re.fullmatch(r"R12\d\d", tie.ref) and tie.symbol == "Device:R" and val(tie) > 0
+
+
 def test_debug_header_fits_an_st_link(nl):
     """Ported. UM1075 Table 5, wired for SWD; the pins the probe leaves open are open here."""
     j = [p for p in nl.parts.values() if p.symbol == "Connector_Generic:Conn_02x10_Odd_Even"]

@@ -72,6 +72,11 @@ Load step: Q1201 (IRLZ44N) between LS_D and OUT_RTN, an external resistor on J12
     ±25 mA; p. 6: VOH is VCC - 0.1 V at -50 µA: 4.73 V at least. R1203 = 220k, the gate's pull-down, draws 24 µA. The gate
     charges at 5.17 V / (220 x 0.9835) = 23.9 mA at most. R1202 = 100k rests LOAD_STEP low: with 1 µA of input
     current 0.10 V, under VIL's 0.8 V. With +5V gone R1203 holds the gate at 22 mV (IGSS 100 nA). Spare gates: inputs on COM.
+    R1204 = 10k from COM to OUT_RTN. The module has one COM pin and three of OUT_RTN, which joins COM there through R805
+    (0 Ohm). With the COM pin open U1201's ICC, 20 µA at most (p. 6), has no other way back: it would lift this side's
+    ground, and the gate with it, up to +5V and turn the load step on. In R1204, 1.65% high (Vishay MRS25, below), it
+    lifts them 0.20 V. LIMIT: a debug probe plugged in too adds about 1 mA (assumed) and lifts them to 3V3. In normal
+    use R1204 has R805's drop across it: 75 mV at most, 7.6 µA.
     D1201 = 1N5401 (Vishay 88516, 19-Dec-2025, p. 2: 100 V, 3 A, 1.2 V at 3 A) takes a wound resistor's current at turn-off.
 Debug header: J1206, the ST-LINK/V2-ISOL's 20-pin SWD connector, as bench.py had it (UM1075 Rev 10, Table 5, p. 13).
 
@@ -337,6 +342,11 @@ d = two("D1201", "1N5401", "n1n5401", (520.7, 124.46))
 j = s.part("Connector:Screw_Terminal_01x02", "J1205", "LOAD", (551.18, 129.54), part="kf301")
 path(q["2"], (q["2"][0], 132.08), j["2"], dots=[d["2"]])
 label("LS_D", (508.0, 132.08), "r")
+s.note("R1204: this side's ground returns by OUT_RTN if the\nmodule's one COM pin is open. Without it U1201's own\n"
+       "supply current would lift COM and the gate, and turn\nthe load step on.", (513.08, 166.37))
+r = two("R1204", "10k", "r10k_tht", (530.86, YL))
+stub(r["1"], "OUT_RTN", "u")
+stub(r["2"], "COM", "d")
 path(d["1"], (538.48, 124.46), (538.48, 129.54), j["1"], dots=[(530.86, 124.46)])
 stub((530.86, 124.46), "OUT", "u")
 
