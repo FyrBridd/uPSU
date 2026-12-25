@@ -16,7 +16,7 @@ import erc
 import kicad
 import netlist
 from netlist import kind, si
-from hw_common import PARTS, only as one, other, refs, span
+from hw_common import PARTS, Network, only as one, other, refs, span
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SHEET = ROOT / "hardware" / "channel" / "housekeeping.kicad_sch"
@@ -127,7 +127,10 @@ def caps(nl, a: str, b: str) -> list:
 
 
 def drifted(part) -> tuple[float, float]:
-    """A resistor's smallest and largest value, its tolerance and its drift over temperature together."""
+    """A resistor's smallest and largest value, its tolerance and its drift over temperature together. A Network's,
+    with each of its parts at its own."""
+    if isinstance(part, Network):
+        return tuple(part.ohms(lambda p: drifted(p)[end] / si(p.value, "Ω")) for end in (0, 1))
     m = re.search(r"(\d+) ppm/K", PARTS[part.mpn]["description"])
     tcr = float(m[1]) * 1e-6 if m else THICK_TCR
     lo, hi = span(part)
@@ -190,12 +193,13 @@ def fault_limit() -> float:
 
 
 def oscillator(nl) -> tuple[float, float]:
-    """The LTC6900's lowest and highest frequency: its error, the set resistor's tolerance and drift, and VCLK's
+    """The LTC6900's lowest and highest frequency: its error, the set resistors' tolerance and drift, and VCLK's
     distance from the 3 V the error is given at."""
     u = nl.one("LTC6900")
     assert nl.on(u, "V+") == nl.name("VCLK") and nl.on(u, "GND") == nl.name("GNDP")
-    rset = one(nl.between(nl.on(u, "SET"), "VCLK"), "R")
-    assert refs(nl, nl.on(u, "SET")) == {u.ref, rset.ref}, "nothing else on SET (p. 5: under 10 pF)"
+    rset = Network(nl, nl.on(u, "SET"), "VCLK")
+    near = refs(nl, nl.on(u, "SET")) - {u.ref}
+    assert len(near) == 1 and near <= set(rset.refs), "nothing else on SET (p. 5: under 10 pF)"
     div = nl.on(u, "DIV")
     c_div = one(nl.between(div, "GNDP"), "C")
     assert refs(nl, div) == {u.ref, c_div.ref}, "DIV open, bypassed: N = 10"
