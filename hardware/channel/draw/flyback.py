@@ -64,12 +64,12 @@ Bleed limiter: one pulse of 160-231 ms per request, then a rest of 13 s or more;
 the time at most, whatever the request does (design section 4.3; Rulings AE and AG)
     BLEED_CMD: from the controller (PB6, pins.md), held low by R414 = 10k (100k at most).
     The request first passes a low-pass and a decision with hysteresis (U404, below), whose output BLEED_DRV drives
-    both the bleed's gate and the timer's switch: so the switch counts every moment the gate is driven, and the
-    gate only ever goes fully on or fully off, whatever the request: any frequency, any duty, a steady level or a
-    ramp.
+    both the bleed's gate and, through U406, the timer's switch: so the switch counts every moment the gate is
+    driven, and the gate only ever goes fully on or fully off, whatever the request: any frequency, any duty, a
+    steady level or a ramp.
     Timer BLEED_T: C428-C432 = 5 x 100 nF C0G (5%) to COM. It is charged through R426 = 432k from 3V3 by U405
-    (TMUX1101, on while SEL = BLEED_DRV is high), that is only while the bleed is driven, and to or from the request
-    through R415, R429 and R430 = 3 x 10M = 30M (Yageo RC0603FR-0710ML; RC_L V.12, August 2022, p. 5 covers 1% to
+    (TMUX1102, on while SEL = BLEED_DRV_N is low; U406 makes BLEED_DRV_N as not BLEED_DRV), that is only while the
+    bleed is driven, and to or from the request through R415, R429 and R430 = 3 x 10M = 30M (Yageo RC0603FR-0710ML; RC_L V.12, August 2022, p. 5 covers 1% to
     10 MOhm, ±100 ppm/K; no 1% part's datasheet found covers 30 MOhm). So it counts the bleed's drive, and
     forgets it slowly.
     U403 (TLV3201 on 3V3) compares BLEED_T, through R416 = 10k, with BLEED_HYS: R417 = 200k from 3V3, R418 = 100k to
@@ -92,11 +92,23 @@ the time at most, whatever the request does (design section 4.3; Rulings AE and 
         request's duty matches the drive's, and 2.56% if the request were to add nothing to the timer (the drive
         held on much longer than the request: thresholds() in the test, at any stretch);
         released and asked again the moment the limiter allows, 132-165 ms every 13.1 s or more.
+    U406, the inverter, is a TLV3201 on +5V with BLEED_DRV on IN- and BLEED_REF (2.26-2.43 V, below) on IN+. An
+    SN74LVC1G04 does not fit: BLEED_DRV steps through R410's divider and then follows the gate, so as it falls it
+    stops at 1.5-1.9 V and takes about 1 µs from there to 0.8 V, against the 10 ns/V an LVC input is given for
+    (SCES214AF p. 5). U406 has no such limit, and its threshold lies on the fast part of both edges: with the gate at
+    5.17 V and U404's output at 56 Ohm (225 mV at 4 mA, SBOS561C p. 5) BLEED_DRV falls at once to 5.17 x 56 / 154 =
+    1.89 V or less, 0.37 V under BLEED_REF; with the gate at 0 V and U404 at 42.5 Ohm (170 mV) it rises at once to
+    4.83 x 97.7 / 140 = 3.37 V, 0.93 V over it. U406's output is 0.23 V at most low and 4.66 V at least
+    high, against SEL's 0.8 V and 1.35 V (SCDS410D p. 7); its bias, 5 nA through BLEED_REF's 62 kOhm, moves
+    BLEED_REF by 0.3 mV.
+    With +5V absent U406 leaves SEL low and the switch on: the timer fills, and the bleed, whose gate then has no
+    driver, is refused until it has emptied, up to 15 s x ln(5) = 24 s after +5V returns.
     The bleed conducts a little longer than the switch counts: after BLEED_DRV falls the switch opens within
-    20 ns (tTRAN, SCDS410D p. 7), but the gate falls through 141 Ohm from 5.17 V to the plateau (0.73 µs), crosses
-    it (0.52 µs) and falls below conduction (0.09 µs); at turn-on the bleed starts 0.11 µs after the switch. So
-    at most 1.25 µs more each time the drive goes on, 1.9 µs with 50% more gate charge than typical; the tests
-    allow 2 µs (MISMATCH); the simulations give 1.27-1.40 µs. Each on-interval of the drive lasts 61 µs or more
+    77 ns (U406's 55 ns, SBOS561C p. 5, and tTRAN, 22 ns, SCDS410D p. 7), but the gate falls
+    through 141 Ohm from 5.17 V to the plateau (0.73 µs), crosses it (0.52 µs) and falls below conduction (0.09 µs);
+    at turn-on the bleed starts 0.11 µs after BLEED_DRV and the switch closes 0.08 µs after it at the latest. So at
+    most 1.3 µs more each time the drive goes on, 1.9 µs with 50% more gate charge than typical; the tests
+    allow 2 µs (MISMATCH); the simulations give 1.27-1.43 µs. Each on-interval of the drive lasts 61 µs or more
     (below), so the bleed conducts at most 2 / 61 = 3.3% longer than the switch counts: 2.56% x 1.033 = 2.64% of
     the time on average. (The one shorter interval, 17 µs, comes when the request and BLEED_OK fall together,
     once per limiter cycle, and adds one more 2 µs.)
@@ -148,8 +160,8 @@ the time at most, whatever the request does (design section 4.3; Rulings AE and 
     pushes it below 0 V: 0.6 nA takes it to U403's -0.2 V input limit (15 GOhm from -9V3), 10 nA lengthens the
     long pulse to about 249 ms. A guard ring at COM around BLEED_T and the R415, R429, R430 string takes any
     leakage from other nets to COM, the harmless direction; no clamp is needed.
-    C433 and C434 = 100 nF at U403's and U404's VCC (0.1 µF, SBOS561C p. 18), C435 = 100 nF at U405's VDD
-    (0.1-10 µF, SCDS410D p. 3). R431 = 2.2k from +5V to COM: see back-powering.
+    C433 and C434 = 100 nF at U403's and U404's VCC (0.1 µF, SBOS561C p. 18), C438 = 100 nF at U406's,
+    C435 = 100 nF at U405's VDD (0.1-10 µF, SCDS410D p. 3). R431 = 2.2k from +5V to COM: see back-powering.
     Timer memory with 3V3 absent: the timer empties through R426 into U405's ESD diode to its VDD in about 0.2 s,
     and through R416 into U403's input clamp. Keeping it 10 s would need both paths blocked, so the limiter starts
     afresh after 3V3 returns (two faulty firmwares would be needed to exploit it).
@@ -161,11 +173,11 @@ Back-powering, by hand (models.inc has no input clamps):
     BLEED_DRV (U404, +5V) back into BLEED_SUM and the 3V3 side through R428 and R427: 5.17 V / 4.9M = 1.1 µA.
     BLEED_T into U403 (3V3) through R416, 10k: if 3V3 falls while C428-C432 hold 3.3 V, at most 0.34 mA.
     BLEED_T into U405's D (3V3) through R426, 432k: at most 7.8 µA into its clamp, inside 30 mA (SCDS410D p. 4).
-    U405's SEL from BLEED_DRV, at most 5.17 V: inside 5.5 V whatever VDD is (pp. 4 and 17; its logic is
+    U405's SEL from U406 (+5V), at most 5.17 V: inside 5.5 V whatever VDD is (pp. 4 and 17; its logic is
     fail-safe). With 3V3 absent the timer empties through those clamps: the limiter starts afresh.
-    A lost +5V held up: with 3V3 up, U404's input clamps pass about 38 µA into +5V (IN- from R422, IN+ from
-    R420/R421 and R427), and the bench's U1001 and R424 a little more. KILL (trips_output) rises only if Q703, on
-    +5V, is off: below 0.146 V at its gate (tests/test_hw_board.py, test_kill_rises_with_a_rail_lost). Without a
+    A lost +5V held up: with 3V3 up, the input clamps of U404 and U406 pass about 38 µA into +5V (from R422 by
+    BLEED_REF, and from R420/R421 and R427), and the bench's U1001 and R424 a little more. KILL (trips_output) rises
+    only if Q703, on +5V, is off: below 0.146 V at its gate (tests/test_hw_board.py, test_kill_rises_with_a_rail_lost). Without a
     load the clamps held +5V at 0.67 V. R431 = 2.2k holds it at 0.079 V, Q703's gate at 0.072 V; it takes 2.37 mA
     and 12 mW from +5V in use. The bleed's comparator is unchanged: R431 only loads the rail.
     GATE_DRV and RECT_DRV may arrive before 10V or +9V3: the UCC27517A's inputs take -6 to 20 V whatever VDD is
@@ -181,7 +193,7 @@ Loads, worst case, at the 200 kHz the flyback is simulated at (simulation/cosim/
     10V: Qg 38 nC at most (BSC070N10NS5 p. 4) x 200 kHz = 7.6 mA, the driver's own 0.2 mA (assumed; p. 6 gives
     only its start-up current, 160 µA at most), R404 10.3 V / 10k at 60% on: 0.62 mA. 8.4 mA.
     +9V3: 40.7 nC (BSC093N15NS5 p. 4) x 200 kHz = 8.14 mA, 0.2 mA, R408 0.06 mA: 8.4 mA.
-    +5V: U404 65 µA (p. 5), R424 5 µA, the gate's R411 51 µA, R428 1 µA, R431 2.37 mA: 2.49 mA.
+    +5V: U404 and U406 65 µA each (p. 5), R424 5 µA, the gate's R411 51 µA, R428 1 µA, R431 2.37 mA: 2.56 mA.
     3V3: U403 65 µA, R417-R418 11 µA, R419 21 µA, U405 1 µA, R426 8 µA while the bleed is on, R421 8 µA,
     R422 33 µA, BLEED_CMD high into R414 and R420 0.34 mA: 0.49 mA. -9V3, -5V and 3V3P: none.
 """
@@ -408,7 +420,7 @@ r_ti = s.part("Device:R", "R416", "10k", (304.8, REQ_Y), rot=90, part="r10k_0603
 CT_X = 269.24
 line(REQ_Y, [r_t[-1]["2"][0], CT_X, r_ti["1"][0]])
 s.local("BLEED_T", (273.05, REQ_Y))
-# the timer's capacitors and its charging path: 3V3 through U405 and R426 while BLEED_DRV is high
+# the timer's capacitors and its charging path: 3V3 through U405 and R426 while BLEED_DRV is high (BLEED_DRV_N low)
 CT_Y = REQ_Y + 30.48
 CT_GND = CT_Y + 15.24
 t_x = [CT_X + 12.7 * i for i in range(5)]
@@ -422,12 +434,12 @@ line(CT_GND, [*t_x, 322.58])
 com((322.58, CT_GND), rot=0)
 r_c = s.part("Device:R", "R426", "432k", (330.2, CT_Y), rot=90, part="r432k_0603")
 line(CT_Y, [*t_x, r_c["1"][0]])
-u_sw = s.part("Analog_Switch:TMUX1101DBV", "U405", "TMUX1101", (345.44, CT_Y), mirror="y", part="tmux1101")
+u_sw = s.part("Analog_Switch:TMUX1102DBV", "U405", "TMUX1102", (345.44, CT_Y), mirror="y", part="tmux1102")
 path(r_c["2"], u_sw["1"])
 path(u_sw["2"], (358.14, u_sw["2"][1]))
 s.local("3V3", (358.14, u_sw["2"][1]))
 path(u_sw["4"], (355.6, u_sw["4"][1]), (355.6, u_sw["4"][1] + 5.08), (360.68, u_sw["4"][1] + 5.08))
-s.local("BLEED_DRV", (360.68, u_sw["4"][1] + 5.08))
+s.local("BLEED_DRV_N", (360.68, u_sw["4"][1] + 5.08))
 s.local("3V3", u_sw["5"], rot=90)
 com(u_sw["3"])
 u_t = s.part("upsu:TLV3201", "U403", "TLV3201", (337.82, REQ_Y), part="tlv3201")
@@ -490,12 +502,26 @@ line(OK_Y, [u_and["OUT"][0], DRV_X, r_drv["1"][0]])
 s.local("BLEED_DRV", (452.12, OK_Y))
 path(r_drv["2"], (473.71, OK_Y))
 s.local("BLEED_GATE", (473.71, OK_Y))
+# BLEED_DRV_N, not BLEED_DRV, for the timer's switch
+u_inv = s.part("upsu:TLV3201", "U406", "TLV3201", (520.7, 175.26), part="tlv3201")
+for pin, net in (("IN+", "BLEED_REF"), ("IN-", "BLEED_DRV")):
+    x, y = u_inv[pin]
+    s.wire((x, y), (x - 7.62, y))
+    s.local(net, (x - 7.62, y), rot=180)
+x, y = u_inv["OUT"]
+s.wire((x, y), (x + 7.62, y))
+s.local("BLEED_DRV_N", (x + 7.62, y))
+s.local("+5V", u_inv["VCC"], rot=90)
+com(u_inv["GND"])
+s.note("U406 inverts BLEED_DRV for U405, on while its\nSEL is low. Not an SN74LVC1G04: BLEED_DRV falls\n"
+       "too slowly for an LVC input (flyback.py).", (497.84, 195.58))
 
 # the comparators' and the switch's supplies: ports and decoupling
 SUP_X = 497.84
 C100N = ("Device:C", "100n", "c100n_0603")
 for i, (net, refs) in enumerate((("3V3", (("C433", *C100N), ("C435", *C100N))),
-                                 ("+5V", (("C434", *C100N), ("R431", "Device:R", "2.2k", "r2k2_0603"))))):
+                                 ("+5V", (("C434", *C100N), ("R431", "Device:R", "2.2k", "r2k2_0603"),
+                                          ("C438", *C100N))))):
     y = 109.22 + 20.32 * i
     xs = [SUP_X + 15.24 + 12.7 * k for k in range(len(refs))]
     for (ref, lib, value, key), x in zip(refs, xs):
@@ -503,7 +529,7 @@ for i, (net, refs) in enumerate((("3V3", (("C433", *C100N), ("C435", *C100N))),
         com(c["2"])
     line(y, [SUP_X, *xs])
     s.port(net, (SUP_X, y), rot=180, shape="input")
-s.note("C433 at U403's VCC, C434 at U404's,\nC435 at U405's VDD. R431 holds a lost\n+5V down (KILL watches it).",
+s.note("C433 at U403's VCC, C434 at U404's,\nC435 at U405's VDD, C438 at U406's. R431 holds a lost\n+5V down (KILL watches it).",
        (SUP_X, 147.32))
 
 s.note("Layout: BLEED_T, C428-C432's top pads, R416's and R430's pads and the R415-R429-R430 string sit near\n"

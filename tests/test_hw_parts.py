@@ -12,6 +12,7 @@ import pytest
 
 import kicad
 import sheet
+from known_open import KnownOpen
 from sheet import _get, _is, _parse
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -19,6 +20,15 @@ LIB = ROOT / "hardware" / "lib"
 OWN = LIB / "upsu.kicad_sym"
 DESIGN = ROOT / "docs" / "superpowers" / "specs" / "2026-12-16-channel-board-design.md"
 PITCH = 0.5  # mm, the finest lead pitch we assemble
+
+# Part types fitted by JLCPCB on the module, by the first letters of their references: the module design's caps
+# (section 9, its table of part types). A cap rises only for a change that was dropped with no other merge found
+# (cost-down section 7).
+MODULE_BOM = ROOT / "hardware" / "channel" / "bom.csv"
+CAPS = {"R": 41, "C": 17, "U": 29, "Q": 8, "other": 15, "total": 110}
+TYPES_RECORDED = {"R": 63, "C": 25, "U": 29, "Q": 9, "other": 15, "total": 141}
+TYPES_OPEN = ("known open until Task 13 (cost-down): part types fitted by JLCPCB on the module, recorded R 63 of 41, "
+              "C 25 of 17, U 29 of 29, Q 9 of 8, other 15 of 15, total 141 of 110")
 
 # Every part has its footprint file now; T1's is drawn by hardware/tools/t1_footprint.py (Task 16).
 NO_FOOTPRINT_YET: set[str] = set()
@@ -469,3 +479,37 @@ def test_every_part_places_and_erc_finds_its_symbol_and_footprint(tmp_path):
     s.save(tmp_path / "parts.kicad_sch")
     found = kicad.erc(tmp_path / "parts.kicad_sch")
     assert [v for v in found if v.type.startswith("lib_symbol") or v.type == "footprint_link_issues"] == []
+
+
+def fitted_types(bom_path) -> dict[str, int]:
+    """The order codes JLCPCB fits (bom.csv: fitted "yes"; parts fitted by hand and copper features have none), counted
+    by the first letters of their references: R, C, U, Q, anything else in "other", and all of them in "total"."""
+    codes = {name: set() for name in ("R", "C", "U", "Q", "other")}
+    with open(bom_path, newline="") as f:
+        for row in csv.DictReader(f):
+            if row["fitted"] == "yes":
+                for ref in row["references"].split():
+                    letters = re.match(r"[A-Z]+", ref)[0]
+                    codes[letters if letters in codes else "other"].add(row["lcsc"])
+    found = {name: len(c) for name, c in codes.items()}
+    return found | {"total": len(set().union(*codes.values()))}
+
+
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=TYPES_OPEN)
+def test_part_types_stay_under_the_cap():
+    """Each part type costs its feeder's loading (cost-down section 7): every class and the total at or under CAPS.
+    The recorded counts are exact, so a type added or saved is seen."""
+    found = fitted_types(MODULE_BOM)
+    over = ", ".join(f"{name} {found[name]} of {cap}" for name, cap in CAPS.items() if found[name] > cap)
+    assert found == TYPES_RECORDED, f"{found}: not the recorded {TYPES_RECORDED}"
+    if over:
+        raise KnownOpen(over)
+
+
+def test_fitted_types_counts_order_codes_by_class(tmp_path):
+    """One order code on two rows counts once; not fitted and fitted by hand do not count; letters other than R, C, U
+    and Q (here D, FB, SW) are "other"."""
+    bom = tmp_path / "bom.csv"
+    bom.write_text("references,fitted,lcsc\nR1 R2,yes,C1\nR3,yes,C1\nR4,no,C2\nC1,yes,C3\nU1,yes,C4\nQ1,yes,C5\n"
+                   "D1,yes,C6\nFB1 SW1,yes,C7\nT1,by hand,by hand\n")
+    assert fitted_types(bom) == {"R": 1, "C": 1, "U": 1, "Q": 1, "other": 2, "total": 6}

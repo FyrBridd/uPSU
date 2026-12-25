@@ -49,6 +49,7 @@ WINDOW = 10.0               # s: the period of the datasheet's repeated-pulse cu
 
 R_TOL, C_TOL, VOS, IB, ILK = 0.023, 0.052, 4e-3, 5e-9, 0.9e-9
 SEL_VIH, SEL_VIL = 1.35, 0.8    # V: the switch's SEL is high above, low below (SCDS410D p. 7, VDD 3.3 V)
+T_TRAN = 22e-9              # s: from SEL to the switch, at most, to 125 °C (TMUX1102, SCDS410D p. 7)
 FET_VTH = (0.98, 2.0)       # V: the bleed MOSFET's threshold, least (hot) and most
 ON_A = 1e-3                 # A: the bleed counts as on above this current
 OFF_AFTER_A = 10e-3         # A: at most this after a pulse, while the limiter holds the bleed off
@@ -108,7 +109,7 @@ def limiter(nl) -> dict:
                       if end != nl.name("COM") and res(end, nl.on(u, "IN-"))
                       and any(kind(q) == "C" for q in nl.between(end, "COM"))]
     caps = [p for p in nl.between(timer, "COM") if kind(p) == "C"]
-    switch = [p for p in nl.parts.values() if p.mpn.startswith("TMUX1101")]
+    switch = [p for p in nl.parts.values() if p.mpn.startswith("TMUX1102")]
     rc = [p for s in switch for p in res(timer, s.pins["1"])]
     (upper,), (lower,), (feedback,) = res("3V3", plus), res(plus, "COM"), res(out, plus)
     comparators = [p.ref for p in nl.parts.values() if p.mpn.startswith("TLV3201")]
@@ -116,12 +117,21 @@ def limiter(nl) -> dict:
                 timer=timer, switch=[s.ref for s in switch], comparators=comparators)
 
 
+def the_and(nl):
+    """U404: the comparator on +5V with BLEED_REF on its IN-."""
+    (u,) = [p for p in nl.parts.values() if p.mpn.startswith("TLV3201") and nl.on(p, "VCC") == nl.name("+5V")
+            and nl.on(p, "IN-") == nl.name("BLEED_REF")]
+    return u
+
+
 def subckt(nl, corner: str) -> tuple[str, dict]:
     """The sheet as a subcircuit with the corner's values, and the limiter's parts."""
     c, parts = CORNERS[corner], limiter(nl)
     params = {ref: f"ib={c['ib']}" for ref in parts["comparators"]}
     params[parts["u"].ref] += f" vos={c['vos']}"
-    params |= {ref: f"ileak={c['ilk']} vth={c['sel']}" for ref in parts["switch"]}
+    # the switch follows its SEL after its slowest transition time. With the model's own 1 ns the solver stalled
+    # ("timestep too small", at the switch's D as it closed) in four of these runs
+    params |= {ref: f"ileak={c['ilk']} vth={c['sel']} tt={T_TRAN}" for ref in parts["switch"]}
     params[nl.one("NTMFS5C628NL").ref] = f"vth={c['fet']}"
     text = spice.subckt(nl, "flyback", PORTS, params)
     scale = {p.ref: 1 + c[key] * R_TOL for key in ("rq", "rc", "upper", "lower", "feedback") for p in parts[key]}
@@ -256,6 +266,56 @@ def check_ratings(nl, result: sim.Result, label: str) -> dict:
     sim.note(f"{label}_on_in_10s", on)
     sim.note(f"{label}_longest", longest)
     return out
+
+
+# ------------------------------------------------------------------------------- 0: the timer switch's inverter
+
+# TLV3201, SBOS561C p. 5, -40 to 125 °C, at 4 mA: 225 mV at most above ground, 170 mV at most below VCC; taken in
+# proportion to the current, which stays under the 40 mA short-circuit figure. tPD 55 ns at most
+ROUT_LOW, ROUT_HIGH, T_PD = 0.225 / 4e-3, 0.170 / 4e-3, 55e-9
+V5, V3 = (4.83, 5.17), (3.248, 3.377)       # V: +5V and 3V3 (flyback sheet)
+STEP_MARGIN = 0.2           # V: how far beyond BLEED_REF each edge of the drive goes at once
+
+
+def test_the_timer_switch_follows_the_drive_on_a_clean_edge(nl):
+    """The timer's switch is on while its SEL is low, and SEL is the drive inverted by a comparator on +5V against
+    BLEED_REF. The drive meets the MOSFET's gate through a resistor, so each edge is a step, by the comparator's
+    output resistance against that resistor, and then a slow follow of the gate. The step alone crosses BLEED_REF, at
+    every tolerance, so the switch follows the drive and not the gate; in the simulated sheet, each way, within the
+    two parts' delays of the drive's step."""
+    drive = the_and(nl)
+    (sw,) = [p for p in nl.parts.values() if p.mpn.startswith("TMUX1102")]
+    (inv,) = [p for p in nl.parts.values() if p.mpn.startswith("TLV3201") and nl.on(p, "OUT") == sw.pins["4"]]
+    out = nl.on(drive, "OUT")
+    assert (nl.on(inv, "IN-"), nl.on(inv, "IN+"), nl.on(inv, "VCC")) == (out, nl.name("BLEED_REF"), nl.name("+5V"))
+    ohms = lambda a, b: next(si(p.value, "Ω") for p in nl.between(a, b) if kind(p) == "R")
+    series = ohms(out, nl.on(nl.one("NTMFS5C628NL"), "G")) * (1 - R_TOL)
+    up3, up5, down = ohms("3V3", "BLEED_REF"), ohms("+5V", "BLEED_REF"), ohms("BLEED_REF", "COM")
+
+    def reference(sign, v3, v5):
+        a, b, c = up3 * (1 - sign * R_TOL), up5 * (1 - sign * R_TOL), down * (1 + sign * R_TOL)
+        return (v3 / a + v5 / b) / (1 / a + 1 / b + 1 / c)
+    falls_to = V5[1] * ROUT_LOW / (ROUT_LOW + series)
+    rises_to = V5[0] * series / (ROUT_HIGH + series)
+    low, high = reference(-1, V3[0], V5[0]), reference(+1, V3[1], V5[1])
+    sim.note("inverter_fall_margin_v", low - falls_to)
+    sim.note("inverter_rise_margin_v", rises_to - high)
+    assert low - falls_to >= STEP_MARGIN, f"the drive falls to {falls_to:.2f} V at once, BLEED_REF {low:.2f} V"
+    assert rises_to - high >= STEP_MARGIN, f"the drive rises to {rises_to:.2f} V at once, BLEED_REF {high:.2f} V"
+    # the drawn sheet: a 10 ms request
+    d, on, sel = node(out), f"x1.x_{sw.ref.lower()}.on", node(sw.pins["4"])
+    m = run(nl, "duty", request_source("low", f"PWL(0 0 {START} 0 {START + 1e-5} {{high}} {START + 0.01} {{high}} "
+                                              f"{START + 0.01 + 1e-5} 0)"), stop=START + 0.02, step=1e-5, tmax=1e-6,
+            measures="\n".join([
+                f"meas tran on_late trig v({d}) val=1.5 rise=1 targ v({on}) val=0.5 rise=1",
+                f"meas tran off_late trig v({d}) val=2.5 fall=1 targ v({on}) val=0.5 fall=1",
+                f"meas tran sel_low max v({sel}) from={START + 1e-3} to={START + 9e-3}",
+                f"meas tran sel_high min v({sel}) from={START + 0.012} to={START + 0.02}"])).meas
+    for way in ("on", "off"):
+        late = m[f"{way}_late"]
+        sim.note(f"switch_{way}_late_s", late)
+        assert 0 <= late <= T_PD + T_TRAN, f"the switch goes {way} {late * 1e9:.0f} ns after the drive"
+    assert m["sel_low"] < SEL_VIL and m["sel_high"] > SEL_VIH
 
 
 # ------------------------------------------------------------------------------- 1: held, short, rest, toggled
@@ -538,7 +598,7 @@ def decision(nl, corner: str) -> dict:
     request and BLEED_OK, and reaches U404's IN+ directly or through a resistor, with feedback from its output if
     drawn; IN- is BLEED_REF."""
     c, parts = CORNERS[corner], limiter(nl)
-    (u,) = [p for p in nl.parts.values() if p.mpn.startswith("TLV3201") and nl.on(p, "VCC") == nl.name("+5V")]
+    u = the_and(nl)
     plus, minus, out = nl.on(u, "IN+"), nl.on(u, "IN-"), nl.on(u, "OUT")
     res = lambda a, b: [si(p.value, "Ω") for p in nl.between(a, b) if kind(p) == "R"]
     (total,) = [other(nl, p, "BLEED_CMD") for p in nl.parts.values() if kind(p) == "R"

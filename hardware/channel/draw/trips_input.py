@@ -25,7 +25,7 @@ Parts and pages:
         85 C (p. 6); tTRAN 22 ns most (p. 7); SEL takes -0.5 to 6 V whatever VDD is (p. 4), 0.05 µA (p. 6).
     SN74LVC1G74, TI SCES794G: at 3.3 V to 125 C, CLK to Q 2.2-7.9 ns, to Q-bar 2.6-8.2 ns, PRE or CLR to either
         1.7-7.9 ns (p. 7). SN74LVC1G11 (SCES487J p. 6): 1.3-6.2 ns. SN74LVC1G0832 (SCES606E p. 6): 1.8-5.9 ns.
-        SN74LVC1G04 (SCES214AF p. 7), SN74LVC1G02 (SCES213Y p. 6). Every LVC input takes 6.5 V with VCC at 0 and
+        SN74LVC1G04 (SCES214AF p. 7): 1-4.2 ns. Every LVC input takes 6.5 V with VCC at 0 and
         passes at most 10 µA then (Ioff, in each datasheet's electrical table); 10 µA most supply current each.
     TPS3809K33, TI SLVS228D: falling threshold 2.87-2.99 V, 40 mV hysteresis (p. 5); RESET low from VDD 1.1 V;
         td 120-280 ms (p. 6); tPHL 10 µs most for a fall to VIT - 0.2 V (p. 6); 25 µA most (p. 6); power-up
@@ -98,6 +98,13 @@ Ramp, on-time limit and blanking
     R306 3.01k (0.1%) from VREF_P charges C304 2.2 nF (1% C0G) while GATE_SRC is high; U305 holds it at zero
     (Ron 9.8 Ohm most: 8 mV) while GATE_SRC is low. With U305's D, 10 pF (SCDS410D p. 6), tau = 6.652 µs.
     The ramp reaches a share k of VREF_P after tau x ln(1 / (1 - k)).
+    U305 stays a TMUX1102 (cost-down 6.4 offered an SN74LVC1G3157 here). It empties C304 from up to 1.25 V, at the
+    end of the longest on-time, 1.97 V with the test jumper. Through the SN74LVC1G3157's 7 Ohm at most at 25 °C that
+    is 178 mA at the start, 138 mA at its 9 Ohm at 125 °C, every cycle, against an absolute maximum of 128 mA with
+    no allowance for a pulse (SCES424O pp. 5, 7). The TMUX1102 is rated for 300 mA peaks to 85 °C, 180 mA at 125 °C
+    (1 ms, 10% duty, SCDS410D p. 4): 142 mA at its 8.8 Ohm most at 25 °C, but 337 mA at its typical 3.7 Ohm, for
+    about 10 ns. A resistor in series with C304 would bound it, but 10 Ohm starts the ramp 8 mV up and ends the
+    blanking 22 ns early, under its 150 ns: that needs the blanking's divider changed with it.
     On-time: R307 15k over R308 52.3k || R309 20.5k (U307 on while no jumper): 14.73k / 29.73k = 0.4954,
         V_TIMER 1.2385 V, 4.550 µs. Jumper: 52.3 / 67.3 = 0.7771, 1.9428 V, 9.986 µs.
         Error: offset 4 mV + |1.65 - 1.24| x 10^(-56/20) = 4.65 mV, and half the hysteresis, none at the short
@@ -114,8 +121,11 @@ Ramp, on-time limit and blanking
 RUN latch
     U311 (SN74LVC1G74): D and PRE-bar high, CLK = RUN_SET, so only a rising edge sets it and a controller stuck
     high cannot hold it set. CLR-bar = U313 (SN74LVC1G11) of BUTTON_N, RESET of U314 (TPS3809K33 on 3V3P) and
-    RUN_OFF through U312 (SN74LVC1G04). Q is RUN; Q-bar with TEST_FITTED gives OUTPUT_ENABLE_P = RUN and no jumper
-    (U315, SN74LVC1G02). Nothing says what state a flip-flop starts in, so the tests start it set.
+    RUN_OFF through U312 (SN74LVC1G04). Q is RUN; Q-bar with TEST_FITTED gives OUTPUT_ENABLE_P = RUN and no jumper:
+    U315 (SN74LVC1G0832, its B at 3V3P, so A or C) is high for Q-bar or TEST_FITTED, and U316 (SN74LVC1G04) inverts
+    it. It starts from Q-bar, which stays on this sheet, and not from RUN, which goes to a controller's pin: a pin
+    wrongly driven high on RUN does not enable the output. Both inputs are steady levels; no timing rests on it.
+    Nothing says what state a flip-flop starts in, so the tests start it set.
     3V3P has no power-good and can dip. U314 holds RESET low from VDD 1.1 V until 120 ms or more after VDD passes
     2.93 V, and pulls it low within 10 µs of a sag below 2.87 V. Any edge RUN_SET makes while 3V3P rises comes
     inside the 120 ms.
@@ -128,15 +138,15 @@ RUN latch
     after its thermal shutdown or a short on 3V3P) the rise is set by 500 mA into 3V3P's capacitance. C319 and
     C320 (10 µF 50 V X5R 1210, beside U314) are there for that. The least capacitance, each part less 10%, its DC
     bias and 15% for temperature: C319, C320 2 x 10 µF x 0.9 x 0.428 (Samsung's curve at 29.4 V; more is left at
-    3.3 V) x 0.85 = 6.55 µF; C114 4.7 µF x 0.9 x 0.32 x 0.85 = 1.15 µF; 19 x 100 nF X7R (input sheet 1, this sheet
-    15, link 3) x 0.9 x 0.95 x 0.85 = 1.38 µF; 9.08 µF in all: 18.2 µs/V, a 60 µs rise at the fastest
+    3.3 V) x 0.85 = 6.55 µF; C114 4.7 µF x 0.9 x 0.32 x 0.85 = 1.15 µF; 20 x 100 nF X7R (inlet sheet 1, this sheet
+    16, link 3) x 0.9 x 0.95 x 0.85 = 1.45 µF; 9.15 µF in all: 18.3 µs/V, a 60 µs rise at the fastest
     (test_3v3p_rises_no_faster_than_the_supervisor_is_given_for).
     The TPS70933 is stable with 1.5-47 µF effective and 0-0.2 Ohm ESR (SBVS186H p. 14, section 8.1.1); the most
-    on 3V3P, every part 10% high and nothing lost, is 29.3 µF. Start-up with 10V up: charging 29.3 µF to 3.3 V
+    on 3V3P, every part 10% high and nothing lost, is 29.4 µF. Start-up with 10V up: charging 29.4 µF to 3.3 V
     takes 0.19 ms at 500 mA and 0.48 ms at the least current limit, 200 mA, so the current limit may set the
     start-up rather than tSTR (600 µs most, given with a 47 Ohm load: p. 5, note 2). The charge, 97 µC, comes
     from 10V's output capacitors (47 µF + 10 µF): a dip of about 1.7 V before its converter answers. From 10V's
-    own start 3V3P follows 10V's soft start, 29.3 µF x 2.1 V/ms, about 62 mA.
+    own start 3V3P follows 10V's soft start, 29.4 µF x 2.1 V/ms, about 62 mA.
     td (120-280 ms) is given for VDD at VIT- + 0.2 V or above (p. 6), and 3V3P (3.234 V at least) is above 3.19
     V, so RESET clears the latch for 120 ms from the end of the rise. The SN74LVC1G74 gives no limit on its
     supply's rise (SCES794G p. 6 limits only input edges).
@@ -144,7 +154,10 @@ RUN latch
     capacitance before C319 and C320) and 1 µs, margin cases beyond the TPS3809's datasheet.
     Inputs from the controller rest at their safe level when it is absent or in reset (pins.md: at most 100 kOhm):
     RUN_SET, TEST_PULSE, TEST_FITTED to GNDP (R312-R314); RUN_OFF and BUTTON_N to 3V3P (R315, R316), so the latch
-    is cleared. 100 kOhm against the STM32's 150 nA leakage is 15 mV.
+    is cleared. 100 kOhm against the STM32's 150 nA leakage is 15 mV, and with one LVC input's 5 µA (II, SCES794G p. 7
+    and the like) 0.52 V, under VIL, 0.8 V. TEST_FITTED has four readers: U308 and U315 (5 µA each) and the SEL of
+    U306 and U307 (0.05 µA each, SCDS410D p. 7), 10.1 µA. Into 100 kOhm that is 1.03 V, so R314 = 22k: 0.23 V, and
+    0.30 V with the controller's pin high (inlet sheet).
 
 Back-powering (3V3P at 0 V, the Nucleo on its own USB)
     The models have no input clamps, so this is a count, made by test_controller_pins_cannot_power_3v3p from the
@@ -164,7 +177,7 @@ Back-powering (3V3P at 0 V, the Nucleo on its own USB)
 
 Loads
     3V3P: REF3425 95 µA and its load (dividers 22.6 + 84 + 22.7 µA, ramp 0.83 mA while the gate is off) 1.06 mA;
-    TLV3201 3 x 65 µA; TMUX1102 3 x 1 µA; TPS3809 25 µA; seven LVC parts 7 x 10 µA; R315 or R316 33 µA each while
+    TLV3201 3 x 65 µA; TMUX1102 3 x 1 µA; TPS3809 25 µA; eight LVC parts 8 x 10 µA; R315 or R316 33 µA each while
     their pin is low; R317 1.5 mA. About 3.0 mA. With the link sheet's 9.5 mA, 12.5 mA of the TPS70933's 47 mA.
     C319 and C320 add only their leakage.
     10V: nothing on this sheet.
@@ -300,16 +313,18 @@ for i, (net, ref_, rail) in enumerate((("RUN_SET", "R312", "GNDP"), ("TEST_PULSE
                                        ("BUTTON_N", "R316", "3V3P"))):
     y = 43.18 + 7.62 * i
     s.port(net, (144.78, y), rot=180, shape="input")
-    r = R(ref_, "100k", (162.56, y), "r100k_0603", rot=90)
+    # TEST_FITTED's four readers leak into R314 (the sums above)
+    r = R(ref_, *(("22k", (162.56, y), "r22k_0603") if ref_ == "R314" else ("100k", (162.56, y), "r100k_0603")), rot=90)
     a, b = ends(r)
     path((144.78, y), a)
     path(b, (171.45, y))
     s.power(rail, (171.45, y))
 
 # ------------------------------------------------------------------------------------------- supplies
-s.note("3V3P: one 100 nF beside each part's supply pin (C305 at U302, C306 at U303 and so on to C318 at U315)",
+s.note("3V3P: one 100 nF beside each part's supply pin (C305 at U302, C306 at U303 and so on to C318 at U315),\n"
+       "C322 at U316",
        (200.66, 35.56))
-caps = [f"C{n}" for n in range(305, 319)]
+caps = [*(f"C{n}" for n in range(305, 319)), "C322"]
 xs = [208.28 + 10.16 * i for i in range(len(caps) + 1)]
 path((200.66, 45.72), (xs[-1], 45.72), dots=[(x, 45.72) for x in xs[:-1]])
 path((200.66, 60.96), (xs[-1], 60.96), dots=[(x, 60.96) for x in xs[:-1]])
@@ -512,13 +527,19 @@ q = run["Q"]
 path(q, (312.42, q[1]), dots=[(302.26, q[1])])
 s.port("RUN", (312.42, q[1]), shape="output")
 tp((302.26, q[1]))
-oe = s.part("74xGxx:74LVC1G02", "U315", "SN74LVC1G02", (335.28, 231.14), part="sn74lvc1g02")
+either = s.part("74xGxx:74LVC1G0832", "U315", "SN74LVC1G0832", (327.66, 231.14), part="sn74lvc1g0832")
+up(either["5"])
+down(either["2"])
+oe = s.part("74xGxx:74LVC1G04", "U316", "SN74LVC1G04", (365.76, either["4"][1]), part="sn74lvc1g04")
 up(oe["5"])
 down(oe["3"])
+s.no_connect(oe["1"])
 qn = run["~{Q}"]
-path(qn, (307.34, qn[1]), (307.34, oe["1"][1]), oe["1"])
-left(oe["2"], "TEST_FITTED", "port", length=7.62)
-path(oe["4"], (358.14, oe["4"][1]))
-s.port("OUTPUT_ENABLE_P", (358.14, oe["4"][1]), shape="output")
+path(qn, (307.34, qn[1]), (307.34, either["1"][1]), either["1"])
+left(either["3"], "3V3P", "power")
+left(either["6"], "TEST_FITTED", "port", length=7.62)
+path(either["4"], oe["2"])
+path(oe["4"], (383.54, oe["4"][1]))
+s.port("OUTPUT_ENABLE_P", (383.54, oe["4"][1]), shape="output")
 
 s.save(ROOT / "hardware" / "channel" / "trips_input.kicad_sch")

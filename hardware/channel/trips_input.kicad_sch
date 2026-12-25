@@ -255,267 +255,6 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "74xGxx:74LVC1G02"
-			(exclude_from_sim no)
-			(in_bom yes)
-			(on_board yes)
-			(in_pos_files yes)
-			(duplicate_pin_numbers_are_jumpers no)
-			(property "Reference" "U"
-				(at -5.08 7.62 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Value" "74LVC1G02"
-				(at 7.62 -7.62 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Footprint" ""
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Datasheet" "https://www.ti.com/lit/ds/symlink/sn74lvc1g02.pdf"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Description" "Single NOR Gate, Low-Voltage CMOS"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "ki_keywords" "Single Gate NOR LVC CMOS"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "ki_fp_filters" "SOT?23* Texas?R-PDSO-G5?DCK* Texas?R-PDSO-N5?DRL* Texas?X2SON*0.8x0.8mm*P0.48mm*"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(symbol "74LVC1G02_0_1"
-				(arc
-					(start -7.62 5.08)
-					(mid -5.838 0)
-					(end -7.62 -5.08)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(polyline
-					(pts
-						(xy -7.62 2.54) (xy -6.35 2.54)
-					)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type background)
-					)
-				)
-				(polyline
-					(pts
-						(xy -7.62 -2.54) (xy -6.35 -2.54)
-					)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type background)
-					)
-				)
-				(arc
-					(start 5.08 0)
-					(mid 3.202 -3.202)
-					(end 0 -5.08)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(arc
-					(start 0 5.08)
-					(mid 3.2271 3.2271)
-					(end 5.08 0)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(polyline
-					(pts
-						(xy 0 5.08) (xy -7.62 5.08)
-					)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type background)
-					)
-				)
-				(polyline
-					(pts
-						(xy 0 -5.08) (xy -7.62 -5.08)
-					)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type background)
-					)
-				)
-			)
-			(symbol "74LVC1G02_1_1"
-				(pin input line
-					(at -15.24 2.54 0)
-					(length 7.62)
-					(name ""
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "1"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin input line
-					(at -15.24 -2.54 0)
-					(length 7.62)
-					(name ""
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "2"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin power_in line
-					(at 0 -10.16 90)
-					(length 5.08)
-					(name "GND"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "3"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin output inverted
-					(at 12.7 0 180)
-					(length 7.62)
-					(name ""
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "4"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin power_in line
-					(at 0 10.16 270)
-					(length 5.08)
-					(name "VCC"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "5"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-			)
-			(embedded_fonts no)
-		)
 		(symbol "74xGxx:74LVC1G04"
 			(exclude_from_sim no)
 			(in_bom yes)
@@ -2652,17 +2391,6 @@
 		)
 		(uuid "088a5a07-62ef-51d0-b6eb-3fd87e292527")
 	)
-	(text "3V3P: one 100 nF beside each part's supply pin (C305 at U302, C306 at U303 and so on to C318 at U315)"
-		(exclude_from_sim no)
-		(at 200.66 35.56 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "1a23bb21-8e29-5dc2-8246-04f222291025")
-	)
 	(text "R317: holds 3V3P below 0.5 V when it is off and\nthe controller's pins are high (sums in trips_input.py)"
 		(exclude_from_sim no)
 		(at 299.72 68.58 0)
@@ -2673,6 +2401,17 @@
 			(justify left)
 		)
 		(uuid "1ad5a864-d660-5a8e-8eb8-5bcd8f7cb17a")
+	)
+	(text "3V3P: one 100 nF beside each part's supply pin (C305 at U302, C306 at U303 and so on to C318 at U315),\nC322 at U316"
+		(exclude_from_sim no)
+		(at 200.66 35.56 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "3332bdb0-bedc-52a4-94c5-d6f0752a6add")
 	)
 	(text "R301: ISENSE_RTN's only path to GNDP on this sheet, for an open track;\n10 Ohm, so that it carries no loop current worth counting. Place it at U302.\nLayout: ISENSE and ISENSE_RTN from R401's sense pads, 50 mOhm each at most."
 		(exclude_from_sim no)
@@ -2864,6 +2603,12 @@
 		(uuid "4318345f-1d9c-5611-8fce-f0be5c549d6a")
 	)
 	(junction
+		(at 350.52 60.96)
+		(diameter 1.016)
+		(color 0 0 0 0)
+		(uuid "487fdf2e-11fa-5b85-9c6a-ce58aa0d6abd")
+	)
+	(junction
 		(at 86.36 116.84)
 		(diameter 1.016)
 		(color 0 0 0 0)
@@ -3002,6 +2747,12 @@
 		(uuid "8da99440-8489-526e-9568-d558077a627e")
 	)
 	(junction
+		(at 350.52 45.72)
+		(diameter 1.016)
+		(color 0 0 0 0)
+		(uuid "8f029fff-8c19-5080-afb7-19b4b525e4d8")
+	)
+	(junction
 		(at 259.08 45.72)
 		(diameter 1.016)
 		(color 0 0 0 0)
@@ -3129,6 +2880,10 @@
 		(at 350.52 142.24)
 		(uuid "bdc8f57a-5598-5ff8-899d-f2d82d5a399a")
 	)
+	(no_connect
+		(at 358.14 228.6)
+		(uuid "cb78f606-9860-5c57-a10b-81824b7d47bc")
+	)
 	(wire
 		(pts
 			(xy 200.66 139.7) (xy 208.28 139.7)
@@ -3171,6 +2926,16 @@
 	)
 	(wire
 		(pts
+			(xy 360.68 241.3) (xy 360.68 243.84)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "046835a1-d804-5d5d-9306-aecaec5e7fae")
+	)
+	(wire
+		(pts
 			(xy 299.72 57.15) (xy 299.72 60.96)
 		)
 		(stroke
@@ -3178,16 +2943,6 @@
 			(type default)
 		)
 		(uuid "05580645-ac6d-5419-8b0c-0bdefd5ebdeb")
-	)
-	(wire
-		(pts
-			(xy 307.34 228.6) (xy 320.04 228.6)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "05f03311-7f04-5818-af38-b33c3fdff4d9")
 	)
 	(wire
 		(pts
@@ -3341,6 +3096,16 @@
 	)
 	(wire
 		(pts
+			(xy 360.68 45.72) (xy 360.68 49.53)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "1482cba0-549c-5efb-a44e-7918f105165c")
+	)
+	(wire
+		(pts
 			(xy 66.04 66.04) (xy 73.66 66.04)
 		)
 		(stroke
@@ -3348,6 +3113,16 @@
 			(type default)
 		)
 		(uuid "14bcb8aa-91c9-5a28-a4ea-52c0696b385f")
+	)
+	(wire
+		(pts
+			(xy 350.52 45.72) (xy 360.68 45.72)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "14d59f60-dfed-5587-b46c-3f1bd75bd25d")
 	)
 	(wire
 		(pts
@@ -3468,6 +3243,16 @@
 			(type default)
 		)
 		(uuid "2331921f-f2ba-5e53-b22e-b1496e592793")
+	)
+	(wire
+		(pts
+			(xy 307.34 226.06) (xy 309.88 226.06)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "23b3a945-37e0-5cfd-b95e-dc50e51be4d1")
 	)
 	(wire
 		(pts
@@ -3601,6 +3386,16 @@
 	)
 	(wire
 		(pts
+			(xy 307.34 226.06) (xy 307.34 226.06)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "31c0ad72-d1a8-5124-b7c2-84c1cf136128")
+	)
+	(wire
+		(pts
 			(xy 190.5 259.08) (xy 190.5 261.62)
 		)
 		(stroke
@@ -3718,16 +3513,6 @@
 			(type default)
 		)
 		(uuid "3d7a546d-4b3c-58ba-8b89-0a3a2be3a213")
-	)
-	(wire
-		(pts
-			(xy 320.04 233.68) (xy 312.42 233.68)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "3f5a2c6b-1538-52c5-ab21-eb72c5412917")
 	)
 	(wire
 		(pts
@@ -3881,6 +3666,16 @@
 	)
 	(wire
 		(pts
+			(xy 309.88 236.22) (xy 302.26 236.22)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "5409dc5e-036e-5f35-a91a-faa05c7b2bc4")
+	)
+	(wire
+		(pts
 			(xy 93.98 116.84) (xy 99.06 116.84)
 		)
 		(stroke
@@ -3911,16 +3706,6 @@
 	)
 	(wire
 		(pts
-			(xy 335.28 220.98) (xy 335.28 218.44)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "58ed68c4-0860-55a4-92de-0196dfa5001e")
-	)
-	(wire
-		(pts
 			(xy 180.34 111.76) (xy 190.5 111.76)
 		)
 		(stroke
@@ -3938,6 +3723,16 @@
 			(type default)
 		)
 		(uuid "5bfb4dbc-34cf-5fdb-b4e6-0d876e822caa")
+	)
+	(wire
+		(pts
+			(xy 360.68 57.15) (xy 360.68 60.96)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "5c095f00-05c5-52eb-8877-da8fe722463f")
 	)
 	(wire
 		(pts
@@ -4421,6 +4216,16 @@
 	)
 	(wire
 		(pts
+			(xy 360.68 220.98) (xy 360.68 218.44)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "8d7944eb-419c-583d-a3e1-a9552766b0f2")
+	)
+	(wire
+		(pts
 			(xy 340.36 134.62) (xy 340.36 132.08)
 		)
 		(stroke
@@ -4471,16 +4276,6 @@
 	)
 	(wire
 		(pts
-			(xy 347.98 231.14) (xy 358.14 231.14)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "924b5fc0-1b52-5dfa-87cc-9c8fb1f22c0a")
-	)
-	(wire
-		(pts
 			(xy 228.6 60.96) (xy 238.76 60.96)
 		)
 		(stroke
@@ -4488,6 +4283,16 @@
 			(type default)
 		)
 		(uuid "92e74785-ad95-5f84-8ff4-edc101704d0b")
+	)
+	(wire
+		(pts
+			(xy 347.98 231.14) (xy 350.52 231.14)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "92fdf2a4-3369-532b-a198-f0b76f370956")
 	)
 	(wire
 		(pts
@@ -4631,6 +4436,16 @@
 	)
 	(wire
 		(pts
+			(xy 350.52 60.96) (xy 360.68 60.96)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "a8739fd8-4753-54ce-bb01-468f22d12c13")
+	)
+	(wire
+		(pts
 			(xy 190.5 238.76) (xy 190.5 236.22)
 		)
 		(stroke
@@ -4668,16 +4483,6 @@
 			(type default)
 		)
 		(uuid "af6abbd9-a7c3-5b16-9fc3-95f198b99f2d")
-	)
-	(wire
-		(pts
-			(xy 335.28 241.3) (xy 335.28 243.84)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "b0be29f6-84ca-5632-a4fd-d6fd046d796a")
 	)
 	(wire
 		(pts
@@ -4738,16 +4543,6 @@
 			(type default)
 		)
 		(uuid "b8ddd0e5-81ab-52b7-be0e-64cbcdc72f1e")
-	)
-	(wire
-		(pts
-			(xy 307.34 226.06) (xy 307.34 228.6)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "b9db04a5-fd4d-5fea-9444-9bf753d68891")
 	)
 	(wire
 		(pts
@@ -5101,6 +4896,26 @@
 	)
 	(wire
 		(pts
+			(xy 378.46 231.14) (xy 383.54 231.14)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "d57d5e6d-7fe1-5b1f-822f-505f000eaf7f")
+	)
+	(wire
+		(pts
+			(xy 332.74 220.98) (xy 332.74 218.44)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "d81456b5-ec1b-5316-89b8-5ef1bacb6354")
+	)
+	(wire
+		(pts
 			(xy 208.28 60.96) (xy 218.44 60.96)
 		)
 		(stroke
@@ -5158,6 +4973,16 @@
 			(type default)
 		)
 		(uuid "dd556eef-a79c-594a-844a-c72901d4f6ae")
+	)
+	(wire
+		(pts
+			(xy 332.74 241.3) (xy 332.74 243.84)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "dd9f59d7-cf12-52a6-a28f-8dd476d903ea")
 	)
 	(wire
 		(pts
@@ -5458,6 +5283,16 @@
 			(type default)
 		)
 		(uuid "f84d4eb4-17fc-59bc-8315-634bd5897bc4")
+	)
+	(wire
+		(pts
+			(xy 309.88 231.14) (xy 304.8 231.14)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "f975bd48-69cc-5868-8380-c6665694995e")
 	)
 	(wire
 		(pts
@@ -6123,18 +5958,18 @@
 			)
 		)
 	)
-	(global_label "GNDP"
+	(global_label "3V3P"
 		(shape passive)
-		(at 335.28 243.84 270)
+		(at 304.8 231.14 180)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
 			(justify right)
 		)
-		(uuid "518bc69d-657a-5b37-99a0-1a95f0366135")
+		(uuid "512d3682-654c-506c-a320-ce01d2b15e69")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 335.28 243.84 0)
+			(at 304.8 231.14 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6499,6 +6334,28 @@
 	)
 	(global_label "3V3P"
 		(shape passive)
+		(at 332.74 218.44 90)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "9ee7df91-e1a0-54d8-ba72-a213c024fef9")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 332.74 218.44 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "3V3P"
+		(shape passive)
 		(at 171.45 66.04 0)
 		(effects
 			(font
@@ -6575,6 +6432,28 @@
 		(uuid "bb0efc3a-4722-5d46-9bd0-3375600baecd")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 185.42 228.6 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "GNDP"
+		(shape passive)
+		(at 332.74 243.84 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "c9d2272c-73e2-5435-8089-78532c81df0a")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 332.74 243.84 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6719,6 +6598,28 @@
 	)
 	(global_label "GNDP"
 		(shape passive)
+		(at 360.68 243.84 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "e23ce309-5110-5a1c-8f4c-ca871cb38c49")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 360.68 243.84 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "GNDP"
+		(shape passive)
 		(at 381 139.7 270)
 		(effects
 			(font
@@ -6729,6 +6630,28 @@
 		(uuid "e385008d-d153-5120-a088-d6504e16bb21")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 381 139.7 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "3V3P"
+		(shape passive)
+		(at 360.68 218.44 90)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "e47f7c9a-1095-54b6-ab87-0e81612322d0")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 360.68 218.44 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6795,28 +6718,6 @@
 		(uuid "f15c52ca-2ad2-52e5-bebc-c30a712dc15b")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 198.12 121.92 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-	)
-	(global_label "3V3P"
-		(shape passive)
-		(at 335.28 218.44 90)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "f68c71c3-de6d-52b7-aa32-59b5e30c9b51")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 335.28 218.44 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6917,17 +6818,6 @@
 	)
 	(hierarchical_label "TEST_FITTED"
 		(shape input)
-		(at 312.42 233.68 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "2b5a81ab-c907-56a4-9144-207929beebeb")
-	)
-	(hierarchical_label "TEST_FITTED"
-		(shape input)
 		(at 33.02 137.16 180)
 		(effects
 			(font
@@ -6969,6 +6859,17 @@
 			(justify right)
 		)
 		(uuid "648178d4-e159-57e8-9239-835ccf96a19a")
+	)
+	(hierarchical_label "TEST_FITTED"
+		(shape input)
+		(at 302.26 236.22 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "6a388ce7-71b4-5c83-9628-230c28b7f0cb")
 	)
 	(hierarchical_label "ISENSE_RTN"
 		(shape passive)
@@ -7080,17 +6981,6 @@
 		)
 		(uuid "abb66c5e-b712-5e85-8760-d31c297bc847")
 	)
-	(hierarchical_label "OUTPUT_ENABLE_P"
-		(shape output)
-		(at 358.14 231.14 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "bdf304e9-eece-5672-a638-c669e4e8c165")
-	)
 	(hierarchical_label "TEST_FITTED"
 		(shape input)
 		(at 144.78 58.42 180)
@@ -7112,6 +7002,17 @@
 			(justify left)
 		)
 		(uuid "c5646b00-ceaf-5858-abaf-0a0d3824f023")
+	)
+	(hierarchical_label "OUTPUT_ENABLE_P"
+		(shape output)
+		(at 383.54 231.14 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "cbbafd30-2b25-5564-bd73-2a7dc7acee55")
 	)
 	(hierarchical_label "BUTTON_N"
 		(shape input)
@@ -10282,7 +10183,7 @@
 	)
 	(symbol
 		(lib_id "Device:R")
-		(at 350.52 53.34 0)
+		(at 360.68 53.34 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -10292,7 +10193,7 @@
 		(dnp no)
 		(uuid "595f0111-0bd2-5d05-975c-0b0c02bb81f1")
 		(property "Reference" "R317"
-			(at 352.806 52.07 0)
+			(at 362.966 52.07 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -10303,7 +10204,7 @@
 			)
 		)
 		(property "Value" "2.2k"
-			(at 352.806 54.61 0)
+			(at 362.966 54.61 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -10314,7 +10215,7 @@
 			)
 		)
 		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
-			(at 350.52 53.34 0)
+			(at 360.68 53.34 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10325,7 +10226,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 350.52 53.34 0)
+			(at 360.68 53.34 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10336,7 +10237,7 @@
 			)
 		)
 		(property "Description" "Resistor"
-			(at 350.52 53.34 0)
+			(at 360.68 53.34 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10347,7 +10248,7 @@
 			)
 		)
 		(property "MPN" "0603WAF2201T5E"
-			(at 350.52 53.34 0)
+			(at 360.68 53.34 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10358,7 +10259,7 @@
 			)
 		)
 		(property "LCSC" "C4190"
-			(at 350.52 53.34 0)
+			(at 360.68 53.34 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11032,8 +10933,8 @@
 		)
 	)
 	(symbol
-		(lib_id "74xGxx:74LVC1G02")
-		(at 335.28 231.14 0)
+		(lib_id "74xGxx:74LVC1G0832")
+		(at 327.66 231.14 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -11043,7 +10944,7 @@
 		(dnp no)
 		(uuid "6f8f9d63-7ac1-5a53-8de2-c1291bdbdacf")
 		(property "Reference" "U315"
-			(at 341.63 222.25 0)
+			(at 341.63 220.98 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -11053,8 +10954,8 @@
 				(justify left)
 			)
 		)
-		(property "Value" "SN74LVC1G02"
-			(at 341.63 224.79 0)
+		(property "Value" "SN74LVC1G0832"
+			(at 341.63 223.52 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -11064,8 +10965,8 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Package_TO_SOT_SMD:SOT-353_SC-70-5"
-			(at 335.28 231.14 0)
+		(property "Footprint" "Package_TO_SOT_SMD:SOT-23-6"
+			(at 327.66 231.14 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11075,8 +10976,8 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.ti.com/lit/ds/symlink/sn74lvc1g02.pdf"
-			(at 335.28 231.14 0)
+		(property "Datasheet" "http://www.ti.com/lit/sg/scyt129e/scyt129e.pdf"
+			(at 327.66 231.14 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11086,8 +10987,8 @@
 				)
 			)
 		)
-		(property "Description" "Single NOR Gate, Low-Voltage CMOS"
-			(at 335.28 231.14 0)
+		(property "Description" "Single AND-OR Gate, Low-Voltage CMOS"
+			(at 327.66 231.14 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11097,8 +10998,8 @@
 				)
 			)
 		)
-		(property "MPN" "SN74LVC1G02DCKR"
-			(at 335.28 231.14 0)
+		(property "MPN" "SN74LVC1G0832DBVR"
+			(at 327.66 231.14 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11108,8 +11009,8 @@
 				)
 			)
 		)
-		(property "LCSC" "C113520"
-			(at 335.28 231.14 0)
+		(property "LCSC" "C206101"
+			(at 327.66 231.14 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11133,6 +11034,9 @@
 		)
 		(pin "5"
 			(uuid "2813e4ed-2299-5c21-8046-3d81092c2842")
+		)
+		(pin "6"
+			(uuid "18acb67b-ab82-5974-a5bc-031b85cda7b4")
 		)
 		(instances
 			(project ""
@@ -11325,6 +11229,118 @@
 		)
 	)
 	(symbol
+		(lib_id "74xGxx:74LVC1G04")
+		(at 365.76 231.14 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "806585a8-1a41-5cb9-80ef-5f70cb8de763")
+		(property "Reference" "U316"
+			(at 372.11 220.98 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "SN74LVC1G04"
+			(at 372.11 223.52 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Package_TO_SOT_SMD:SOT-23-5"
+			(at 365.76 231.14 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://www.ti.com/lit/ds/symlink/sn74lvc1g04.pdf"
+			(at 365.76 231.14 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Single NOT Gate, Low-Voltage CMOS"
+			(at 365.76 231.14 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "SN74LVC1G04DBVR"
+			(at 365.76 231.14 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C7827"
+			(at 365.76 231.14 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "66d92b72-a024-55e2-92fe-0c4a61668eea")
+		)
+		(pin "2"
+			(uuid "1ca69e4c-9242-5363-9618-122f46ab3aa2")
+		)
+		(pin "3"
+			(uuid "7a1c8729-7952-5d7a-a725-9e6d44aa860d")
+		)
+		(pin "4"
+			(uuid "36daa4ec-9196-5011-9cca-1698dbafc736")
+		)
+		(pin "5"
+			(uuid "5211f427-e5bd-509f-9afe-bd4666ce7b5e")
+		)
+		(instances
+			(project ""
+				(path "/907f071b-9d34-50b7-8a9d-64ffe1f8c828"
+					(reference "U316")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
 		(lib_id "Connector:TestPoint")
 		(at 205.74 106.68 0)
 		(unit 1)
@@ -11397,6 +11413,109 @@
 			(project ""
 				(path "/907f071b-9d34-50b7-8a9d-64ffe1f8c828"
 					(reference "TP305")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 350.52 53.34 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "8eed8a43-2881-5efa-8d25-c7d8809cdd8d")
+		(property "Reference" "C322"
+			(at 353.822 52.07 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "100n"
+			(at 353.822 54.61 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 350.52 53.34 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 350.52 53.34 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Unpolarized capacitor"
+			(at 350.52 53.34 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "CC0603KRX7R9BB104"
+			(at 350.52 53.34 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C14663"
+			(at 350.52 53.34 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "c7eb7c0d-de93-53e6-ad4b-7e47accf4522")
+		)
+		(pin "2"
+			(uuid "982b200b-229b-559f-9590-138cd69f1e71")
+		)
+		(instances
+			(project ""
+				(path "/907f071b-9d34-50b7-8a9d-64ffe1f8c828"
+					(reference "C322")
 					(unit 1)
 				)
 			)
@@ -12181,7 +12300,7 @@
 				)
 			)
 		)
-		(property "Value" "100k"
+		(property "Value" "22k"
 			(at 162.56 56.134 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12224,7 +12343,7 @@
 				)
 			)
 		)
-		(property "MPN" "0603WAF1003T5E"
+		(property "MPN" "0603WAF2202T5E"
 			(at 162.56 58.42 90)
 			(hide yes)
 			(show_name no)
@@ -12235,7 +12354,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C25803"
+		(property "LCSC" "C31850"
 			(at 162.56 58.42 90)
 			(hide yes)
 			(show_name no)

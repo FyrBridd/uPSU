@@ -306,35 +306,46 @@ def test_button_edge_needs_no_help_from_the_base(nl):
 
 
 def test_test_jumper_sets_test_fitted_and_lights_a_warning(nl, sheets):
-    """The jumper joins 3V3P to TEST_J; TEST_J drives TEST_FITTED through a resistor, against R314 (100 kOhm to
-    GNDP, trips_input sheet), above the LVC inputs' 2.0 V, and lights a red LED."""
+    """The jumper joins 3V3P to TEST_J; TEST_J drives TEST_FITTED through a resistor, against R314 (22 kOhm to
+    GNDP, trips_input sheet) and its readers' leakage, above the LVC inputs' 2.0 V, and lights a red LED."""
     j = [p for p in nl.parts.values() if p.symbol == "Connector_Generic:Conn_01x02"]
     assert len(j) == 1 and set(j[0].pins.values()) == {nl.name("3V3P"), nl.name("TEST_J")}
     r = one(nl, "TEST_J", "TEST_FITTED")
     pull = one(sheets["trips_input"], "TEST_FITTED", "GNDP")
     low_r, high_r = val(pull) * (1 - RF), val(r) * (1 + RF)
-    assert V3V3P[0] * low_r / (low_r + high_r) >= LVC_VIH
+    leak = sum(reader(TEST_READERS_LEAK, p) for p in fitted_readers(sheets["trips_input"]))
+    assert (V3V3P[0] / high_r - leak) / (1 / high_r + 1 / low_r) >= LVC_VIH
     _, d = led(nl, "TEST_J")
     assert d.mpn == "KT-0603R"
 
 
 # What reads TEST_FITTED (trips_input sheet), by part number: the most a low may be, V, at 3V3P's lowest and highest
-# (3.234-3.366 V). SN74LVC1G02 (U315): VIL 0.8 V at VCC 3-3.6 V (SCES213Y p. 4). SN74LVC1G0832 (U308): SCES606E
-# p. 5 leaves VIL's maximum at VCC 3-3.6 V blank; the same LVC input, 0.8 V, is taken. TMUX1101 and TMUX1102 SEL
-# (U306, U307): VIL 0.8 V at VDD 3.3 V ±10%, -40 to 125 °C (SCDS410D p. 7).
+# (3.234-3.366 V). SN74LVC1G0832 (U308, U315): SCES606E p. 5 leaves VIL's maximum at VCC 3-3.6 V blank; the same LVC
+# input, 0.8 V, is taken. TMUX1102 SEL (U306, U307): VIL 0.8 V at VDD 3.3 V ±10%, -40 to 125 °C (SCDS410D p. 7).
 TEST_READERS_VIL = {"SN74LVC1G": 0.8, "TMUX110": 0.8}
+# and what each may leak into it or out of it, A: an LVC input 5 µA (II, SCES606E p. 6), a TMUX1102's SEL 0.05 µA
+# (SCDS410D p. 7), both to 125 °C
+TEST_READERS_LEAK = {"SN74LVC1G": 5e-6, "TMUX110": 0.05e-6}
 # The primary controller's PA4, an STM32G431 TT_a pin: VIH 0.7 VDD, at VDD's highest 3.6 V; input leakage 150 nA at
 # most (pins.md, DS12288 p. 128)
 NUC_VIH_SHARE, NUC_LEAK = 0.7, 150e-9
 
 
+def fitted_readers(trips) -> list:
+    return [trips.parts[r] for r, _ in trips.net("TEST_FITTED") if r.startswith("U")]
+
+
+def reader(table: dict, part) -> float:
+    return next(v for k, v in table.items() if part.mpn.startswith(k))
+
+
 def test_test_mode_cannot_be_selected_from_a_pin(nl, sheets):
     """Ruling BH, from the old primary sheet's test_nucleo_cannot_select_the_test_mode: the controller reads the
     jumper on the connector's TEST_FITTED_IN, through a resistor of about 1 MOhm into TEST_FITTED. Driven high, to
-    3.6 V at most, the pin lifts TEST_FITTED against R314 (100 kOhm to GNDP, 1.65% high) only to under every reader's
-    VIL, so firmware cannot select the 13 A trip, the 10 µs limit and TEST_PULSE. With the jumper fitted and the
-    controller's pin an input, its 150 nA of leakage through the resistor leaves the pin above 0.7 VDD. No pin of the
-    connector reaches TEST_J, TEST_FITTED or 3V3P."""
+    3.6 V at most, the pin lifts TEST_FITTED against R314 (22 kOhm to GNDP, 1.65% high), with every reader's
+    leakage flowing into it, only to under their VIL, so firmware cannot select the 13 A trip, the 10 µs limit and
+    TEST_PULSE. With the jumper fitted and the controller's pin an input, its 150 nA of leakage through the resistor
+    and the readers' leave the pin above 0.7 VDD. No pin of the connector reaches TEST_J, TEST_FITTED or 3V3P."""
     pin = nl.name("TEST_FITTED_IN")
     assert {ref for ref, _ in nl.net(pin)} == {"J101", one(nl, pin, "TEST_FITTED").ref}
     for net in ("TEST_J", "TEST_FITTED", "3V3P"):
@@ -344,16 +355,17 @@ def test_test_mode_cannot_be_selected_from_a_pin(nl, sheets):
     series = val(one(nl, pin, "TEST_FITTED"))
     trips = sheets["trips_input"]
     pull = val(one(trips, "TEST_FITTED", "GNDP"))
-    readers = [trips.parts[r] for r, _ in trips.net("TEST_FITTED") if r.startswith("U")]
+    readers = fitted_readers(trips)
     assert len(readers) == 4
-    vil = min(next(v for k, v in TEST_READERS_VIL.items() if p.mpn.startswith(k)) for p in readers)
-    lifted = NUC_3V3[1] * pull * (1 + RF) / (pull * (1 + RF) + series * (1 - RF))
+    vil = min(reader(TEST_READERS_VIL, p) for p in readers)
+    leak = sum(reader(TEST_READERS_LEAK, p) for p in readers)
+    lifted = (NUC_3V3[1] / (series * (1 - RF)) + leak) / (1 / (series * (1 - RF)) + 1 / (pull * (1 + RF)))
     assert lifted < vil, f"TEST_FITTED at {lifted:.2f} V with its pin high, against VIL {vil} V"
-    # the jumper fitted: 3V3P at its lowest through its resistor at its highest, against R314 at its lowest and the
-    # controller's leakage drawn out through the series resistor
+    # the jumper fitted: 3V3P at its lowest through its resistor at its highest, against R314 at its lowest, the
+    # readers' leakage and the controller's, drawn out through the series resistor
     feed = val(one(nl, "TEST_J", "TEST_FITTED")) * (1 + RF)
     low = pull * (1 - RF)
-    fitted = (V3V3P[0] / feed - NUC_LEAK) / (1 / feed + 1 / low)
+    fitted = (V3V3P[0] / feed - NUC_LEAK - leak) / (1 / feed + 1 / low)
     read = fitted - NUC_LEAK * series * (1 + RF)
     assert read >= NUC_VIH_SHARE * NUC_3V3[1], f"the controller reads {read:.2f} V with the jumper fitted"
 

@@ -10,7 +10,7 @@
 		(rev "0.1")
 	)
 	(lib_symbols
-		(symbol "Analog_Switch:TMUX1101DBV"
+		(symbol "Analog_Switch:TMUX1102DBV"
 			(pin_names
 				(offset 0.254)
 			)
@@ -30,15 +30,14 @@
 					(justify left)
 				)
 			)
-			(property "Value" "TMUX1101DBV"
-				(at -12.7 -6.35 0)
+			(property "Value" "TMUX1102DBV"
+				(at -6.35 -6.35 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(effects
 					(font
 						(size 1.27 1.27)
 					)
-					(justify left)
 				)
 			)
 			(property "Footprint" "Package_TO_SOT_SMD:SOT-23-5"
@@ -52,7 +51,7 @@
 					)
 				)
 			)
-			(property "Datasheet" "https://www.ti.com/lit/ds/symlink/tmux1101.pdf"
+			(property "Datasheet" "https://www.ti.com/lit/ds/symlink/tmux1102.pdf"
 				(at 0 -11.43 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -63,7 +62,7 @@
 					)
 				)
 			)
-			(property "Description" "SPST Analog Switch, 1.08V to 5.5V Supply, 3pA Leakage Current, Normally OFF, 1.8Ohm Ron, SOT-23-5"
+			(property "Description" "SPST Analog Switch, 1.08V to 5.5V Supply, 3pA Leakage Current, Normally ON, 1.8Ohm Ron, SOT-23-5"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -96,7 +95,7 @@
 					)
 				)
 			)
-			(symbol "TMUX1101DBV_0_1"
+			(symbol "TMUX1102DBV_0_1"
 				(polyline
 					(pts
 						(xy -3.81 -2.54) (xy -3.302 -2.54)
@@ -206,7 +205,7 @@
 					)
 				)
 			)
-			(symbol "TMUX1101DBV_1_1"
+			(symbol "TMUX1102DBV_1_1"
 				(rectangle
 					(start -3.81 5.08)
 					(end 3.81 -5.08)
@@ -232,7 +231,7 @@
 				)
 				(polyline
 					(pts
-						(xy -2.286 0.635) (xy 2.032 1.397)
+						(xy -2.286 0.635) (xy 2.286 0.635)
 					)
 					(stroke
 						(width 0.254)
@@ -255,19 +254,7 @@
 				)
 				(polyline
 					(pts
-						(xy 0 0) (xy 0 1.016)
-					)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(polyline
-					(pts
-						(xy 0 -0.508) (xy 0 -0.254)
+						(xy 0 -0.508) (xy 0 0.635)
 					)
 					(stroke
 						(width 0)
@@ -3728,6 +3715,17 @@
 		)
 		(uuid "618292e9-9f89-54d7-94ef-3152c1567f20")
 	)
+	(text "C433 at U403's VCC, C434 at U404's,\nC435 at U405's VDD, C438 at U406's. R431 holds a lost\n+5V down (KILL watches it)."
+		(exclude_from_sim no)
+		(at 497.84 147.32 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "6b1298db-b66d-565e-83f2-4099a345b334")
+	)
 	(text "MID_F feeds the LT3081 on the linear sheet."
 		(exclude_from_sim no)
 		(at 490.22 73.66 0)
@@ -3738,6 +3736,17 @@
 			(justify left)
 		)
 		(uuid "8b45b714-086e-5230-93a5-bdec970c34bb")
+	)
+	(text "U406 inverts BLEED_DRV for U405, on while its\nSEL is low. Not an SN74LVC1G04: BLEED_DRV falls\ntoo slowly for an LVC input (flyback.py)."
+		(exclude_from_sim no)
+		(at 497.84 195.58 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "94e2e952-47a8-5137-9598-c60a2d7fef98")
 	)
 	(text "Bleed limiter: one pulse of 160-231 ms per request, a rest of 13 s or more,\nand on average the bleed on 2.7% of the time at most, whatever the request"
 		(exclude_from_sim no)
@@ -3805,17 +3814,6 @@
 		)
 		(uuid "c80d8bce-db02-596b-81f8-0c0acd654e73")
 	)
-	(text "C433 at U403's VCC, C434 at U404's,\nC435 at U405's VDD. R431 holds a lost\n+5V down (KILL watches it)."
-		(exclude_from_sim no)
-		(at 497.84 147.32 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "d0babc76-da09-5f52-ac94-f18754d7e675")
-	)
 	(junction
 		(at 180.34 50.8)
 		(diameter 1.016)
@@ -3827,6 +3825,12 @@
 		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "05060456-499d-5a18-8bef-6069fe469a59")
+	)
+	(junction
+		(at 525.78 129.54)
+		(diameter 1.016)
+		(color 0 0 0 0)
+		(uuid "0778fad7-991b-59de-8c99-5a29f3815d81")
 	)
 	(junction
 		(at 469.9 66.04)
@@ -4846,6 +4850,16 @@
 	)
 	(wire
 		(pts
+			(xy 530.86 172.72) (xy 538.48 172.72)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "44acd78d-e914-5868-8b9d-6d28908d3cbc")
+	)
+	(wire
+		(pts
 			(xy 134.62 48.26) (xy 134.62 53.34)
 		)
 		(stroke
@@ -5423,6 +5437,16 @@
 			(type default)
 		)
 		(uuid "7d7a0d6c-98a3-59f5-ae87-dcfedf8c4886")
+	)
+	(wire
+		(pts
+			(xy 510.54 175.26) (xy 502.92 175.26)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "7db491c3-ca8b-5e4a-89cb-43a43b9c9d19")
 	)
 	(wire
 		(pts
@@ -6156,6 +6180,16 @@
 	)
 	(wire
 		(pts
+			(xy 510.54 172.72) (xy 502.92 172.72)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "c20afc1d-9aba-5add-a0f9-e2f0aeb4915a")
+	)
+	(wire
+		(pts
 			(xy 48.26 71.12) (xy 68.58 71.12)
 		)
 		(stroke
@@ -6263,6 +6297,16 @@
 			(type default)
 		)
 		(uuid "cb40f0e6-d6d2-5f8e-a3e0-88ee6e658041")
+	)
+	(wire
+		(pts
+			(xy 525.78 129.54) (xy 538.48 129.54)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "ce6c4e27-f335-581f-8550-acb94f515963")
 	)
 	(wire
 		(pts
@@ -6694,6 +6738,16 @@
 		)
 		(uuid "ffd8b363-3ce2-532a-9756-2b16312ad73f")
 	)
+	(label "BLEED_DRV_N"
+		(at 360.68 157.48 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "0588ef48-d132-515e-8c7f-fe767dde71e4")
+	)
 	(label "BLEED_DRV"
 		(at 452.12 116.84 0)
 		(effects
@@ -6703,6 +6757,16 @@
 			(justify left bottom)
 		)
 		(uuid "0adb1989-90b3-595b-aa57-1d4fbf10e6fc")
+	)
+	(label "COM"
+		(at 520.7 182.88 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "116d8a78-ccaf-5602-a6cc-e5d5ae83f0fb")
 	)
 	(label "COM"
 		(at 238.76 129.54 270)
@@ -6784,6 +6848,16 @@
 		)
 		(uuid "3dc3e1ba-3ac8-5cf2-a55a-ebc53d47c384")
 	)
+	(label "+5V"
+		(at 520.7 167.64 90)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "3f61cf3b-1b81-5315-a215-90eac13df4fd")
+	)
 	(label "COM"
 		(at 236.22 60.96 270)
 		(effects
@@ -6793,6 +6867,16 @@
 			(justify right bottom)
 		)
 		(uuid "40b4009a-0227-504e-8087-0c2b7f065e2e")
+	)
+	(label "BLEED_DRV"
+		(at 502.92 175.26 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "45b98eb1-d56d-5eab-b3f6-d413fedf4efd")
 	)
 	(label "BLEED_T"
 		(at 273.05 119.38 0)
@@ -6884,6 +6968,16 @@
 		)
 		(uuid "75c5061f-5b14-53f9-89cf-81d851c058ac")
 	)
+	(label "BLEED_REF"
+		(at 502.92 172.72 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "85d14c7e-c6a9-56d0-8200-d3adc1ad3fa5")
+	)
 	(label "COM"
 		(at 276.86 66.04 180)
 		(effects
@@ -6974,6 +7068,16 @@
 		)
 		(uuid "cd3a2322-0f8f-5178-a58c-33513e8f6ba7")
 	)
+	(label "BLEED_DRV_N"
+		(at 538.48 172.72 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "d2dfc00d-6f12-5374-8a00-2fc7f01704cd")
+	)
 	(label "3V3"
 		(at 342.9 142.24 90)
 		(effects
@@ -7024,16 +7128,6 @@
 		)
 		(uuid "ee304f3d-9e81-50ed-b5de-506e699aedb6")
 	)
-	(label "BLEED_DRV"
-		(at 360.68 157.48 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "f1095701-00df-5fd4-a9db-8ddc52b374df")
-	)
 	(label "COM"
 		(at 322.58 165.1 0)
 		(effects
@@ -7043,6 +7137,16 @@
 			(justify left bottom)
 		)
 		(uuid "faec9b97-364f-5af7-90b3-b21d860f6ab9")
+	)
+	(label "COM"
+		(at 538.48 137.16 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "fb61121c-fa0b-5c38-acc4-13694b36617b")
 	)
 	(label "COM"
 		(at 300.99 101.6 180)
@@ -8834,7 +8938,7 @@
 		)
 	)
 	(symbol
-		(lib_id "Analog_Switch:TMUX1101DBV")
+		(lib_id "Analog_Switch:TMUX1102DBV")
 		(at 345.44 149.86 0)
 		(mirror y)
 		(unit 1)
@@ -8856,7 +8960,7 @@
 				(justify right)
 			)
 		)
-		(property "Value" "TMUX1101"
+		(property "Value" "TMUX1102"
 			(at 350.52 143.51 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8878,7 +8982,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.ti.com/lit/ds/symlink/tmux1101.pdf"
+		(property "Datasheet" "https://www.ti.com/lit/ds/symlink/tmux1102.pdf"
 			(at 345.44 149.86 0)
 			(hide yes)
 			(show_name no)
@@ -8889,7 +8993,7 @@
 				)
 			)
 		)
-		(property "Description" "SPST Analog Switch, 1.08V to 5.5V Supply, 3pA Leakage Current, Normally OFF, 1.8Ohm Ron, SOT-23-5"
+		(property "Description" "SPST Analog Switch, 1.08V to 5.5V Supply, 3pA Leakage Current, Normally ON, 1.8Ohm Ron, SOT-23-5"
 			(at 345.44 149.86 0)
 			(hide yes)
 			(show_name no)
@@ -8900,7 +9004,7 @@
 				)
 			)
 		)
-		(property "MPN" "TMUX1101DBVR"
+		(property "MPN" "TMUX1102DBVR"
 			(at 345.44 149.86 0)
 			(hide yes)
 			(show_name no)
@@ -8911,7 +9015,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C1852057"
+		(property "LCSC" "C1852056"
 			(at 345.44 149.86 0)
 			(hide yes)
 			(show_name no)
@@ -13072,6 +13176,118 @@
 		)
 	)
 	(symbol
+		(lib_id "upsu:TLV3201")
+		(at 520.7 175.26 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "a49e5e95-66e4-5600-a1fe-9e272ae48e1a")
+		(property "Reference" "U406"
+			(at 529.59 166.37 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "TLV3201"
+			(at 529.59 168.91 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Package_TO_SOT_SMD:SOT-23-5"
+			(at 520.7 175.26 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://www.ti.com/lit/ds/symlink/tlv3201.pdf"
+			(at 520.7 175.26 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "40 ns push-pull comparator, SOT-23-5"
+			(at 520.7 175.26 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "TLV3201AIDBVR"
+			(at 520.7 175.26 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C105188"
+			(at 520.7 175.26 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "e967a02b-220a-50df-abea-5f2bad5bf626")
+		)
+		(pin "2"
+			(uuid "6c39e7b1-a40c-503d-b262-cc25b3c96ef8")
+		)
+		(pin "3"
+			(uuid "999337ac-a79f-5322-a4f1-933fd263f8a8")
+		)
+		(pin "4"
+			(uuid "c3db4e35-5418-55af-b6e8-af18106023d9")
+		)
+		(pin "5"
+			(uuid "3d1dc7de-24ef-56fe-b2e9-87c3bc225a11")
+		)
+		(instances
+			(project ""
+				(path "/beca3b7c-7bbf-5d7a-ad58-6453087819d4"
+					(reference "U406")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
 		(lib_id "Device:L")
 		(at 429.26 38.1 90)
 		(unit 1)
@@ -13983,6 +14199,109 @@
 			(project ""
 				(path "/beca3b7c-7bbf-5d7a-ad58-6453087819d4"
 					(reference "C436")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 538.48 133.35 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "be73b7e0-bd23-589c-b817-607354dddb27")
+		(property "Reference" "C438"
+			(at 541.782 132.08 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "100n"
+			(at 541.782 134.62 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 538.48 133.35 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 538.48 133.35 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Unpolarized capacitor"
+			(at 538.48 133.35 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "CC0603KRX7R9BB104"
+			(at 538.48 133.35 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C14663"
+			(at 538.48 133.35 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "4dd4fbe9-dc3d-5429-8dbb-898aa8cc4a7e")
+		)
+		(pin "2"
+			(uuid "c3182b0a-9521-50dc-b12b-2c71d1e212ed")
+		)
+		(instances
+			(project ""
+				(path "/beca3b7c-7bbf-5d7a-ad58-6453087819d4"
+					(reference "C438")
 					(unit 1)
 				)
 			)

@@ -259,8 +259,8 @@ def test_reference_is_its_own_and_decoupled(nl):
 
 def test_every_ic_is_on_3v3p_and_decoupled(nl):
     ics = [p for p in nl.parts.values() if p.ref.startswith("U")]
-    vcc = {"TLV3201": "5", "TMUX1102": "5", "SN74LVC1G74": "8", "SN74LVC1G04": "5", "SN74LVC1G02": "5",
-           "SN74LVC1G11": "5", "SN74LVC1G0832": "5", "TPS3809": "3", "REF3425": "4"}
+    vcc = {"TLV3201": "5", "TMUX1102": "5", "SN74LVC1G74": "8", "SN74LVC1G04": "5", "SN74LVC1G11": "5",
+           "SN74LVC1G0832": "5", "TPS3809": "3", "REF3425": "4"}
     for u in ics:
         pin = next(v for k, v in vcc.items() if u.mpn.startswith(k))
         assert u.pins[pin] == nl.name("3V3P"), u.ref
@@ -312,8 +312,13 @@ def test_run_latch_is_set_by_an_edge_and_cleared_by_button_run_off_and_superviso
     sup = nl.one("TPS3809")
     assert sup.pins["3"] == nl.name("3V3P")
     assert ins_of(clr) == {nl.name("BUTTON_N"), inv.pins["4"], sup.pins["2"]}
-    oe = driver(nl, "OUTPUT_ENABLE_P", "SN74LVC1G02", "4")      # NOR: RUN and no jumper
-    assert {oe.pins["1"], oe.pins["2"]} == {run.pins["3"], nl.name("TEST_FITTED")}
+    # OUTPUT_ENABLE_P: RUN and no jumper, as not (Q-bar and 1, or TEST_FITTED). From Q-bar, which goes nowhere else:
+    # RUN is also on a controller's pin
+    oe = driver(nl, "OUTPUT_ENABLE_P", "SN74LVC1G04", "4")
+    either = driver(nl, oe.pins["2"], "SN74LVC1G0832", "4")     # Y = A.B + C (SCES606E p. 1)
+    assert either.pins["6"] == nl.name("TEST_FITTED")
+    assert {either.pins["1"], either.pins["3"]} == {run.pins["3"], nl.name("3V3P")}
+    assert {ref for ref, _ in nl.net(run.pins["3"])} == {run.ref, either.ref}
 
 
 def test_inputs_rest_at_their_safe_level(nl):
@@ -359,7 +364,8 @@ def test_controller_pins_cannot_power_3v3p(nl):
 
 
 I_LIMIT = 0.5           # A: the TPS70933's current limit at most (SBVS186H p. 5)
-ISO_UVLO = 1.7          # V: ISO7762F, SLLSER1H p. 7: VCC's UVLO, falling, 1.7 V at least; below it the outputs are low
+ISO_UVLO = 1.7          # V: ISO7762F, SLLSER1H p. 7: VCC's UVLO, falling, 1.7 V at least; below it on its own
+                        # side an output is undetermined (p. 29), and R501 holds GATE_P
 RISE_SLOWEST = 15e-6    # s/V: the TPS3809's power-up reset is given for rises this slow or slower (SLVS228D p. 6)
 C_STABLE = 47e-6        # F: the TPS70933 is stable with 1.5-47 µF effective (SBVS186H p. 14)
 # Each capacitor on 3V3P at its least: less its tolerance, its DC bias at 3.3 V and its temperature
@@ -585,9 +591,10 @@ def test_output_enable_p_follows_run(nl):
 def test_run_latch_is_cleared_after_3v3p_rises(nl, rise, held):
     """3V3P rises from 0 to 3.3 V; the latch starts set; RUN_OFF low and RUN_SET held at 0 or 3.3 V by the Nucleo
     on its own supply; the button not pressed. RUN is low from the end of the rise until well after the supervisor
-    lets go (120-280 ms, TPS3809 p. 6). The gate signal is low until 3V3P reaches the isolator's UVLO, 1.7 V at the
-    least, below which its outputs take the F default, low (ISO7762F, SLLSER1H p. 7, Table 7-2); from there it
-    follows 3V3P, as an undetermined or wrongly driven output may. GATE_DRV stays low from the start of the rise
+    lets go (120-280 ms, TPS3809 p. 6). The gate signal is taken low until 3V3P reaches the isolator's UVLO, 1.7 V at
+    the least: 3V3P is the output's own supply, so below that the datasheet leaves the output undetermined (ISO7762F,
+    SLLSER1H pp. 7, 29), and R501 (100 kOhm to GNDP, link sheet) holds it low; from there it follows 3V3P, as an
+    undetermined or wrongly driven output may. GATE_DRV stays low from the start of the rise
     to the end.
     Inside the datasheets (the TPS3809's 15 µs/V or slower, SLVS228D p. 6 note 1): 49.5 µs, the fastest that
     test_3v3p_rises_no_faster_than_the_supervisor_is_given_for allows (the netlists give 60 µs at the least), 10 ms

@@ -905,7 +905,7 @@ LOADS = {
             "trips_output": (10e-3, "TLV3501 5 mA, comparators, logic, the timers while held"),
             "flyback": (0.49e-3, "U403, the bleed's limiter and request"),
             "link": (7.6e-3, "ISO7762F VCC2 7.5 mA, R502-R504")},
-    "+5V": {"flyback": (lambda: 0.12e-3 + hold_down_load(), "U404 and its resistors, R431 read from the board"),
+    "+5V": {"flyback": (lambda: 0.19e-3 + hold_down_load(), "U404, U406 and their resistors, R431 read from the board"),
             "trips_output": (0.45e-3, "R734-R735"),
             "control": (0.17e-3, "AIN4's divider")},
     "-5V": {"linear": (14.5e-3, "the amplifiers 5.8 mA, the sink 8.6 mA"), "control": (0.20e-3, "AIN5's divider"),
@@ -1000,11 +1000,11 @@ DRIVING_PINS = ("output", "bidirectional", "tri_state", "power_out")
 # Every signal from a part on one supply into an IC on another, on one side of the barrier, and why it cannot lift
 # the second supply beyond what its sheet allows. (from, to, net). Those across the connectors: tests/test_hw_join.py
 CROSSINGS = {
-    ("+5V", "3V3", "BLEED_DRV"): "into U405's SEL: the TMUX1101's logic takes 5.5 V whatever VDD (flyback sheet)",
+    ("+5V", "3V3", "BLEED_DRV_N"): "into U405's SEL: the TMUX1102's logic takes 5.5 V whatever VDD (flyback sheet)",
     # crossings() keys a source by its driving part's supply: here U604, the LT3032 on +9V3, whose -5V output is
     # what reaches ZC_REF
     ("+9V3", "3V3", "ZC_REF"): "-5V (U604's output) through R732, 4.7 MOhm: 1.1 µA (trips_output sheet)",
-    ("3V3", "+5V", "BLEED_REF"): "into U404's IN-, whose clamp feeds a lost +5V: R431 holds it down "
+    ("3V3", "+5V", "BLEED_REF"): "into U404's IN- and U406's IN+, whose clamps feed a lost +5V: R431 holds it down "
                                  "(test_kill_rises_with_a_rail_lost)",
     ("3V3", "+9V3", "Net-(U605-FB)"): "the buck's own feedback from its output",
     ("3V3", "+9V3", "RECT_DRV"): "the UCC27517A's inputs take -6 to 20 V whatever VDD (flyback sheet)",
@@ -1523,8 +1523,8 @@ WINDOW_OPEN = ("known open: while 3V3 falls from 2.25 to 1.7 V the ISO7762F's GA
                "neither their number nor their rate, and the isolated trips cannot reach it: 101 pulses, 0.50 ms at "
                "200 kHz or inside the window at any rate above 3.4 kHz, take MID (316 µF at least) from 35.5 V to the "
                "LT3081's 40 V, 368 pulses to its capacitors' 50 V; only the primary's clamp bounds it, at about 80 V "
-               "nominal (48 V x 10/6) and 83 V with both SMCJ20A at their highest breakdown, and only while the clamp "
-               "survives (task 16 fix report; final fix report)")
+               "nominal (48 V x 10/6), and with both SMCJ20A at their highest breakdown 83 V at 1 mA and about 89 V at "
+               "10 A, and only while the clamp survives (task 16 fix report; final fix report)")
 
 
 WINDOW_RECORDED = {"regulator": 32.90e-3, "HK_OFF": 29.29e-3}    # s: sums by backfeed(), within 10 µs
@@ -1644,9 +1644,9 @@ def test_a_lost_3v3_leaves_the_rectifier_off(nl):
 
 TALLEST_ON_TOP, TALLEST_BELOW = 15.0, 2.5      # mm (module design section 6)
 # mm: the module's length by each way of counting copper, sums, within 0.01 mm; and whether the first meets the goal
-LENGTH_RECORDED = {"inner": 125.18, "outer": 165.48}
+LENGTH_RECORDED = {"inner": 125.72, "outer": 165.72}
 GOAL_MET = False
-LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 165.48 mm long against the 150 mm "
+LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 165.72 mm long against the 150 mm "
                "accepted. It keeps to 150 mm only if inner layers carry the heat copper of Q401, Q402 and Q803 "
                "(600 mm² each) and the LT3081's 2,500 mm² of backside copper; the layout must provide that (task 9)")
 
