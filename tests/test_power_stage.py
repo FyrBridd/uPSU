@@ -13,10 +13,11 @@ from test_hw_input import FET_HOT, FET_RDS_ON, FUSE_R, VAK_REG_MAX
 INPUT_SHEET_W = 0.35    # W, the input sheet's loss at full load: design section 5.1's estimate at its most
 SHIM = pathlib.Path(sim.__file__).parent / "cosim" / "fixed_duty_shim.c"
 # s, (after, before): gate off to rectifier on, and rectifier off to gate on, at the MOSFETs. NOMINAL is the drawn
-# interlock's pair with the models' own delays (the shim's default); WORST the longest of each by its hand sums
-# (test_shim_dead_times_are_the_drawn_interlocks checks both)
+# interlock's pair with the models' own delays (the shim's default), as it was with the TMUX1101s: with the
+# SN74LVC1G3157s the sheet gives 271.4 and 206.5 ns, no longer either way, so the pair stays, a little
+# pessimistic. WORST is the longest of each by its hand sums (test_shim_dead_times_are_the_drawn_interlocks checks both)
 NOMINAL = (271.7e-9, 210.7e-9)
-WORST = (455.1e-9, 305.8e-9)
+WORST = (428.5e-9, 290.8e-9)
 LIMITS = {20: .90, 28: .915}                    # the flyback stage's efficiency, design section 5.1
 FLOORS = {NOMINAL: {20: .895, 28: .912}, WORST: {20: .892, 28: .909}}    # what it reads now, less a little
 FULL_DUTY = {20: .5138, 28: .4235}

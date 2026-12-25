@@ -699,6 +699,9 @@ SWITCH_RON = 3.7                    # Ω, typical
 # hottest is 90 °C (DT's), and the switch adds nothing to speak of; between two points of the table, a straight line.
 SWITCH_PEAK = ((25, 85, 125, 130), (0.300, 0.300, 0.180, 0.160))    # °C, A
 HOTTEST = 25 + DT                   # °C
+# SN74LVC1G3157, SCES424O: 128 mA through the switch, p. 5, an absolute maximum at any temperature and for any time. Its
+# on-resistance has no minimum (p. 7) and is not counted at all: the resistors in series hold the current alone.
+THROW_PEAK = 0.128                  # A
 FLYBACK_SHEET = ROOT / "hardware" / "channel" / "flyback.kicad_sch"
 RAMP_MAX = 2.5 * (1 + REF)          # V: VREF_P, where the ramp ends if GATE_P or TEST_PULSE stays high
 TIMER_MAX = 3.377                   # V: 3V3 at its highest (housekeeping sheet), as U405 closes on an empty timer, or
@@ -708,57 +711,75 @@ RAMP_RECORDED = 0.6763              # A: a sum, so exact
 RAMP_OPEN = ("known open: U305 empties C304 with nothing in series, 676 mA at first from VREF_P against 285 mA; cured "
              "by about 10 Ω between C304 and U305, with V_BLANK's divider changed to keep the 150 ns blanking")
 TIMER_RECORDED = 0.9127             # A: a sum, so exact
-TIMER_OPEN = ("known open: {} empties {} from 3V3 with nothing in series, 913 mA at first against 285 mA, as the "
-              "TMUX1101 or TMUX1102 there always has; cured by {}")
-TIMER_CURE = ("two 10 Ω parts in series (172 mA with no on-resistance at all; one leaves 343 mA), which would take the "
-              "interlock's least dead times from 264.0 to 235.8 ns of 228.1, and from 71.0 to 60.4 ns of 52.9")
-RAMP_CURE = ("two 10 Ω parts in series (172 mA likewise), with R725 moved to the switch's side of them so that the "
-             "blanking keeps its 150 ns; the on-time limit's most would go from 4.826 to 4.858 µs of 4.9")
+RAMP_TIMER_OPEN = ("known open: U720 empties C713 from 3V3 with nothing in series, 913 mA at first against 285 mA, as "
+                   "the TMUX1101 or TMUX1102 there always has; cured by two 10 Ω parts in series (175 mA with no "
+                   "on-resistance at all; one leaves 350 mA), with R725 moved to the switch's side of them so that the "
+                   "blanking keeps its 150 ns; the on-time limit's most would go from 4.826 to 4.858 µs of 4.9")
 # (sheet, the capacitor's net, its highest voltage across the switch, the recorded peak of a known-open item)
 SWITCHED_CAPACITORS = [
     pytest.param(SHEET, "RAMP", RAMP_MAX, RAMP_RECORDED, id="U305-ramp",
                  marks=pytest.mark.xfail(strict=True, raises=KnownOpen, reason=RAMP_OPEN)),
     pytest.param(FLYBACK_SHEET, "BLEED_T", TIMER_MAX, None, id="U405-bleed-timer"),
-    pytest.param(OUTPUT_SHEET, "GATE_TMR", TIMER_MAX, TIMER_RECORDED, id="U709-gate-timer",
-                 marks=pytest.mark.xfail(strict=True, raises=KnownOpen,
-                                         reason=TIMER_OPEN.format("U709", "C711", TIMER_CURE))),
-    pytest.param(OUTPUT_SHEET, "RECT_TMR", TIMER_MAX, TIMER_RECORDED, id="U716-rectifier-timer",
-                 marks=pytest.mark.xfail(strict=True, raises=KnownOpen,
-                                         reason=TIMER_OPEN.format("U716", "C712", TIMER_CURE))),
+    pytest.param(OUTPUT_SHEET, "GATE_TMR", TIMER_MAX, None, id="U709-gate-timer"),
+    pytest.param(OUTPUT_SHEET, "RECT_TMR", TIMER_MAX, None, id="U716-rectifier-timer"),
     pytest.param(OUTPUT_SHEET, "RECT_RAMP", TIMER_MAX, TIMER_RECORDED, id="U720-on-time-ramp",
-                 marks=pytest.mark.xfail(strict=True, raises=KnownOpen,
-                                         reason=TIMER_OPEN.format("U720", "C713", RAMP_CURE))),
+                 marks=pytest.mark.xfail(strict=True, raises=KnownOpen, reason=RAMP_TIMER_OPEN)),
     pytest.param(OUTPUT_SHEET, "RECT_RC", TIMER_MAX, None, id="U726-rectifier-delay"),
 ]
 
 
 def switch_on_capacitor(nl, net: str) -> tuple:
-    """The TMUX1101 or TMUX1102 with a pin on the capacitor's net, directly or through one resistor, and that
-    resistance, Ω."""
+    """(the switch that empties or fills the capacitor on the net, the resistors in series between them, the
+    resistors from its supply, pin 5, to its own pin): a TMUX1101 or TMUX1102 with its S or D, or an SN74LVC1G3157 with
+    a throw, on the net, or on the end of a string of resistors that meet nothing else but one from that supply."""
     net = nl.name(net)
     assert any(kind(p) == "C" for p in nl.parts.values() if net in p.pins.values()), f"no capacitor on {net}"
     found = []
+
+    def follow(s, here, path):
+        """From the switch's pin through resistors, one to a net, to the capacitor."""
+        if here == net:
+            found.append((s, path))
+            return
+        step = [r for ref, _ in nl.net(here) for r in [nl.parts[ref]] if kind(r) == "R" and r not in path
+                and s.pins["5"] not in r.pins.values()]
+        if len(step) == 1 and len(path) < 4:
+            follow(s, next(n for n in step[0].pins.values() if n != here), [*path, step[0]])
+
     for s in nl.parts.values():
-        if s.mpn.startswith(("TMUX1101", "TMUX1102")):
-            for pin in ("1", "2"):
-                if s.pins[pin] == net:
-                    found.append((s, 0.0))
-                else:
-                    found += [(s, si(r.value, "Ω")) for r in nl.between(s.pins[pin], net) if kind(r) == "R"]
-    assert len(found) == 1, f"{net}: {[(s.ref, r) for s, r in found]}"
-    return found[0]
+        pins = {"TMUX110": "12", "SN74LVC1G3157": "13"}.get(next(
+            (m for m in ("TMUX110", "SN74LVC1G3157") if s.mpn.startswith(m)), None), "")
+        for pin in pins:
+            follow(s, s.pins[pin], [])
+    assert len(found) == 1, f"{net}: {[(s.ref, [r.ref for r in path]) for s, path in found]}"
+    s, path = found[0]
+    if not path:
+        return s, path, []
+    pin = next(n for n in path[0].pins.values() if n in s.pins.values())
+    return s, path, [r for r in nl.between(pin, s.pins["5"]) if kind(r) == "R"]
+
+
+def least(r) -> float:
+    """A resistor's least value, Ω, by its MPN: 0603WAF100J, the 10 Ω part, is 1% and 400 ppm/K."""
+    e = {"0603WAF100J": 0.01 + 400e-6 * DT, "RT0603BRD": RT, "0603WAF": RF}
+    return si(r.value, "Ω") * (1 - e[next(m for m in e if r.mpn.startswith(m))])
 
 
 @pytest.mark.parametrize("sheet,net,volts,recorded", SWITCHED_CAPACITORS)
 def test_a_switch_on_a_capacitor_stays_inside_its_peak_current(sheet, net, volts, recorded):
-    s, series = switch_on_capacitor(netlist.read(sheet), net)
-    peak = volts / (SWITCH_RON + series)
-    rated = float(np.interp(HOTTEST, *SWITCH_PEAK))
-    figures = f"{s.ref} on {net}: {volts:.3f} V over {SWITCH_RON} + {series:g} Ω is {peak * 1e3:.4g} mA, against " \
-              f"{rated * 1e3:.0f} mA at {HOTTEST} °C"
-    if series:      # with a resistor in series there is a bound: the resistor at its least and no on-resistance
-        bound = volts / (series * (1 - RF))
-        assert bound <= rated, f"{figures}; {bound * 1e3:.0f} mA with no on-resistance"
+    s, series, feed = switch_on_capacitor(netlist.read(sheet), net)
+    tmux = s.mpn.startswith("TMUX110")
+    rated = float(np.interp(HOTTEST, *SWITCH_PEAK)) if tmux else THROW_PEAK
+    figures = f"{s.ref} on {net}: {volts:.3f} V"
+    if series:      # a bound: every resistor at its least and no on-resistance
+        bound = volts / sum(map(least, series)) + sum(volts / least(r) for r in feed)
+        figures += f" over {'+'.join(r.ref for r in series)} is at most {bound * 1e3:.2f} mA"
+        sim.note("peak_mA", bound * 1e3)
+        assert bound <= rated, f"{figures}, against {rated * 1e3:.0f} mA"
+        return
+    assert tmux, f"{figures}: nothing in series, and the switch's on-resistance has no minimum"
+    peak = volts / SWITCH_RON
+    figures += f" over {SWITCH_RON} Ω is {peak * 1e3:.4g} mA, against {rated * 1e3:.0f} mA at {HOTTEST} °C"
     if recorded is not None:
         keep(peak, recorded, 5e-4, figures)
     if peak > rated:

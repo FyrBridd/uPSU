@@ -218,6 +218,54 @@ Rsel sel gnd 1e12
 .model tmux2_esd D(IS=1e-15 N=1)
 .ends
 
+* SN74LVC1G3157 analog switch, one pole and two throws: A to B1 while S is low, to B2 while S is high. TI SCES424O
+* (January 2003, revised June 2025). Page 3: pins 1 B2, 2 GND, 3 B1, 4 A, 5 VCC, 6 S. Page 5: 128 mA through the switch
+* at any time, S to 6 V and A and B from -0.5 V to VCC + 0.5 V at most. Page 6: VCC 1.65-5.5 V; S high above 0.7 VCC,
+* low below 0.3 VCC. Page 7, VCC 3 V to 125 C: at most 9 Ohm with the lower side at 0 V (24 mA), 20 Ohm at 3 V. Page 8:
+* leakage at most 1 uA, on or off. Page 9: B 5.2 pF while off, A and B 17.3 pF while on. Page 10, 3.3 V to 125 C: on
+* 2.5-8 ns after S, off 1.5-6.5 ns, never both throws at once. Page 11: charge injection 3 pC typical.
+* ron: one value whatever the voltage, so for a side held at 0 V. ton, toff: from S crossing vs of VCC to the throw
+* following, the least unless a test sets them. ileak: current out of each B to ground, of either sign. qinj: the
+* charge each throw pushes into its B as it opens, of either sign, and takes back as it closes; both 0 unless a test
+* sets them. The ESD diodes to VCC and GND are modelled as the TMUX1101's. Below 1.65 V of VCC both throws are taken as
+* off (an assumption; the datasheet does not cover it).
+.subckt SN74LVC1G3157 b2 gnd b1 a vcc s ron=9 ton=2.5n toff=1.5n ileak=0 qinj=0 vs=0.5
+Bsr sr 0 V=0.5+0.5*tanh(100*(V(s,gnd)-{vs}*V(vcc,gnd)))
+Bsn srn 0 V=1-V(sr)
+As2 [sr] [d2] lv57_s
+As1 [srn] [d1] lv57_s
+.model lv57_s adc_bridge(in_low=0.45 in_high=0.55 rise_delay={ton} fall_delay={toff})
+Aw2 [d2] [w2] lv57_w
+Aw1 [d1] [w1] lv57_w
+.model lv57_w dac_bridge(out_low=0 out_high=1 t_rise=0.5n t_fall=0.5n)
+Bon2 on2 0 V=V(w2)*min(max((V(vcc,gnd)-1.15)/0.5,0),1)
+Bon1 on1 0 V=V(w1)*min(max((V(vcc,gnd)-1.15)/0.5,0),1)
+Bsw2 b2 a I=V(b2,a)*V(on2)/{ron}
+Bsw1 b1 a I=V(b1,a)*V(on1)/{ron}
+Roff2 b2 a 1e12
+Roff1 b1 a 1e12
+Vq2 on2 q2 0
+Cq2 q2 0 1p
+Fq2 b2 gnd Vq2 {qinj/1p}
+Vq1 on1 q1 0
+Cq1 q1 0 1p
+Fq1 b1 gnd Vq1 {qinj/1p}
+Ileak2 b2 gnd {ileak}
+Ileak1 b1 gnd {ileak}
+Cb2 b2 gnd 5.2p
+Cb1 b1 gnd 5.2p
+Ca a gnd 12.1p
+Dav a vcc lv57_esd
+Dga gnd a lv57_esd
+Db1v b1 vcc lv57_esd
+Dgb1 gnd b1 lv57_esd
+Db2v b2 vcc lv57_esd
+Dgb2 gnd b2 lv57_esd
+Rq vcc gnd 5meg
+Rs s gnd 1e12
+.model lv57_esd D(IS=1e-15 N=1)
+.ends
+
 * REF3425, 2.5 V reference. TI SBAS804G (REF34xx). Page 4: pins 1 GND_F, 2 GND_S, 3 EN, 4 IN, 5 OUT_S, 6 OUT_F.
 * Page 6: 2.5 V +-0.05% at 25 C, at most 6 ppm/C; load regulation 30 ppm/mA; stable with 0.1-10 uF. Page 7: dropout
 * at most 100 mV at no load; IQ at most 95 uA; on with EN above 1.6 V. vref: the output, which a test sets to a

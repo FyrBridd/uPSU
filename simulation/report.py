@@ -23,9 +23,9 @@ OPEN = {"test_channel.test_full_voltage_from_every_source[5-3-0.319-60]":
         "so the output setting, kept 1.7 V below MID, falls with it for about 20 ms; handed to the firmware plan",
         **{f"test_power_stage.test_efficiency_meets_the_design_limits[{v}]":
            "the interlock on the channel board makes the dead times, 272 ns after the gate and 211 ns before it at "
-           "nominal (455 and 306 ns at worst), and Q402's body diode carries for them; at the worst pair the stage "
+           "nominal (428 and 291 ns at worst), and Q402's body diode carries for them; at the worst pair the stage "
            f"reads {worst}; no timer can reach the limit, so the choice is the owner's (Ruling AS)"
-           for v, worst in ((20, "89.48%"), (28, "91.15%"))}}
+           for v, worst in ((20, "89.51%"), (28, "91.18%"))}}
 
 
 class Row(NamedTuple):

@@ -97,6 +97,7 @@ tmux1102,TMUX1102DBVR,C1852056,Analog_Switch:TMUX1102DBV,Package_TO_SOT_SMD:SOT-
 sn74lvc1g0832,SN74LVC1G0832DBVR,C206101,74xGxx:74LVC1G0832,Package_TO_SOT_SMD:SOT-23-6,"AND-OR gate, Y = A.B + C, 1.65-5.5 V",6.5,,,1.45
 sn74lvc1g11,SN74LVC1G11DBVR,C22046,74xGxx:74LVC1G11,Package_TO_SOT_SMD:SOT-23-6,"Three-input AND gate, 1.65-5.5 V",6.5,,,1.45
 sn74lvc1g02,SN74LVC1G02DCKR,C113520,74xGxx:74LVC1G02,Package_TO_SOT_SMD:SOT-353_SC-70-5,"Two-input NOR gate, 1.65-5.5 V",6.5,,,1.1
+sn74lvc1g3157,SN74LVC1G3157DCKR,C38663,upsu:SN74LVC1G3157DCK,Package_TO_SOT_SMD:SOT-363_SC-70-6,"SPDT analog switch, A to B1 while S is low, to B2 while S is high; 1.65-5.5 V; 9 Ohm at most to 0 V at 3 V; 128 mA at any time",6,,,1.1
 sn74lvc3g17,SN74LVC3G17DCUR,C68245,74xGxx:74LVC3G17,Package_SO:VSSOP-8_2.3x2mm_P0.5mm,"Triple Schmitt buffer, 1.65-5.5 V, inputs take 6.5 V unpowered (Ioff)",6.5,,,0.9
 r107k_01_0603,RT0603BRD07107KL,C861074,Device:R,Resistor_SMD:R_0603_1608Metric,"107 kOhm 0.1% 0603 thin film, 25 ppm/K, 100 mW",75,,,0.55
 r5k76_01_0603,RT0603BRD075K76L,C861489,Device:R,Resistor_SMD:R_0603_1608Metric,"5.76 kOhm 0.1% 0603 thin film, 25 ppm/K, 100 mW",75,,,0.55
