@@ -28,7 +28,7 @@ import fit
 import kicad
 import netlist
 import test_hw_housekeeping_rails as rails
-from hw_common import check_rail
+from hw_common import Network, check_rail, spread
 from known_open import KnownOpen
 from netlist import kind, si
 
@@ -487,7 +487,7 @@ IC_OPERATING = {
 CLAMPS = {
     "D402": "SMCJ20A in the primary clamp; design section 4.3",
     "D403": "SMCJ20A in the primary clamp; design section 4.3",
-    "D702": "BZT52C10, KILL's 10 V clamp (trips_output); its current is limited by the 39k from MID",
+    "D702": "BZT52C10, KILL's 10 V clamp (trips_output); its current is limited by the 39.2k from MID",
 }
 # Parts with no voltage rating in parts.csv, and why none is needed
 NO_VOLTAGE_RATING = {
@@ -1279,7 +1279,6 @@ def backfeed(nl, lost: str | tuple[str, ...], held: dict[str, float] | None = No
 # (tests/test_hw_linear.py KILL_HIGH) at MID's lowest case, less the Zener's leakage
 MID_LOW_CASE = 3.0      # V: trips_output's lowest case for KILL, 2.80 V at MID 3 V
 D702_LEAK = 0.2e-6      # A: BZT52C10 at 7 V (trips_output sheet)
-R_HOT = 1.0165          # 0603WAF: 1% and 100 ppm/K over 65 K (trips_output sheet)
 # BSS138LT1G: VGS(th) 0.5 V at least at 1 mA, 25 °C (onsemi Rev 8 p. 2, the sheet's figure; Rev 15 gives 0.85 V).
 # Rev 15 Fig. 4 holds the threshold within 0.75-1.25 of its 25 °C value from -55 to 150 °C. Below the threshold
 # the current falls a decade per SUBTHRESHOLD, assumed (the datasheet gives none) at 90 °C, the board's hottest
@@ -1307,9 +1306,8 @@ def kill_chain(nl) -> list:
 def gate_off_limit(nl) -> tuple[float, float]:
     """(the gate voltage at which a BSS138LT1G at its least threshold, hot, sinks no more than KILL can lose, the
     current it may sink)."""
-    (r733,) = [p for p in nl.between("MID", "KILL") if kind(p) == "R"]
     import test_hw_linear as linear
-    sink = (MID_LOW_CASE - linear.KILL_HIGH) / (si(r733.value, "Ω") * R_HOT) - D702_LEAK
+    sink = (MID_LOW_CASE - linear.KILL_HIGH) / Network(nl, "MID", "KILL").most - D702_LEAK
     return VTH_LEAST * VTH_HOT_SHARE - SUBTHRESHOLD * np.log10(VTH_CURRENT / sink), sink
 
 
@@ -1644,9 +1642,9 @@ def test_a_lost_3v3_leaves_the_rectifier_off(nl):
 
 TALLEST_ON_TOP, TALLEST_BELOW = 15.0, 2.5      # mm (module design section 6)
 # mm: the module's length by each way of counting copper, sums, within 0.01 mm; and whether the first meets the goal
-LENGTH_RECORDED = {"inner": 127.13, "outer": 166.79}
+LENGTH_RECORDED = {"inner": 127.35, "outer": 167.01}
 GOAL_MET = False
-LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 166.79 mm long against the 150 mm "
+LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 167.01 mm long against the 150 mm "
                "accepted. It keeps to 150 mm only if inner layers carry the heat copper of Q401, Q402 and Q803 "
                "(600 mm² each) and the LT3081's 2,500 mm² of backside copper; the layout must provide that (task 9)")
 

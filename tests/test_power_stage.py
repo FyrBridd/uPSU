@@ -16,7 +16,7 @@ SHIM = pathlib.Path(sim.__file__).parent / "cosim" / "fixed_duty_shim.c"
 # interlock's pair with the models' own delays (the shim's default); WORST the longest of each by its hand sums
 # (test_shim_dead_times_are_the_drawn_interlocks checks both)
 NOMINAL = (271.7e-9, 210.7e-9)
-WORST = (455.1e-9, 305.8e-9)
+WORST = (453.7e-9, 305.8e-9)
 LIMITS = {20: .90, 28: .915}                    # the flyback stage's efficiency, design section 5.1
 FLOORS = {NOMINAL: {20: .895, 28: .912}, WORST: {20: .892, 28: .909}}    # what it reads now, less a little
 FULL_DUTY = {20: .5138, 28: .4235}

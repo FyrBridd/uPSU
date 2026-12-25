@@ -24,7 +24,7 @@ import netlist
 import sim
 import spice
 from netlist import kind, si
-from hw_common import PARTS, ROOT
+from hw_common import PARTS, ROOT, Network, spread
 from test_hw_pins import PINS
 
 SHEET = ROOT / "hardware" / "channel" / "trips_output.kicad_sch"
@@ -65,9 +65,7 @@ UCC_ON, UCC_OFF = 2.2, 1.0              # V: UCC27517A inputs, SLUSBQ0C p. 6: ri
                                         # longest it could be on
 
 # Tolerances; temperatures 25 to 90 °C (65 K)
-DT = 65
-RT = 0.001 + 25e-6 * DT             # RT0603BRD: 0.1%, 25 ppm/K
-RF = 0.01 + 100e-6 * DT             # 0603WAF: 1%, 100 ppm/K
+DT = 65                             # each resistor has its own order code's (hw_common.py)
 CT = 0.01 + 30e-6 * DT              # CC0603FRNPO: 1% C0G, 30 ppm/K
 REF = 0.0005 + 6e-6 * DT + 35e-6 + 30e-6    # REF3425, SBAS804G p. 6
 LM_VOS = 4e-3                       # LM2901AV, SLCS142F p. 6: 4 mV from -40 to 125 °C
@@ -94,7 +92,7 @@ TICK = 1 / 170e6                    # s: the channel controller's timers (STM32G
                                     # between its commands
 PARASITIC = (6e-12, 16e-12)         # F on each timer: the switch's S, 6 pF (SCDS410D p. 7, typical, in its model), and
                                     # the TLV3201's input and the layout, 0-10 pF more. With none of it the least dead
-                                    # times still pass: 248.3 ns of 228.1 and 67.2 of 52.9
+                                    # times still pass: 249.0 ns of 228.1 and 67.2 of 52.9
 RAMP_PARASITIC = (10e-12, 20e-12)   # F on the ramp: the TMUX1102's D, 10 pF (in its model), and the two comparators'
                                     # inputs and the layout, 0-10 pF more
 LVC_ROH, LVC_ROL = 75.0, 37.5       # Ω: SN74LVC1G11 at 2.3 V, SCES487J p. 5: 1.7 V at -8 mA, 0.3 V at 8 mA
@@ -109,13 +107,26 @@ def nl():
 
 
 def val(part) -> float:
+    if isinstance(part, Network):
+        return part.ohms()
     return si(part.value, "Ω" if kind(part) == "R" else "F")
 
 
-def resistor(nl, a, b):
-    found = [p for p in nl.between(a, b) if kind(p) == "R"]
-    assert len(found) == 1, f"{a}-{b}: {[p.ref for p in found]}"
-    return found[0]
+def resistor(nl, a, b) -> Network:
+    """The resistor between two nets, whether one part or several (hw_common.py)."""
+    found = Network(nl, a, b)
+    assert found.parts, f"no resistor from {a} to {b}"
+    return found
+
+
+def end(r: Network, s: int) -> float:
+    """The resistor at its most (s = +1) or its least (-1)."""
+    return r.most if s > 0 else r.least
+
+
+def scales(r: Network, s: int) -> dict[str, float]:
+    """The same for a simulation: each of its parts and its factor."""
+    return {p.ref: 1 + s * spread(p) for p in r.parts}
 
 
 def capacitor(nl, a, b):
@@ -147,15 +158,6 @@ def lm_unit(nl, inn: str) -> int:
     return found[0]
 
 
-def timer_resistors(nl, net: str) -> list:
-    """The resistors that charge an interlock timer from 3V3, in parallel: the 0.1% one that sets it, then the 1% trim,
-    if there is one."""
-    found = sorted((p for p in nl.between("3V3", net) if kind(p) == "R"), key=val)
-    assert 1 <= len(found) <= 2 and found[0].mpn.startswith("RT0603BRD"), f"{net}: {[p.ref for p in found]}"
-    assert all(p.mpn.startswith("0603WAF") for p in found[1:]), f"{net}: {[p.mpn for p in found]}"
-    return found
-
-
 def roles(nl) -> dict:
     """The parts that set the trips and the timers, found by their nets."""
     r = {"mid_top": resistor(nl, "MID", "MID_S"), "mid_bot": resistor(nl, "MID_S", "COM"),
@@ -167,8 +169,8 @@ def roles(nl) -> dict:
          "thr_r1": resistor(nl, "THR_PWM", "THR_1"), "thr_c1": capacitor(nl, "THR_1", "COM"),
          "thr_r2": resistor(nl, "THR_1", "THR_F"), "thr_c2": capacitor(nl, "THR_F", "COM"),
          "thr_adc": resistor(nl, "THR_PWM", "THR"),
-         "g_r": timer_resistors(nl, "GATE_TMR")[0], "g_c": capacitor(nl, "GATE_TMR", "COM"),
-         "r_r": timer_resistors(nl, "RECT_TMR")[0], "r_c": capacitor(nl, "RECT_TMR", "COM"),
+         "g_r": resistor(nl, "3V3", "GATE_TMR"), "g_c": capacitor(nl, "GATE_TMR", "COM"),
+         "r_r": resistor(nl, "3V3", "RECT_TMR"), "r_c": capacitor(nl, "RECT_TMR", "COM"),
          "half_top": resistor(nl, "3V3", "HALF"), "half_bot": resistor(nl, "HALF", "COM"),
          "ramp_r": resistor(nl, "3V3", "RECT_RAMP"), "ramp_c": capacitor(nl, "RECT_RAMP", "COM"),
          "bl_top": resistor(nl, "3V3", "V_RBLANK"), "bl_bot": resistor(nl, "V_RBLANK", "COM"),
@@ -195,10 +197,10 @@ def fixed_sum(nl, which: str, s: int) -> float:
     """MID's or OUT's trip level, V, by hand: s = +1 every tolerance high, -1 low. The monitored divider is on IN-,
     the reference through a resistor of about the divider's own on IN+, so that the bias currents cancel but for
     the offset current."""
-    v = {k: val(p) for k, p in roles(nl).items()}
-    top = (v["mid_top"] if which == "MID" else v["o33_top"] + v["o33_mid"]) * (1 + s * RT)
-    bot = (v["mid_bot"] if which == "MID" else v["o33_bot"]) * (1 - s * RT)
-    ref_r = (v["mid_ref"] if which == "MID" else v["o33_ref"]) * (1 + s * RT)
+    r = roles(nl)
+    top = end(r["mid_top"], s) if which == "MID" else end(r["o33_top"], s) + end(r["o33_mid"], s)
+    bot = end(r["mid_bot" if which == "MID" else "o33_bot"], -s)
+    ref_r = end(r["mid_ref" if which == "MID" else "o33_ref"], s)
     k = bot / (top + bot)
     vref = 2.5 * (1 + s * REF)
     return (vref + bias(ref_r, parallel(top, bot), s) + s * LM_VOS) / k
@@ -206,9 +208,11 @@ def fixed_sum(nl, which: str, s: int) -> float:
 
 def adjustable_sum(nl, volts: float, s: int) -> float:
     """The adjustable trip's level, V, for a threshold of `volts` at the output, by hand."""
-    v = {k: val(p) for k, p in roles(nl).items()}
+    r = roles(nl)
+    v = {k: val(p) for k, p in r.items()}
     duty = min(volts / 35, 1.0)
-    k = v["o_bot"] * (1 - s * RT) / (v["o_top"] * (1 + s * RT) + v["o_bot"] * (1 - s * RT))
+    top, bot = end(r["o_top"], s), end(r["o_bot"], -s)
+    k = bot / (top + bot)
     vref = 2.5 * (1 + s * REF)
     # the buffer's output resistances: the filter's capacitor takes no average current, so THR_PWM's mean is
     # duty x VREF_T moved by duty (1 - duty) VREF_T (Rol - Roh) / R1; highest with Rol at its most and Roh at none,
@@ -217,21 +221,15 @@ def adjustable_sum(nl, volts: float, s: int) -> float:
     share = 1 + r1 / v["thr_adc"]
     buf = vref * duty * (1 - duty) * (LVC_ROL if s > 0 else -LVC_ROH) / r1 * share
     pwd = s * PWD * TRIP_PWM_HZ * vref
-    ripple = s * vref * duty * (1 - duty) / (TRIP_PWM_HZ * r1 * val(roles(nl)["thr_c1"]) * 0.9) \
-        / (2 * math.pi * TRIP_PWM_HZ * v["thr_r2"] * val(roles(nl)["thr_c2"]) * 0.9) / 2
+    ripple = s * vref * duty * (1 - duty) / (TRIP_PWM_HZ * r1 * v["thr_c1"] * 0.9) \
+        / (2 * math.pi * TRIP_PWM_HZ * v["thr_r2"] * v["thr_c2"] * 0.9) / 2
     thr_f = duty * vref + buf + pwd + ripple
-    r_thr = (v["thr_r1"] + v["thr_r2"]) * (1 + s * RF)
-    r_out = parallel(v["o_top"], v["o_bot"]) + v["o_ser"] * (1 - s * RF)
+    r_thr = end(r["thr_r1"], s) + end(r["thr_r2"], s)
+    r_out = parallel(top, bot) + end(r["o_ser"], -s)
     return (thr_f + bias(r_thr, r_out, s) + s * LM_VOS) / k
 
 
 TIMERS = {"g_r": "GATE_TMR", "r_r": "RECT_TMR"}
-
-
-def timer_ohms(nl, rkey: str, s: int) -> float:
-    """What charges the timer, both resistors at their most (s = +1) or least (-1)."""
-    r = timer_resistors(nl, TIMERS[rkey])
-    return 1 / sum(1 / (val(p) * (1 + s * tol)) for p, tol in zip(r, (RT, RF)))
 
 
 def hold_delay(nl, rkey: str, hi: bool) -> float:
@@ -248,18 +246,19 @@ def timer_start(nl, rkey: str, ckey: str) -> float:
     """The most a timer's capacitor holds, as a share of 3V3, when its switch opens. The comparator sees it below
     HALF, at the soonest, and lets go through the flip-flop, the inverter and the switch, each at its quickest; from
     HALF the switch (Ron at its most) takes it towards its share against the timer's own resistor meanwhile."""
-    v = {k: val(p) for k, p in roles(nl).items()}
-    share = RON[1] / (timer_ohms(nl, rkey, -1) + RON[1])
+    r = roles(nl)
+    share = RON[1] / (r[rkey].least + RON[1])
     held = TPD["tlv3201"][0] + TPD["lvc74"][0] + hold_delay(nl, rkey, False) + TPD["tmux"][0]
-    return share + 0.5 * math.exp(-held / (RON[1] * (v[ckey] * (1 + CT) + PARASITIC[1])))
+    return share + 0.5 * math.exp(-held / (RON[1] * (val(r[ckey]) * (1 + CT) + PARASITIC[1])))
 
 
 def timer_sum(nl, rkey: str, ckey: str, s: int) -> float:
     """From a timer's switch opening to its comparator's output, by hand: the RC to half of 3V3, s = +1 longest."""
-    v = {k: val(p) for k, p in roles(nl).items()}
+    r = roles(nl)
     hi = s > 0
-    tau = timer_ohms(nl, rkey, s) * (v[ckey] * (1 + s * CT) + PARASITIC[hi])
-    k = v["half_bot"] * (1 + s * RT) / (v["half_top"] * (1 - s * RT) + v["half_bot"] * (1 + s * RT))
+    tau = end(r[rkey], s) * (val(r[ckey]) * (1 + s * CT) + PARASITIC[hi])
+    top, bot = end(r["half_top"], -s), end(r["half_bot"], s)
+    k = bot / (top + bot)
     level = k + (s * VOS + (HYST / 2 if hi else 0)) / 3.3     # IN- at about VCC/2: no common-mode term
     start = 0 if hi else timer_start(nl, rkey, ckey)            # after the shortest request
     return tau * math.log((1 - start) / (1 - level)) + TPD["tmux"][hi] + TPD["tlv3201"][hi]
@@ -270,12 +269,12 @@ def rect_delay(nl, s: int) -> float:
     rising threshold, and the buffer. U726's S adds 6 pF, U725's input and the layout 0-10 pF more, and the high
     corner the driver's output resistance. U726's own delay counts only at the high corner: through R738 C717 already
     charges while the switch is still on, so at the low corner that delay adds next to nothing (0.05 ns)."""
-    v = {k: val(p) for k, p in roles(nl).items()}
+    r = roles(nl)
     hi = s > 0
     sw = rect_switch(nl)
     # with U726: its S (6 pF, in its model) on RECT_RC
     added = PARASITIC[hi] if sw else (10e-12 if hi else 0)
-    tau = (v["dly_r"] * (1 + s * RF) + (LVC_ROH if hi else 0)) * (v["dly_c"] * (1 + s * CT) + added)
+    tau = (end(r["dly_r"], s) + (LVC_ROH if hi else 0)) * (val(r["dly_c"]) * (1 + s * CT) + added)
     return tau * math.log(1 / (1 - VT_PLUS[hi])) + TPD["lvc17"][hi] + (TPD["tmux"][1] if sw and hi else 0)
 
 
@@ -284,9 +283,9 @@ def rect_switch(nl):
     rc = nl.name("RECT_RC")
     for p in nl.parts.values():
         if p.mpn.startswith("TMUX1102"):
-            series = [r for r in nl.between(p.pins["2"], "RECT_RC") if kind(r) == "R"]
-            if p.pins["2"] == rc or series:
-                return p, series[0] if series else None
+            series = Network(nl, "RECT_RC", p.pins["2"]) if p.pins["2"] != rc else None
+            if series is None or series.parts:
+                return p, series
     return None
 
 
@@ -300,15 +299,15 @@ def rc_ok_return_full(nl) -> float:
 def rect_rc_left(nl, t: float) -> float:
     """RECT_RC's most volts t after RECT_REQ falls from a long request, at the slow corner: with the switch, it
     closes after its longest delay and empties C717 through the resistor in series and its most Ron; without it, C717
-    runs down through R736 and the driver's output resistance alone."""
-    v = {k: val(p) for k, p in roles(nl).items()}
+    runs down through R736, R743 and the driver's output resistance alone."""
+    r = roles(nl)
     sw = rect_switch(nl)
-    c = v["dly_c"] * (1 + CT) + (PARASITIC[1] if sw else 10e-12)
-    r_down = v["dly_r"] * (1 + RF) + LVC_ROL
+    c = val(r["dly_c"]) * (1 + CT) + (PARASITIC[1] if sw else 10e-12)
+    r_down = r["dly_r"].most + LVC_ROL
     if sw is None:
         return V3V3[1] * math.exp(-t / (r_down * c))
     t_on = max(t - TPD["tmux"][1], 0.0)
-    r_sw = RON[1] + (val(sw[1]) * (1 + RF) if sw[1] else 0)
+    r_sw = RON[1] + (sw[1].most if sw[1] else 0)
     return V3V3[1] * math.exp(-t / (r_down * c)) * math.exp(-t_on / (r_sw * c))
 
 
@@ -325,9 +324,9 @@ def race_window() -> float:
 
 def rect_delay_from(nl, v0: float) -> float:
     """rect_delay at the quick corner with RECT_RC starting at v0 volts, not at none, as RECT_REQ rises."""
-    v = {k: val(p) for k, p in roles(nl).items()}
+    r = roles(nl)
     sw = rect_switch(nl)
-    tau = v["dly_r"] * (1 - RF) * (v["dly_c"] * (1 - CT) + (PARASITIC[0] if sw else 0))
+    tau = r["dly_r"].least * (val(r["dly_c"]) * (1 - CT) + (PARASITIC[0] if sw else 0))
     vtp = VT_PLUS[0] * V3V3[1]
     if v0 >= vtp:
         return 0.0
@@ -361,16 +360,16 @@ def needed() -> tuple[float, float]:
 def ramp_sum(nl, s: int, top: str | None) -> float:
     """RECT_DRV's on-time when the ramp passes HALF (top None) or V_RBLANK's level: the ramp starts as RECT_DLY
     rises, RECT_DRV one SN74LVC1G11 later (taken at its other extreme)."""
-    v = {k: val(p) for k, p in roles(nl).items()}
+    r = roles(nl)
     hi = s > 0
-    tau = v["ramp_r"] * (1 + s * RT) * (v["ramp_c"] * (1 + s * CT) + RAMP_PARASITIC[hi])
+    tau = end(r["ramp_r"], s) * (val(r["ramp_c"]) * (1 + s * CT) + RAMP_PARASITIC[hi])
     if top is None:
-        t, b = v["half_top"], v["half_bot"]
+        t, b = end(r["half_top"], -s), end(r["half_bot"], s)
     else:
-        t, b = v["bl_top"], v["bl_bot"]
-    k = b * (1 + s * RT) / (t * (1 - s * RT) + b * (1 + s * RT))
+        t, b = end(r["bl_top"], -s), end(r["bl_bot"], s)
+    k = b / (t + b)
     level = k + (s * (VOS + abs(1.65 - 3.3 * k) * 10 ** (-56 / 20)) + (HYST / 2 if hi else 0)) / 3.3
-    start = 0 if hi else RON[1] / (v["ramp_r"] + RON[1])
+    start = 0 if hi else RON[1] / (r["ramp_r"].least + RON[1])
     return (tau * math.log((1 - start) / (1 - level))
             + sum(TPD[x][hi] for x in ("tmux", "tlv3201", "lvc74", "lvc11")) - TPD["lvc11"][not hi])
 
@@ -567,7 +566,7 @@ def test_gate_and_rectifier_logic(nl):
     # RECT_RC emptied while RECT_REQ is low: a TMUX1102 is on while SEL is low (SCDS410D p. 4)
     assert rect_switch(nl) is not None, "nothing empties RECT_RC"
     empty, series = rect_switch(nl)
-    assert series is not None and set(series.pins.values()) == {nl.name("RECT_RC"), empty.pins["2"]}
+    assert series is not None and series.parts, "nothing in series between the switch and RECT_RC"
     assert [empty.pins[n] for n in "1345"] == [nl.name(n) for n in ("COM", "COM", "RECT_REQ", "3V3")]
 
 
@@ -620,7 +619,7 @@ def test_controller_pins_meet_only_safe_parts(nl):
                 continue
             assert part.mpn.startswith("SN74LVC"), f"{net} meets {ref} ({part.mpn})"
     thr = resistor(nl, "THR_PWM", "THR")
-    assert 2.5 / (val(thr) * (1 - RF)) <= 25.5e-6
+    assert 2.5 / thr.least <= 25.5e-6
 
 
 # ----------------------------------------------------------------------------------------------- simulations
@@ -669,11 +668,11 @@ def corner(nl, block: str, s: int) -> dict:
         params[nl.one("REF3425").ref] = f"vref={2.5 * (1 + s * REF)}"
         tops = {"MID": ("mid_top",), "OUT": ("o33_top", "o33_mid"), "THR": ("o_top",)}[block]
         bot = {"MID": "mid_bot", "OUT": "o33_bot", "THR": "o_bot"}[block]
-        scale = {r[t].ref: 1 + s * RT for t in tops} | {r[bot].ref: 1 - s * RT}
-        if block == "THR":
-            scale |= {r["thr_r1"].ref: 1 + s * RF, r["thr_r2"].ref: 1 + s * RF, r["o_ser"].ref: 1 - s * RF}
-        else:
-            scale[r["mid_ref" if block == "MID" else "o33_ref"].ref] = 1 + s * RT
+        refs = {"MID": ("mid_ref",), "OUT": ("o33_ref",), "THR": ("thr_r1", "thr_r2")}[block]
+        for name in tops + refs:
+            scale |= scales(r[name], s)
+        for name in (bot, "o_ser") if block == "THR" else (bot,):
+            scale |= scales(r[name], -s)
     elif block in ("gate", "rect", "ramp"):
         return mixed(nl, **{k: s for k in MIXED})
     return {"params": params, "scale": scale}
@@ -711,18 +710,16 @@ def mixed(nl, logic: int, gate: int, rect: int, half: int, ramp: int, dly: int, 
             params[p.ref] = f"vos={s * VOS} hyst={HYST if s > 0 else 0} tpd={TPD['tlv3201'][s > 0]}"
         elif p.mpn.startswith("SN74LVC3G17"):
             params[p.ref] = f"tpd={TPD['lvc17'][dly > 0]} vtp={VT_PLUS[vtp > 0]} vtn={VT_MINUS[vtn > 0]}"
-    for k, s in (("ramp_r", ramp), ("bl_bot", ramp)):
-        scale[r[k].ref] = 1 + s * RT
-    for net, s in (("GATE_TMR", gate), ("RECT_TMR", rect)):
-        scale |= {p.ref: 1 + s * tol for p, tol in zip(timer_resistors(nl, net), (RT, RF))}
-    scale[r["bl_top"].ref] = 1 - ramp * RT
-    scale[r["half_bot"].ref] = 1 + half * RT
-    scale[r["half_top"].ref] = 1 - half * RT
+    for k, s in (("ramp_r", ramp), ("bl_bot", ramp), ("bl_top", -ramp), ("g_r", gate), ("r_r", rect),
+                 ("half_bot", half), ("half_top", -half)):
+        scale |= scales(r[k], s)
     # the models hold 6 pF at each switch's S already; the high end adds the other 10 pF
     for k, s in (("g_c", gate), ("r_c", rect)):
         scale[r[k].ref] = 1 + s * CT + (PARASITIC[1] - PARASITIC[0]) / val(r[k]) * (s > 0)
     scale[r["ramp_c"].ref] = 1 + ramp * CT + 10e-12 / val(r["ramp_c"]) * (ramp > 0)
-    scale[r["dly_r"].ref] = 1 + dly * RF + LVC_ROH / val(r["dly_r"]) * (dly > 0)
+    # the driver's output resistance, in series with R736 and R743, as the same share more of each
+    most = r["dly_r"].most
+    scale |= {ref: f * ((most + LVC_ROH) / most if dly > 0 else 1) for ref, f in scales(r["dly_r"], dly).items()}
     scale[r["dly_c"].ref] = 1 + dly * CT + 10e-12 / val(r["dly_c"]) * (dly > 0)
     return {"params": params, "scale": scale}
 
