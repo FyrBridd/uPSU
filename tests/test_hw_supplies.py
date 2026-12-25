@@ -1,10 +1,19 @@
 # SPDX-FileCopyrightText: 2026 The μPSU contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The module's two supplies, VIN and 10V, which come from two sources: either alone, and either order of arrival and
-removal (module design, section 5). The gate stays off, or does no harm, and MID and the output are not fed.
+removal (module design, section 5). What each check proves, and no more:
 
-The sums read the module's netlist and take every figure at its worst. The last test simulates the power stage and its
-trips. 10V's rise is in tests/test_hw_housekeeping_events.py.
+- 10V alone: nothing made from 10V reaches T1, so T1 carries nothing over. MID is not at 0 V, though: the isolated rails
+  feed it to at most 3.94 V through the linear stage. OUT stays under 1 V because the 8 mA sink takes far more than all
+  that can be pushed into it (test_ten_volts_alone_leaves_the_output_under_1_v).
+- VIN alone, 10V stepping and 10V sagging each miss a worst-case sum: three strict known-open items.
+- VIN returning is simulated, with the 9 A trip's threshold, its delay and T1's inductance nominal and at the project's
+  own worst corners. The current as the drive ends stays inside 7.5-10.3 A at every corner. The highest instant, a ring
+  about 200 ns into the pulse, is 10.28 A with nominal parts, 0.02 A inside, and passes 10.3 A at the high corner: known
+  open.
+
+The other checks are sums from the module's netlist with every figure at its worst. 10V's rise is in
+tests/test_hw_housekeeping_events.py.
 """
 import re
 
@@ -13,6 +22,7 @@ import pytest
 
 import netlist
 import sim
+import test_hw_board as board
 from fit import BARRIER, side
 from hw_common import PARTS
 from known_open import KnownOpen
@@ -23,7 +33,8 @@ from test_hw_flyback import UCC_VOH_DROP
 from test_hw_housekeeping import LDO_DROP, LDO_EN_ON, SUP_VIT, V10
 from test_hw_inlet import RF, one, val
 from test_hw_join import MODULE, series
-from test_hw_trips_input import C_LEAST, I_LIMIT, ON_TIME, RISE_SLOWEST, SLOWEST, TERMINAL, TRIP_9A
+from test_hw_trips_input import (C_LEAST, I_LIMIT, L_SHUNT, ON_TIME, RISE_SLOWEST, SHEET as TRIPS, SLOWEST, TERMINAL,
+                                 TRIP_9A, peak_sum)
 from test_mid_loop import CARRIER_BULK, CARRIER_DAMPING, CARRIER_DAMPING_TOL, carrier_input
 from test_power_stage import BLANKINGS
 
@@ -35,6 +46,7 @@ CRSS, VTH_MIN = 28e-12, 2.2
 # UCC27517A, TI SLUSBQ0C p. 6: VOFF, the falling UVLO threshold, 3.45 V at least, -40 to 140 °C; under it the output is
 # held low whatever the inputs (p. 12)
 UCC27517A_VOFF_MIN = 3.45
+LDO_DROP_150 = (1.4, 150e-3)     # V, A: the TPS70933's dropout at most at 150 mA (SBVS186H p. 5); LDO_DROP: 50 mA
 VGS_SPECIFIED = 6.0     # V: BSC070N10NS5 Rev 2.3 p. 4: RDS(on) is given at VGS 10 V and 6 V (10.2 mOhm at most, 20 A)
 
 # Known open (task 8 rulings). Each figure is a sum, so its test fails if a part change makes it worse, or cures it.
@@ -46,7 +58,9 @@ LIFT_OPEN = ("known open: with 10V at 0 V and VIN rising at 5.5 V/µs, the MOSFE
 VCLK_RECORDED = 3.172e-6    # s/V
 VCLK_OPEN = ("known open: when 10V steps, U606's 500 mA into VCLK's least capacitance, 1.59 µF, raises VCLK at 3.2 "
              "µs/V. The TPS3809 (U609) gives RESET low during power-up only for 15 µs/V or slower. About 6 µF more on "
-             "VCLK at its least, such as the two 10 µF parts 3V3P has, would close it (task 8 report)")
+             "VCLK at its least, such as the two 10 µF parts 3V3P has, would close it. Its consequence is bounded: "
+             "released at once, the bridge starts inside its flux and current limits "
+             "(test_an_unheld_power_up_stays_inside_the_limits)")
 SAG_RECORDED = 3.45         # V on 10V
 SAG_OPEN = ("known open: as 10V sags, nothing stops the gate until the driver's lockout, 3.45 V at the least, but the "
             "MOSFET's on-resistance is given down to a 6 V gate only, 6.13 V on 10V with the driver's drop. A "
@@ -99,10 +113,11 @@ def test_vin_alone_cannot_lift_the_gate(nl):
 
 
 def test_ten_volts_alone_switches_nothing(nl):
-    """VIN at 0 V. Only the barrier's parts have pins on both sides; of the fitted ones the isolator passes signals, its
+    """That T1 carries nothing over, and no more: MID is still fed from the isolated rails (the next test). VIN is at
+    0 V. Only the barrier's parts have pins on both sides; of the fitted ones the isolator passes signals, its
     isolated side fed from 3V3, so power crosses in T1 and T2 alone. MID is on T1's side of that. T1's primary, and all
     it reaches through two-pin parts, meets only VIN's capacitors, the clamp and the MOSFET's drain: nothing made from
-    10V. So GATE_DRV may run, but T1 has nothing to carry over, and what feeds the isolated side comes through T2."""
+    10V. So GATE_DRV may run, but T1 has nothing to carry over; all that feeds the isolated side comes through T2."""
     sides = side(nl)
     across = {p.ref for p in nl.parts.values() if {sides.get(n) for n in p.pins.values()} >= {"input", "isolated"}}
     assert across == set(BARRIER)
@@ -126,6 +141,41 @@ def test_ten_volts_alone_switches_nothing(nl):
         capacitor = kind(p) == "C" and nets <= reached | {gndp}
         assert p.ref in (t1.ref, q.ref) or nets <= reached or capacitor, p.ref
     assert nl.on(q, "D") in reached and not {nl.on(q, "G"), nl.on(q, "S")} & reached
+
+
+MID_FED = 3.942             # V, MID at the most with 10V alone: backfeed()'s solution, within 5 mV
+SINK_5V, SINK_VBE = 4.85, 0.75      # V: -5V at its least and Q804's VBE at its most (linear sheet; test_hw_linear.py)
+
+
+def test_ten_volts_alone_leaves_the_output_under_1_v(nl, monkeypatch):
+    """10V alone, so the isolated rails are up and T1 carries nothing: MID and OUT have no supply.
+    tests/test_hw_board.py's backfeed() finds what the live rails push into them, each amplifier's output at VAMP and
+    each controller pin high, whatever the firmware does. VAMP is then +9V3's, not MID's.
+
+    MID is lifted, to 3.94 V at the most, by the amplifiers' outputs through the clamp transistors, R824 and R838, and
+    the LT3081's SET pin. OUT: all that can be pushed into MID, VSW and OUT, with the three held at 0 V, where most
+    flows, is taken as reaching OUT, for the LT3081 may pass on what its IN and SET get. Q804's sink, at its least,
+    takes more than ten times that, so OUT is not lifted above 0 V. The sink counts because its supply, -5V, comes from
+    the same T2 as the rails that push; if -5V alone is missing, Q802 holds SET down and Q803 loads OUT (linear sheet).
+    Without the sink and the LT3081's path OUT would be at 0.94 V, and with that path higher. Nothing outside the module
+    is taken to feed OUT."""
+    monkeypatch.setattr(board, "RAILS", {**board.RAILS, "VAMP": (0.0, board.RAILS["+9V3"][1])})
+    monkeypatch.setattr(board, "MEAN", {})      # VSW is not at MID's running level
+    # a junction from MID or OUT into a live rail would only hold them down: these two are left out
+    monkeypatch.setattr(board, "VF_HIGH", {**board.VF_HIGH, "BC857B": (1e3, "off"), "SMCJ20A": (1e3, "off")})
+    lost = ("MID", "MID_F", "VSW", "OUT", "OUT_SENSE")
+    mid = board.backfeed(nl, lost)[0][nl.name("MID")]
+    _, into = board.backfeed(nl, lost, held={n: 0.0 for n in lost})
+    pushed = sum(a for a in into.values() if a > 0)
+    q = nl.one("BCP56")
+    assert (nl.on(q, "C"), nl.on(q, "B")) == (nl.name("OUT_B"), nl.name("COM"))
+    assert one(nl, "OUT_B", "OUT").value == "0"
+    sink = (SINK_5V - SINK_VBE) / (val(one(nl, nl.on(q, "E"), "-5V")) * (1 + RF))
+    figures = f"{pushed * 1e3:.3f} mA pushed in against the sink's {sink * 1e3:.2f} mA; MID up to {mid:.3f} V"
+    print(figures)
+    sim.note("pushed", pushed)
+    assert pushed <= sink / 10, figures
+    keep(mid, MID_FED, 5e-3, figures)
 
 
 # ------------------------------------------------------------------------------------------------------- 10V arriving
@@ -156,9 +206,12 @@ def test_a_10v_step_cannot_outrun_the_clock_supervisor(nl):
 
 def test_10v_leaving_first_stops_the_gate_before_the_logic_fails(nl):
     """10V falls, VIN stays at 29.4 V. The gate driver's lockout, at its lowest falling threshold, acts while 3V3P is
-    still over the highest threshold of the supervisor that clears RUN. 3V3P is 10V less the regulator's dropout:
-    0.65 V at most at 50 mA, in proportion to the current (TPS709, SBVS186H p. 12), at 3V3P's largest load. A capacitor
-    on 3V3P only holds it higher."""
+    still over the highest threshold of the supervisor that clears RUN. 3V3P is 10V less the regulator's dropout at
+    3V3P's largest load, 16.27 mA; a capacitor on 3V3P only holds it higher. The datasheet gives the dropout at two
+    currents, 0.65 V at most at 50 mA and 1.4 V at 150 mA (TPS709, SBVS186H p. 5), and none lower, so three readings:
+    in plain proportion to 50 mA's figure, 0.212 V, a margin of 0.248 V;
+    on the line through the two maxima, 0.397 V, a margin of 0.063 V: used here;
+    the full 0.65 V, as for 50 mA, which would miss by 0.19 V."""
     drv, ldo, sup = nl.one("BSC070N10NS5"), nl.parts["U103"], nl.parts["U314"]
     gate = nl.on(drv, "G")
     (r,) = [p for p in on(nl, [gate]) if kind(p) == "R" and nl.on(drv, "S") not in p.pins.values()]
@@ -172,7 +225,8 @@ def test_10v_leaving_first_stops_the_gate_before_the_logic_fails(nl):
     en = nl.on(ldo, "EN")
     top, bottom = val(one(nl, "10V", en)) * (1 + RF), val(one(nl, en, "GNDP")) * (1 - RF)
     assert UCC27517A_VOFF_MIN * bottom / (top + bottom) >= LDO_EN_ON, "the regulator is still on"
-    dropout = LDO_DROP[0] * total("3V3P") / LDO_DROP[1]
+    (v1, i1), (v2, i2) = LDO_DROP, LDO_DROP_150
+    dropout = v1 + (total("3V3P") - i1) * (v2 - v1) / (i2 - i1)
     needed = SUP_VIT[1] + dropout
     figures = f"off at {UCC27517A_VOFF_MIN} V; the supervisor at {SUP_VIT[1]} + {dropout:.3f} = {needed:.3f} V"
     sim.note("margin", UCC27517A_VOFF_MIN - needed)
@@ -206,11 +260,22 @@ def test_a_sagging_10v_never_leaves_the_gate_half_driven(nl):
 
 PERIOD = 5e-6                   # s: firmware's 200 kHz
 TIMED = 4.5e-6                  # s: trips.inc's on-time limit is 4.6 µs; a shorter pulse was ended by the trip
+TURN_OFF = 50e-9                # s: the drive ends at most this long before v(gate) is at half
 RUN = 200e-6                    # s
 STEP_AT = 21e-6                 # s: a gate pulse begins here
 NETWORKS = {"base": "", "carrier": carrier_input("small")}
+# T1's inductance, µH, and the end of peak_sum()'s tolerances, with it: nominal; what ends a pulse at the most current;
+# and at the least
+TRIP_CORNERS = {"nominal": (20, 0), "high": (board.L_T1_MIN * 1e6, 1), "low": (board.L_T1_MAX * 1e6, -1)}
+MODEL_FILTER, MODEL_STEP = 30e-9, 21e-9     # s: trips.inc's filter on ipri: its time constant; its delay to a step
+RING_RECORDED = {("base", 0.0): 10.82, ("base", 0.5): 10.68, ("carrier", 0.0): 10.51, ("carrier", 0.5): 10.66}  # A
+RING_OPEN = ("known open: VIN returning with the gate commanded, T1 at 18.3 µH and the 9 A trip at its highest: from "
+             "the second tripped pulse the primary's current rings to 10.5-10.8 A about 200 ns after turn-on, over the "
+             "window's 10.3 A and under T1's 11.4 A point; the current as the drive ends stays inside the window. A "
+             "threshold 0.5 A lower would put the low corner under 7.5 A, so that alone does not close it. Related to "
+             "C1 (Ruling BG), pulses the blanking lets through, but not the same: this is at 200 kHz (task 8 report)")
 CIRCUIT = """
-.include {models}/t1.inc
+{t1}
 .include {models}/power.inc
 .include {models}/trips.inc
 * simulation/models/source.inc's bench supply, below its limit, its level a step
@@ -219,7 +284,8 @@ Rs a c 0.03
 Dout c vin dstep
 .model dstep d is=1e-9 n=0.1 rs=1m
 Xpow vin 0 mid com gate sr zero ipri vsw power vin0=0 mid0=0 {network}
-Xtr mid out com ipri 0 vsw thr gin srin rst gate sr kill tripped trips tblank={blanking}
+{sense}
+Xtr mid out com isense 0 vsw thr gin srin rst gate sr kill tripped trips tblank={blanking}
 Vzero zero com 0
 Vsrin srin com 0
 Vrst rst com 0
@@ -238,17 +304,65 @@ def test_the_carriers_parameters_are_the_drawn_carriers():
     assert re.search(rf"{CARRIER_DAMPING_TOL * 100:.0f} ?%", PARTS[r.mpn]["description"])
 
 
-@pytest.mark.parametrize("blanking", BLANKINGS)
-@pytest.mark.parametrize("phase", [0.0, 0.5], ids=["at_a_pulse", "in_a_pulse"])
-@pytest.mark.parametrize("network", NETWORKS)
-def test_vin_returning_meets_the_9a_trip(network, phase, blanking):
+def sense(way: int) -> str:
+    """From power.inc's ipri to trips.inc's, so that its 9 A trip acts at peak_sum()'s threshold: the sum at no slope.
+    High: a comparator there after the filter, late by the rest of the sum's delay; trips.inc then sees 20 A. Low: the
+    threshold moved; trips.inc's own delay is shorter than the sum's least, which lowers the current, the worse way."""
+    if way == 0:
+        return "Vsense ipri isense 0"
+    trips = netlist.read(TRIPS)
+    threshold = peak_sum(trips, 0.0, way, False)
+    if way < 0:
+        return f"Vsense ipri isense {threshold - 9:.6g}"
+    delay = (peak_sum(trips, SLOWEST, way, False) - threshold) / (SLOWEST * 1e6)
+    late = delay - MODEL_FILTER - MODEL_STEP
+    assert late > 0
+    return f"""Rsense ipri isf 1k
+Csense isf 0 {MODEL_FILTER / 1e3:.6g}
+Bsense isc 0 V=min(max(V(isf)-{threshold:.6g}+0.5,0),1)
+Asense [isc] [dsense] csense
+.model csense adc_bridge(in_low=0.45 in_high=0.55 rise_delay={late:.6g} fall_delay=1n)
+Aout [dsense] [isense] osense
+.model osense dac_bridge(out_low=0 out_high=20 t_rise=1n t_fall=1n)"""
+
+
+def t1_model(henries_u: float) -> str:
+    """t1.inc's text with its inductance; power.inc gives T1 no parameters."""
+    text = (sim.MODELS / "t1.inc").read_text()
+    assert text.count(" Lm=20 ") == 1
+    return text.replace(" Lm=20 ", f" Lm={henries_u:.6g} ")
+
+
+def ring_cases() -> list:
+    cases = []
+    for corner in TRIP_CORNERS:
+        for network in NETWORKS:
+            for phase, name in ((0.0, "at_a_pulse"), (0.5, "in_a_pulse")):
+                for blanking in BLANKINGS:
+                    known = pytest.mark.xfail(strict=True, raises=KnownOpen, reason=RING_OPEN)
+                    marks = [known] if corner == "high" else []
+                    cases.append(pytest.param(corner, network, phase, blanking, marks=marks,
+                                              id=f"{corner}-{network}-{name}-{blanking}"))
+    return cases
+
+
+@pytest.mark.parametrize("corner,network,phase,blanking", ring_cases())
+def test_vin_returning_meets_the_9a_trip(corner, network, phase, blanking):
     """tests/test_power_stage.py's per-pulse case, MID empty, with 10V up and the gate already commanded for the longest
     on-time the limit allows, 4.9 µs in 5 µs, while VIN steps from 0 to 29.4 V at VIN_RISE_MAX. A pulse ends on the 9 A
-    trip or on the on-time limit, whichever comes first. Every pulse's peak is under the window's top; those that reach
-    the trip end inside the window."""
+    trip or on the on-time limit, whichever comes first; those the trip ends must end inside the window, and no instant
+    of any pulse may pass its top. T1 and the trip are at TRIP_CORNERS, the blanking at both its ends, the rest nominal.
+
+    peak_sum() gives the current as the drive ends on a clean ramp, 7.64-9.63 A, and the first tripped pulse here agrees
+    (9.62 A at the high corner). The highest instant is another thing: in later pulses the secondary's snubber and
+    capacitance, seen through T1, add a ring on top of the current already there, early in the pulse."""
     at = STEP_AT + phase * PERIOD
-    circuit = CIRCUIT.format(models=sim.MODELS, at=at, top=at + VIN_MAX / VIN_RISE_MAX, vin=VIN_MAX,
-                             network=NETWORKS[network], blanking=blanking, width=ON_TIME[1], period=PERIOD)
+    inductance, way = TRIP_CORNERS[corner]
+    lsh = " lsh=1p" if way > 0 else ""          # peak_sum() leaves R401's inductance out at its high end
+    assert way > 0 or L_SHUNT == 1e-9, "power.inc's lsh"
+    circuit = CIRCUIT.format(t1=t1_model(inductance), sense=sense(way), models=sim.MODELS, at=at,
+                             top=at + VIN_MAX / VIN_RISE_MAX, vin=VIN_MAX, network=NETWORKS[network] + lsh,
+                             blanking=blanking, width=ON_TIME[1], period=PERIOD)
     r = sim.run("drawn", None, {"lib": sim.MODELS / "options.inc", "subckt": "", "circuit": circuit, "step": "5n",
                                 "stop": f"{RUN} uic", "measures": """
 meas tran i_pk max i(v.xpow.vpri)
@@ -256,15 +370,25 @@ meas tran vin_pk max v(xpow.vf)
 set wr_vecnames
 set wr_singlescale
 wrdata waves.txt i(v.xpow.vpri) v(gate) v(xpow.vf)"""})
-    t, i = r.waves["time"], r.waves["i(v.xpow.vpri)"]
+    t, i, gate = (r.waves[n] for n in ("time", "i(v.xpow.vpri)", "v(gate)"))
     pulses = [(t >= a) & (t < a + PERIOD) for a in np.arange(1e-6, RUN - PERIOD, PERIOD)]
     peaks = np.array([i[p].max() for p in pulses])
-    widths = np.array([np.trapezoid(r.waves["v(gate)"][p], t[p]) for p in pulses])
-    tripped = peaks[widths < TIMED]
-    figures = f"{network} {phase} {blanking}: peaks {peaks.round(2)} A, on for {(widths * 1e6).round(2)} µs, {r.meas}"
+    widths = np.array([np.trapezoid(gate[p], t[p]) for p in pulses])
+    ends = []                                   # A, as the trip ends each pulse
+    for p, width in zip(pulses, widths):
+        if width < TIMED:
+            off = t[p][np.flatnonzero(gate[p] >= 0.5)[-1]]
+            ends.append(i[(t >= off - TURN_OFF) & (t <= off)].max())
+    figures = (f"{corner} {network} {phase} {blanking}: ends {min(ends, default=0):.2f}-{max(ends, default=0):.2f} A, "
+               f"highest instant {peaks.max():.3f} A; peaks {peaks.round(2)}, on for {(widths * 1e6).round(2)} µs")
     print(figures)
-    sim.note("trip_least", tripped.min(initial=np.inf))
+    sim.note("end_least", min(ends, default=0.0))
+    sim.note("end_most", max(ends, default=0.0))
     low, high = TRIP_9A[SLOWEST]
     assert peaks[:int(at / PERIOD) - 1].max() < 0.1, "no current before VIN"
+    assert ends and low <= min(ends) and max(ends) <= high, figures
+    if corner == "high":
+        keep(peaks.max(), RING_RECORDED[network, phase], 0.05, figures)
+        if peaks.max() > high:
+            raise KnownOpen(figures)
     assert peaks.max() <= high, figures
-    assert len(tripped) and tripped.min() >= low, figures

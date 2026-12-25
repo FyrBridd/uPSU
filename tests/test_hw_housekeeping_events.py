@@ -26,12 +26,19 @@ later is the start from rest of every run in test_hw_housekeeping_rails.py.
 The events that leave 10 V alone (the clock's and HK_OFF's) begin with the bridge at rest and 10 V up, whichever way it
 rose: the supervisor's delay outlasts each rise (check_starts_from_rest), and the power-up events show that the rise
 leaves no flux, no current and no charge behind. So at the three rise times those events are one and the same run.
+
+Both rest on the supervisor, U609, holding EN low from VCLK = 1.1 V. Its datasheet gives that for a rise of 15 µs/V or
+slower, and a 10V step raises VCLK faster: known open, test_a_10v_step_cannot_outrun_the_clock_supervisor in
+tests/test_hw_supplies.py. The power-up events assume it holds (release past the end of the run) and take VCLK's rise as
+its regulator's start-up time, 200-600 µs. test_an_unheld_power_up_stays_inside_the_limits runs the 10 µs case without
+either assumption. With it the bridge starts at once, from rest, as it does after the delay.
 """
 import pytest
 
 import netlist
-from test_hw_housekeeping import SHEET, SUP_DELAY, SUP_VIT, UCC_VON, V10, fault_limit, oscillator, window
+from test_hw_housekeeping import SHEET, SUP_DELAY, SUP_VIT, UCC_VON, V10, V_CLK, fault_limit, oscillator, window
 from test_hw_housekeeping_rails import RAIL_MIN, T_FF, flux_limit, pulse_limit, run
+from test_hw_supplies import VCLK_RECORDED
 
 # ngspice on the drawn sheet's netlist, through test_hw_housekeeping_rails.py: make test-hardware runs these
 pytestmark = [pytest.mark.sim, pytest.mark.kicad]
@@ -67,7 +74,8 @@ def hk_off(length: float, corner: str = "high", edge: str = FAST) -> dict:
 
 def check_starts_from_rest(rise: float) -> None:
     """The supervisor releases EN at least SUP_DELAY after VCLK, which is never above 10 V, passes its threshold: by
-    then 10 V has finished rising."""
+    then 10 V has finished rising. This takes the delay as given, which for a 10V step the datasheet does not: known
+    open, test_a_10v_step_cannot_outrun_the_clock_supervisor (tests/test_hw_supplies.py)."""
     assert rise * SUP_VIT[0] / V10[1] + SUP_DELAY > rise
 
 
@@ -157,7 +165,8 @@ def test_rails_recover(event, rise):
 @cases(POWER_UPS)
 def test_power_up_keeps_the_bridge_stopped_until_the_supervisor_lets_it_go(event, rise):
     """10 V rising: the driver leaves UVLO while VCLK may still be rising and the oscillator not yet running, with
-    either flip-flop state; the supervisor holds EN low throughout, past the end of the run, so nothing moves."""
+    either flip-flop state; the supervisor, taken as working (see the top of this file), holds EN low past the end of
+    the run, so nothing moves."""
     m = measured(event, rise)
     assert max(m["flux_hi"], -m["flux_lo"]) <= 0.01 * flux_limit(), m
     assert max(m["outa_late"], m["outb_late"]) <= OUT_LOW, m
@@ -167,7 +176,20 @@ def test_power_up_keeps_the_bridge_stopped_until_the_supervisor_lets_it_go(event
 @cases(("hk_off_100ms", "stall_q0", "stall_q1", *POWER_UPS))
 def test_stop_leaves_no_charge_to_restart_with(event, rise):
     """2 ms (or 0.5 ms for a stalled clock) after the stop, the blocking capacitor holds almost nothing: a restart
-    starts from rest, as at power-up; and power-up itself leaves nothing on it, whatever 10 V's rise. Reported: the
-    charge left."""
+    starts from rest, as at power-up; and power-up itself leaves nothing on it at any of the three rises, while the
+    supervisor holds EN low. Reported: the charge left."""
     m = measured(event, rise)
     assert abs(m["block_late"]) <= 0.1, m
+
+
+@pytest.mark.parametrize("q", (0, 1))
+@pytest.mark.xdist_group("housekeeping_supply_10us")
+def test_an_unheld_power_up_stays_inside_the_limits(q):
+    """The consequence of the known-open supervisor item (test_a_10v_step_cannot_outrun_the_clock_supervisor): 10 V
+    rises in 10 µs, VCLK at the rate that test finds, 3.2 µs/V, the oscillator runs as soon as VCLK reaches 2.7 V, and
+    the supervisor holds nothing. The bridge starts at once, inside the same flux and current limits as every start."""
+    m = run(f"power_up_unheld_q{q}", "high", FAST, stop=T_RUN, release=0.0, q0=q, osc_delay=0.0,
+            ldo_start=V_CLK[1] * VCLK_RECORDED, vdd=((0, 0), (RISES["10us"], V10[1])))
+    assert m["outa_late"] > V10[1] / 2, "the bridge runs"
+    assert max(m["flux_hi"], -m["flux_lo"]) <= flux_limit(), m
+    assert max(m["ipri_max"], -m["ipri_min"]) <= pulse_limit(), m
