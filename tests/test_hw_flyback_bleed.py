@@ -31,6 +31,7 @@ import netlist
 import sim
 import spice
 from netlist import kind, si
+from test_hw_board import keep
 from test_hw_flyback import MID_MAX, PARTS, SHEET, allowed, bleed_chain, curves, hot_low
 from hw_common import other
 
@@ -405,7 +406,11 @@ def test_supplies_rising_or_falling_fire_no_pulse(nl, corner, event):
     stays below 0.5 V (the bleed switch's least threshold is 1.2 V, less 5 mV/K when hot: onsemi p. 2) and the
     bleed takes no current. The limiter's own output must not lift the open BLEED_CMD through the AND's summing
     resistors by more than 50 mV: that would charge the timer and shorten the next pulse."""
-    supplies = POWER[event].format(v3=CORNERS[corner]["v3"])
+    check_no_pulse(nl, corner, POWER[event].format(v3=CORNERS[corner]["v3"]))
+
+
+def check_no_pulse(nl, corner: str, supplies: str) -> None:
+    """Nothing is asked for and the supplies move: every gate stays off, and the open BLEED_CMD low."""
     m = run(nl, corner, "Rreq req 0 1e9", supplies=supplies, stop=0.1, step=1e-4, measures="\n".join([
         "meas tran i_max max v(ibl) from=1m to=0.1",
         "meas tran gate_bleed max v(x1.n_bleed_gate) from=0 to=0.1",
@@ -415,6 +420,79 @@ def test_supplies_rising_or_falling_fire_no_pulse(nl, corner, event):
     assert m["i_max"] < OFF_SUPPLY_A
     assert max(m["gate_bleed"], m["gate_pri"], m["gate_rect"]) < 0.5
     assert m["v_request"] < 0.05
+
+
+# 3V3 first, +5V late. The order is not guaranteed: 3V3 soft-starts in 1.8 ms typical (TPS560430X, SLVSE22B p. 6), and
+# +5V (LT3032-5, 10 nF on BYP) takes about 15 ms typical. That is inferred from a sister part, the LT1761 (1761sff
+# p. 15); the LT3032's datasheet gives no figure, and neither gives a maximum. +5V is taken as a straight ramp from the
+# moment 3V3 starts, so it passes U406's 2.7 V after 2.7/5 of it.
+LATE_5V = 15e-3             # s: +5V's ramp, typical
+VALID_5V = 2.7              # V: U406's least supply (TLV3201, SBOS561C p. 4)
+BELOW_VALID = LATE_5V * VALID_5V / 5    # s: 8.1 ms, U406 without a valid output
+OPEN_PIN = 0.039            # V: the open BLEED_CMD, at most (flyback sheet)
+FLOOR_LAG_RECORDED = 11.07e-3    # s: a sum, so exact
+
+
+def late_5v(nl, corner: str, ramp: float) -> str:
+    """The supplies: 3V3 up from 20 ms to 22 ms, +5V from 20 ms over `ramp`. U406 at its worst: its model drives SEL
+    from 2.2 V up, and the datasheet promises nothing below 2.7 V, so a switch (0.1 Ohm) holds SEL at COM, which keeps
+    the timer charging, until +5V reaches 2.7 V. Its control is COM less +5V, so it closes below that."""
+    (switch,) = [p for p in nl.parts.values() if p.mpn.startswith("TMUX1102")]
+    return "\n".join(["V10 v10 0 10", "V9 v9 0 PWL(0 0 19m 0 20m 9.3)", f"V5 v5 0 PWL(0 0 20m 0 {0.020 + ramp} 5)",
+                      f"V3 v3 0 PWL(0 0 20m 0 22m {CORNERS[corner]['v3']})",
+                      f"Shold {node(switch.pins['4'])} 0 0 v5 swhold",
+                      f".model swhold sw(vt=-{VALID_5V} vh=0 ron=0.1 roff=1e12)"])
+
+
+def first_pulse(nl, corner: str, lag: float) -> float:
+    """The first pulse by hand, from the drawn values at the corner: the timer starts where the open pin and the bias
+    and leakage through its resistor hold it, charges for `lag` with the bleed off, then from the request to its trip
+    level. Nothing is allowed for the charge that leaks away before the request (15 s time constant)."""
+    c, parts = CORNERS[corner], limiter(nl)
+    ohms = lambda key: sum(si(p.value, "Ω") for p in parts[key]) * (1 + c[key] * R_TOL)
+    rq, rc, v3 = ohms("rq"), ohms("rc"), c["v3"]
+    tau = sum(si(p.value, "F") for p in parts["caps"]) * (1 + c["c"] * C_TOL) / (1 / rq + 1 / rc)
+    ends = lambda request: ((v3 / rc + request / rq) - c["ib"]) / (1 / rq + 1 / rc)      # where the charging heads
+    v = OPEN_PIN + (c["ilk"] - c["ib"]) * rq
+    v = ends(OPEN_PIN) + (v - ends(OPEN_PIN)) * math.exp(-lag / tau)
+    high = ends(v3 - c["drop"])
+    return tau * math.log((high - v) / (high - thresholds(nl, corner)["trip"]))
+
+
+@pytest.mark.parametrize("ramp", [LATE_5V, 2 * LATE_5V], ids=lambda v: f"{v * 1e3:.0f}ms")
+def test_5v_rising_after_3v3_fires_no_pulse(nl, ramp):
+    """As the test above, with 3V3 first, at the corner whose timer fills fastest."""
+    check_no_pulse(nl, "short", late_5v(nl, "short", ramp))
+
+
+def test_the_first_pulse_is_whole_with_5v_rising_after_3v3(nl):
+    """At the typical lag, a request 65 ms after +5V is up gets a pulse of 150-250 ms, at the corner where the timer
+    fills fastest and the pulse is shortest. first_pulse() must not promise more than the simulation gives."""
+    wave = f"PWL(0 0 {START} 0 {START + 1e-5} {{high}})"
+    m = run(nl, "short", request_source("open", wave), supplies=late_5v(nl, "short", LATE_5V), stop=0.5, step=1e-4,
+            measures="\n".join(["meas tran t_on when v(onf)=0.5 rise=1", "meas tran t_off when v(onf)=0.5 fall=1",
+                                "meas tran filled find v(@t@) at=0.099"])).meas
+    pulse, summed = m["t_off"] - m["t_on"], first_pulse(nl, "short", BELOW_VALID)
+    figures = f"{pulse * 1e3:.2f} ms, by hand {summed * 1e3:.2f} ms, the timer at {m['filled']:.3f} V before it"
+    print(figures)
+    assert PULSE[0] <= pulse <= PULSE[1], figures
+    assert summed <= pulse, figures
+
+
+def test_how_long_5v_may_lag_before_the_first_pulse_is_short(nl):
+    """The margin: how long +5V may spend below 2.7 V with 3V3 up before the first pulse reaches the 150 ms floor, from
+    the shortest pulse and the timer's fastest fill. No datasheet gives a maximum for this time. Typical is about
+    8 ms, inferred from a sister part. Beyond the margin the first pulse is shorter than 150 ms, but a 126 ms request
+    is still served whole until the lag is more than 20 ms longer."""
+    lags = np.arange(0, 60e-3, 1e-5)
+    pulses = np.array([first_pulse(nl, "short", lag) for lag in lags])
+    margin, served = (float(lags[pulses >= least][-1]) for least in (PULSE[0], SHORT_REQUEST))
+    figures = f"150 ms floor at {margin * 1e3:.2f} ms of lag, 126 ms at {served * 1e3:.2f} ms; typical " \
+              f"{BELOW_VALID * 1e3:.1f} ms"
+    print(figures)
+    keep(margin, FLOOR_LAG_RECORDED, 2e-5, figures)
+    assert BELOW_VALID < margin, figures
+    assert served >= margin + 20e-3, figures
 
 
 @pytest.mark.parametrize("corner", CORNERS)

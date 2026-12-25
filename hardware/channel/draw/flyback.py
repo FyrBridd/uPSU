@@ -102,7 +102,10 @@ the time at most, whatever the request does (design section 4.3; Rulings AE and 
     high, against SEL's 0.8 V and 1.35 V (SCDS410D p. 7); its bias, 5 nA through BLEED_REF's 62 kOhm, moves
     BLEED_REF by 0.3 mV.
     With +5V absent U406 leaves SEL low and the switch on: the timer fills, and the bleed, whose gate then has no
-    driver, is refused until it has emptied, up to 15 s x ln(5) = 24 s after +5V returns.
+    driver, is refused until it has emptied, up to 15 s x ln(5) = 24 s after +5V returns. The refusal needs +5V
+    missing for about 0.2 s. At a start with 3V3 first the timer fills only while +5V is below U406's 2.7 V (SBOS561C
+    p. 4), about 8 ms typical, and the first pulse is shorter by as much. The test holds how long that may last before
+    the first pulse falls below 150 ms.
     The bleed conducts a little longer than the switch counts: after BLEED_DRV falls the switch opens within
     77 ns (U406's 55 ns, SBOS561C p. 5, and tTRAN, 22 ns, SCDS410D p. 7), but the gate falls
     through 141 Ohm from 5.17 V to the plateau (0.73 µs), crosses it (0.52 µs) and falls below conduction (0.09 µs);
@@ -143,7 +146,10 @@ the time at most, whatever the request does (design section 4.3; Rulings AE and 
         is held on or off as by a steady level.
     When 3V3 falls, BLEED_REF falls behind it by tau_REF and BLEED_SUM by tau_SUM. BLEED_REF stays above BLEED_SUM
     while 0.62 x tau_REF >= 0.5 x tau_SUM (their shares of 3V3, the request open or low): tau_REF / tau_SUM is
-    1.0-1.35, at least the 0.81 needed. When it rises, +5V is up first and holds BLEED_REF 0.3 V up.
+    1.0-1.35, at least the 0.81 needed. When 3V3 rises, the order is not guaranteed. If +5V is up, it holds BLEED_REF
+    0.3 V up. 3V3 is probably first: it soft-starts in 1.8 ms typical (TPS560430X, SLVSE22B p. 6), and +5V, slowed by
+    C613, takes about 15 ms typical (inferred from a sister part, the LT1761, 1761sff p. 15; the LT3032's own
+    datasheet gives no figure). U404 then has no supply while BLEED_REF and BLEED_SUM settle.
     One input high is highest with the controller's pin open (in reset) and BLEED_OK high: BLEED_OK then feeds
     R414 through R421 and R420, which lifts the open BLEED_CMD to 3.377 V x 10.2k / 874k = 39 mV at most, counted
     above as the open pin's start. With 100k pull-down and summing resistors the open pin sat at 1.1 V and the

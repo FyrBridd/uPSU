@@ -90,8 +90,11 @@ Raw rails: a single secondary, with a bridge and two pumps (design section 12)
     L601 FNR4030S120MT: Isat 1.70 A, above the 1.4 A current limit (p. 6). C617 = 4.7 µF and C618 = 100n at VIN
     (2.2 µF and 0.1 µF, p. 19); C619 = 100n, 50 V for CB (0.1 µF, 16 V or more, p. 19).
 
-Start-up: the raw rails rise first; the LT3032-5 follows as they pass 5.3 V or so; the TPS560430X starts above
-4.0 V (UVLO, p. 5) and soft-starts in 1.8 ms typical (p. 6). See the task report for the order and the times.
+Start-up: the raw rails rise first. The order of +5V and 3V3 after them is not guaranteed; 3V3 is probably first. The
+TPS560430X starts above 4.0 V (UVLO, p. 5) and soft-starts in 1.8 ms typical (p. 6). +5V is slowed by C613, 10n on BYP:
+about 15 ms typical. That figure is an inference from a sister part, the LT1761 (1761sff p. 15: 15 ms with 10n
+and 10 µF); the LT3032's datasheet (3032ff) gives no start-up time, and neither gives a maximum. What a late +5V does
+to the bleed's timer is on the flyback sheet.
 """
 import pathlib
 import sys
