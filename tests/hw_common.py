@@ -62,7 +62,7 @@ def refs(nl, net: str) -> set[str]:
 # UNI-ROYAL's 0603WAF (series sheet V.3 of 12 February 2019, p. 6): 100 above 10 Ohm; its 10 Ohm part is taken at the
 # 400 of its JLCPCB listing (200 in the series sheet). The rest by their listings.
 PPM_PER_K = (("RT0603BRB", 10), ("RT0603BRD", 25), ("RT0603BRE", 50), ("0603WAF100J", 400), ("0603WAF", 100),
-             ("RC0603FR-0710ML", 100))
+             ("RC0603FR-0710ML", 100), ("1206W4F2102", 100), ("1206W4F1652", 100))
 DT = 65.0                       # K: the board from 25 °C to 90 °C, its hottest
 
 

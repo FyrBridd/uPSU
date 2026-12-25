@@ -1091,11 +1091,10 @@ def test_3v3_is_not_lifted_by_the_clamps_or_vref(nl):
     OUT and under BOR0's 1.60 V while MID's capacitors still hold 35 V as well."""
     import test_hw_control as control
     p = nl.parts
-    rb = control.val(p["R913"]) * (1 + control.tol(p["R913"]))
+    rb = si(p["R913"].value, "Ω") * (1 + spread(p["R913"]))
 
-    def source(tops, bottom, volts):
-        top = sum(control.val(p[r]) * (1 - control.tol(p[r])) for r in tops)
-        bot = control.val(p[bottom]) * (1 + control.tol(p[bottom]))
+    def source(net, tap, volts):
+        top, bot = Network(nl, net, tap).least, Network(nl, tap, "COM").most
         return volts * bot / (top + bot), top * bot / (top + bot)
 
     def lift(cases):
@@ -1103,9 +1102,9 @@ def test_3v3_is_not_lifted_by_the_clamps_or_vref(nl):
         return rb * sum((v - control.CLAMP_VF_HOT_LOW) / rth for v, rth in cases) / (1 + rb * g)
 
     assert nl.between("VREF", "VREF_ADC") == [p["R936"]] and nl.on(nl.one("STM32G474"), "PB2") == nl.name("VREF_ADC")
-    vref = (2.50125, control.val(p["R936"]) * (1 - control.tol(p["R936"])))
-    battery = [source(["R906"], "R907", control.OUT_CASE), vref]
-    held = battery + [source(["R904"], "R905", control.MID_CASE), source(["R901", "R902"], "R903", control.MID_CASE)]
+    vref = (2.50125, Network(nl, "VREF", "VREF_ADC").least)
+    battery = [source("OUT", "OUT_ADC", control.OUT_CASE), vref]
+    held = battery + [source("MID", "MID_ADC", control.MID_CASE), source("VSW", "VSW_ADC", control.MID_CASE)]
     assert lift(battery) <= 0.7, f"{lift(battery):.3f} V"
     assert lift(held) <= control.BOR0_LOW, f"{lift(held):.3f} V"
 
@@ -1306,7 +1305,7 @@ KILL_OPEN = {"3V3": "known open: a lost 3V3 is held at 1.43 V by the ADC clamps 
                     "the trip latch sets while 3V3 falls through 1.65 V (test_a_lost_3v3_on_its_own), but U706, on "
                     "3V3, is specified only down to 1.5 V for data retention, so at 1.43 V TRIP_OK may sit up to "
                     "1.43 V, against Q702's 0.146 V (task 16 fix report)"}
-KILL_RECORDED = {"3V3": 1.4346}     # V at the MOSFET's gate: backfeed()'s solution, within 1 mV
+KILL_RECORDED = {"3V3": 1.4302}     # V at the MOSFET's gate: backfeed()'s solution, within 1 mV
 
 
 def kill_chain(nl) -> list:
@@ -1541,7 +1540,7 @@ WINDOW_OPEN = ("known open: while 3V3 falls from 2.25 to 1.7 V the ISO7762F's GA
                "10 A, and only while the clamp survives (task 16 fix report; final fix report)")
 
 
-WINDOW_RECORDED = {"regulator": 32.41e-3, "HK_OFF": 28.92e-3}    # s: sums by backfeed(), within 10 µs
+WINDOW_RECORDED = {"regulator": 32.19e-3, "HK_OFF": 28.75e-3}    # s: sums by backfeed(), within 10 µs
 WINDOW_TO_40, WINDOW_TO_50 = 100.89, 368.15                          # pulses from 35.5 V: sums
 
 
@@ -1549,7 +1548,7 @@ WINDOW_TO_40, WINDOW_TO_50 = 100.89, 368.15                          # pulses fr
 def test_a_falling_3v3_keeps_mid_inside_its_ratings(nl):
     """While 3V3 is between 2.25 and 1.7 V the isolator's outputs are undetermined (SLLSER1H p. 29, note 1): GATE_P
     may be high, low or toggling, and only the input side's own logic governs the primary. 3V3 then gets below
-    1.7 V in either way it can be lost, as backfeed() holds it at 1.43 V (regulator) or 1.32 V (HK_OFF, every
+    1.7 V in either way it can be lost, as backfeed() holds it at 1.43 V (regulator) or 1.31 V (HK_OFF, every
     isolated rail lost but MID and OUT); in the HK_OFF case the buck holds 3V3 up until +9V3 falls to its UVLO,
     3.4 V at least (SLVSE22B p. 5), so the window starts as it stops (its drop then taken under 1.15 V, assumed);
     the other lost rails are taken at their own steady levels, their capacitors left out.
@@ -1633,7 +1632,7 @@ RECT_OPEN = ("known open: with 3V3 lost and held at 1.43 V, U713 (on 3V3) is not
              "0.64 A/µs; T1's saturation and Q402's pulse rating are not checked for it (task 16 fix report)")
 
 
-RECT_RECORDED = 1.4346     # V: 3V3 held, backfeed()'s solution, within 1 mV
+RECT_RECORDED = 1.4302     # V: 3V3 held, backfeed()'s solution, within 1 mV
 
 
 @pytest.mark.xfail(strict=True, raises=KnownOpen, reason=RECT_OPEN)
@@ -1658,9 +1657,9 @@ def test_a_lost_3v3_leaves_the_rectifier_off(nl):
 
 TALLEST_ON_TOP, TALLEST_BELOW = 15.0, 2.5      # mm (module design section 6)
 # mm: the module's length by each way of counting copper, sums, within 0.01 mm; and whether the first meets the goal
-LENGTH_RECORDED = {"inner": 127.62, "outer": 167.28}
+LENGTH_RECORDED = {"inner": 127.94, "outer": 167.61}
 GOAL_MET = False
-LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 167.28 mm long against the 150 mm "
+LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 167.61 mm long against the 150 mm "
                "accepted. It keeps to 150 mm only if inner layers carry the heat copper of Q401, Q402 and Q803 "
                "(600 mm² each) and the LT3081's 2,500 mm² of backside copper; the layout must provide that (task 9)")
 

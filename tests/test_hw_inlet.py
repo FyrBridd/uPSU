@@ -265,8 +265,8 @@ def test_button_is_buffered_to_button_n(nl, sheets):
     """From the old primary sheet's test_button_is_debounced_to_button_n, the part that is on the module: a
     Schmitt buffer, an SN74LVC3G17 on 3V3P, makes BUTTON_N from the base's slow edge, so that U313 (an SN74LVC1G11 on
     the trips_input sheet) sees a fast one (test_button_edge_needs_no_help_from_the_base). It reaches BUTTON_N through
-    two resistors in series: a controller's pin set as an output against it then drives at most 20 mA. BUTTON_N carries no
-    capacitor on any sheet. With the base missing the buffer, on 3V3P, still drives BUTTON_N high, and U313's own
+    two resistors in series: a controller's pin set as an output against it then drives at most 20 mA. BUTTON_N carries
+    no capacitor on any sheet. With the base missing the buffer, on 3V3P, still drives BUTTON_N high, and U313's own
     pull-up holds it without the buffer."""
     buf, used, out = button_gate(nl)
     assert nl.on(buf, "VCC") == nl.name("3V3P") and nl.on(buf, "GND") == nl.name("GNDP")
@@ -293,8 +293,8 @@ def test_button_line_open_reads_released(nl):
 
 
 def test_button_edge_needs_no_help_from_the_base(nl):
-    """The buffer's 29 Ohm and its two resistors into 50 pF move BUTTON_N within the 10 ns/V that U313 takes, however slow
-    BUTTON is. BUTTON_N does not leave the module."""
+    """The buffer's 29 Ohm and its two resistors into 50 pF move BUTTON_N within the 10 ns/V that U313 takes, however
+    slow BUTTON is. BUTTON_N does not leave the module."""
     _, _, out = button_gate(nl)
     buf = nl.one("SN74LVC3G17")
     rs = Network(nl, buf.pins[out], "BUTTON_N")

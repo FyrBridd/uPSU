@@ -19,18 +19,20 @@ STM32G474CBT6 (DS12288 Rev 6), every pin as pins.csv gives it
     ADC_RDY_N: R909 = 1k from ADC_DOUT (the AD7124's DOUT/RDY) to PC13 (Ruling S); R933 = 1k from ADC_DOUT to
     PB4, SPI_MISO.
 
-Fast ADC inputs: full scale is VREF+ = VDDA = 3V3, 3.248-3.377 V. Resistors 1% and 100 ppm/K over 65 K: ±1.65%.
-    MID (PA1): R904 16.5k (1206) over R905 1.5k. k = 0.08085-0.08589; at 35 V 2.830-3.006 V: 83.8-92.5% of full
-    scale. Source 1.375 kOhm, inside 1.5 kOhm for 24.5 cycles (Table 67, p. 141): MID is read every 5 µs cycle.
-    16.5k takes 35^2 / 18k = 68 mW at most, so 1206 (0.25 W).
-    OUT (PB1): R906 47.5k over R907 4.53k. k = 0.08448-0.08972; at 33 V 2.788-2.961 V: 82.6-91.2%. Source
-    4.14 kOhm, inside 4.7 kOhm for 92.5 cycles. The larger values keep a battery on OUT from lifting 3V3 (below).
-    VSW (PA0): R901 + R902, 2 x 21k (1206, 200 V each), over R903 1.5k. VSW is read while the switch is on, 250 ns
-    before it opens: MID plus 29.4 V x 10 / 6 (T1, 6:10) = 84.0 V at MID 35 V. k = 0.03340-0.03560: 2.806-2.990 V,
-    83.1-92.1%. Source 1.448 kOhm (24.5 cycles). At the drain's 120 V peak each 21k takes 60 V; the clamp takes
-    (120 - 3.38) / 42k = 2.8 mA. On average about 0.1 W in the pair.
-    Each has a BAT54S (D901-D903) to COM and 3V3 at the pin, no capacitor: at most 3.377 + 0.45 = 3.83 V, inside
-    the TT pins' 4.0 V (Table 14, p. 82); no positive injection on these pins (Table 15, p. 83).
+Fast ADC inputs: full scale is VREF+ = VDDA = 3V3, 3.248-3.377 V. Resistors 1% and 100 ppm/K over 65 K: ±1.65%;
+    0.1% and 25 ppm/K: ±0.26%.
+    MID (PA1): R904 16.5k (1206) over R905 2.2k beside R942 4.7k (1.499k). k = 0.08077-0.08581; at 35 V 2.827-3.003
+    V: 83.7-92.5% of full scale. Source 1.374 kOhm, inside 1.5 kOhm for 24.5 cycles (Table 67, p. 141): MID is read
+    every 5 µs cycle. 16.5k takes 35^2 / 18k = 68 mW at most, so 1206 (0.25 W).
+    OUT (PB1): R906 100k beside R943 107k (0.1%) and R944 1M (49.15k), over R907 4.7k. k = 0.08518-0.08942; at 33 V
+    2.811-2.951 V: 83.2-90.9%. Source 4.29 kOhm, inside 4.7 kOhm for 92.5 cycles. The larger values keep a battery on
+    OUT from lifting 3V3 (below).
+    VSW (PA0): R901 + R902, 2 x 21k (1206, 200 V each), over R903 2.2k beside R941 4.7k. VSW is read while the switch
+    is on, 250 ns before it opens: MID plus 29.4 V x 10 / 6 (T1, 6:10) = 84.0 V at MID 35 V. k = 0.03337-0.03557:
+    2.803-2.987 V, 83.0-92.0%. Source 1.447 kOhm (24.5 cycles). At the drain's 120 V peak each 21k takes 60 V; the clamp
+    takes (120 - 3.38) / 42k = 2.8 mA. On average about 0.1 W in the pair. Each has a BAT54S (D901-D903) to COM and 3V3
+    at the pin, no capacitor: at most 3.377 + 0.45 = 3.83 V, inside the TT pins' 4.0 V (Table 14, p. 82); no positive
+    injection on these pins (Table 15, p. 83).
 IMON (PB15), the current loop's feedback node (R809, Rimon = 1 kOhm, on the linear sheet; linear.inc unchanged):
     R908 = 100k into IMON_RC with C918 = 10 nF, then R932 = 10k to the pin. Above its 160 Hz corner the branch is
     100k across Rimon, and the AD7124's (R924 = 100k into 100 nF) another: |Z| / Rimon at least 0.980 and its
@@ -45,9 +47,9 @@ IMON (PB15), the current loop's feedback node (R809, Rimon = 1 kOhm, on the line
     PB15 set high pushes (3.377 - 2.49875) / 9.9k = 89 µA into VREF through R932 and D906 at most; set low, nothing.
 Series resistors at the pins that meet another part's output or an analog node (review round 1): firmware may set
     any pin as an output, at 3.377 V or 0 V.
-    REG_TEMP (PA5): R934 = 22k. Set high, the LT3081's TEMP pin (R811 2k to COM, 175 µA at most) rises to
-    (3.377 / 21.6k + 175 µA) x (21.6k || 2.03k) = 0.61 V; with the AD7124 also driving AIN2 (IOUT or VBIAS) to
-    3.377 V through R925 (98.4k at least), 0.67 V: inside 80% of OUT + 1 V with OUT at 0 (3081fc p. 2; Ruling
+    REG_TEMP (PA5): R934 = 22k. Set high, the LT3081's TEMP pin (R811 and R845, 1k each, to COM, 175 µA at most) rises
+    to (3.377 / 21.6k + 175 µA) x (21.6k || 2.01k) = 0.61 V; with the AD7124 also driving AIN2 (IOUT or VBIAS) to
+    3.377 V through R925 (98.4k at least), 0.66 V: inside 80% of OUT + 1 V with OUT at 0 (3081fc p. 2; Ruling
     BA). With R925 at 10k it was 1.05 V (task 16 ruling 1). Read over 640.5 cycles (22.4k at most, under 33k,
     Table 67); 150 nA x 22.4k = 3.4 mV, 1.7 °C.
     BOARD_TEMP (PA4): R935 = 10k; the MCP9700A sinks or sources 0.34 mA at most. 1.5 mV, 0.15 °C.
@@ -55,7 +57,7 @@ Series resistors at the pins that meet another part's output or an analog node (
     PB15 high as well (through R932 and D906): 0.254 mA at most, and 50 ppm/mA (ZHCSKU6J p. 5) gives 12.7 ppm,
     32 µV, at the DAC and the AD7124. The reading: 150 nA x 10.2k = 1.5 mV.
     RX (PA3) and BOOT0 (PB8) meet the ISO7762F's outputs, TRIPPED (PB11) the trip latch's Q, SPI_MISO (PB4) the
-    AD7124's DOUT: 1k each (R937, R939, R938, R933), 3.43 mA at most against a driven output, inside the STM32's
+    AD7124's DOUT: 1k each (R937, R939, R938, R933), 3.39 mA at most against a driven output, inside the STM32's
     20 mA, the ISO7762F's 15 mA and the AD7124's 10 mA. Their edges: 1k with 5 pF is 5 ns.
     Read the slow channels (REG_TEMP, BOARD_TEMP, VREF) at 640.5 cycles. A sample's 5 pF from 3.377 V moves
     REG_TEMP's 100 nF by 0.17 mV at most.
@@ -64,9 +66,9 @@ THR (PB0) meets only R703 and C706 on the trips_output sheet, passives: straight
 
 3V3 lifted through the clamps, with 3V3 at 0: R913 = 1k bleeds it (3.4 mA, 11 mW, when 3V3 is up)
     Each clamp's upper diode feeds 3V3 with (the divider's open voltage - 0.15 V hot - V3V3) / its source; R913 at
-    1.0165 kOhm. A battery holding OUT at 33 V, a steady state: 2.96 V through 4.14k: 3V3 at 0.55 V. While MID's
-    capacitors also hold 35 V (VSW then sits at MID): MID 3.01 V through 1.375k, VSW 1.25 V through 1.448k, with
-    OUT: 1.33 V, under BOR0's 1.60 V (p. 85), so the STM32 stays in reset and drives nothing.
+    1.0026 kOhm. A battery holding OUT at 33 V, a steady state: 2.95 V through 4.29k: 3V3 at 0.53 V. While MID's
+    capacitors also hold 35 V (VSW then sits at MID): MID 3.00 V through 1.374k, VSW 1.25 V through 1.447k, with
+    OUT: 1.32 V, under BOR0's 1.60 V (p. 85), so the STM32 stays in reset and drives nothing.
 
 DAC80502 (TI SBAS793A) on its own rail, VDAC
     With an external 2.5 V reference and gain 2, VREFIO must be at most VDD / 2 (p. 4, REF-DIV 0), so VDD at least
@@ -114,10 +116,10 @@ AD7124-4 (Analog Devices Rev. D)
         AIN1, IMON: 100k and 100 nF (above); 2 A gives 0.44 V at most; gain 2. 35 V on IMON: 0.35 mA.
         AIN2, REG_TEMP: 100k and 100 nF (tau 10 ms); 0.32 V at most; gain 2. 4.9 nA x 101.7k = 0.5 mV, 0.25 °C.
         AIN3, BOARD_TEMP: 10k and 100 nF; U906 MCP9700A, 0.5 V + 10 mV/K, 0.1-1.75 V; gain 1, buffered.
-        AIN4, +5V: 20k over 10k: 1.58-1.76 V; gain 1, buffered. 0.17 mA.
-        AIN5, -5V: 10k from VREF and 30k to -5V: 0.58-0.67 V with -5V there, 1.96 V with -5V lost at +0.35 V;
-        through 10k to the pin, clamped by D905 to QGND and 3V3: with VREF still down the tap would reach -1.29 V,
-        and the clamp takes 60 µA. Gain 1, buffered. It draws 0.20 mA from VREF into -5V, and with -5V lost
+        AIN4, +5V: 10k + 10k over 10k: 1.58-1.76 V; gain 1, buffered. 0.17 mA.
+        AIN5, -5V: 10k from VREF and 15k + 15k (0.1%) to -5V: 0.55-0.69 V with -5V there, 1.97 V with -5V lost at +0.35
+        V; through 10k to the pin, clamped by D905 to QGND and 3V3: with VREF still down the tap would reach -1.31 V,
+        and the clamp takes 66 µA. Gain 1, buffered. It draws 0.20 mA from VREF into -5V, and with -5V lost
         pushes 54 µA through D809.
     Gain 1 buffered inputs stay inside AVSS + 0.1 V to AVDD - 0.1 V; gain 2 inside AVSS - 0.05 V (p. 7).
     AIN6 and AIN7 open.
@@ -321,7 +323,7 @@ u = s.part("MCU_ST_STM32G4:STM32G474CBTx", "U901", "STM32G474CBT6", (X, Y), part
 YS = Y - 63.5
 vdds = [u[n] for n in ("1", "24", "36", "48")]
 caps = [("C908", "100n", "c100n_0603"), ("C909", "100n", "c100n_0603"), ("C910", "100n", "c100n_0603"),
-        ("C911", "100n", "c100n_0603"), ("C912", "4.7u", "c4u7_0805"), ("R913", "1k", "r1k_0603")]
+        ("C911", "100n", "c100n_0603"), ("C912", "4.7u", "c4u7_0805"), ("R913", "1k", "r1k_01_0603")]
 xs = [X - 12.7 - 12.7 * i for i in range(len(caps))]
 path((X - 81.28, YS), (X + 10.16, YS), dots=[(p[0], YS) for p in vdds] + [(x, YS) for x in xs])
 label("3V3", (X - 81.28, YS), "l")
@@ -362,12 +364,12 @@ for n, net in (("8", "VSW_ADC"), ("9", "MID_ADC"), ("10", "TX"), ("31", "SENSE_S
 p = u["2"]
 path(p, (L - 25.4, p[1]), (L - 30.48, p[1]))
 s.local("ADC_RDY_N", (L - 25.4, p[1]))
-r = two("R909", "1k", "r1k_0603", (L - 38.1, p[1]), "r")
+r = two("R909", "1k", "r1k_01_0603", (L - 38.1, p[1]), "r")
 bus = L - 55.88
 p = u["41"]
 path(p, (L - 27.94, p[1]), (L - 43.18, p[1]))
 s.local("SPI_MISO", (L - 27.94, p[1]))
-r2 = two("R933", "1k", "r1k_0603", (L - 50.8, p[1]), "r")
+r2 = two("R933", "1k", "r1k_01_0603", (L - 50.8, p[1]), "r")
 path(r["1"], (bus, r["1"][1]), (bus, r2["1"][1]), r2["1"])
 label("ADC_DOUT", (bus, r["1"][1]), "l")
 p = u["18"]
@@ -379,18 +381,18 @@ p = u["45"]
 path(p, (L - 25.4, p[1]), (L - 63.5, p[1]), dots=[(L - 60.96, p[1])])
 s.local("BOOT0_IN", (L - 25.4, p[1]))
 to_ground("R940", "100k", "r100k_0603", (L - 60.96, p[1]))
-r = two("R939", "1k", "r1k_0603", (L - 71.12, p[1]), "r")
+r = two("R939", "1k", "r1k_01_0603", (L - 71.12, p[1]), "r")
 stub(r["1"], "BOOT0", "l")
 p = u["25"]
 path(p, (L - 27.94, p[1]), (L - 30.48, p[1]))
 s.local("TRIPPED_IN", (L - 27.94, p[1]))
-r = two("R938", "1k", "r1k_0603", (L - 38.1, p[1]), "r")
+r = two("R938", "1k", "r1k_01_0603", (L - 38.1, p[1]), "r")
 stub(r["1"], "TRIPPED", "l")
 # right: series resistors, fanned out so that their values have room
 p = u["11"]
 path(p, (R + 20.32, p[1]), (R + 20.32, Y - 40.64), (R + 33.02, Y - 40.64))
 s.local("RX_IN", (R + 20.32, Y - 40.64))
-r = two("R937", "1k", "r1k_0603", (R + 40.64, Y - 40.64), "l")
+r = two("R937", "1k", "r1k_01_0603", (R + 40.64, Y - 40.64), "l")
 stub(r["1"], "RX", "r")
 p = u["12"]
 path(p, (R + 22.86, p[1]), (R + 40.64, p[1]))
@@ -415,9 +417,10 @@ s.note("Fast ADC inputs, VREF+ = 3V3: MID and VSW 1.5 kOhm at most (24.5 cycles)
        "not the net COM.", (xf - 10.16, Y - 99.06))
 
 
-def divider(y, net, tops, bottom, tap_net, d):
+def divider(y, net, tops, bottom, tap_net, d, beside_top=(), beside_bottom=()):
     """net into resistors down the column at xf + 12.7 to the tap, then bottom to COM; the tap runs right to its
-    clamp d. tops: (ref, value, key) from the top; a named node between two of them gets a short labelled stub."""
+    clamp d. tops: (ref, value, key) from the top; a named node between two of them gets a short labelled stub.
+    beside_top, beside_bottom: resistors in parallel with the one top or with bottom, on its left, then its right."""
     xa = xf + 12.7
     s.wire((xf, y), (xa, y))
     label(net, (xf, y), "l")
@@ -432,19 +435,31 @@ def divider(y, net, tops, bottom, tap_net, d):
             s.wire(j, mv(j, -2.54, 0))
             s.local(node, mv(j, -2.54, 0), rot=180)
             at = nxt
+    for part, dx in zip(beside_top, (-10.16, 10.16)):
+        r = two(*part, (xa + dx, y))
+        if dx > 0:
+            s.wire((xa, y), r["1"])
+        path(r["2"], at)
+        s.junction((xa if dx > 0 else xa + dx, y))
+        s.junction(at)
     tap = mv(at, 0, 2.54)
     s.wire(at, tap)
     to_ground(*bottom, tap)
     s.junction(tap)
+    for part, dx in zip(beside_bottom, (-10.16, 10.16)):
+        s.wire(tap, mv(tap, dx))
+        to_ground(*part, mv(tap, dx))
     c = clamp(d, (xa + 25.4, tap[1]), "COM", "3V3")
     path(tap, (xa + 2.54, tap[1]), c["3"])
     s.local(tap_net, (xa + 2.54, tap[1]))
 
 
 divider(Y - 66.04, "VSW", [("R901", "21k", "r21k_1206", "VSW_MID"), ("R902", "21k", "r21k_1206", None)],
-        ("R903", "1.5k", "r1k5_0603"), "VSW_ADC", "D901")
-divider(Y - 20.32, "MID", [("R904", "16.5k", "r16k5_1206", None)], ("R905", "1.5k", "r1k5_0603"), "MID_ADC", "D902")
-divider(Y + 15.24, "OUT", [("R906", "47.5k", "r47k5_0603", None)], ("R907", "4.53k", "r4k53_0603"), "OUT_ADC", "D903")
+        ("R903", "2.2k", "r2k2_0603"), "VSW_ADC", "D901", beside_bottom=[("R941", "4.7k", "r4k7_0603")])
+divider(Y - 20.32, "MID", [("R904", "16.5k", "r16k5_1206", None)], ("R905", "2.2k", "r2k2_0603"), "MID_ADC", "D902",
+        beside_bottom=[("R942", "4.7k", "r4k7_0603")])
+divider(Y + 15.24, "OUT", [("R906", "100k", "r100k_0603", None)], ("R907", "4.7k", "r4k7_0603"), "OUT_ADC", "D903",
+        beside_top=[("R943", "107k", "r107k_01_0603"), ("R944", "1M", "r1m_0603")])
 # IMON: 100k into IMON_RC, its 10 nF and clamps, then 10k to PB15
 yi = Y + 58.42
 s.wire((xf, yi), (xf + 7.62, yi))
@@ -585,10 +600,15 @@ def rc(y, src, ref, value, key, node, cref, x, pin, src_label="l"):
     fan((xC, y), x, pin)
 
 
-def ad_divider(y, top, rtop, rbot, node, cref, x, pin, top_from_left=False):
-    """A divider down the column at xA, top from top, its tap at y running right through node to the pin."""
+def ad_divider(y, top, rtop, rbot, node, cref, x, pin, top_from_left=False, series=None):
+    """A divider down the column at xA, top from top, its tap at y running right through node to the pin. series: a
+    second resistor between top, then at the left, and rtop."""
     rt = two(*rtop, (xA, y - 7.62))
-    if top_from_left:
+    if series:
+        r = two(*series, (xA - 12.7, y - 10.16), "r")
+        path(r["2"], (xA, y - 10.16), rt["1"])
+        stub(r["1"], top, "l")
+    elif top_from_left:
         path((xA - 10.16, y - 10.16), (xA, y - 10.16), rt["1"])
         label(top, (xA - 10.16, y - 10.16), "l")
     else:
@@ -607,14 +627,16 @@ ad_divider(Ya - 93.98, "OUT_SENSE", ("R922", "300k", "r300k_01b_0603"), ("R923",
 rc(Ya - 73.66, "IMON", "R924", "100k", "r100k_0603", "IMON_AD", "C923", PL - 10.16, u["9"])
 rc(Ya - 53.34, "REG_TEMP", "R925", "100k", "r100k_0603", "TEMP_AD", "C924", PL - 12.7, u["10"])
 rc(Ya - 33.02, "BOARD_TEMP", "R926", "10k", "r10k_0603", "BTEMP_AD", "C925", PL - 15.24, u["11"])
-ad_divider(Ya - 12.7, "+5V", ("R927", "20k", "r20k_0603"), ("R928", "10k", "r10k_0603"), "P5_AD", "C926",
-           PL - 17.78, u["14"])
-# AIN5: VREF over R929 and R930 to -5V; the tap through R931, clamped by D905 on its way up to the pin
+ad_divider(Ya - 12.7, "+5V", ("R927", "10k", "r10k_0603"), ("R928", "10k", "r10k_0603"), "P5_AD", "C926",
+           PL - 17.78, u["14"], series=("R945", "10k", "r10k_0603"))
+# AIN5: VREF over R929 and R930 with R946 to -5V; the tap through R931, clamped by D905 on its way up to the pin
 y5 = Ya + 33.02
 rt = two("R929", "10k", "r10k_0603", (xA, y5 - 7.62))
 stub(rt["1"], "VREF", "u")
-rb = two("R930", "30k", "r30k_0603", (xA, y5))
-stub(rb["2"], "-5V", "d")
+rb = two("R930", "15k", "r15k_01_0603", (xA, y5))
+r = two("R946", "15k", "r15k_01_0603", (xA - 5.08, y5 + 10.16), "l")
+path(rb["2"], (xA, y5 + 10.16), r["1"])
+stub(r["2"], "-5V", "l")
 s.junction((xA, y5))
 path((xA, y5), (xA + 7.62, y5), (xA + 17.78, y5))
 s.local("N5_TAP", (xA + 7.62, y5))

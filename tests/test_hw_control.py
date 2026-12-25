@@ -20,7 +20,7 @@ import erc
 import kicad
 import netlist
 from netlist import kind, si
-from hw_common import PARTS, ROOT
+from hw_common import PARTS, ROOT, Network, spread
 from test_hw_pins import PINS
 
 SHEET = ROOT / "hardware" / "channel" / "control.kicad_sch"
@@ -89,22 +89,17 @@ def nl():
 
 
 def val(part) -> float:
+    if isinstance(part, Network):
+        return part.ohms()
     return si(part.value, "Ω" if kind(part) == "R" else "F")
 
 
-def tol(part) -> float:
-    """A resistor's tolerance with its drift over DT, from its order code (parts.csv)."""
-    if part.mpn.startswith("RT0603BRB"):
-        return 0.001 + 10e-6 * DT
-    if part.mpn.startswith("RT0603BRD"):
-        return 0.001 + 25e-6 * DT
-    return 0.01 + 100e-6 * DT
-
-
-def one(nl, a, b, which="R"):
-    found = [p for p in nl.between(a, b) if kind(p) == which]
-    assert len(found) == 1, f"{a}-{b}: {[p.ref for p in found]}"
-    return found[0]
+def one(nl, a, b) -> Network:
+    """The resistor between two nets, whether one part or several (hw_common.py), each at its own order code's
+    tolerance and drift over DT."""
+    found = Network(nl, a, b)
+    assert found.parts, f"no resistor from {a} to {b}"
+    return found
 
 
 def caps(nl, a, b) -> list[float]:
@@ -123,22 +118,11 @@ def channel_rows() -> list[dict]:
 
 
 def divider(nl, top_net: str, tap: str, bottom: str) -> tuple[float, float, float]:
-    """The ratio tap / top at its least and most, and the Thevenin resistance at the tap, for resistors in series
-    from top_net to tap and one from tap to bottom."""
-    chain, net = [], top_net
-    while net != nl.name(tap):
-        step = [p for p in nl.parts.values() if kind(p) == "R" and not p.dnp and net in p.pins.values()
-                and p not in chain and nl.name(bottom) not in p.pins.values()]
-        assert len(step) == 1, f"{top_net} to {tap}: {[p.ref for p in step]}"
-        chain.append(step[0])
-        net = next(n for n in step[0].pins.values() if n != net)
-    low = one(nl, tap, bottom)
-    top = [(val(p) * (1 - tol(p)), val(p) * (1 + tol(p))) for p in chain]
-    bot = (val(low) * (1 - tol(low)), val(low) * (1 + tol(low)))
-    least = bot[0] / (bot[0] + sum(t[1] for t in top))
-    most = bot[1] / (bot[1] + sum(t[0] for t in top))
-    r_top = sum(val(p) for p in chain)
-    return least, most, r_top * val(low) / (r_top + val(low))
+    """The ratio tap / top at its least and most, and the Thevenin resistance at the tap, for the resistors from
+    top_net to tap and from tap to bottom."""
+    top, low = one(nl, top_net, tap), one(nl, tap, bottom)
+    return low.least / (low.least + top.most), low.most / (low.most + top.least), \
+        val(top) * val(low) / (val(top) + val(low))
 
 
 def clamped(nl, net: str, low: str, high: str):
@@ -263,7 +247,7 @@ def test_adc_inputs_are_clamped_inside_their_ratings(nl):
         clamped(nl, tap, "COM", "3V3")
     assert V3V3[1] + CLAMP_VF_COLD <= TT_MAX
     least, most, rth = divider(nl, "VSW", "VSW_ADC", "COM")
-    top = sum(val(p) for p in nl.between("VSW", "VSW_MID") + nl.between("VSW_MID", "VSW_ADC"))
+    top = one(nl, "VSW", "VSW_ADC").least
     assert (VSW_PEAK - V3V3[1]) / top <= 3e-3, "the clamp's current at VSW's peak"
     assert any(c >= 10e-9 for c in caps(nl, "IMON_RC", "COM"))
 
@@ -272,9 +256,8 @@ def test_3v3_is_not_lifted_by_the_clamps(nl):
     """With 3V3 at 0 the clamps' upper diodes feed it. R9xx, the bleed, keeps it under 0.7 V with a battery holding
     OUT at 33 V (a steady state), and under BOR0's 1.60 V while MID's capacitors still hold 35 V as well (VSW then
     sits at MID). Each source is its divider's open voltage less the diode's 0.25 V, through its Thevenin."""
-    bleed = [p for p in nl.between("3V3", "COM") if kind(p) == "R"]
-    assert len(bleed) == 1
-    rb = val(bleed[0]) * (1 + tol(bleed[0]))
+    bleed = one(nl, "3V3", "COM")
+    rb = bleed.most
 
     def lift(cases):
         # solve V = rb x sum((v_open - vf - V) / rth)
@@ -290,7 +273,7 @@ def test_3v3_is_not_lifted_by_the_clamps(nl):
     assert lift(battery) <= 0.7
     held = battery + [source("MID", "MID_ADC", MID_CASE), source("VSW", "VSW_ADC", MID_CASE)]
     assert lift(held) <= BOR0_LOW
-    assert V3V3[1] ** 2 / (val(bleed[0]) * (1 - tol(bleed[0]))) <= 0.05
+    assert V3V3[1] ** 2 / bleed.least <= 0.05
 
 
 # ----------------------------------------------------------------------------------------------- DAC, reference
@@ -312,7 +295,7 @@ def test_dac_rail_holds_vrefio_under_half_vdd(nl):
     assert 2 * VREF[1] <= lo and hi <= DAC_VDD_MAX, f"VDAC {lo:.3f}-{hi:.3f} V"
     assert DAC_V_NEEDED <= lo - DAC_HEADROOM
     assert P9V3[1] <= LDO_VIN_MAX
-    r_total = sum(val(p) for p in nl.between("VDAC", fb) + nl.between(fb, "COM"))
+    r_total = val(one(nl, "VDAC", fb)) + val(one(nl, fb, "COM"))
     assert lo / r_total >= 5e-6, "the divider's current, or a CFF (SLVSE84D p. 5)"
     assert any(c >= 2.2e-6 for c in caps(nl, "VDAC", "COM"))
     assert any(c >= 1e-6 for c in caps(nl, "+9V3", "COM"))
@@ -389,7 +372,7 @@ def test_adc_is_wired_and_decoupled(nl):
     adc = nl.one("AD7124")
     assert nl.on(adc, "AVSS") == nl.on(adc, "DGND") == nl.name("QGND")
     avdd = nl.on(adc, "AVDD")
-    assert avdd != nl.name("3V3") and kind(one(nl, "3V3", avdd)) == "R", "AVDD filtered from 3V3"
+    assert avdd != nl.name("3V3") and one(nl, "3V3", avdd), "AVDD filtered from 3V3"
     assert nl.on(adc, "IOVDD") == nl.name("3V3")
     for rail in (avdd, "3V3"):
         found = caps(nl, rail, "QGND")
@@ -404,9 +387,8 @@ def test_adc_is_wired_and_decoupled(nl):
     for pin, source in AIN.items():
         node = nl.on(adc, pin)
         assert any(c >= 10e-9 for c in caps(nl, node, "QGND")), pin
-        reached = {n for p in nl.parts.values() if kind(p) == "R" and node in p.pins.values() for n in p.pins.values()}
-        if source != "-5V":
-            assert nl.name(source) in reached, f"{pin} from {source}"
+        if source != "-5V":     # through its tap: test_adc_inputs_are_inside_its_limits_at_33v_and_2a
+            assert Network(nl, source, node).parts, f"{pin} from {source}"
 
 
 def test_adc_inputs_are_inside_its_limits_at_33v_and_2a(nl):
@@ -422,16 +404,17 @@ def test_adc_inputs_are_inside_its_limits_at_33v_and_2a(nl):
     assert 0.1 <= BOARD_TEMP_RANGE[0] and BOARD_TEMP_RANGE[1] <= V3V3[0] - 0.1
     # -5V: Rt from VREF to the tap, Rb from the tap to -5V; then a series resistor and the clamp at the pin
     tap = "N5_TAP"
-    rt, rb = val(one(nl, "VREF", tap)), val(one(nl, tap, "-5V"))
-    v = lambda vref, n5: vref - (vref - n5) * rt / (rt + rb)
-    lowest = v(VREF[0], N5V[0]) * (1 - 0.03)
-    highest = v(VREF[1], MINUS_5V_LOST) * 1.03
+    rt, rb = one(nl, "VREF", tap), one(nl, tap, "-5V")
+    v = lambda vref, n5, rt, rb: vref - (vref - n5) * rt / (rt + rb)
+    lowest = v(VREF[0], N5V[0], rt.most, rb.least)
+    highest = v(VREF[1], MINUS_5V_LOST, rt.least, rb.most)
     assert 0.1 <= lowest and highest <= V3V3[0] - 0.1
     pin = nl.on(adc, "AIN5/IOUT/VBIAS")
     assert val(one(nl, tap, pin)) >= 10e3
     clamped(nl, pin, "QGND", "3V3")
-    # VREF still down, -5V up: the tap would go to -1.29 V; the clamp holds the pin at -0.25 V through 17.5 kOhm
-    assert (abs(v(0, N5V[0])) - CLAMP_VF_HOT_LOW) / (rt * rb / (rt + rb) + 10e3) <= 0.1e-3
+    # VREF still down, -5V up: the tap would go to -1.31 V; the clamp holds the pin at -0.25 V through 17.5 kOhm
+    down = abs(v(0, N5V[0], rt.most, rb.least))
+    assert (down - CLAMP_VF_HOT_LOW) / (rt.least * rb.least / (rt.least + rb.least) + 10e3) <= 0.1e-3
 
 
 def test_board_temperature_sensor(nl):
@@ -454,7 +437,7 @@ def test_quiet_ground_joins_com_at_one_net_tie(nl):
 def test_supply_loads(nl):
     """What this sheet draws, for the report and Task 16: +9V3 feeds VDAC (DAC 1.9 mA with an external reference,
     SBAS793A p. 8; REF5025 1.2 mA hot and its load; the divider); +5V and -5V only their readings' dividers."""
-    rb = sum(val(p) for p in nl.between("+5V", "P5_AD")) + val(one(nl, "P5_AD", "QGND"))
+    rb = val(one(nl, "+5V", "P5_AD")) + val(one(nl, "P5_AD", "QGND"))
     assert P5V[1] / rb <= 0.2e-3
     rn = val(one(nl, "VREF", "N5_TAP")) + val(one(nl, "N5_TAP", "-5V"))
     assert (VREF[1] - N5V[0]) / rn <= 0.2e-3
@@ -552,16 +535,16 @@ def test_a_pin_set_wrongly_harms_nothing(nl, others):
     hi = V3V3[1]
     for pin_net, far in (("RX_IN", "RX"), ("TRIPPED_IN", "TRIPPED"), ("BOOT0_IN", "BOOT0"), ("SPI_MISO", "ADC_DOUT")):
         r = one(nl, pin_net, far)
-        assert hi / (val(r) * (1 - tol(r))) <= CONTENTION_MAX, pin_net
+        assert hi / r.least <= CONTENTION_MAX, pin_net
     assert val(one(nl, "BOOT0_IN", "COM")) <= PULL_MAX, "BOOT0 rests low (pins.csv), received here"
     lin = others["linear"]
 
     def least(*rs):
-        return sum(val(r) * (1 - tol(r)) for r in rs)
+        return sum(r.least for r in rs)
 
     def node(net, source, *chain):
         low = one(lin, net, "COM")
-        rs, rl = least(*chain), val(low) * (1 + tol(low))
+        rs, rl = least(*chain), low.most
         return (hi / rs + source) * rs * rl / (rs + rl)
 
     assert node("REG_TEMP", TEMP_I_MAX, one(nl, "REG_TEMP_ADC", "REG_TEMP")) <= LT3081_ABOVE_OUT
@@ -573,41 +556,40 @@ def test_a_pin_set_wrongly_harms_nothing(nl, others):
     worst = max(abs(a + b) for a in ((hi - VREF[0]) / pb2, -VREF[1] / pb2) for b in ((hi - VREF[0]) / pb15, 0.0))
     assert worst * 1e3 * REF_PPM_PER_MA <= REF_SHIFT_MAX_PPM, f"{worst * 1e3 * REF_PPM_PER_MA:.1f} ppm"
     r = one(nl, "BOARD_TEMP_ADC", "BOARD_TEMP")
-    assert hi / (val(r) * (1 - tol(r))) <= MCP9700_IOUT_MAX
+    assert hi / r.least <= MCP9700_IOUT_MAX
 
 
 def test_reg_temp_stays_inside_80_percent_with_pa5_and_ain2_high(nl, others):
     """Firmware may set PA5 high while a mis-set AD7124 drives AIN2 (IOUT or VBIAS) to AVDD, 3V3 at most, with
     TEMP's own current at its most: REG_TEMP, with OUT at 0 V, must stay inside 80% of TEMP's 1 V above OUT (Ruling
-    BA; task 16 ruling 1). Each feed at its least, R811 at its most."""
+    BA; task 16 ruling 1). Each feed at its least, R811 and R845 at their most."""
     adc = nl.one("AD7124")
     feeds = [one(nl, "REG_TEMP_ADC", "REG_TEMP"), one(nl, nl.on(adc, "AIN2/IOUT/VBIAS/P1"), "REG_TEMP")]
     low = one(others["linear"], "REG_TEMP", "COM")
-    g = sum(1 / (val(r) * (1 - tol(r))) for r in feeds)
-    volts = (V3V3[1] * g + TEMP_I_MAX) / (g + 1 / (val(low) * (1 + tol(low))))
+    g = sum(1 / r.least for r in feeds)
+    volts = (V3V3[1] * g + TEMP_I_MAX) / (g + 1 / low.most)
     assert volts <= 0.8 * LT3081_ABOVE_OUT, f"{volts:.3f} V"
 
 
 def test_adc_reads_reg_temp_through_its_filter(nl):
     """The AD7124 reads REG_TEMP through R925 into C924 (100 nF): its input current (Rev. D p. 7) across R925
-    within 2 °C (2 mV/°C with R811), as the STM32's reading of it. R925 = 100k (task 16 ruling 1): 0.5 mV, 0.25 °C;
-    the filter's time constant is 10 ms (1 ms with 10k)."""
+    within 2 °C (2 mV/°C with R811 and R845), as the STM32's reading of it. R925 = 100k (task 16 ruling 1): 0.5 mV, 0.25
+    °C; the filter's time constant is 10 ms (1 ms with 10k)."""
     pin = nl.on(nl.one("AD7124"), "AIN2/IOUT/VBIAS/P1")
     assert caps(nl, pin, "QGND") == [DECOUPLING]
     r = one(nl, pin, "REG_TEMP")
-    assert AD7124_AIN_I * val(r) * (1 + tol(r)) <= 2 * 2e-3
+    assert AD7124_AIN_I * r.most <= 2 * 2e-3
 
 
 def test_series_resistors_keep_the_readings(nl):
     """REG_TEMP, BOARD_TEMP and VREF are slow channels, read over 640.5 cycles: 33 kOhm at most (Table 67). Each
     node has a capacitor (C821, 100 nF, on the linear sheet; VREF's 10 µF) or a stiff source (the MCP9700A), so the
-    series resistor is the source. The pin's 150 nA of leakage across it: REG_TEMP within 2 °C (2 mV/°C with R811),
-    BOARD_TEMP within 0.2 °C (10 mV/°C), VREF within 0.1%."""
+    series resistor is the source. The pin's 150 nA of leakage across it: REG_TEMP within 2 °C (2 mV/°C with R811 and
+    R845), BOARD_TEMP within 0.2 °C (10 mV/°C), VREF within 0.1%."""
     for net, pin_net, error in (("REG_TEMP", "REG_TEMP_ADC", 2 * 2e-3), ("BOARD_TEMP", "BOARD_TEMP_ADC", 0.2 * 10e-3),
                                 ("VREF", "VREF_ADC", 2.5e-3)):
         r = one(nl, net, pin_net)
-        most = val(r) * (1 + tol(r))
-        assert most <= RAIN_SLOW_640 and TT_LEAK * most <= error, net
+        assert r.most <= RAIN_SLOW_640 and TT_LEAK * r.most <= error, net
 
 
 def test_imon_feedback_node_is_not_loaded(nl, others):
@@ -628,7 +610,7 @@ def test_imon_feedback_node_is_not_loaded(nl, others):
             far = next(n for n in p.pins.values() if n != nl.name("IMON"))
             c = sum(val(q) for q in nl.parts.values() if kind(q) == "C" and far in q.pins.values())
             assert c > 0, f"{p.ref} ends in no capacitor, so it would load IMON at DC"
-            branches.append((p, val(p) * (1 - tol(p)), c))
+            branches.append((p, val(p) * (1 - spread(p)), c))
     assert len(branches) == 2
     gain, phase = 1.0, 0.0
     for k in range(701):
