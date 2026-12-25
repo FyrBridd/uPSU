@@ -114,9 +114,10 @@ the time at most, whatever the request does (design section 4.3; Rulings AE and 
     through 141 Ohm from 5.17 V to the plateau (0.73 µs), crosses it (0.52 µs) and falls below conduction (0.09 µs);
     at turn-on the bleed starts 0.11 µs after BLEED_DRV and the switch closes 0.08 µs after it at the latest. So at
     most 1.3 µs more each time the drive goes on, 1.9 µs with 50% more gate charge than typical; the tests
-    allow 2 µs (MISMATCH); the simulations give 1.27-1.43 µs. (Open, task 10 fix round 3: these sums take U404 at
+    allow 2 µs (MISMATCH); the simulations give 1.27-1.43 µs. KNOWN OPEN: these sums take U404 at
     40 Ohm and the gate at Ciss, 3.6 nF. With U404 weak, as above, and the 5.07 nF of the gate charge curve, onsemi
-    p. 4 figure 8, the 1.3 µs is 2.0 µs, and 3.0 µs with 50% more charge.) Each on-interval of the drive lasts 61 µs or more
+    p. 4 figure 8, the 1.3 µs is 1.99 µs, and 2.99 µs with 50% more charge; the resistors' ratings still hold
+    (test_the_bleed_stops_within_the_mismatch_of_its_drive; channel design section 12). Each on-interval of the drive lasts 61 µs or more
     (below), so the bleed conducts at most 2 / 61 = 3.3% longer than the switch counts: 2.56% x 1.033 = 2.64% of
     the time on average. (The one shorter interval, 17 µs, comes when the request and BLEED_OK fall together,
     once per limiter cycle, and adds one more 2 µs.)

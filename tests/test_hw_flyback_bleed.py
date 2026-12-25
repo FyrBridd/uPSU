@@ -31,6 +31,7 @@ import netlist
 import sim
 import spice
 from netlist import kind, si
+from known_open import KnownOpen
 from test_hw_board import keep
 from test_hw_flyback import MID_MAX, PARTS, SHEET, allowed, bleed_chain, curves, hot_low
 from hw_common import other
@@ -283,7 +284,8 @@ SOURCE = ((0, 4e-3, 8e-3, 12e-3, 16e-3, 20e-3, 24e-3, 28e-3, 32e-3, 36e-3, 40e-3
 T_PD = 55e-9                # s: tPD at most, -40 to 125 °C (p. 5)
 # The bleed MOSFET's gate while it is on: 5.07 nF, the slope of its gate charge above the plateau (3 V at 16.5 nC to
 # 10 V at 52 nC, onsemi p. 4 figure 8; typical), with 50% more for the part, as in the flyback sheet's sums
-C_GATE_ON = 1.5 * (52 - 16.5) * 1e-9 / 7
+CHARGE_SPREAD = 1.5
+C_GATE_ON = CHARGE_SPREAD * (52 - 16.5) * 1e-9 / 7
 ON_LEAST = 61e-6            # s: the drive's shortest on-interval but for one per limiter cycle (flyback sheet)
 V5, V3 = (4.83, 5.17), (3.248, 3.377)       # V: +5V and 3V3 (flyback sheet)
 STEP_MARGIN = 0.2           # V: how far beyond BLEED_REF each edge of the drive goes at once
@@ -365,6 +367,67 @@ def test_the_timer_switch_follows_the_drive(nl):
         sim.note(f"switch_{way}_late_s", late)
         assert 0 <= late <= T_PD + T_TRAN, f"the switch goes {way} {late * 1e9:.0f} ns after the drive"
     assert m["sel_low"] < SEL_VIL and m["sel_high"] > SEL_VIH
+
+
+# How long the bleed conducts after its drive falls. The gate falls at C_GATE_ON's slope to the plateau, QGD crosses it,
+# and Ciss takes it below conduction (onsemi pp. 2 and 4, all typical; no maximum is given)
+QGD, C_ISS = 4.5e-9, 3.6e-9         # C at 48 V; F
+# V above the MOSFET's threshold: the plateau at the bleed's 0.66 A, and where it conducts ON_A, by its model's law
+PLATEAU, STOPS = 0.24, 0.046
+
+
+def conducts_after(vcc: float, series: float, charge: float, curve=None) -> float:
+    """From the drive's fall until the bleed is off: U404 at its weakest, or as `curve`; the MOSFET at its lowest
+    threshold; `charge` times its typical gate charge."""
+    amps = lambda gate: output(curve or SINK, vcc, gate, series)[0]
+    plateau, off = FET_VTH[0] + PLATEAU, FET_VTH[0] + STOPS
+
+    def falls(start, end, farads, steps=200):
+        edges = np.linspace(start, end, steps + 1)
+        return sum(farads * (a - b) / amps((a + b) / 2) for a, b in zip(edges, edges[1:]))
+    return charge * (falls(vcc, plateau, C_GATE_ON / CHARGE_SPREAD) + QGD / amps(plateau) + falls(plateau, off, C_ISS))
+
+
+AFTER_RECORDED = {1.0: 1.9938e-6, CHARGE_SPREAD: 2.9907e-6}     # s: sums, so exact
+AFTER_OPEN = ("known open, there before the cost-down: with U404 at its weakest the bleed conducts 1.99 µs after its drive "
+              "falls at typical gate charge, just inside the 2 µs the limiter's sums allow, and 2.99 µs with 50% more; "
+              "cured by a gate driver between U404 and R410, such as the UCC27517A already on the board")
+
+
+@pytest.mark.parametrize("charge", [
+    pytest.param(1.0, id="typical-charge"),
+    pytest.param(CHARGE_SPREAD, id="50%-more-charge",
+                 marks=pytest.mark.xfail(strict=True, raises=KnownOpen, reason=AFTER_OPEN))])
+def test_the_bleed_stops_within_the_mismatch_of_its_drive(nl, charge):
+    """From the drive's fall until the bleed is off, against MISMATCH: at or under it passes. At typical charge it is
+    1.9938 µs, 6 ns under, so that case is an ordinary test; with 50% more charge it is 2.9907 µs, the known-open item.
+    The switch's own opening delay would shorten the uncounted time, but has no stated minimum, so none is credited.
+
+    By hand, from datasheet figures. Two of them are allowances, not datasheet limits: U404's spread (its typical curve
+    times 40/48, and the scaling to its supply), and the 50% on the MOSFET's gate charge, for which onsemi gives typical
+    figures only. The MOSFET's threshold is FET_VTH's least, at 70 °C.
+
+    First, as an ordinary check in both cases, the bleed resistors stay inside their ratings with this much uncounted
+    at every closing, 61 µs apart: the longest pulse, and then the largest share of time the limiter allows."""
+    (r410,) = [p for p in nl.between(nl.on(the_and(nl), "OUT"), nl.on(nl.one("NTMFS5C628NL"), "G")) if kind(p) == "R"]
+    after = max(conducts_after(v5, si(r410.value, "Ω") * (1 + sign * R_TOL), charge) for v5 in V5 for sign in (-1, 1))
+    longest = max(first_pulse(nl, c, 0.0, open_pin=0.0) for c in CORNERS) + after
+    # the switch's share of time at the trip level if the request added nothing to the timer
+    share = max(thresholds(nl, c, 1e6)["dstar"] * 1e6 for c in CORNERS) * (1 + after / ON_LEAST)
+    on = longest + share * (WINDOW - longest)
+    figures = f"the bleed conducts {after * 1e6:.4f} µs after its drive falls, against {MISMATCH * 1e6:g} µs; then on " \
+              f"{share:.2%} of the time, {on:.4f} s in any {WINDOW:g} s"
+    for p in bleed_chain(nl):
+        peak = (MID_MAX / bleed_ohms(nl)) ** 2 * si(p.value, "Ω") * (1 - hot_low(p))
+        curve = curves(p.mpn)
+        limit, average = allowed(curve["repeated"], on), peak * on / WINDOW
+        figures += f"; {p.ref} {peak:.2f} W of {limit:.2f} W, {average:.3f} W on average"
+        assert peak <= limit and peak <= allowed(curve["one pulse"], longest), figures
+        assert average <= float(PARTS[p.mpn]["max_w"]), figures
+    print(figures)
+    keep(after, AFTER_RECORDED[charge], 5e-10, figures)
+    if after > MISMATCH:
+        raise KnownOpen(figures)
 
 
 # ------------------------------------------------------------------------------- 1: held, short, rest, toggled
@@ -493,7 +556,7 @@ def late_5v(nl, corner: str, ramp: float) -> str:
                       f".model swhold sw(vt=-{VALID_5V} vh=0 ron=0.1 roff=1e12)"])
 
 
-def first_pulse(nl, corner: str, lag: float) -> float:
+def first_pulse(nl, corner: str, lag: float, open_pin: float = OPEN_PIN) -> float:
     """The first pulse by hand, from the drawn values at the corner: the timer starts where the open pin and the bias
     and leakage through its resistor hold it, charges for `lag` with the bleed off, then from the request to its trip
     level. Nothing is allowed for the charge that leaks away before the request (15 s time constant)."""
@@ -502,8 +565,8 @@ def first_pulse(nl, corner: str, lag: float) -> float:
     rq, rc, v3 = ohms("rq"), ohms("rc"), c["v3"]
     tau = sum(si(p.value, "F") for p in parts["caps"]) * (1 + c["c"] * C_TOL) / (1 / rq + 1 / rc)
     ends = lambda request: ((v3 / rc + request / rq) - c["ib"]) / (1 / rq + 1 / rc)      # where the charging heads
-    v = OPEN_PIN + (c["ilk"] - c["ib"]) * rq
-    v = ends(OPEN_PIN) + (v - ends(OPEN_PIN)) * math.exp(-lag / tau)
+    v = open_pin + (c["ilk"] - c["ib"]) * rq
+    v = ends(open_pin) + (v - ends(open_pin)) * math.exp(-lag / tau)
     high = ends(v3 - c["drop"])
     return tau * math.log((high - v) / (high - thresholds(nl, corner)["trip"]))
 
