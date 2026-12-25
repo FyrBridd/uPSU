@@ -3,17 +3,17 @@
 """How long the module comes out at its width, before any layout (module design section 6).
 
 Each part, fitted or not (an unfitted part's pads still take room), test points left out, goes to a region of the
-floor plan: the back (the input side, with the inlet's header), the middle (T1 with the isolator and T2 beside it) or
-the front (the isolated side, with the outlet's header). The side of the barrier each net is on comes from the
+floor plan: the back (the input side, with the inlet's header), the middle (T1 with the isolator and T2 beside it)
+or the front (the isolated side, with the outlet's header). The side of the barrier each net is on comes from the
 netlist (side()). A part's area is its courtyard's own area (the polygon's, where the courtyard is one polygon on a
 side, else its bounding box) with 40% more for tracks and vias. Copper a part's rating needs is counted one of two
 ways: "outer", on the outer layers as the datasheet measured it (6 cm² under a MOSFET's drain or tab on top, the
 LT3081's backside copper below), or "inner", carried by inner layers through vias, so that only the part's own
 topside copper is on top. A current resistor's 3 cm² of pad copper is on top either way. Tall parts (over 2.5 mm),
-the parts of the two high-current loops, the hot parts, magnetics and connectors go on top; T1's core and the two
-mating headers take both sides, and so do the four M3 holes; everything else goes below until the two sides are
-equal, and is then shared between them. A region is as long as its fuller side's area needs at the module's width,
-and the middle at least as long as T1's windings.
+the parts of the two high-current loops, the hot parts, magnetics and connectors go on top; every part with through-
+hole pads (T1, the two mating headers, the test jumper's header) takes both sides, and so do the four M3 holes;
+everything else goes below until the two sides are equal, and is then shared between them. A region is as long as
+its fuller side's area needs at the module's width, and the middle at least as long as T1's windings.
 
 This is a sum of areas. It does not place anything: it cannot see a shape that leaves a gap beside it.
 
@@ -46,11 +46,15 @@ REGIONS = ("back", "middle", "front")
 SHEET_REGION = {1: "back", 3: "back", 5: "middle", 7: "front", 8: "front", 9: "front", 10: "front"}
 SPLIT_SHEETS = (4, 6)
 MIDDLE = {"T401", "T601"}
-BOTH_SIDES = {"T401", "J101", "J1001"}      # T1's core, and the mating headers: pins through, bodies below
+# The parts with through-hole pads: T1, the mating headers (bodies below), the test jumper's header (body on top)
+BOTH_SIDES = {"T401", "J101", "J1001", "J103"}
 T1_CORE = {"T401": 3.7}     # mm its core stands above the board; 4.4 mm below it (channel design section 6)
 # The four M3 supports, not in the netlist: a 6 mm keep-out circle each, on both sides
 HOLES = {"back": 2, "middle": 0, "front": 2}
 HOLE_MM2 = math.pi * 6.0 ** 2 / 4
+# mm below the board of a through-hole part fitted on top: J103's tails, 3.2 at most (Hanxia HX PZ2.54-1x2P ZZ rev A,
+# 3.00 ±0.2), less the 1.6 mm board
+TAILS = {"J103": 1.6}
 COPPER_ONLY = {"Jumper:SolderJumper_2_Open", "Device:NetTie_2"}     # no part to buy or fit, so no height
 # Copper a part's rating needs, mm² on top: on an outer layer only as the datasheet measured it ("outer"), or on
 # top either way ("pads"). Q401, Q402: parts.csv's max_w on 6 cm²; Q803: the linear sheet; U801: the LT3081's

@@ -1643,6 +1643,12 @@ def test_a_lost_3v3_leaves_the_rectifier_off(nl):
 # ------------------------------------------------------------------------------------------------------------ fit
 
 TALLEST_ON_TOP, TALLEST_BELOW = 15.0, 2.5      # mm (module design section 6)
+# mm: the module's length by each way of counting copper, sums, within 0.01 mm; and whether the first meets the goal
+LENGTH_RECORDED = {"inner": 125.18, "outer": 165.48}
+GOAL_MET = False
+LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 165.48 mm long against the 150 mm "
+               "accepted. It keeps to 150 mm only if inner layers carry the heat copper of Q401, Q402 and Q803 "
+               "(600 mm² each) and the LT3081's 2,500 mm² of backside copper; the layout must provide that (task 9)")
 
 
 @pytest.fixture(scope="module")
@@ -1669,13 +1675,36 @@ def test_fit_names_only_parts_and_sheets_of_the_module(nl):
     assert {*fit.SHEET_REGION, *fit.SPLIT_SHEETS} == set(SHEETS)
 
 
+def test_through_hole_parts_take_both_faces(nl):
+    """Read from the footprints' pads, so that one added later cannot be counted on one face only."""
+    through = {p.ref for p in nl.parts.values() if p.symbol != "Connector:TestPoint"
+               and re.search(r'\(pad\s+"[^"]*"\s+thru_hole\b', fit._footprint_path(p.footprint).read_text())}
+    assert through == fit.BOTH_SIDES
+
+
+def lengths(got) -> str:
+    return (f"back {got.back:.2f} + middle {got.middle:.2f} + front {got.front:.2f} = {got.total:.2f} mm; the goal is "
+            f"{fit.GOAL:.0f}, the limit {fit.LIMIT:.0f}")
+
+
 def test_module_fits_its_length(nl):
     """The back, the middle and the front, each as long as its fuller side needs at the module's width
-    (hardware/tools/fit.py), with the heat copper of the MOSFETs and the LT3081 on inner layers."""
+    (hardware/tools/fit.py), with the heat copper of the MOSFETs and the LT3081 on inner layers. The length reached
+    and whether it meets the goal are held as recorded: a change that moves either is recorded again on purpose."""
     got = fit.length(nl, "inner")
     assert got.total == pytest.approx(got.back + got.middle + got.front)
     assert got.middle >= fit.T1_LENGTH
-    assert got.total <= fit.LIMIT, f"{got} mm; the goal is {fit.GOAL:.0f}"
+    assert got.total <= fit.LIMIT, lengths(got)
+    assert (got.total <= fit.GOAL) == GOAL_MET, f"{lengths(got)}: the goal was recorded as met: {GOAL_MET}"
+    keep(got.total, LENGTH_RECORDED["inner"], 0.01, lengths(got))
+
+
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=LENGTH_OPEN)
+def test_module_fits_its_length_with_the_heat_copper_outside(nl):
+    got = fit.length(nl, "outer")
+    keep(got.total, LENGTH_RECORDED["outer"], 0.01, lengths(got))
+    if got.total > fit.LIMIT:
+        raise KnownOpen(lengths(got))
 
 
 def test_strip_fits_the_width(nl):
@@ -1691,14 +1720,16 @@ def test_strip_fits_the_width(nl):
 
 def test_no_part_is_too_tall(nl, plans):
     """On the side the fit puts it, by either way of counting copper. Below the board only T1's core and the two
-    mating headers, which are the boards' spacing, may stand taller. A part with no height on record fails."""
+    mating headers, which are the boards' spacing, may stand taller; a through-hole part fitted on top counts what
+    comes through the board. A part with no height on record fails."""
     heights = {p.ref: fit.height(p) for p in nl.parts.values() if p.symbol != "Connector:TestPoint"}
     assert [r for r, h in heights.items() if h is None] == []
+    under = {**heights, **fit.TAILS}
     for way, plan in plans.items():
         for name, reg in plan.by_region.items():
             assert {r: heights[r] for r in reg.on_top if heights[r] > TALLEST_ON_TOP} == {}, (way, name)
-            assert {r: heights[r] for r in reg.below
-                    if heights[r] > TALLEST_BELOW and r not in ("T401", "J101", "J1001")} == {}, (way, name)
+            assert {r: under[r] for r in reg.below
+                    if under[r] > TALLEST_BELOW and r not in ("T401", "J101", "J1001")} == {}, (way, name)
 
 
 # ------------------------------------------------------------------------------------------------------ parts list
