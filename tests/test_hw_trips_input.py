@@ -710,9 +710,10 @@ RAMP_OPEN = ("known open: U305 empties C304 with nothing in series, 676 mA at fi
 TIMER_RECORDED = 0.9127             # A: a sum, so exact
 TIMER_OPEN = ("known open: {} empties {} from 3V3 with nothing in series, 913 mA at first against 285 mA, as the "
               "TMUX1101 or TMUX1102 there always has; cured by {}")
-TIMER_CURE = ("two 10 Ω parts in series (172 mA with no on-resistance at all; one leaves 343 mA), which would take the "
-              "interlock's least dead times from 264.0 to 235.8 ns of 228.1, and from 71.0 to 60.4 ns of 52.9")
-RAMP_CURE = ("two 10 Ω parts in series (172 mA likewise), with R725 moved to the switch's side of them so that the "
+TIMER_CURE = ("two 10 Ω parts in series (175 mA with no on-resistance at all; one leaves 350 mA), which would take the "
+              "interlock's least dead times from 264.0 to 235.1 ns of 228.1 (222.1 without the switch's typical 6 pF, so "
+              "not enough by itself), and from 71.0 to 60.1 ns of 52.9")
+RAMP_CURE = ("two 10 Ω parts in series (175 mA likewise), with R725 moved to the switch's side of them so that the "
              "blanking keeps its 150 ns; the on-time limit's most would go from 4.826 to 4.858 µs of 4.9")
 # (sheet, the capacitor's net, its highest voltage across the switch, the recorded peak of a known-open item)
 SWITCHED_CAPACITORS = [

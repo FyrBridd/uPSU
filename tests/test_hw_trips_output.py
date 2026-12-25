@@ -75,14 +75,14 @@ LM_IB, LM_IO = 500e-9, 200e-9       # p. 6: bias and offset current at most over
 LM_TPD = 1.3e-6                     # p. 6: 1.3 µs typical at 5 mV overdrive; no maximum (report)
 VOS = 4e-3                          # TLV3201, SBOS561C p. 6: 4 mV over -40 to 125 °C at VCM = VCC/2
 HYST = 1.2e-3                       # p. 6: typical only, so 0 at the low end and this at the high end
-RON = (1e-3, 9.8)                   # TMUX1102, SCDS410D p. 6
+RON = (1e-3, 9.8)                   # TMUX1102, SCDS410D p. 6: at most, from 0 V to VDD, 3.3 V ±10%, -40 to 125 °C
 TPD = {   # (least, most) delays, s
-    "tlv3201": (3e-9, 55e-9),       # SBOS561C p. 6
+    "tlv3201": (3e-9, 55e-9),       # SBOS561C p. 6; no least is given (38 ns at the lowest, typical): 3 ns is assumed
     "lvc74": (1.7e-9, 8.2e-9),      # SCES794G p. 7
     "lvc11": (1.3e-9, 6.2e-9),      # SCES487J p. 6
     "lvc04": (0.7e-9, 3.3e-9),      # SCES214AF p. 7
     "lvc0832": (1.8e-9, 5.9e-9),    # SCES606E p. 6, on the input side
-    "tmux": (1e-9, 22e-9),          # SCDS410D p. 7: tTRAN
+    "tmux": (1e-9, 22e-9),          # SCDS410D p. 7: tTRAN; no least is given (14 ns typical): 1 ns is assumed
     "lvc17": (1.2e-9, 6.4e-9),      # SN74LVC3G17, SCES470F p. 6
 }
 V3V3 = (3.248, 3.377)               # V: the channel's 3V3
@@ -92,8 +92,9 @@ VT_PLUS = (1.5 / V3V3[1], (1.87 + (2.74 - 1.87) * (V3V3[0] - 3) / 1.5) / V3V3[0]
 VT_MINUS = (0.84 / V3V3[1], (1.14 + (1.79 - 1.14) * (V3V3[0] - 3) / 1.5) / V3V3[0])    # falling: 0.84-1.14, 1.41-1.79
 TICK = 1 / 170e6                    # s: the channel controller's timers (STM32G431 at 170 MHz), the finest step
                                     # between its commands
-PARASITIC = (6e-12, 16e-12)         # F on each timer: the switch's S, 6 pF (SCDS410D p. 6, in its model), and the
-                                    # TLV3201's input and the layout, 0-10 pF more
+PARASITIC = (6e-12, 16e-12)         # F on each timer: the switch's S, 6 pF (SCDS410D p. 7, typical, in its model), and
+                                    # the TLV3201's input and the layout, 0-10 pF more. With none of it the least dead
+                                    # times still pass: 249.3 ns of 228.1 and 67.2 of 52.9
 RAMP_PARASITIC = (10e-12, 20e-12)   # F on the ramp: the TMUX1102's D, 10 pF (in its model), and the two comparators'
                                     # inputs and the layout, 0-10 pF more
 LVC_ROH, LVC_ROL = 75.0, 37.5       # Ω: SN74LVC1G11 at 2.3 V, SCES487J p. 5: 1.7 V at -8 mA, 0.3 V at 8 mA

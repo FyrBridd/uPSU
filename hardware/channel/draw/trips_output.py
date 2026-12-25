@@ -122,6 +122,8 @@ Interlock: at least 100 ns between the gate at the primary MOSFET and RECT_DRV, 
     / (R + Ron), 9.8 Ohm most, and 0.2% of 3V3 more at the start. R739 200k and R740 22k (1%), across R721 and R722,
     take back the 3.3 ns that U727 and U728 add to each dead time at its most: Q402's body diode carries through them,
     and the efficiency is known open (tests/test_power_stage.py). Comparator offset 4 mV, hysteresis none to 0.6 mV.
+    The 6 pF is typical; without it A and B are 249.3 and 67.2 ns at the least. U710's 3 ns and the switch's 1 ns are
+    assumed: the datasheets give no least delay (typical 38 ns and 14 ns).
     RECT_DLY: R736 750 Ohm (1%, 100 ppm/K: 1.65%) and the driver's 75 Ohm at most, C717 100 pF (1% C0G) and 6-16 pF
     (U726's S, U725's input and the board), from empty to U725's rising threshold: 1.5 V / 3.377 V = 0.444 of 3V3
     at the least; at the most the line between the 3 V and 4.5 V rows at 3.248 V, 2.01 V, 0.620. With U726 letting
@@ -155,14 +157,18 @@ The switches' discharge peaks, at 90 C against 285 mA (the line between SCDS410D
     U726 through R738: 3.377 V / (100 Ohm - 1.65%) = 34 mA at most, whatever the switch's own resistance.
     KNOWN OPEN: U709, U716 and U720 empty C711, C712 and C713 from 3V3 with nothing in series: 3.377 V / 3.7 Ohm =
     913 mA, for a nanosecond on the timers and 10 to 20 ns on the ramp. It was so with the TMUX1101s too. One 10 Ohm
-    part leaves 343 mA if the switch has none. Two in series (172 mA) would cure each: on the timers A's least falls
-    to 235.8 ns against 228.1 and B's to 60.4 against 52.9; on the ramp, with R725 moved to the switch's side of them,
-    the on-time limit's most rises to 4.858 µs of 4.9.
-Why no SN74LVC1G3157 here (SCES424O: 128 mA at any time, p. 5; 9 Ohm most, p. 7; 17.3 pF, p. 9; on 8 ns most, p. 10)
-    From 3V3 it needs 26.4 Ohm in series, and the one value on the board that gives it is 100 Ohm. After the shortest
-    request a timer would then start at 0.31 of 3V3: A 164.2 ns against 228.1, B 40.5 against 52.9. The ramp would
-    hold 0.1 V, over V_RBLANK: no blanking; with R725 on the switch's side its on-time limit passes 4.9 µs (4.986).
-    U726 could take one, but then it would be a part type for one place, so all four are the TMUX1102 the board has.
+    part (1%, 400 ppm/K: 3.6%) leaves 350 mA if the switch has none, two in series 175 mA. Two would cure the ramp, with
+    R725 moved to the switch's side of them: the on-time limit's most rises to 4.858 µs of 4.9. On the timers they would
+    bring A's least to 235.1 ns against 228.1 and B's to 60.1 against 52.9, but A's only with the switch's typical 6 pF
+    counted: 222.1 ns without it.
+Why no SN74LVC1G3157 here (SCES424O: 128 mA at any time, p. 5; 17.3 pF on, p. 9; on 8 ns most, p. 10)
+    From 3V3 it takes three 10 Ohm parts in series: 117.9 mA at U709 and 116.8 mA at U716. Its on-resistance is 9 Ohm at
+    most only with 0 V at its input (p. 7); over the signal range it is 25 Ohm (DCK, 3 V, p. 8), and the capacitors start
+    well above 0 V. With 25 Ohm the shortest request leaves so much on C711 that A's least is 204.7 ns against 228.1; even
+    with 9 Ohm it is 229.0 ns, and that counts the open switch's typical 5.2 pF. A longer R721 would lengthen the dead
+    time that the known-open efficiency pays for. On the ramp the three leave 57 ns of blanking of the 150 needed, or
+    124 ns with R725 on the switch's side of them. U726 could take one with R738, but then it would be a part type for one
+    place, so all four are the TMUX1102 the board has.
 Rectifier on-time and blanking
     From RECT_DLY rising, so the rectifier's own on-time: R725 3.01k from 3V3 into C713 2.2 nF (+ 10-20 pF, U720's
     D and the comparators): tau 6.65 µs; to HALF 4.61 µs. Worst 4.491-4.826 µs with the delays, less U713's at its
