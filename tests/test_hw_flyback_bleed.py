@@ -34,7 +34,7 @@ from netlist import kind, si
 from known_open import KnownOpen
 from test_hw_board import keep
 from test_hw_flyback import MID_MAX, PARTS, SHEET, TEMP_RISE, allowed, bleed_chain, curves, hot_low
-from hw_common import other
+from hw_common import Network, other
 
 pytestmark = pytest.mark.xdist_group("flyback_bleed")
 
@@ -90,7 +90,8 @@ def node(net: str) -> str:
 
 def limiter(nl) -> dict:
     """The limiter's parts, found by their wiring: the comparator on 3V3 (the timer's), the timer's resistor from
-    BLEED_CMD and its capacitors, the charging resistor from the switch, and the threshold divider."""
+    BLEED_CMD and its capacitors, the charging resistor from the switch, and the threshold divider. Each resistor is a
+    list of the parts that make it, in series."""
     (u,) = [p for p in nl.parts.values() if p.mpn.startswith("TLV3201") and nl.on(p, "VCC") == nl.name("3V3")]
     plus, out = nl.on(u, "IN+"), nl.on(u, "OUT")
     res = lambda a, b: [p for p in nl.between(a, b) if kind(p) == "R"]
@@ -113,9 +114,9 @@ def limiter(nl) -> dict:
     caps = [p for p in nl.between(timer, "COM") if kind(p) == "C"]
     switch = [p for p in nl.parts.values() if p.mpn.startswith("TMUX1102")]
     rc = [p for s in switch for p in res(timer, s.pins["1"])]
-    (upper,), (lower,), (feedback,) = res("3V3", plus), res(plus, "COM"), res(out, plus)
+    upper, lower, feedback = (Network(nl, a, plus).parts for a in ("3V3", "COM", out))
     comparators = [p.ref for p in nl.parts.values() if p.mpn.startswith("TLV3201")]
-    return dict(u=u, rq=rq, rc=rc, caps=caps, upper=[upper], lower=[lower], feedback=[feedback], ok=out,
+    return dict(u=u, rq=rq, rc=rc, caps=caps, upper=upper, lower=lower, feedback=feedback, ok=out,
                 timer=timer, switch=[s.ref for s in switch], comparators=comparators)
 
 
@@ -330,7 +331,7 @@ def test_the_timer_switch_follows_the_drive(nl):
     (inv,) = [p for p in nl.parts.values() if p.mpn.startswith("TLV3201") and nl.on(p, "OUT") == sw.pins["4"]]
     out = nl.on(drive, "OUT")
     assert (nl.on(inv, "IN-"), nl.on(inv, "IN+"), nl.on(inv, "VCC")) == (out, nl.name("BLEED_REF"), nl.name("+5V"))
-    ohms = lambda a, b: next(si(p.value, "Ω") for p in nl.between(a, b) if kind(p) == "R")
+    ohms = lambda a, b: Network(nl, a, b).ohms()
     gate_r = ohms(out, nl.on(nl.one("NTMFS5C628NL"), "G"))
     up3, up5, down = ohms("3V3", "BLEED_REF"), ohms("+5V", "BLEED_REF"), ohms("BLEED_REF", "COM")
 
@@ -656,9 +657,9 @@ def thresholds(nl, corner: str, stretch: float = 1.0) -> dict:
     discharging it while off). dlock: above it a stopped request holds the timer above its release level, so the
     bleed stays off."""
     c, parts = CORNERS[corner], limiter(nl)
-    val = lambda key: [si(p.value, "Ω") * (1 + c[key] * R_TOL) for p in parts[key]]
-    rq, (ru,), (rd,), (rf,) = sum(val("rq")), val("upper"), val("lower"), val("feedback")
-    rc = sum(val("rc")) or math.inf
+    val = lambda key: sum(si(p.value, "Ω") for p in parts[key]) * (1 + c[key] * R_TOL)
+    rq, ru, rd, rf = (val(key) for key in ("rq", "upper", "lower", "feedback"))
+    rc = val("rc") or math.inf
     v3, vr = c["v3"], c["v3"] - c["drop"]
     g = 1 / ru + 1 / rd + 1 / rf
     hyst = 0.6e-3
@@ -815,7 +816,9 @@ def decision(nl, corner: str) -> dict:
     c, parts = CORNERS[corner], limiter(nl)
     u = the_and(nl)
     plus, minus, out = nl.on(u, "IN+"), nl.on(u, "IN-"), nl.on(u, "OUT")
-    res = lambda a, b: [si(p.value, "Ω") for p in nl.between(a, b) if kind(p) == "R"]
+    def res(a, b):
+        found = Network(nl, a, b)
+        return [found.ohms()] if found.parts else []
     (total,) = [other(nl, p, "BLEED_CMD") for p in nl.parts.values() if kind(p) == "R"
                 and nl.name("BLEED_CMD") in p.pins.values() and res(other(nl, p, "BLEED_CMD"), parts["ok"])]
     (rc,), (rk,) = res("BLEED_CMD", total), res(total, parts["ok"])

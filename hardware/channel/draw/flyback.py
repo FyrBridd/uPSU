@@ -76,8 +76,8 @@ the time at most, whatever the request does (design section 4.3; Rulings AE and 
     bleed is driven, and to or from the request through R415, R429 and R430 = 3 x 10M = 30M (Yageo RC0603FR-0710ML; RC_L V.12, August 2022, p. 5 covers 1% to
     10 MOhm, ±100 ppm/K; no 1% part's datasheet found covers 30 MOhm). So it counts the bleed's drive, and
     forgets it slowly.
-    U403 (TLV3201 on 3V3) compares BLEED_T, through R416 = 10k, with BLEED_HYS: R417 = 200k from 3V3, R418 = 100k to
-    COM and R419 = 100k from its output BLEED_OK. With BLEED_OK high the trip level is
+    U403 (TLV3201 on 3V3) compares BLEED_T, through R416 = 10k, with BLEED_HYS: R417 + R432 = 2 x 100k from 3V3,
+    R418 = 100k to COM and R419 = 100k from its output BLEED_OK. With BLEED_OK high the trip level is
         h = (1/200k + 1/100k) / (1/200k + 1/100k + 1/100k) = 0.6 of 3V3,
     and once it has fallen, the release level is l = (1/200k) / (same) = 0.2 of 3V3. Everything charges from 3V3
     or from the request, which is at 3V3 too, so the times do not depend on 3V3:
@@ -85,8 +85,8 @@ the time at most, whatever the request does (design section 4.3; Rulings AE and 
         rest (the request falling as the pulse ends) = C x R415 x ln(h / l) = 15 s x 1.10 = 16.5 s;
         a request held on and off at duty D is never stopped while the timer settles below h, that is while
         D < (h / R415) / ((1 - h) / R426 + 1 / R415) = 2.09%.
-    Worst cases (R415, R429, R430, R426, R417-R419 ±2.3% each way, C ±5.2% (5% and C0G's ±30 ppm/K), U403's offset ±4 mV
-    (p. 5) and hysteresis 1.2 mV, the comparators' input bias ±5 nA (p. 5) through R415, U405's leakage ±0.9 nA to
+    Worst cases (R415, R429, R430, R426, R417-R419, R432 ±2.3% each way, C ±5.2% (5% and C0G's ±30 ppm/K), U403's offset
+    ±4 mV (p. 5) and hysteresis 1.2 mV, the comparators' input bias ±5 nA (p. 5) through R415, U405's leakage ±0.9 nA to
     125 °C (TI SCDS410D p. 6), 3V3 3.248-3.377 V, the request 20 mV below 3V3, and the timer starting from the
     driven-low request or from the open pin's 39 mV (below), each plus the bias through R415, up to 0.18 V):
         pulse 160-229 ms (simulated 161-231 ms); a 126 ms request ends 0.25 V or more below the trip level: it
@@ -137,14 +137,14 @@ the time at most, whatever the request does (design section 4.3; Rulings AE and 
     ramped and re-asked requests at the corners, with the bias and the leakage.
     U404 (TLV3201 on +5V) is the AND, with a low-pass and hysteresis. BLEED_SUM = (BLEED_CMD + BLEED_OK) / 2 through
     R420 and R421 = 432k each, with C436 = 1 nF NP0 to COM: tau 0.19-0.22 ms. It reaches IN+ (BLEED_IN) through
-    R427 = 200k, and R428 = 4.7M feeds the output BLEED_DRV back to IN+: as the output switches, IN+ jumps by
+    R427 + R433 = 2 x 100k, and R428 = 4.7M feeds the output BLEED_DRV back to IN+: as the output switches, IN+ jumps by
     5 V x 200k / 4.9M = 0.19-0.22 V at once, and by about twice that once C436 has followed. IN- is BLEED_REF,
-    mostly from 3V3 and a little from +5V: R422 = 100k from 3V3, R424 = 1M from +5V and R423 = 191k to COM, with
-    C437 = 3.9 nF NP0 to COM (tau 0.22-0.26 ms). In conductances per kOhm, 1/100 + 1/1000 + 1/191 = 0.01624:
-    nominal (3.3 x 0.01 + 5 x 0.001) / 0.01624 = 2.34 V; 2.26-2.43 V with every tolerance, 3V3 3.248-3.377 V and
-    +5V 4.83-5.17 V; 1.97 V at least with +5V absent or rising from 0 (U404 then has no supply).
-    Worst cases (calc in the report: every corner of R ±2.3%, C ±5.2%, 3V3 and +5V; BLEED_OK 5 mV and the request
-    20 mV below 3V3):
+    mostly from 3V3 and a little from +5V: R422 = 100k from 3V3, R424 = 1M from +5V and R423 + (R434 || R435) =
+    100k + (100k || 1M) = 190.9k to COM, with C437 = 3.9 nF NP0 to COM (tau 0.22-0.26 ms). In conductances per kOhm,
+    1/100 + 1/1000 + 1/190.9 = 0.01624: nominal (3.3 x 0.01 + 5 x 0.001) / 0.01624 = 2.34 V; 2.26-2.43 V with every
+    tolerance, 3V3 3.248-3.377 V and +5V 4.83-5.17 V; 1.97 V at least with +5V absent or rising from 0 (U404 then has no
+    supply). Worst cases (calc in the report: every corner of R ±2.3%, C ±5.2%, 3V3 and +5V; BLEED_OK 5 mV and the
+    request 20 mV below 3V3):
         the request's level (a steady level, or the average of a modulation faster than tau) that turns the drive
         on is 1.64-1.97 V, and the level that turns it off again is 0.74-1.09 V (BLEED_OK high);
         both inputs high put IN+ 0.61 V or more above BLEED_REF; the request low or open with BLEED_OK high leave
@@ -167,7 +167,7 @@ the time at most, whatever the request does (design section 4.3; Rulings AE and 
     above as the open pin's start. With 100k pull-down and summing resistors the open pin sat at 1.1 V and the
     limiter oscillated.
     So BLEED_REF does not fall with +5V: it stays above one input whatever +5V does while 3V3 is up. With 3V3
-    absent, BLEED_SUM is 0 V (both its inputs come from 3V3) and BLEED_REF is +5V x 1/1000 / (1/1000 + 1/191) =
+    absent, BLEED_SUM is 0 V (both its inputs come from 3V3) and BLEED_REF is +5V x 1/1000 / (1/1000 + 1/190.9) =
     0.16 x +5V, above it. With +5V absent U404's output is off and R411 holds the gate. U403 comes up with BLEED_T
     near 0 V, so BLEED_OK rises as soon as it runs: no pulse at power-up. tests/test_hw_flyback_bleed.py runs each
     case, supplies rising and falling in either order.
@@ -185,21 +185,21 @@ the time at most, whatever the request does (design section 4.3; Rulings AE and 
     afresh after 3V3 returns (two faulty firmwares would be needed to exploit it).
 
 Back-powering, by hand (models.inc has no input clamps):
-    BLEED_CMD (controller, 3V3) into U404 (+5V) through R420 and R427, 632k: with +5V absent at most 3.377 V / 632k
-    = 5.3 µA into its input clamp, inside 10 mA (SBOS561C p. 4). BLEED_OK (U403, 3V3) through R421 and R427: the
-    same. 3V3 into U404's IN- through R422, 100k: 34 µA at most, the same.
-    BLEED_DRV (U404, +5V) back into BLEED_SUM and the 3V3 side through R428 and R427: 5.17 V / 4.9M = 1.1 µA.
+    BLEED_CMD (controller, 3V3) into U404 (+5V) through R420, R427 and R433, 632k: with +5V absent at most
+    3.377 V / 632k = 5.3 µA into its input clamp, inside 10 mA (SBOS561C p. 4). BLEED_OK (U403, 3V3) through R421, R427
+    and R433: the same. 3V3 into U404's IN- through R422, 100k: 34 µA at most, the same.
+    BLEED_DRV (U404, +5V) back into BLEED_SUM and the 3V3 side through R428, R433 and R427: 5.17 V / 4.9M = 1.1 µA.
     BLEED_T into U403 (3V3) through R416, 10k: if 3V3 falls while C428-C432 hold 3.3 V, at most 0.34 mA.
     BLEED_T into U405's D (3V3) through R426, 432k: at most 7.8 µA into its clamp, inside 30 mA (SCDS410D p. 4).
     U405's SEL from U406 (+5V), at most 5.17 V: inside 5.5 V whatever VDD is (pp. 4 and 17; its logic is
     fail-safe). With 3V3 absent the timer empties through those clamps: the limiter starts afresh.
     A lost +5V held up: with 3V3 up, the input clamps of U404 and U406 pass about 38 µA into +5V (from R422 by
-    BLEED_REF, and from R420/R421 and R427), and the bench's U1001 and R424 a little more. KILL (trips_output) rises
-    only if Q703, on +5V, is off: below 0.146 V at its gate (tests/test_hw_board.py, test_kill_rises_with_a_rail_lost). Without a
-    load the clamps held +5V at 0.67 V. R431 = 2.2k holds it at 0.079 V, Q703's gate at 0.072 V; it takes 2.37 mA
-    and 12 mW from +5V in use. The bleed's comparator is unchanged: R431 only loads the rail.
-    GATE_DRV and RECT_DRV may arrive before 10V or +9V3: the UCC27517A's inputs take -6 to 20 V whatever VDD is
-    (SLUSBQ0C p. 4), and its output is held low below its turn-on (p. 12); R404 and R408 hold the gates too.
+    BLEED_REF, and from R420/R421, R427 and R433), and the bench's U1001 and R424 a little more. KILL
+    (trips_output) rises only if Q703, on +5V, is off: below 0.146 V at its gate (tests/test_hw_board.py,
+    test_kill_rises_with_a_rail_lost). Without a load the clamps held +5V at 0.67 V. R431 = 2.2k holds it at 0.079 V,
+    Q703's gate at 0.072 V; it takes 2.37 mA and 12 mW from +5V in use. The bleed's comparator is unchanged: R431 only
+    loads the rail. GATE_DRV and RECT_DRV may arrive before 10V or +9V3: the UCC27517A's inputs take -6 to 20 V whatever
+    VDD is (SLUSBQ0C p. 4), and its output is held low below its turn-on (p. 12); R404 and R408 hold the gates too.
     The controller's PB6 sees the request's own load only: R414, R415 and R420, 0.34 mA at most.
 
 Ripple filter: L401 = 1 µH (FNR5020S1R0MT) with R412 = 100 Ohm across, from MID to MID_F. Ceramics C419-C426,
@@ -212,7 +212,7 @@ Loads, worst case, at the 200 kHz the flyback is simulated at (simulation/cosim/
     only its start-up current, 160 µA at most), R404 10.3 V / 10k at 60% on: 0.62 mA. 8.4 mA.
     +9V3: 40.7 nC (BSC093N15NS5 p. 4) x 200 kHz = 8.14 mA, 0.2 mA, R408 0.06 mA: 8.4 mA.
     +5V: U404 and U406 65 µA each (p. 5), R424 5 µA, the gate's R411 51 µA, R428 1 µA, R431 2.37 mA: 2.56 mA.
-    3V3: U403 65 µA, R417-R418 11 µA, R419 21 µA, U405 1 µA, R426 8 µA while the bleed is on, R421 8 µA,
+    3V3: U403 65 µA, R417, R432 and R418 11 µA, R419 21 µA, U405 1 µA, R426 8 µA while the bleed is on, R421 8 µA,
     R422 33 µA, BLEED_CMD high into R414 and R420 0.34 mA: 0.49 mA. -9V3, -5V and 3V3P: none.
 """
 import pathlib
@@ -463,11 +463,13 @@ com(u_sw["3"])
 u_t = s.part("upsu:TLV3201", "U403", "TLV3201", (337.82, REQ_Y), part="tlv3201")
 path(r_ti["2"], u_t["IN-"])
 HYS_X, HYS_Y = 312.42, REQ_Y - 17.78
-r_up = s.part("Device:R", "R417", "200k", (HYS_X, HYS_Y - 7.62), part="r200k_0603")
+r_up2 = s.part("Device:R", "R432", "100k", (HYS_X, HYS_Y - 7.62), part="r100k_0603")
+r_up = s.part("Device:R", "R417", "100k", (HYS_X, HYS_Y - 15.24), part="r100k_0603")
+path(r_up["2"], r_up2["1"])
 r_dn = s.part("Device:R", "R418", "100k", (HYS_X - 7.62, HYS_Y), rot=90, part="r100k_0603")
 r_fb = s.part("Device:R", "R419", "100k", (HYS_X + 11.43, HYS_Y), rot=90, part="r100k_0603")
 path(u_t["IN+"], (HYS_X, u_t["IN+"][1]))
-column(HYS_X, [r_up["2"][1], HYS_Y, u_t["IN+"][1]])
+column(HYS_X, [r_up2["2"][1], HYS_Y, u_t["IN+"][1]])
 path(r_dn["2"], (HYS_X, HYS_Y), r_fb["1"])
 s.local("3V3", r_up["1"], rot=90)
 com(r_dn["1"], rot=180)
@@ -482,14 +484,16 @@ SUM_X = 388.62
 r_ok = s.part("Device:R", "R421", "432k", (378.46, OK_Y), rot=90, part="r432k_0603")
 r_req = s.part("Device:R", "R420", "432k", (SUM_X, OK_Y - 11.43), part="r432k_0603")
 line(OK_Y, [u_t["OUT"][0], FB_X, r_ok["1"][0]])
-# the low-pass on BLEED_SUM (C436) and the AND's hysteresis: R427 into IN+, R428 back from its output
+# the low-pass on BLEED_SUM (C436) and the AND's hysteresis: R427 + R433 into IN+, R428 back from its output
 c_sum = s.part("Device:C", "C436", "1n", (396.24, OK_Y + 6.35), part="c1n_np0_0603")
-r_in = s.part("Device:R", "R427", "200k", (406.4, OK_Y), rot=90, part="r200k_0603")
+r_in = s.part("Device:R", "R427", "100k", (403.86, OK_Y), rot=90, part="r100k_0603")
+r_in2 = s.part("Device:R", "R433", "100k", (412.75, OK_Y), rot=90, part="r100k_0603")
+path(r_in["2"], r_in2["1"])
 IN_X, HYST_Y, DRV_X = 421.64, OK_Y - 17.78, 449.58
 line(OK_Y, [r_ok["2"][0], SUM_X, c_sum["1"][0], r_in["1"][0]])
 path(c_sum["1"], (c_sum["1"][0], OK_Y))
 com(c_sum["2"])
-line(OK_Y, [r_in["2"][0], IN_X, u_and["IN+"][0]])
+line(OK_Y, [r_in2["2"][0], IN_X, u_and["IN+"][0]])
 r_hys = s.part("Device:R", "R428", "4.7M", (434.34, HYST_Y), rot=90, part="r4m7_0603")
 path((IN_X, OK_Y), (IN_X, HYST_Y), r_hys["1"])
 path(r_hys["2"], (DRV_X, HYST_Y), (DRV_X, OK_Y))
@@ -497,11 +501,19 @@ path(r_req["2"], (SUM_X, OK_Y))
 s.local("BLEED_CMD", r_req["1"], rot=90)
 s.local("BLEED_OK", (FB_X, OK_Y))
 s.local("BLEED_SUM", (SUM_X, OK_Y))
-s.local("BLEED_IN", (410.21, OK_Y))
+s.local("BLEED_IN", (417.83, OK_Y), rot=90)
 REF_X, REF_Y, REF5_Y = 424.18, REQ_Y + 15.24, REQ_Y + 22.86
 r_ref_up = s.part("Device:R", "R422", "100k", (383.54, REF_Y), rot=90, part="r100k_0603")
 r_ref_5 = s.part("Device:R", "R424", "1M", (383.54, REF5_Y), rot=90, part="r1m_0603")
-r_ref_dn = s.part("Device:R", "R423", "191k", (REF_X, REF5_Y + 7.62), part="r191k_0603")
+# to COM: R423 + (R434 || R435), 100k + (100k || 1M) = 190.9k
+r_ref_dn = s.part("Device:R", "R423", "100k", (REF_X, REF5_Y + 7.62), part="r100k_0603")
+r_ref_dn2 = s.part("Device:R", "R434", "100k", (REF_X, REF5_Y + 15.24), part="r100k_0603")
+r_ref_dn3 = s.part("Device:R", "R435", "1M", (REF_X + 10.16, REF5_Y + 15.24), part="r1m_0603")
+path(r_ref_dn["2"], r_ref_dn2["1"])
+path(r_ref_dn2["1"], r_ref_dn3["1"])
+path(r_ref_dn2["2"], r_ref_dn3["2"])
+s.junction(r_ref_dn2["1"])
+s.junction(r_ref_dn2["2"])
 path(u_and["IN-"], (REF_X, u_and["IN-"][1]))
 column(REF_X, [u_and["IN-"][1], REF_Y, REF5_Y, r_ref_dn["1"][1]])
 path(r_ref_up["2"], (REF_X, REF_Y))
@@ -511,7 +523,7 @@ path(c_ref["1"], (c_ref["1"][0], REF5_Y))
 com(c_ref["2"])
 s.local("3V3", r_ref_up["1"], rot=180)
 s.local("+5V", r_ref_5["1"], rot=180)
-com(r_ref_dn["2"])
+com(r_ref_dn2["2"])
 s.local("BLEED_REF", (SUM_X, REF_Y))
 s.local("+5V", u_and["VCC"], rot=90)
 com(u_and["GND"])
