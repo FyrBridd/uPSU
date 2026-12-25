@@ -1287,11 +1287,11 @@ R_HOT = 1.0165          # 0603WAF: 1% and 100 ppm/K over 65 K (trips_output shee
 VTH_LEAST, VTH_HOT_SHARE, VTH_CURRENT, SUBTHRESHOLD = 0.5, 0.75, 1e-3, 0.120
 # Known open (task 16 report; Ruling BC, for the owner): a lost rail whose lift a small change cannot hold under the
 # gate limit
-KILL_OPEN = {"3V3": "known open: a lost 3V3 is held at 1.44 V by the ADC clamps and VREF while MID and OUT are up; "
+KILL_OPEN = {"3V3": "known open: a lost 3V3 is held at 1.43 V by the ADC clamps and VREF while MID and OUT are up; "
                     "the trip latch sets while 3V3 falls through 1.65 V (test_a_lost_3v3_on_its_own), but U706, on "
-                    "3V3, is specified only down to 1.5 V for data retention, so at 1.44 V TRIP_OK may sit up to "
-                    "1.44 V, against Q702's 0.146 V (task 16 fix report)"}
-KILL_RECORDED = {"3V3": 1.4405}     # V at the MOSFET's gate: backfeed()'s solution, within 1 mV
+                    "3V3, is specified only down to 1.5 V for data retention, so at 1.43 V TRIP_OK may sit up to "
+                    "1.43 V, against Q702's 0.146 V (task 16 fix report)"}
+KILL_RECORDED = {"3V3": 1.4346}     # V at the MOSFET's gate: backfeed()'s solution, within 1 mV
 
 
 def kill_chain(nl) -> list:
@@ -1381,31 +1381,31 @@ def mid_energy(nl) -> tuple[float, float]:
 
 
 def test_a_lost_3v3_on_its_own(nl):
-    """3V3's regulator stops while +9V3, ±5V, MID and OUT are up: backfeed() holds 3V3 at 1.44 V. For each part
-    that 3V3 runs or steers, guaranteed by its datasheet at 1.44 V or not:
+    """3V3's regulator stops while +9V3, ±5V, MID and OUT are up: backfeed() holds 3V3 at 1.43 V. For each part
+    that 3V3 runs or steers, guaranteed by its datasheet at 1.43 V or not:
 
-    - The STM32 is in reset (guaranteed): 1.44 V is under BOR0's 1.60 V. Its pins' levels in reset are not specified
+    - The STM32 is in reset (guaranteed): 1.43 V is under BOR0's 1.60 V. Its pins' levels in reset are not specified
       below 1.60 V.
     - The primary gate is off (guaranteed): VCC2 of the ISO7762F is under its 1.7 V UVLO, so GATE_P takes the F
       default, low, and the primary's driver gets GATE_DRV only through AND gates on 3V3P. On the way down, while
-      3V3 is between 2.25 and 1.7 V, the isolator's outputs are undetermined, for up to 33 ms
+      3V3 is between 2.25 and 1.7 V, the isolator's outputs are undetermined, for up to 32 ms
       (test_a_falling_3v3_keeps_mid_inside_its_ratings, known open).
     - The trip latch sets while its logic still works (guaranteed): 3V3 falls from VIT- - 0.2 V, 2.67 V, to 1.65 V
       in 0.25 ms at least (half its ceramics, the board's 105 mA), and the TPS3809 pulls POR_N low within 10 µs, so
       TRIP_SET_N presets U706 and TRIP_OK, GC_OK, RECT_REQ and RECT_DRV go low, and KILL rises, with 3V3 at 1.65 V
-      or more. POR_N stays at 0.2 V at most down to 1.1 V. At 1.44 V the latch and its gates are below their 1.5 V
-      data retention: not specified. TRIP_OK may then rise to 1.44 V and turn Q702 back on: KILL is not guaranteed
+      or more. POR_N stays at 0.2 V at most down to 1.1 V. At 1.43 V the latch and its gates are below their 1.5 V
+      data retention: not specified. TRIP_OK may then rise to 1.43 V and turn Q702 back on: KILL is not guaranteed
       (test_kill_rises_with_a_rail_lost[3V3], known open).
-    - The rectifier's driver: not guaranteed off. U713's RECT_DRV is not specified at 1.44 V and may sit at up to
-      1.44 V, above the UCC27517A's VIN_L, 1.0 V at least, and VIN_H has no minimum
+    - The rectifier's driver: not guaranteed off. U713's RECT_DRV is not specified at 1.43 V and may sit at up to
+      1.43 V, above the UCC27517A's VIN_L, 1.0 V at least, and VIN_H has no minimum
       (test_a_lost_3v3_leaves_the_rectifier_off, known open).
     - The bleed: not guaranteed either way, and harmless. U403 (TLV3201) is under its 2.7 V supply: BLEED_OK is not
-      specified; with it and the controller's pin up to 1.44 V, BLEED_SUM may reach 1.44 V against BLEED_REF at
+      specified; with it and the controller's pin up to 1.43 V, BLEED_SUM may reach 1.43 V against BLEED_REF at
       1.17 V at least, so U404, on +5V, may turn the bleed on. With the primary off it can only empty MID: 23.9 W at the
       start in 54 Ohm, 11.9 W in each part, falling with a time constant of about 30 ms, inside the one-pulse 30 W
       for 0.25 s.
     - The DAC holds its codes (guaranteed while no write comes): it runs from VDAC (+9V3), so its power-on reset
-      does not act. SYNC, pulled up to 3V3, sits at 1.44 V, between VIL 0.45 V and VIH 1.62 V: not specified; a
+      does not act. SYNC, pulled up to 3V3, sits at 1.43 V, between VIL 0.45 V and VIH 1.62 V: not specified; a
       write needs SYNC low for 24 SCLK falling edges, which only the controller, in reset, gives.
     - So if KILL does not rise, the analog loops hold the output at the DAC's last setpoint until MID's capacitors
       (573 µF at most, 0.36 J at 35.5 V) discharge into the load, the bleed or the rectifier: the primary adds
@@ -1518,16 +1518,16 @@ def mid_hazard_premises(nl) -> None:
 
 # Known open (task 16 review 2)
 WINDOW_OPEN = ("known open: while 3V3 falls from 2.25 to 1.7 V the ISO7762F's GATE_P is undetermined (SLLSER1H p. "
-               "29, note 1), for up to 33 ms with the regulator lost and 29 ms with housekeeping stopped by HK_OFF. "
+               "29, note 1), for up to 32 ms with the regulator lost and 29 ms with housekeeping stopped by HK_OFF. "
                "The input side then ends each pulse at 4.75 µs or 10.3 A, 0.53 mJ from zero current, but limits "
                "neither their number nor their rate, and the isolated trips cannot reach it: 101 pulses, 0.50 ms at "
-               "200 kHz or inside the window at any rate above 3.4 kHz, take MID (316 µF at least) from 35.5 V to the "
+               "200 kHz or inside the window at any rate above 3.5 kHz, take MID (316 µF at least) from 35.5 V to the "
                "LT3081's 40 V, 368 pulses to its capacitors' 50 V; only the primary's clamp bounds it, at about 80 V "
                "nominal (48 V x 10/6), and with both SMCJ20A at their highest breakdown 83 V at 1 mA and about 89 V at "
                "10 A, and only while the clamp survives (task 16 fix report; final fix report)")
 
 
-WINDOW_RECORDED = {"regulator": 32.90e-3, "HK_OFF": 29.29e-3}    # s: sums by backfeed(), within 10 µs
+WINDOW_RECORDED = {"regulator": 32.41e-3, "HK_OFF": 28.92e-3}    # s: sums by backfeed(), within 10 µs
 WINDOW_TO_40, WINDOW_TO_50 = 100.89, 368.15                          # pulses from 35.5 V: sums
 
 
@@ -1535,7 +1535,7 @@ WINDOW_TO_40, WINDOW_TO_50 = 100.89, 368.15                          # pulses fr
 def test_a_falling_3v3_keeps_mid_inside_its_ratings(nl):
     """While 3V3 is between 2.25 and 1.7 V the isolator's outputs are undetermined (SLLSER1H p. 29, note 1): GATE_P
     may be high, low or toggling, and only the input side's own logic governs the primary. 3V3 then gets below
-    1.7 V in either way it can be lost, as backfeed() holds it at 1.44 V (regulator) or 1.32 V (HK_OFF, every
+    1.7 V in either way it can be lost, as backfeed() holds it at 1.43 V (regulator) or 1.32 V (HK_OFF, every
     isolated rail lost but MID and OUT); in the HK_OFF case the buck holds 3V3 up until +9V3 falls to its UVLO,
     3.4 V at least (SLVSE22B p. 5), so the window starts as it stops (its drop then taken under 1.15 V, assumed);
     the other lost rails are taken at their own steady levels, their capacitors left out.
@@ -1613,13 +1613,13 @@ def test_a_repeated_test_pulse_keeps_mid_inside_its_ratings(nl):
 
 
 # Known open (task 16 ruling 1): not guaranteed, and could do harm
-RECT_OPEN = ("known open: with 3V3 lost and held at 1.44 V, U713 (on 3V3) is not specified and RECT_DRV may sit at "
-             "up to 1.44 V, above the UCC27517A's VIN_L (1.0 V at least); VIN_H has no minimum. Held on with the "
+RECT_OPEN = ("known open: with 3V3 lost and held at 1.43 V, U713 (on 3V3) is not specified and RECT_DRV may sit at "
+             "up to 1.43 V, above the UCC27517A's VIN_L (1.0 V at least); VIN_H has no minimum. Held on with the "
              "primary off, Q402 puts MID (573 µF, 0.36 J at 35.5 V) across T1's secondary, its current rising at "
              "0.64 A/µs; T1's saturation and Q402's pulse rating are not checked for it (task 16 fix report)")
 
 
-RECT_RECORDED = 1.4405     # V: 3V3 held, backfeed()'s solution, within 1 mV
+RECT_RECORDED = 1.4346     # V: 3V3 held, backfeed()'s solution, within 1 mV
 
 
 @pytest.mark.xfail(strict=True, raises=KnownOpen, reason=RECT_OPEN)
@@ -1644,9 +1644,9 @@ def test_a_lost_3v3_leaves_the_rectifier_off(nl):
 
 TALLEST_ON_TOP, TALLEST_BELOW = 15.0, 2.5      # mm (module design section 6)
 # mm: the module's length by each way of counting copper, sums, within 0.01 mm; and whether the first meets the goal
-LENGTH_RECORDED = {"inner": 125.72, "outer": 165.72}
+LENGTH_RECORDED = {"inner": 126.57, "outer": 166.58}
 GOAL_MET = False
-LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 165.72 mm long against the 150 mm "
+LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 166.58 mm long against the 150 mm "
                "accepted. It keeps to 150 mm only if inner layers carry the heat copper of Q401, Q402 and Q803 "
                "(600 mm² each) and the LT3081's 2,500 mm² of backside copper; the layout must provide that (task 9)")
 

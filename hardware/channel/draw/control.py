@@ -76,8 +76,9 @@ DAC80502 (TI SBAS793A) on its own rail, VDAC
     56k / 10k) = 5.28 V (R918, R919). VFB 0.8 V ±1% over load and temperature (p. 6); the resistors 0.1% and
     10 ppm/K, ±0.165% over 65 K: 0.792 / 0.15194 to 0.808 / 0.15109, 5.213-5.348 V, inside 5.0025-5.5 V. (1%
     resistors would give 5.10-5.50 V: too wide.) Divider 80 µA, over 5 µA, so no CFF (p. 5). C901 4.7 µF out
-    (1-220 µF, 0.5 µF effective at least, p. 5), C902 1 µF in. Dropout at 4 mA is far under the 2.15 V between
-    7.5 V and 5.35 V.
+    (1-220 µF, 0.5 µF effective at least, p. 5), C902 1 µF in. Dropout, 1.5 V at most at 1 A in this package (p. 6),
+    is under the 2.15 V between 7.5 V and 5.35 V. TLV76701DGNR, the HVSSOP-8 (pins pp. 3-4), 60.1 K/W (p. 6): at
+    3.6 mA from 10.2 V, 18 mW, it runs 1.1 K over the board.
     VDAC also feeds the REF5025 (VIN 2.7-18 V): the two rise and fall together, so VREFIO never sits above an
     unpowered VDD, and neither depends on -5V or on +5V, which KILL watches.
     Straps: RSTSEL and SPI2C to AGND: zero code at power-up and SPI (p. 22). VOUTA is DAC_V, VOUTB DAC_I.
@@ -231,16 +232,19 @@ s.note("Control (design 4.6): the channel's STM32G474, the DAC80502 that sets th
 X5, Y5 = 63.5, 63.5
 s.note("VDAC: U905 (TLV76701) from +9V3, 0.8 V x (1 + 56k / 10k) = 5.28 V\n(5.21-5.35 V): the DAC needs VDD at "
        "least twice VREFIO, 5.0025 V.\nIt feeds the DAC and the REF5025 only.", (25.4, 35.56))
-u = s.part("Regulator_Linear:TLV76701DRVx", "U905", "TLV76701", (X5, Y5), part="tlv76701")
-vin, en, out, fb = u["6"], u["4"], u["1"], u["2"]
+u = s.part("upsu:TLV76701DGN", "U905", "TLV76701", (X5, Y5), part="tlv76701")
+vin, en, out, fb = u["8"], u["5"], u["1"], u["2"]
 path((X5 - 27.94, vin[1]), vin, dots=[(X5 - 20.32, vin[1]), (X5 - 10.16, vin[1])])
 label("+9V3", (X5 - 27.94, vin[1]), "l")
 path(en, (X5 - 10.16, en[1]), (X5 - 10.16, vin[1]))
 to_ground("C902", "1u", "c1u_0603", (X5 - 20.32, vin[1]))
-gnd, pad = u["3"], u["7"]
+gnd, gnd2, pad = u["4"], u["6"], u["9"]
 j = mv(gnd, 0, 2.54)
-path(pad, mv(pad, 0, 2.54), j, mv(gnd, 0, 5.08), dots=[j])
+path(pad, mv(pad, 0, 2.54), mv(gnd2, 0, 2.54), gnd2, dots=[j])
 s.wire(gnd, j)
+s.wire(j, mv(gnd, 0, 5.08))
+for n in ("3", "7"):
+    s.no_connect(u[n])
 label("COM", mv(gnd, 0, 5.08), "d")
 path(out, (X5 + 38.1, out[1]), dots=[(X5 + 20.32, out[1]), (X5 + 30.48, out[1])])
 label("VDAC", (X5 + 38.1, out[1]), "r")

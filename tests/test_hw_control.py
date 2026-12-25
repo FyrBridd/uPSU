@@ -301,6 +301,9 @@ def test_dac_rail_holds_vrefio_under_half_vdd(nl):
     reach 4.55 V within 0.3 V of VDD. +5V (4.83 V) cannot: VDAC comes from +9V3 through a TLV767 (design section 12)."""
     ldo, dac, ref = nl.one("TLV767"), nl.one("DAC80502"), nl.one("REF5025")
     assert nl.on(ldo, "IN") == nl.name("+9V3") == nl.on(ldo, "EN")
+    # DGN package, SLVSE84D pp. 3-4: every ground pin and the pad to ground, 3 and 7 not connected
+    assert [nl.name("COM") == ldo.pins[n] for n in "469"] == [True] * 3
+    assert all(len(nl.net(ldo.pins[n])) == 1 for n in "37")
     vdac = nl.on(ldo, "OUT")
     assert nl.on(dac, "VDD") == vdac == nl.on(ref, "Vin") == nl.name("VDAC")
     fb = nl.on(ldo, "FB")

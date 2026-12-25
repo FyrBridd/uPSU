@@ -14,20 +14,21 @@ COM), and never while a preset is held (SCES794G p. 10). Its Q-bar, TRIP_OK, ena
 Q703 (+5V) in series, so it rises whenever the latch is set or 3V3 or +5V is missing.
 The interlock gives the gate priority: GATE_OUT = GATE_CMD and TRIP_OK and RC_OK (U719); RECT_REQ = RECT_CMD and not
 GATE_CMD and GC_OK (U712); RECT_DRV = RECT_REQ and RECT_OK and RECT_DLY (U713), RECT_DLY being RECT_REQ through R736
-and C717 and the Schmitt buffer U725, with U726 emptying C717 while RECT_REQ is low. GC_OK says the gate timer
-(R721, C711) has run to HALF since GATE_CMD last fell; RC_OK the same for the rectifier timer (R722, C712) since
-RECT_REQ fell, and RECT_REQ is low. Each timer's switch (U709, U716, TMUX1101, on while SEL is high) is held on by a
-flip-flop (U708, U715) whose PRE-bar the request pulls low, a level, so a pulse of any width sets it; only the
-timer's comparator (U710, U717), once the capacitor is below HALF, clears it. With PRE-bar and CLR-bar both low Q
-stays high (SCES794G p. 10), so the switch stays on while the request is. The timer then starts from empty when the
-request ends.
+and C717 and the Schmitt buffer U725, with U726 emptying C717 while RECT_REQ is low. GC_OK says the gate timer (R721
+and R739, C711) has run to HALF since GATE_CMD last fell; RC_OK the same for the rectifier timer (R722 and R740, C712)
+since RECT_REQ fell, and RECT_REQ is low. Each timer's switch (U709, U716, TMUX1102, on while SEL is low) is held on,
+through an inverter (U727, U728), by a flip-flop (U708, U715) whose PRE-bar the request pulls low, a level, so a pulse
+of any width sets it; only the timer's comparator (U710, U717), once the capacitor is below HALF, clears it. With
+PRE-bar and CLR-bar both low Q stays high (SCES794G p. 10), so the switch stays on while the request is; Q-bar is high
+then too, so it cannot turn a TMUX1102 on in the inverter's place. The timer then starts from empty when the request
+ends.
 RECT_DLY is there for a race: GATE_CMD can rise while a RECT_REQ is on its way, too late for RC_OK to have fallen
 and too early for GATE_CMD_N to have stopped it (at first a 5 ns rectifier command 10 ns before the gate's left
 63 ns). RECT_DRV waits for RECT_REQ to have been high longer than any RECT_REQ such a race can leave, so the
 rectifier never sees one, and a RECT_REQ that lasts that long has already held GATE_OUT off through RC_OK. The
 delay must start from empty: through R736 alone C717 takes over 100 ns to run down after a long RECT_REQ, and a
 RECT_CMD again 90-120 ns later, with GATE_CMD just after, drove the rectifier at once and left the gate 48 ns
-behind it. U726 (TMUX1102, on while SEL is low) empties it within 25 ns, long before RC_OK can let the gate in.
+behind it. U726 (TMUX1102, on while SEL is low) empties it through R738, long before RC_OK can let the gate in.
 The rectifier's own limits: U720 holds RECT_RAMP at COM while RECT_DLY is low; from its rise R725 charges C713. U721
 stops the rectifier at the on-time limit (the ramp at HALF) by clocking U723; U722's BLANK_DONE holds U723 clear for
 the first 160-300 ns; after that ZC_N low (zero current, U724) presets it. U723's Q-bar is RECT_OK.
@@ -45,8 +46,8 @@ Parts and pages:
         most (p. 6); 65 µA. TLV3501, TI SBOS321E: pins p. 3; offset 6.5 mV most at 25 C (p. 5); inputs to 0.2 V
         beyond the rails, clamped beyond 0.3 V (pp. 4-5); delay 6.4 ns most at 20 mV, 12 ns over temperature at
         5 mV (p. 6); 5 mA most (p. 6); on while SHDN is more than 1.7 V below V+ (p. 5).
-    TMUX1101/TMUX1102, TI SCDS410D: 9.8 Ohm most at 3.3 V (p. 6); S 6 pF (p. 6); tTRAN 22 ns most (p. 7); SEL
-        takes 6 V whatever VDD is (p. 4).
+    TMUX1102, TI SCDS410D: 9.8 Ohm most at 3.3 V (p. 6), 3.7 Ohm typical, no least; S 6 pF (p. 6); tTRAN 22 ns
+        most (p. 7); SEL takes 6 V whatever VDD is, and S or D 300 mA at the peak to 85 C, 180 mA at 125 C (p. 4).
     SN74LVC1G74 SCES794G (p. 7: CLK, PRE or CLR to Q or Q-bar 1.7-8.2 ns at 3.3 V to 125 C); SN74LVC1G11 SCES487J
         (1.3-6.2 ns, p. 6; at VCC 2.3 V, VOH 1.7 V at -8 mA and VOL 0.3 V at 8 mA, p. 5: 75 and 37.5 Ohm);
         SN74LVC1G04 SCES214AF (0.7-3.3 ns, p. 7); SN74LVC3G17 SCES470F (pins p. 3: 1 1A, 7 1Y, 3 3A, 6 2A, 4 GND,
@@ -103,42 +104,65 @@ Trip latch and KILL
     9.4-10.6 V. Held low it draws MID / 39k, 0.91 mA at 35.5 V; R733 takes 32 mW. Q703's gate: R734 10k from +5V
     over R735 100k, 4.5 V. Simulated, with 5 µA of leakage and the BSS138s at 1.5 V: 2.80 V at MID 3 V and
     9.84 V at 32 V with 3V3, +5V or both missing; 0.018 V held low; 10.47 V at MID 40 V with D702 at 10.6 V.
+Why Q702 and Q703 are not linear.py's BSS138BK, nor Q801 a BSS138LT1G
+    One type cannot do both. Q801 must be fully on at KILL's 2.5 V: the BSS138BK's on-resistance is given from 2.5 V
+    (Nexperia Rev 1 p. 6), the BSS138LT1G's only from 2.75 V. Q703 must be off with +5V lost, its gate then at 0.070 V
+    (tests/test_hw_board.py): it may sink 12.4 µA for KILL to reach 2.5 V at MID 3 V. A BSS138BK at its least threshold
+    (Fig. 12: 0.286 V at 0.25 mA, 90 C), less Fig. 7's 0.178 V from there to 12.4 µA, in proportion to absolute
+    temperature 0.217 V at 90 C, does that at 0.069 V: no margin. The BSS138LT1G's limit is 0.146 V. The BSS138BK's
+    leakage (10 µA at 150 C) would also bring KILL down from 2.79 to 2.60 V at MID 3 V.
 
 Interlock: at least 100 ns between the gate at the primary MOSFET and RECT_DRV, both ways
     A, from GATE_OUT falling to RECT_DRV rising, must cover the link (90 ns most), trips_input's GATE_P to
     GATE_DRV (SN74LVC1G0832 5.9 + SN74LVC1G11 6.2 ns) and the UCC27517A (26 ns): 228.1 ns at least.
     B, from RECT_DRV falling to GATE_OUT rising, needs 100 - 40 - 3.1 - 4 = 52.9 ns at least.
-    Timers: R721 3.01k (0.1%) with C711 100 pF (1% C0G), R722 1k with C712 100 pF, to HALF (R723, R724 15k
-    0.1%: 0.5 of 3V3, so 3V3 drops out). Added capacitance 6 pF (the switch's S) to 16 pF (the comparator and the
-    board). The switch leaves Ron / (R + Ron) at the start (9.8 Ohm most). Comparator offset 4 mV, hysteresis
-    none to 0.6 mV.
+    Timers: R721 3.01k (0.1%) with C711 100 pF (1% C0G), R722 1k with C712 100 pF, to HALF (R723, R724 15k 0.1%: 0.5 of
+    3V3, so 3V3 drops out). Added capacitance 6 pF (the switch's S) to 16 pF (the comparator and the board). After the
+    shortest request the switch still has 6.4 ns from HALF on (U710 3, U708 1.7, U727 0.7, itself 1 ns): it leaves Ron
+    / (R + Ron), 9.8 Ohm most, and 0.2% of 3V3 more at the start. R739 200k and R740 22k (1%), across R721 and R722,
+    take back the 3.3 ns that U727 and U728 add to each dead time at its most: Q402's body diode carries through them,
+    and the efficiency is known open (tests/test_power_stage.py). Comparator offset 4 mV, hysteresis none to 0.6 mV.
     RECT_DLY: R736 750 Ohm (1%, 100 ppm/K: 1.65%) and the driver's 75 Ohm at most, C717 100 pF (1% C0G) and 6-16 pF
     (U726's S, U725's input and the board), from empty to U725's rising threshold: 1.5 V / 3.377 V = 0.444 of 3V3
     at the least; at the most the line between the 3 V and 4.5 V rows at 3.248 V, 2.01 V, 0.620. With U726 letting
     go (1-22 ns) and U725's delay 47.6-123.4 ns.
-    Emptying: U726 turns on 22 ns at most after RECT_REQ falls and takes C717 (117 pF most) down through 9.8 Ohm;
-    with R736 into RECT_REQ's 37.5 Ohm low, 0.19 V at 25 ns, under U725's falling threshold (0.84 V at 3 V, 0.81 V
-    at 3.248 V), and none to speak of at 69.1 ns. The gate can follow a new RECT_REQ only once RC_OK is back,
-    78.6 ns at the least after RECT_REQ fell (U714 0.7, U715 1.7, the timer 74.9, U718 1.3 ns), or 9.5 ns before
-    that, while U714 and U718 have yet to pull it low: 69.1 ns. A RECT_REQ sooner than that comes while RC_OK is
-    low and has the full B after it, so the rectifier's driving at once does no harm.
+    Emptying: U726 turns on 22 ns at most after RECT_REQ falls and takes C717 (117 pF most) down through R738 (100 Ohm)
+    and 9.8 Ohm; with R736 into RECT_REQ's 37.5 Ohm low, 0.055 V are left at 66.4 ns, under U725's falling threshold
+    (0.84 V at 3 V, 0.81 V at 3.248 V), and the delay from there is 46.3 ns at the least, over the 33.4 ns below. The
+    gate can follow a new RECT_REQ only once RC_OK is back, 75.9 ns at the least after RECT_REQ fell (U714 0.7, U715
+    1.7, U728 0.7, the timer 71.5, U718 1.3 ns), or 9.5 ns before that, while U714 and U718 have yet to pull it low:
+    66.4 ns. A RECT_REQ sooner than that comes while RC_OK is low and has the full B after it, so the rectifier's
+    driving at once does no harm.
     The longest RECT_REQ a race can leave, delays at their most: one that rose before GATE_CMD by more than
     SN74LVC1G04 + SN74LVC1G11 (U714, U718: 9.5 ns) has pulled RC_OK low already; one that rises later is cut once
     GATE_CMD_N falls, 9.5 ns after GATE_CMD; and a GATE_CMD pulse shorter than U708 and U711 take to answer lets it
     rise again until GC_OK falls (3.3 + 8.2 + 6.2 + 6.2 = 23.9 ns). So 9.5 + 23.9 = 33.4 ns, under the 47.6 ns least.
-    A = SN74LVC1G04 + SN74LVC1G74 + timer + RECT_DLY's delay + three SN74LVC1G11 - one: 267.2-476.2 ns.
-    B = SN74LVC1G04 + SN74LVC1G74 + timer + two SN74LVC1G11, from RECT_REQ falling, less U713 (RECT_DRV falls one
-    SN74LVC1G11 after RECT_REQ, taken at its slowest): 73.7-181.7 ns.
+    A = two SN74LVC1G04 + SN74LVC1G74 + timer + RECT_DLY's delay + three SN74LVC1G11 - one: 264.0-475.9 ns.
+    B = two SN74LVC1G04 + SN74LVC1G74 + timer + two SN74LVC1G11, from RECT_REQ falling, less U713 (RECT_DRV falls one
+    SN74LVC1G11 after RECT_REQ, taken at its slowest): 71.0-181.5 ns.
     So the dead times firmware sees are A and B, not its own 50 ns (efficiency: about 0.4-0.6 µs of each 5 µs cycle
     without the rectifier, its body diode carrying). Simulated with the link and trips_input, delays at either
     end, link at 40 and 90 ns, with the firmware's 50 ns dead times, overlapping commands, commands that rise
     together, short pulses (5-80 ns) of either and the rectifier's end swept across the gate's start: at least
-    136.9 ns (low corner, 40 ns link), 156.6 ns (low, 90 ns), 236.4 ns (high, 40 ns), 286.8 ns (high, 90 ns).
+    133.8 ns (low corner, 40 ns link), 153.5 ns (low, 90 ns), 236.8 ns (high, 40 ns), 286.9 ns (high, 90 ns).
     And with each part at its own end (eight mixes: the logic, each timer, HALF, the ramp, RECT_DLY's RC and switch
     and U725's two thresholds), each command again 6-300 ns after it ended with the other just before or after,
-    and 40 µs of both changing at random on the controller's 5.9 ns ticks: at least 133.9 ns (all low, 40 ns).
-    The rectifier's own driver adds 4-26 ns after RECT_DRV falls; with B at its least, 73.7 + 40 + 3.1 + 4 =
-    121 ns before the primary turns on, so the rectifier's gate is off with 95 ns to spare even then (bench).
+    and 40 µs of both changing at random on the controller's 5.9 ns ticks: at least 131.0 ns (all low but
+    RECT_DLY's RC and switch, 40 ns).
+    The rectifier's own driver adds 4-26 ns after RECT_DRV falls; with B at its least, 71.0 + 40 + 3.1 + 4 =
+    118 ns before the primary turns on, so the rectifier's gate is off with 92 ns to spare even then (bench).
+The switches' discharge peaks, at 90 C against 285 mA (the line between SCDS410D's two points, p. 4)
+    U726 through R738: 3.377 V / (100 Ohm - 1.65%) = 34 mA at most, whatever the switch's own resistance.
+    KNOWN OPEN: U709, U716 and U720 empty C711, C712 and C713 from 3V3 with nothing in series: 3.377 V / 3.7 Ohm =
+    913 mA, for a nanosecond on the timers and 10 to 20 ns on the ramp. It was so with the TMUX1101s too. One 10 Ohm
+    part leaves 343 mA if the switch has none. Two in series (172 mA) would cure each: on the timers A's least falls
+    to 235.8 ns against 228.1 and B's to 60.4 against 52.9; on the ramp, with R725 moved to the switch's side of them,
+    the on-time limit's most rises to 4.858 µs of 4.9.
+Why no SN74LVC1G3157 here (SCES424O: 128 mA at any time, p. 5; 9 Ohm most, p. 7; 17.3 pF, p. 9; on 8 ns most, p. 10)
+    From 3V3 it needs 26.4 Ohm in series, and the one value on the board that gives it is 100 Ohm. After the shortest
+    request a timer would then start at 0.31 of 3V3: A 164.2 ns against 228.1, B 40.5 against 52.9. The ramp would
+    hold 0.1 V, over V_RBLANK: no blanking; with R725 on the switch's side its on-time limit passes 4.9 µs (4.986).
+    U726 could take one, but then it would be a part type for one place, so all four are the TMUX1102 the board has.
 Rectifier on-time and blanking
     From RECT_DLY rising, so the rectifier's own on-time: R725 3.01k from 3V3 into C713 2.2 nF (+ 10-20 pF, U720's
     D and the comparators): tau 6.65 µs; to HALF 4.61 µs. Worst 4.491-4.826 µs with the delays, less U713's at its
@@ -167,13 +191,15 @@ Back-powering (one side or one rail off)
     LM2901AV's open-collector outputs cannot source; its inputs take 36 V with VCC at 0. +5V reaches only Q703's
     gate (R734); -5V only R732 (4.7 MOhm). With 3V3 off, Q701's gate is at COM, so VSW_S stays at COM (R729) and
     D701's upper diode carries only Coss's charge. GATE_OUT and the other outputs drive the ISO7762F (link sheet)
-    and the UCC27517A (takes -6 to 20 V whatever its VDD), both on the same 3V3. Only one side powered: GATE_OUT is
-    low (U719 unpowered, the isolator's F default), and KILL holds the output off from MID.
+    and the UCC27517A (takes -6 to 20 V whatever its VDD), both on the same 3V3. R737 (100 kOhm from 3V3 to COM) is for
+    a lost 3V3 (tests/test_hw_board.py): the 200 nF that U727 and U728 bring would have it fall from 2.25 to 1.7 V in
+    33.01 ms instead of 32.90, and with R737 it is 32.41 ms; it is held at 1.435 V instead of 1.441 V. Only one side
+    powered: GATE_OUT is low (U719 unpowered, the isolator's F default), and KILL holds the output off from MID.
 
 Loads
-    3V3: TLV3501 5 mA; four TLV3201 0.26 mA; 13 LVC parts, four switches and U704 0.16 mA; HALF 0.11 mA, V_RBLANK
-    30 µA; the timers while held: R721 1.1 mA (while GATE_CMD is high), R722 3.3 mA (while RECT_REQ is high), R725
-    1.1 mA (while RECT_DLY is low); R736 4.4 mA for the 75 ns it charges C717; FAULT_N 0.33 mA when a fault is
+    3V3: TLV3501 5 mA; four TLV3201 0.26 mA; 15 LVC parts, four switches and U704 0.18 mA; HALF 0.11 mA, V_RBLANK 30
+    µA, R737 34 µA; the timers while held: R721 1.1 mA (while GATE_CMD is high), R722 3.5 mA (while RECT_REQ is high),
+    R725 1.1 mA (while RECT_DLY is low); R736 4.4 mA for the 75 ns it charges C717; FAULT_N 0.33 mA when a fault is
     present. About 10 mA at most.
     +9V3: REF3425 95 µA and its load (U702 and the filters' 0.5 mA most, R706 and R710 none at rest); LM2901AV
     2.5 mA; R714-R715 0.25 mA. About 3.4 mA. +5V: R734-R735 0.45 mA. -5V: 1.1 µA.
@@ -285,10 +311,10 @@ def and3(ref, at, cap, vcc="3V3"):
     return u
 
 
-def inv(ref, at, cap):
+def inv(ref, at, cap, dx=10.16, rise=20.32):
     u = s.part("74xGxx:74LVC1G04", ref, "SN74LVC1G04", at, part="sn74lvc1g04")
     s.no_connect(u["1"])
-    dec(u["5"], cap)
+    dec(u["5"], cap, dx=dx, rise=rise)
     gnd(u["3"])
     return u
 
@@ -316,7 +342,8 @@ def switch(ref, at, which, cap, mirror=None, rise=20.32):
 
 s.note("Trips, isolated side (design 4.4): nothing here needs firmware. Every net that leaves is a port; "
        "COM is the isolated side's ground.", (25.4, 22.86), size=2)
-s.note("3V3: one 100 nF beside each part's supply pin (C721 at U704, C722 at U705 and so on to C743 at U726).\n"
+s.note("3V3: one 100 nF beside each part's supply pin (C721 at U704, C722 at U705 and so on to C743 at U726,\n"
+       "C744 at U727, C745 at U728).\n"
        "+9V3: C701 at U701's input, C710 at U703. VREF_T: C702 (1 µF) at U701's output, C703 at U702.", (25.4, 30.48))
 
 # ------------------------------------------------------------------------------------------- test points
@@ -506,11 +533,12 @@ s.local("KILL_5V", (xq + 12.7, yk + 20.32))
 # ------------------------------------------------------------------------------------------- the two timers
 def timer(y, names, refs, pull=None):
     """One side of the interlock, on the line y: the request inverted (inv) presets the hold flip-flop (ff),
-    whose Q turns the switch (sw) on to hold the timer (r, c) empty; the comparator (cm) clears ff once the
-    timer is below HALF, and the AND gate (ok) says the timer has run. names: request, request_n, hold, hold_n,
-    timer, charged, ok, and the AND's top input; refs: inv, ff, sw, cm, ok, their caps, r and c."""
-    req, req_n, hold, hold_n, tmr, chg, ok, top = names
-    (ui, uf, us, uc, uo), caps, (rr, rv, rk), (cr, cv, ck) = refs
+    whose Q, inverted (hi), turns the switch (sw, on while SEL is low) on to hold the timer (r, c) empty; the
+    comparator (cm) clears ff once the timer is below HALF, and the AND gate (ok) says the timer has run. names:
+    request, request_n, hold, hold_n, empty_n, timer, charged, ok, and the AND's top input; refs: inv, ff, sw, cm, ok
+    and hi, their caps, the two resistors in parallel that are r, and c."""
+    req, req_n, hold, hold_n, empty_n, tmr, chg, ok, top = names
+    (ui, uf, us, uc, uo, uh), caps, r1, r2, (cr, cv, ck) = refs
     label(req, (35.56, y), "l")
     i = inv(ui, (60.96, y), caps[0])
     if pull:
@@ -527,24 +555,29 @@ def timer(y, names, refs, pull=None):
     s.junction((88.9, y + 10.16))
     label("COM", (88.9, y + 12.7), "d")
     stub(f["~{Q}"], hold_n, "d")
-    w = switch(us, (144.78, y), "TMUX1101", caps[2], mirror="y")
+    w = switch(us, (144.78, y), "TMUX1102", caps[2], mirror="y")
     path(w["1"], mv(w["1"], -2.54), mv(w["1"], -2.54, 2.54))
     label("COM", mv(w["1"], -2.54, 2.54), "d")
     xs = w["4"][0] + 5.08
-    path(f["Q"], (121.92, y), (121.92, y + 30.48), (xs, y + 30.48), (xs, w["4"][1]), w["4"])
-    s.local(hold, (124.46, y + 30.48))
+    h = inv(uh, (144.78, y + 30.48), caps[5], dx=-10.16, rise=7.62)
+    path(f["Q"], (119.38, y), (119.38, y + 30.48), h["2"])
+    s.local(hold, (119.38, y + 27.94), rot=180)
+    stub(h["4"], empty_n, "r")
+    path(w["4"], (xs, w["4"][1]), (xs, y + 5.08))
+    label(empty_n, (xs, y + 5.08), "d")
     c = cmp(uc, (205.74, y + 2.54), caps[3])
     xn = 167.64
-    path(w["2"], c["IN+"], dots=[(xn, y)])
-    hung("3V3", rr, rv, rk, (xn, y))
+    path(w["2"], c["IN+"], dots=[(xn, y), (xn + 12.7, y)])
+    hung("3V3", *r1, (xn, y))
+    hung("3V3", *r2, (xn + 12.7, y))
     to_ground(cr, cv, ck, (xn, y))
     s.local(tmr, (w["2"][0] + 2.54, y))
     stub(c["IN-"], "HALF", "l")
     a = and3(uo, (266.7, y), caps[4])
     xj = 220.98
     path(c["OUT"], a["1"], dots=[(xj, y)])
-    path((xj, y), (xj, y + 35.56), (f["~{CLR}"][0], y + 35.56), f["~{CLR}"])
-    s.local(chg, (104.14, y + 35.56))
+    path((xj, y), (xj, y + 50.8), (f["~{CLR}"][0], y + 50.8), f["~{CLR}"])
+    s.local(chg, (104.14, y + 50.8))
     stub(a["3"], hold_n, "l")
     stub(a["6"], top, "l")
     return a
@@ -552,12 +585,15 @@ def timer(y, names, refs, pull=None):
 
 # ------------------------------------------------------------------------------------------- interlock, gate side
 y2 = 284.48
-s.note("Interlock, gate side: from GATE_CMD falling, the rectifier waits for U709's timer (3.01k, 100 pF) to reach "
-       "HALF. U708 holds the timer empty after any GATE_CMD pulse, however short,\nuntil U710 sees it below HALF. "
+s.note("Interlock, gate side: from GATE_CMD falling, the rectifier waits for U709's timer (3.01k and 200k, 100 pF) "
+       "to reach HALF. U708 holds the timer empty after any GATE_CMD pulse, however short,\nuntil U710 sees it below HALF. "
        "The gate has priority: RECT_REQ needs GATE_CMD low.", (25.4, 243.84))
-a = timer(y2, ("GATE_CMD", "GATE_CMD_N", "GATE_HOLD", "GATE_HOLD_N", "GATE_TMR", "GATE_CHG", "GC_OK", "TRIP_OK"),
-          (("U707", "U708", "U709", "U710", "U711"), ("C724", "C725", "C726", "C727", "C728"),
-           ("R721", "3.01k", "r3k01_01_0603"), ("C711", "100p", "c100p_np0_0603")), pull="R718")
+a = timer(y2, ("GATE_CMD", "GATE_CMD_N", "GATE_HOLD", "GATE_HOLD_N", "GATE_EMPTY_N", "GATE_TMR",
+                "GATE_CHG", "GC_OK", "TRIP_OK"),
+          (("U707", "U708", "U709", "U710", "U711", "U727"),
+           ("C724", "C725", "C726", "C727", "C728", "C744"),
+           ("R721", "3.01k", "r3k01_01_0603"), ("R739", "200k", "r200k_0603"),
+           ("C711", "100p", "c100p_np0_0603")), pull="R718")
 b = and3("U712", (345.44, y2 + 5.08), "C729")
 s.wire(a["4"], b["6"])
 s.local("GC_OK", (281.94, y2))
@@ -583,15 +619,24 @@ hung("3V3", "R723", "15k", "r15k_01_0603", (xh, y2))
 to_ground("R724", "15k", "r15k_01_0603", (xh, y2))
 path((xh, y2), (xh + 10.16, y2), dots=[(xh, y2)])
 s.local("HALF", (xh + 10.16, y2))
+# what the two inverters' capacitors add to 3V3's fall
+xb = 571.5
+stub((xb, y2 - 3.81), "3V3", "u")
+to_ground("R737", "100k", "r100k_0603", (xb, y2 - 3.81))
+s.note("R737 loads 3V3 so that, lost, it falls no slower\nfor the two inverters' 100 nF (C744, C745)",
+       (xb + 10.16, y2 - 2.54))
 
 # ------------------------------------------------------------------------------------------- interlock, rectifier side
 y3 = 384.81
-s.note("Interlock, rectifier side: from RECT_REQ falling, the gate waits for U716's timer (1k, 100 pF) to reach HALF; "
-       "U715 as U708. The rectifier's own limits: U720's ramp (3.01k, 2.2 nF)\nfrom RECT_DLY rising ends it at the "
-       "on-time limit (U721) and blanks the zero-current comparator (U722).", (25.4, 340.36))
-a = timer(y3, ("RECT_REQ", "RECT_REQ_N", "RECT_HOLD", "RECT_HOLD_N", "RECT_TMR", "RECT_CHG", "RC_OK", "RECT_REQ_N"),
-          (("U714", "U715", "U716", "U717", "U718"), ("C731", "C732", "C733", "C734", "C735"),
-           ("R722", "1k", "r1k_01_0603"), ("C712", "100p", "c100p_np0_0603")))
+s.note("Interlock, rectifier side: from RECT_REQ falling, the gate waits for U716's timer (1k and 22k, 100 pF) "
+       "to reach HALF; U715 as U708. The rectifier's own limits: U720's ramp (3.01k, 2.2 nF)\nfrom RECT_DLY "
+       "rising ends it at the on-time limit (U721) and blanks the zero-current comparator (U722).", (25.4, 340.36))
+a = timer(y3, ("RECT_REQ", "RECT_REQ_N", "RECT_HOLD", "RECT_HOLD_N", "RECT_EMPTY_N", "RECT_TMR",
+                "RECT_CHG", "RC_OK", "RECT_REQ_N"),
+          (("U714", "U715", "U716", "U717", "U718", "U728"),
+           ("C731", "C732", "C733", "C734", "C735", "C745"),
+           ("R722", "1k", "r1k_01_0603"), ("R740", "22k", "r22k_0603"),
+           ("C712", "100p", "c100p_np0_0603")))
 stub(a["4"], "RC_OK", "r", 5.08)
 # the ramp from RECT_DLY rising, the on-time limit and the blanking
 XR = 340.36
@@ -664,8 +709,8 @@ stub(z["5"], "ZC_N", "r", 5.08)
 
 # ------------------------------------------------------------------------------------------- the rectifier's delay
 s.note("RECT_DLY: RECT_REQ through R736 and C717, 48-124 ns to U725's threshold.\nRECT_DRV needs it, so a RECT_REQ "
-       "the gate cuts short never reaches the rectifier.\nU726 empties C717 while RECT_REQ is low, so each delay starts "
-       "from none.", (228.6, 449.58))
+       "the gate cuts short never reaches the rectifier.\nU726 empties C717 through R738 while RECT_REQ is low, so "
+       "each delay starts from none.", (228.6, 449.58))
 x0, y5 = 228.6, 474.98
 label("RECT_REQ", (x0, y5), "l")
 r = two("R736", "750", "r750r_0603", (x0 + 12.7, y5), "r")
@@ -676,7 +721,10 @@ to_ground("C717", "100p", "c100p_np0_0603", (x0 + 27.94, y5))
 s.local("RECT_RC", (x0 + 40.64, y5))
 stub(g["7"], "RECT_DLY", "r", 5.08)
 w = switch("U726", (x0 + 45.72, y5 + 33.02), "TMUX1102", "C743", rise=15.24)
-path((x0 + 38.1, y5), w["2"])
+r = two("R738", "100", "r100r_0603", (x0 + 38.1, y5 + 10.16))
+s.wire((x0 + 38.1, y5), r["1"])
+s.wire(r["2"], w["2"])
+s.local("RECT_RC_SW", (x0 + 38.1, y5 + 27.94), rot=180)
 path((x0 + 5.08, y5), (x0 + 5.08, w["4"][1]), w["4"])
 stub(w["1"], "COM", "r")
 for unit, yy, i, o in ((2, y5 + 20.32, "6", "2"), (3, y5 + 40.64, "3", "5")):

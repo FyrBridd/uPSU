@@ -3232,231 +3232,6 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "Regulator_Linear:TLV76701DRVx"
-			(exclude_from_sim no)
-			(in_bom yes)
-			(on_board yes)
-			(in_pos_files yes)
-			(duplicate_pin_numbers_are_jumpers no)
-			(property "Reference" "U"
-				(at 0 8.89 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Value" "TLV76701DRVx"
-				(at 0 6.35 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Footprint" "Package_SON:WSON-6-1EP_2x2mm_P0.65mm_EP1x1.6mm_ThermalVias"
-				(at 0 11.43 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Datasheet" "www.ti.com/lit/gpn/TLV767"
-				(at -1.27 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Description" "1A, 16V Precision Linear Voltage Regulator, with enable pin, Adjustable Output 0.8-13.6V, WSON-6"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "ki_keywords" "1A, 16V Precision Linear Voltage Regulator"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "ki_fp_filters" "WSON*1EP*2x2mm*P0.65*"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(symbol "TLV76701DRVx_0_1"
-				(rectangle
-					(start -5.08 -5.08)
-					(end 5.08 5.08)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type background)
-					)
-				)
-			)
-			(symbol "TLV76701DRVx_1_1"
-				(pin power_out line
-					(at 7.62 2.54 180)
-					(length 2.54)
-					(name "OUT"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "1"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin input line
-					(at 7.62 0 180)
-					(length 2.54)
-					(name "FB"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "2"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin power_in line
-					(at 0 -7.62 90)
-					(length 2.54)
-					(name "GND"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "3"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin input line
-					(at -7.62 0 0)
-					(length 2.54)
-					(name "EN"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "4"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at 0 -7.62 90)
-					(length 2.54)
-					(hide yes)
-					(name "GND"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "5"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin power_in line
-					(at -7.62 2.54 0)
-					(length 2.54)
-					(name "IN"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "6"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at -2.54 -7.62 90)
-					(length 2.54)
-					(name "PAD"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "7"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-			)
-			(embedded_fonts no)
-		)
 		(symbol "Sensor_Temperature:MCP9700Ax-ETT"
 			(exclude_from_sim no)
 			(in_bom yes)
@@ -4674,6 +4449,257 @@
 			)
 			(embedded_fonts no)
 		)
+		(symbol "upsu:TLV76701DGN"
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "U"
+				(at -5.08 7.62 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(justify left)
+				)
+			)
+			(property "Value" "TLV76701DGN"
+				(at -5.08 -11.43 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(justify left)
+				)
+			)
+			(property "Footprint" "Package_SO:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Datasheet" "https://www.ti.com/lit/ds/symlink/tlv767.pdf"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Description" "Adjustable low-dropout regulator, 16 V input, 1 A, HVSSOP-8 with exposed pad (DGN)"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_keywords" "LDO regulator"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(symbol "TLV76701DGN_0_1"
+				(rectangle
+					(start -5.08 5.08)
+					(end 5.08 -7.62)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type background)
+					)
+				)
+			)
+			(symbol "TLV76701DGN_1_1"
+				(pin power_out line
+					(at 7.62 2.54 180)
+					(length 2.54)
+					(name "OUT"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin input line
+					(at 7.62 0 180)
+					(length 2.54)
+					(name "FB"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin no_connect line
+					(at 7.62 -2.54 180)
+					(length 2.54)
+					(name "NC"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "3"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin power_in line
+					(at 0 -10.16 90)
+					(length 2.54)
+					(name "GND"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "4"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin input line
+					(at -7.62 0 0)
+					(length 2.54)
+					(name "EN"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "5"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin power_in line
+					(at 2.54 -10.16 90)
+					(length 2.54)
+					(name "GND"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "6"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin no_connect line
+					(at -7.62 -2.54 0)
+					(length 2.54)
+					(name "NC"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "7"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin power_in line
+					(at -7.62 2.54 0)
+					(length 2.54)
+					(name "IN"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "8"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at -2.54 -10.16 90)
+					(length 2.54)
+					(name "PAD"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "9"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
 	)
 	(text "Quiet ground: QGND joins COM\nonly at NT901, under the ADC."
 		(exclude_from_sim no)
@@ -5030,6 +5056,12 @@
 		(uuid "93f83ff5-d84d-5aae-8c21-9f4c1115a2bd")
 	)
 	(junction
+		(at 63.5 76.2)
+		(diameter 1.016)
+		(color 0 0 0 0)
+		(uuid "9a0d9152-fb04-5795-9e4f-34cf8504b3f2")
+	)
+	(junction
 		(at 248.92 186.69)
 		(diameter 1.016)
 		(color 0 0 0 0)
@@ -5094,12 +5126,6 @@
 		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "d5e05197-bfd0-5c7e-9638-c013149dc4e3")
-	)
-	(junction
-		(at 63.5 73.66)
-		(diameter 1.016)
-		(color 0 0 0 0)
-		(uuid "d83fce20-0546-5f0f-b044-3fd6b1f6b5f2")
 	)
 	(junction
 		(at 132.08 320.04)
@@ -5168,6 +5194,14 @@
 	(no_connect
 		(at 152.4 181.61)
 		(uuid "74e564c9-eb49-5dc3-ab8d-4e783708258c")
+	)
+	(no_connect
+		(at 71.12 66.04)
+		(uuid "7820809e-3ad9-5b2c-8124-48cd693eec28")
+	)
+	(no_connect
+		(at 55.88 66.04)
+		(uuid "7bc7a22e-3845-5da3-ba34-fd20ea3e9303")
 	)
 	(no_connect
 		(at 152.4 191.77)
@@ -5687,6 +5721,16 @@
 	)
 	(wire
 		(pts
+			(xy 60.96 73.66) (xy 60.96 76.2)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "22e1c398-49c3-58b8-9ab2-712054ca637e")
+	)
+	(wire
+		(pts
 			(xy 347.98 116.84) (xy 347.98 119.38)
 		)
 		(stroke
@@ -6007,16 +6051,6 @@
 	)
 	(wire
 		(pts
-			(xy 63.5 71.12) (xy 63.5 73.66)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "3f58a1c4-f8ab-5e43-814c-60c9e4a6794f")
-	)
-	(wire
-		(pts
 			(xy 452.12 243.84) (xy 449.58 243.84)
 		)
 		(stroke
@@ -6084,16 +6118,6 @@
 			(type default)
 		)
 		(uuid "47737960-01ab-5eff-971c-aef1fba1d553")
-	)
-	(wire
-		(pts
-			(xy 60.96 71.12) (xy 60.96 73.66)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "47e67c76-c89e-5cd9-8be9-74feb3338cc5")
 	)
 	(wire
 		(pts
@@ -6324,6 +6348,16 @@
 			(type default)
 		)
 		(uuid "57c44555-8cbc-5697-b067-ec1f68881604")
+	)
+	(wire
+		(pts
+			(xy 60.96 76.2) (xy 63.5 76.2)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "58e44f10-fe8c-5f61-be61-ea603e067027")
 	)
 	(wire
 		(pts
@@ -7097,6 +7131,16 @@
 	)
 	(wire
 		(pts
+			(xy 63.5 76.2) (xy 63.5 78.74)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "96833520-d0e5-5dc8-961e-8ea92b835d78")
+	)
+	(wire
+		(pts
 			(xy 436.88 185.42) (xy 424.18 185.42)
 		)
 		(stroke
@@ -7284,6 +7328,16 @@
 			(type default)
 		)
 		(uuid "a1e67433-e816-5c16-b663-c8e223468424")
+	)
+	(wire
+		(pts
+			(xy 66.04 76.2) (xy 66.04 73.66)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "a1eb1688-353c-5adc-8d69-f1b265d87554")
 	)
 	(wire
 		(pts
@@ -7837,16 +7891,6 @@
 	)
 	(wire
 		(pts
-			(xy 60.96 73.66) (xy 63.5 73.66)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "cfba02f7-f63d-5840-af85-5c68cffdbff5")
-	)
-	(wire
-		(pts
 			(xy 101.6 327.66) (xy 101.6 314.96)
 		)
 		(stroke
@@ -8264,6 +8308,16 @@
 			(type default)
 		)
 		(uuid "ef5f63ea-a6f2-5c06-bbd2-f25269225876")
+	)
+	(wire
+		(pts
+			(xy 63.5 76.2) (xy 66.04 76.2)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "f05415c7-da6f-5775-bead-bdf71a323119")
 	)
 	(wire
 		(pts
@@ -9803,17 +9857,6 @@
 		)
 		(uuid "25158b1f-1044-508b-b12f-7e9ec3f0b29d")
 	)
-	(hierarchical_label "COM"
-		(shape passive)
-		(at 63.5 76.2 270)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "262d6781-c148-5bfe-a64d-0eb196c3f4d9")
-	)
 	(hierarchical_label "VSW"
 		(shape input)
 		(at 236.22 130.81 180)
@@ -9934,6 +9977,17 @@
 			(justify right)
 		)
 		(uuid "4a96d501-ca7f-56f3-9b82-139b0c6e9e9d")
+	)
+	(hierarchical_label "COM"
+		(shape passive)
+		(at 63.5 78.74 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "4f2709b2-b088-53f2-96a6-2b6870e09baf")
 	)
 	(hierarchical_label "-5V"
 		(shape passive)
@@ -18334,7 +18388,7 @@
 		)
 	)
 	(symbol
-		(lib_id "Regulator_Linear:TLV76701DRVx")
+		(lib_id "upsu:TLV76701DGN")
 		(at 63.5 63.5 0)
 		(unit 1)
 		(body_style 1)
@@ -18364,7 +18418,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Package_SON:WSON-6-1EP_2x2mm_P0.65mm_EP1x1.6mm"
+		(property "Footprint" "Package_SO:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm"
 			(at 63.5 63.5 0)
 			(hide yes)
 			(show_name no)
@@ -18375,7 +18429,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "www.ti.com/lit/gpn/TLV767"
+		(property "Datasheet" "https://www.ti.com/lit/ds/symlink/tlv767.pdf"
 			(at 63.5 63.5 0)
 			(hide yes)
 			(show_name no)
@@ -18386,7 +18440,7 @@
 				)
 			)
 		)
-		(property "Description" "1A, 16V Precision Linear Voltage Regulator, with enable pin, Adjustable Output 0.8-13.6V, WSON-6"
+		(property "Description" "Adjustable low-dropout regulator, 16 V input, 1 A, HVSSOP-8 with exposed pad (DGN)"
 			(at 63.5 63.5 0)
 			(hide yes)
 			(show_name no)
@@ -18397,7 +18451,7 @@
 				)
 			)
 		)
-		(property "MPN" "TLV76701DRVR"
+		(property "MPN" "TLV76701DGNR"
 			(at 63.5 63.5 0)
 			(hide yes)
 			(show_name no)
@@ -18408,7 +18462,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C2863998"
+		(property "LCSC" "C3752401"
 			(at 63.5 63.5 0)
 			(hide yes)
 			(show_name no)
@@ -18439,6 +18493,12 @@
 		)
 		(pin "7"
 			(uuid "1aa41a2c-cf50-5294-bdc4-9238f92fa73c")
+		)
+		(pin "8"
+			(uuid "66689e8f-7fa9-53ca-9df0-71ff34fb668e")
+		)
+		(pin "9"
+			(uuid "faf535d0-dd8a-54e9-b2ff-b509114304e8")
 		)
 		(instances
 			(project ""

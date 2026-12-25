@@ -146,7 +146,7 @@ r2k_0603,0603WAF2001T5E,C22975,Device:R,Resistor_SMD:R_0603_1608Metric,"2 kOhm 1
 c4n7_np0_0603,CC0603JRNPO9BN472,C576818,Device:C,Capacitor_SMD:C_0603_1608Metric,4.7 nF 5% 50 V NP0 0603,50,,,0.9
 c560p_np0_0603,CC0603JRNPO9BN561,C107054,Device:C,Capacitor_SMD:C_0603_1608Metric,560 pF 5% 50 V NP0 0603,50,,,0.9
 c10n_np0_0603,CC0603JRNPO9BN103,C389113,Device:C,Capacitor_SMD:C_0603_1608Metric,10 nF 5% 50 V NP0 0603,50,,,0.9
-tlv76701,TLV76701DRVR,C2863998,Regulator_Linear:TLV76701DRVx,Package_SON:WSON-6-1EP_2x2mm_P0.65mm_EP1x1.6mm,"1 A adjustable LDO, 2.5-16 V in, VFB 0.8 V ±1% over load and temperature (SLVSE84D p. 6)",18,,,0.8
+tlv76701,TLV76701DGNR,C3752401,upsu:TLV76701DGN,Package_SO:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm,"1 A adjustable LDO, 2.5-16 V in, VFB 0.8 V ±1% over load and temperature (SLVSE84D p. 6)",18,,"C2863998 TLV76701DRVR, the same regulator in a WSON-6, on another land",1.1
 mcp9700a,MCP9700AT-E/TT,C127949,Sensor_Temperature:MCP9700Ax-ETT,Package_TO_SOT_SMD:SOT-23,"Analog temperature sensor, 10 mV/K, 500 mV at 0 °C, ±2 °C from 0 to 70 °C (DS20001942G p. 2)",6,,,1.12
 blm18pg221,BLM18PG221SN1D,C80165,Device:FerriteBead,Inductor_SMD:L_0603_1608Metric,"Ferrite bead 220 Ohm at 100 MHz, 1.4 A, 0.1 Ohm DC, 0603",,,,0.95
 nettie,NetTie,by hand,Device:NetTie_2,NetTie:NetTie-2_SMD_Pad0.5mm,"Copper join of two nets, drawn in the layout: no part to buy",,,,

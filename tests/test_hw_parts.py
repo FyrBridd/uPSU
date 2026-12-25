@@ -26,9 +26,9 @@ PITCH = 0.5  # mm, the finest lead pitch we assemble
 # (cost-down section 7).
 MODULE_BOM = ROOT / "hardware" / "channel" / "bom.csv"
 CAPS = {"R": 41, "C": 17, "U": 29, "Q": 8, "other": 15, "total": 110}
-TYPES_RECORDED = {"R": 63, "C": 25, "U": 29, "Q": 9, "other": 15, "total": 141}
-TYPES_OPEN = ("known open until Task 13 (cost-down): part types fitted by JLCPCB on the module, recorded R 63 of 41, "
-              "C 25 of 17, U 29 of 29, Q 9 of 8, other 15 of 15, total 141 of 110")
+TYPES_RECORDED = {"R": 63, "C": 25, "U": 28, "Q": 9, "other": 15, "total": 140}
+TYPES_OPEN = ("known open until Task 13 (cost-down): part types fitted by JLCPCB on the module, recorded "
+              + ", ".join(f"{name} {TYPES_RECORDED[name]} of {cap}" for name, cap in CAPS.items()))
 
 # Every part has its footprint file now; T1's is drawn by hardware/tools/t1_footprint.py (Task 16).
 NO_FOOTPRINT_YET: set[str] = set()

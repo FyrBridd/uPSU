@@ -28,7 +28,7 @@ STOCK_DATE = "2026-12-23"
 STOCK = {
     "LT3081ER#PBF": "33 (C117395) and 12 of LT3081ER#TRPBF (C670320)",
     "LM2901AVQDRQ1": "108", "SN74LVC1G0832DBVR": "679", "RT0603BRE0711K5L": "910",
-    "LTC6900IS5#TRPBF": "10; the C grade LTC6900CS5 is the alternative", "TMUX1101DBVR": "61",
+    "LTC6900IS5#TRPBF": "10; the C grade LTC6900CS5 is the alternative",
     "LT3032EDE-5#TRPBF": "75; the adjustable LT3032EDE (C117386) is the alternative",
 }
 # What must be bought with a fitted part and has no symbol of its own: the part's MPN to (value, mpn, lcsc, how many for

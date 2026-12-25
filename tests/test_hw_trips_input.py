@@ -701,15 +701,34 @@ SWITCH_PEAK = ((25, 85, 125, 130), (0.300, 0.300, 0.180, 0.160))    # °C, A
 HOTTEST = 25 + DT                   # °C
 FLYBACK_SHEET = ROOT / "hardware" / "channel" / "flyback.kicad_sch"
 RAMP_MAX = 2.5 * (1 + REF)          # V: VREF_P, where the ramp ends if GATE_P or TEST_PULSE stays high
-TIMER_MAX = 3.377                   # V: 3V3 at its highest (housekeeping sheet), as U405 closes on an empty timer
+TIMER_MAX = 3.377                   # V: 3V3 at its highest (housekeeping sheet), as U405 closes on an empty timer, or
+                                    # as an isolated-side switch closes on a full one
+OUTPUT_SHEET = ROOT / "hardware" / "channel" / "trips_output.kicad_sch"
 RAMP_RECORDED = 0.6763              # A: a sum, so exact
 RAMP_OPEN = ("known open: U305 empties C304 with nothing in series, 676 mA at first from VREF_P against 285 mA; cured "
              "by about 10 Ω between C304 and U305, with V_BLANK's divider changed to keep the 150 ns blanking")
+TIMER_RECORDED = 0.9127             # A: a sum, so exact
+TIMER_OPEN = ("known open: {} empties {} from 3V3 with nothing in series, 913 mA at first against 285 mA, as the "
+              "TMUX1101 or TMUX1102 there always has; cured by {}")
+TIMER_CURE = ("two 10 Ω parts in series (172 mA with no on-resistance at all; one leaves 343 mA), which would take the "
+              "interlock's least dead times from 264.0 to 235.8 ns of 228.1, and from 71.0 to 60.4 ns of 52.9")
+RAMP_CURE = ("two 10 Ω parts in series (172 mA likewise), with R725 moved to the switch's side of them so that the "
+             "blanking keeps its 150 ns; the on-time limit's most would go from 4.826 to 4.858 µs of 4.9")
 # (sheet, the capacitor's net, its highest voltage across the switch, the recorded peak of a known-open item)
 SWITCHED_CAPACITORS = [
     pytest.param(SHEET, "RAMP", RAMP_MAX, RAMP_RECORDED, id="U305-ramp",
                  marks=pytest.mark.xfail(strict=True, raises=KnownOpen, reason=RAMP_OPEN)),
     pytest.param(FLYBACK_SHEET, "BLEED_T", TIMER_MAX, None, id="U405-bleed-timer"),
+    pytest.param(OUTPUT_SHEET, "GATE_TMR", TIMER_MAX, TIMER_RECORDED, id="U709-gate-timer",
+                 marks=pytest.mark.xfail(strict=True, raises=KnownOpen,
+                                         reason=TIMER_OPEN.format("U709", "C711", TIMER_CURE))),
+    pytest.param(OUTPUT_SHEET, "RECT_TMR", TIMER_MAX, TIMER_RECORDED, id="U716-rectifier-timer",
+                 marks=pytest.mark.xfail(strict=True, raises=KnownOpen,
+                                         reason=TIMER_OPEN.format("U716", "C712", TIMER_CURE))),
+    pytest.param(OUTPUT_SHEET, "RECT_RAMP", TIMER_MAX, TIMER_RECORDED, id="U720-on-time-ramp",
+                 marks=pytest.mark.xfail(strict=True, raises=KnownOpen,
+                                         reason=TIMER_OPEN.format("U720", "C713", RAMP_CURE))),
+    pytest.param(OUTPUT_SHEET, "RECT_RC", TIMER_MAX, None, id="U726-rectifier-delay"),
 ]
 
 
@@ -737,6 +756,9 @@ def test_a_switch_on_a_capacitor_stays_inside_its_peak_current(sheet, net, volts
     rated = float(np.interp(HOTTEST, *SWITCH_PEAK))
     figures = f"{s.ref} on {net}: {volts:.3f} V over {SWITCH_RON} + {series:g} Ω is {peak * 1e3:.4g} mA, against " \
               f"{rated * 1e3:.0f} mA at {HOTTEST} °C"
+    if series:      # with a resistor in series there is a bound: the resistor at its least and no on-resistance
+        bound = volts / (series * (1 - RF))
+        assert bound <= rated, f"{figures}; {bound * 1e3:.0f} mA with no on-resistance"
     if recorded is not None:
         keep(peak, recorded, 5e-4, figures)
     if peak > rated:
