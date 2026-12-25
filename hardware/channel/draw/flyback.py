@@ -94,11 +94,14 @@ the time at most, whatever the request does (design section 4.3; Rulings AE and 
         released and asked again the moment the limiter allows, 132-165 ms every 13.1 s or more.
     U406, the inverter, is a TLV3201 on +5V with BLEED_DRV on IN- and BLEED_REF (2.26-2.43 V, below) on IN+. An
     SN74LVC1G04 does not fit: BLEED_DRV steps through R410's divider and then follows the gate, so as it falls it
-    stops at 1.5-1.9 V and takes about 1 µs from there to 0.8 V, against the 10 ns/V an LVC input is given for
-    (SCES214AF p. 5). U406 has no such limit, and its threshold lies on the fast part of both edges: with the gate at
-    5.17 V and U404's output at 56 Ohm (225 mV at 4 mA, SBOS561C p. 5) BLEED_DRV falls at once to 5.17 x 56 / 154 =
-    1.89 V or less, 0.37 V under BLEED_REF; with the gate at 0 V and U404 at 42.5 Ohm (170 mV) it rises at once to
-    4.83 x 97.7 / 140 = 3.37 V, 0.93 V over it. U406's output is 0.23 V at most low and 4.66 V at least
+    stops at about 1.5-2.4 V and takes about 1 µs from there to 0.8 V, against the 10 ns/V an LVC input is given for
+    (SCES214AF p. 5). U406 has no such limit. Each edge draws about 30 mA from U404, so its output is read from
+    SBOS561C figure 6-16 (p. 9, typical, 125 °C, 5.5 V), with the current cut to 40/48 (sinking) and 52/60 (sourcing)
+    for a weak part (p. 5, least over typical short-circuit current at 25 °C) and for the supply by figure 6-14. That is
+    an allowance, not a datasheet limit. Rising, BLEED_DRV then passes BLEED_REF at once by 0.48 V or more. Falling, a
+    typical part's step passes BLEED_REF, but a weak one's stops up to 0.15 V above it, near 2.4 V, and passes it as the
+    gate starts to fall, 42 ns later at most. The switch then opens late and counts a little too much, the safe way
+    round (test_the_timer_switch_follows_the_drive). U406's output is 0.23 V at most low and 4.66 V at least
     high, against SEL's 0.8 V and 1.35 V (SCDS410D p. 7); its bias, 5 nA through BLEED_REF's 62 kOhm, moves
     BLEED_REF by 0.3 mV.
     With +5V absent U406 leaves SEL low and the switch on: the timer fills, and the bleed, whose gate then has no
@@ -107,11 +110,13 @@ the time at most, whatever the request does (design section 4.3; Rulings AE and 
     p. 4), about 8 ms typical, and the first pulse is shorter by as much. The test holds how long that may last before
     the first pulse falls below 150 ms.
     The bleed conducts a little longer than the switch counts: after BLEED_DRV falls the switch opens within
-    77 ns (U406's 55 ns, SBOS561C p. 5, and tTRAN, 22 ns, SCDS410D p. 7), but the gate falls
+    77 ns (U406's 55 ns, SBOS561C p. 5, and tTRAN, 22 ns, SCDS410D p. 7), 119 ns with a weak U404, but the gate falls
     through 141 Ohm from 5.17 V to the plateau (0.73 µs), crosses it (0.52 µs) and falls below conduction (0.09 µs);
     at turn-on the bleed starts 0.11 µs after BLEED_DRV and the switch closes 0.08 µs after it at the latest. So at
     most 1.3 µs more each time the drive goes on, 1.9 µs with 50% more gate charge than typical; the tests
-    allow 2 µs (MISMATCH); the simulations give 1.27-1.43 µs. Each on-interval of the drive lasts 61 µs or more
+    allow 2 µs (MISMATCH); the simulations give 1.27-1.43 µs. (Open, task 10 fix round 3: these sums take U404 at
+    40 Ohm and the gate at Ciss, 3.6 nF. With U404 weak, as above, and the 5.07 nF of the gate charge curve, onsemi
+    p. 4 figure 8, the 1.3 µs is 2.0 µs, and 3.0 µs with 50% more charge.) Each on-interval of the drive lasts 61 µs or more
     (below), so the bleed conducts at most 2 / 61 = 3.3% longer than the switch counts: 2.56% x 1.033 = 2.64% of
     the time on average. (The one shorter interval, 17 µs, comes when the request and BLEED_OK fall together,
     once per limiter cycle, and adds one more 2 µs.)

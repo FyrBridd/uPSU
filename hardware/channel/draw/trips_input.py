@@ -98,13 +98,16 @@ Ramp, on-time limit and blanking
     R306 3.01k (0.1%) from VREF_P charges C304 2.2 nF (1% C0G) while GATE_SRC is high; U305 holds it at zero
     (Ron 9.8 Ohm most: 8 mV) while GATE_SRC is low. With U305's D, 10 pF (SCDS410D p. 6), tau = 6.652 µs.
     The ramp reaches a share k of VREF_P after tau x ln(1 / (1 - k)).
-    U305 stays a TMUX1102 (cost-down 6.4 offered an SN74LVC1G3157 here). It empties C304 from up to 1.25 V, at the
-    end of the longest on-time, 1.97 V with the test jumper. Through the SN74LVC1G3157's 7 Ohm at most at 25 °C that
-    is 178 mA at the start, 138 mA at its 9 Ohm at 125 °C, every cycle, against an absolute maximum of 128 mA with
-    no allowance for a pulse (SCES424O pp. 5, 7). The TMUX1102 is rated for 300 mA peaks to 85 °C, 180 mA at 125 °C
-    (1 ms, 10% duty, SCDS410D p. 4): 142 mA at its 8.8 Ohm most at 25 °C, but 337 mA at its typical 3.7 Ohm, for
-    about 10 ns. A resistor in series with C304 would bound it, but 10 Ohm starts the ramp 8 mV up and ends the
-    blanking 22 ns early, under its 150 ns: that needs the blanking's divider changed with it.
+    U305 stays a TMUX1102 (cost-down 6.4 offered an SN74LVC1G3157 here). It empties C304 from 1.25 V at the end of the
+    longest on-time, 1.97 V with the test jumper, and 2.502 V, all of VREF_P, if GATE_P or TEST_PULSE stays high.
+    Through the SN74LVC1G3157, from 1.25 V, that is 178 mA at the start at its 7 Ohm typical (3 V) and 138 mA at its
+    9 Ohm maximum, every cycle, against an absolute maximum of 128 mA with no allowance for a pulse (SCES424O pp. 5, 7).
+    KNOWN OPEN: U305 is over its own rating too. The TMUX1102 is rated for 300 mA peaks to 85 °C and 180 mA at 125 °C
+    (1 ms, 10% duty, SCDS410D p. 4), 285 mA at the board's hottest, 90 °C. At its typical 3.7 Ohm (p. 6; no minimum is
+    given) the peak is 676 mA from 2.502 V, 532 mA from 1.97 V and 337 mA from 1.25 V, for about 10 ns
+    (test_a_switch_on_a_capacitor_stays_inside_its_peak_current; channel design section 12). About 10 Ohm in series
+    with C304 would cure it, but it starts the ramp 8 mV up and ends the blanking 22 ns early, under its 150 ns, so the
+    blanking's divider must change with it.
     On-time: R307 15k over R308 52.3k || R309 20.5k (U307 on while no jumper): 14.73k / 29.73k = 0.4954,
         V_TIMER 1.2385 V, 4.550 µs. Jumper: 52.3 / 67.3 = 0.7771, 1.9428 V, 9.986 µs.
         Error: offset 4 mV + |1.65 - 1.24| x 10^(-56/20) = 4.65 mV, and half the hysteresis, none at the short

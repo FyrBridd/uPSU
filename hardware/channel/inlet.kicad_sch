@@ -2491,6 +2491,17 @@
 		)
 		(uuid "5372758c-ba7f-5f02-be7b-b2b90d11b30a")
 	)
+	(text "Saturation test jumper (channel design 4.4): J103 joins 3V3P to TEST_J, which sets\nTEST_FITTED (2.91 V at least) and lights D104. The controller reads it through R118, 1M:\ndriving its pin high gives only 0.30 V."
+		(exclude_from_sim no)
+		(at 149.86 182.88 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "6755a7cf-e014-5296-bd98-0ea1308227b1")
+	)
 	(text "Button: BUTTON is debounced on the base. R114 holds it released if its pin is open;\nU105 (Schmitt) and R115 give BUTTON_N fast edges whatever the base sends."
 		(exclude_from_sim no)
 		(at 149.86 109.22 0)
@@ -2501,17 +2512,6 @@
 			(justify left)
 		)
 		(uuid "6cd1d41a-cfdc-5853-b05f-b15315f1944e")
-	)
-	(text "Saturation test jumper (channel design 4.4): J103 joins 3V3P to TEST_J, which sets\nTEST_FITTED (2.93 V at least) and lights D104. The controller reads it through R118, 1M:\ndriving its pin high gives only 0.34 V."
-		(exclude_from_sim no)
-		(at 149.86 182.88 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "8f3e30b8-1567-5e63-9194-8b09b920bbd2")
 	)
 	(text "U105's spare gates, inputs on GNDP; its supply."
 		(exclude_from_sim no)

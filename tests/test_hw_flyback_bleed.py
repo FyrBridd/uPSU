@@ -271,38 +271,86 @@ def check_ratings(nl, result: sim.Result, label: str) -> dict:
 
 # ------------------------------------------------------------------------------- 0: the timer switch's inverter
 
-# TLV3201, SBOS561C p. 5, -40 to 125 °C, at 4 mA: 225 mV at most above ground, 170 mV at most below VCC; taken in
-# proportion to the current, which stays under the 40 mA short-circuit figure. tPD 55 ns at most
-ROUT_LOW, ROUT_HIGH, T_PD = 0.225 / 4e-3, 0.170 / 4e-3, 55e-9
+# TLV3201, SBOS561C. Each edge draws about 30 mA from U404, far above the 4 mA of its VOL and VOH limits, so its output
+# is read from figure 6-16 (p. 9): A against the V lost to the rail, 125 °C, VCC 5.5 V, a typical part. Two allowances
+# multiply the current. For the part, the least short-circuit current over the typical, 25 °C, 5 V (p. 5: 40 of 48 mA
+# sinking, 52 of 60 mA sourcing), the only spread given at such currents. For the supply, the short-circuit current's
+# fall from 5.5 V along a line through figure 6-14's 125 °C points (p. 9) at 2.7 and 5 V.
+SINK = ((0, 4e-3, 8e-3, 12e-3, 16e-3, 20e-3, 24e-3, 28e-3, 32e-3, 36e-3, 36.4e-3),
+        (0, 0.199, 0.402, 0.610, 0.823, 1.047, 1.286, 1.546, 1.841, 2.196, 2.218), 40 / 48, (15.7, 39.5))
+SOURCE = ((0, 4e-3, 8e-3, 12e-3, 16e-3, 20e-3, 24e-3, 28e-3, 32e-3, 36e-3, 40e-3, 44e-3, 45.6e-3),
+          (0, 0.146, 0.294, 0.447, 0.607, 0.776, 0.954, 1.145, 1.352, 1.581, 1.838, 2.136, 2.219), 52 / 60, (17.8, 52.7))
+T_PD = 55e-9                # s: tPD at most, -40 to 125 °C (p. 5)
+# The bleed MOSFET's gate while it is on: 5.07 nF, the slope of its gate charge above the plateau (3 V at 16.5 nC to
+# 10 V at 52 nC, onsemi p. 4 figure 8; typical), with 50% more for the part, as in the flyback sheet's sums
+C_GATE_ON = 1.5 * (52 - 16.5) * 1e-9 / 7
+ON_LEAST = 61e-6            # s: the drive's shortest on-interval but for one per limiter cycle (flyback sheet)
 V5, V3 = (4.83, 5.17), (3.248, 3.377)       # V: +5V and 3V3 (flyback sheet)
 STEP_MARGIN = 0.2           # V: how far beyond BLEED_REF each edge of the drive goes at once
 
 
-def test_the_timer_switch_follows_the_drive_on_a_clean_edge(nl):
+def output(curve, vcc: float, volts: float, series: float) -> tuple[float, float]:
+    """U404 as an edge begins: (A, V lost in it), with `volts` across it and the gate's resistor in series, the output
+    at its weakest. Beyond the end of the figure's curve it gives no more current, whatever it loses."""
+    amps, lost, part, (i27, i5) = curve
+    short = lambda v: i5 + (v - 5) * (i5 - i27) / 2.3
+    amps = np.array(amps) * part * short(vcc) / short(5.5)
+    i = np.linspace(0, amps[-1], 20001)
+    i = i[np.interp(i, amps, lost) + i * series <= volts][-1]
+    return i, volts - i * series
+
+
+def opens_late(vcc: float, series: float, reference: float) -> float:
+    """How long after the drive falls it reaches BLEED_REF: 0 if its step gets there, or else the time the gate takes
+    to fall, through the resistor and U404 at its weakest, until the drive has followed it there."""
+    gate, late, dv = vcc, 0.0, 2e-3
+    while True:
+        i, drive = output(SINK, vcc, gate, series)
+        if drive <= reference:
+            return late
+        late, gate = late + C_GATE_ON * dv / i, gate - dv
+
+
+def test_the_timer_switch_follows_the_drive(nl):
     """The timer's switch is on while its SEL is low, and SEL is the drive inverted by a comparator on +5V against
-    BLEED_REF. The drive meets the MOSFET's gate through a resistor, so each edge is a step, by the comparator's
-    output resistance against that resistor, and then a slow follow of the gate. The step alone crosses BLEED_REF, at
-    every tolerance, so the switch follows the drive and not the gate; in the simulated sheet, each way, within the
-    two parts' delays of the drive's step."""
+    BLEED_REF. The drive meets the MOSFET's gate through a resistor, so each edge is a step, set by the comparator's
+    output against that resistor, and then a slow follow of the gate.
+
+    Rising, the step alone crosses BLEED_REF, by STEP_MARGIN or more with U404's output at its weakest. Falling, a clean
+    step is NOT guaranteed: a typical part's step crosses BLEED_REF, but at the weakest the drive stops above it and
+    crosses only as the gate falls. The switch then opens late and counts more than the drive, never less, which is the
+    safe direction. So what is held is the consequence: the switch opens within MISMATCH of the drive's fall, and what
+    it counts too much, at every closing, leaves the shortest pulse at 150 ms or more and a 126 ms request whole. The
+    allowances are stated above and are not datasheet limits. In the simulated sheet, whose U404 is typical (40 Ohm), the
+    switch follows each way within the two parts' delays of the drive's step."""
     drive = the_and(nl)
     (sw,) = [p for p in nl.parts.values() if p.mpn.startswith("TMUX1102")]
     (inv,) = [p for p in nl.parts.values() if p.mpn.startswith("TLV3201") and nl.on(p, "OUT") == sw.pins["4"]]
     out = nl.on(drive, "OUT")
     assert (nl.on(inv, "IN-"), nl.on(inv, "IN+"), nl.on(inv, "VCC")) == (out, nl.name("BLEED_REF"), nl.name("+5V"))
     ohms = lambda a, b: next(si(p.value, "Ω") for p in nl.between(a, b) if kind(p) == "R")
-    series = ohms(out, nl.on(nl.one("NTMFS5C628NL"), "G")) * (1 - R_TOL)
+    gate_r = ohms(out, nl.on(nl.one("NTMFS5C628NL"), "G"))
     up3, up5, down = ohms("3V3", "BLEED_REF"), ohms("+5V", "BLEED_REF"), ohms("BLEED_REF", "COM")
 
     def reference(sign, v3, v5):
         a, b, c = up3 * (1 - sign * R_TOL), up5 * (1 - sign * R_TOL), down * (1 + sign * R_TOL)
         return (v3 / a + v5 / b) / (1 / a + 1 / b + 1 / c)
-    falls_to = V5[1] * ROUT_LOW / (ROUT_LOW + series)
-    rises_to = V5[0] * series / (ROUT_HIGH + series)
-    low, high = reference(-1, V3[0], V5[0]), reference(+1, V3[1], V5[1])
-    sim.note("inverter_fall_margin_v", low - falls_to)
-    sim.note("inverter_rise_margin_v", rises_to - high)
-    assert low - falls_to >= STEP_MARGIN, f"the drive falls to {falls_to:.2f} V at once, BLEED_REF {low:.2f} V"
-    assert rises_to - high >= STEP_MARGIN, f"the drive rises to {rises_to:.2f} V at once, BLEED_REF {high:.2f} V"
+    ends = [(v5, gate_r * (1 + sign * R_TOL)) for v5 in V5 for sign in (-1, 1)]
+    # BLEED_REF with the same +5V as the drive, and U406's offset
+    low, high = lambda v5: reference(-1, V3[0], v5) - VOS, lambda v5: reference(+1, V3[1], v5) + VOS
+    fall = min(low(v5) - output(SINK, v5, v5, r)[1] for v5, r in ends)
+    rise = min(v5 - output(SOURCE, v5, v5, r)[1] - high(v5) for v5, r in ends)
+    late = max(opens_late(v5, r, low(v5)) for v5, r in ends) + T_PD + T_TRAN
+    figures = f"rising step {rise:.3f} V past BLEED_REF; falling step {fall:.3f} V past it; the switch opens " \
+              f"{late * 1e9:.0f} ns after the drive falls, at most"
+    print(figures)
+    sim.note("inverter_fall_margin_v", fall)
+    sim.note("inverter_rise_margin_v", rise)
+    sim.note("switch_opens_late_s", late)
+    assert rise >= STEP_MARGIN, figures
+    assert late <= MISMATCH, figures
+    pulse = first_pulse(nl, "short", 0.0) / (1 + late / ON_LEAST)
+    assert pulse >= PULSE[0] and pulse >= SHORT_REQUEST, f"{figures}; the shortest pulse {pulse * 1e3:.1f} ms"
     # the drawn sheet: a 10 ms request
     d, on, sel = node(out), f"x1.x_{sw.ref.lower()}.on", node(sw.pins["4"])
     m = run(nl, "duty", request_source("low", f"PWL(0 0 {START} 0 {START + 1e-5} {{high}} {START + 0.01} {{high}} "
@@ -387,7 +435,8 @@ def test_a_toggled_request_gets_no_second_pulse(nl, corner):
 POWER = {
     # all supplies present throughout, the controller's pin open (as in its reset)
     "steady": "V10 v10 0 10\nV9 v9 0 9.3\nV5 v5 0 5\nV3 v3 0 {v3}",
-    # +9V3, -/+5V rise together, 3V3 2 ms later (housekeeping); 10V first
+    # +9V3 and -/+5V rise together, 3V3 2 ms later; 10V first. The order of +5V and 3V3 is not guaranteed, and 3V3 is
+    # probably first (housekeeping sheet): test_5v_rising_after_3v3_fires_no_pulse runs that order
     "up": "V10 v10 0 PWL(0 0 1m 10)\nV9 v9 0 PWL(0 0 20m 0 22m 9.3)\nV5 v5 0 PWL(0 0 21m 0 23m 5)\n"
           "V3 v3 0 PWL(0 0 23m 0 25m {v3})",
     # down, 3V3 first, then the others

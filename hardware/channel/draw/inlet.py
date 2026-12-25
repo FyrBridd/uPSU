@@ -227,8 +227,8 @@ path(gnd, (gnd[0], 157.48))
 label("GNDP", (gnd[0], 157.48), "d")
 
 # ------------------------------------------------------------------------------------------- test jumper
-s.note("Saturation test jumper (channel design 4.4): J103 joins 3V3P to TEST_J, which sets\nTEST_FITTED (2.93 V at "
-       "least) and lights D104. The controller reads it through R118, 1M:\ndriving its pin high gives only 0.34 V.",
+s.note("Saturation test jumper (channel design 4.4): J103 joins 3V3P to TEST_J, which sets\nTEST_FITTED (2.91 V at "
+       "least) and lights D104. The controller reads it through R118, 1M:\ndriving its pin high gives only 0.30 V.",
        (149.86, 182.88))
 YJ = 210.82
 jt = s.part("Connector_Generic:Conn_01x02", "J103", "TEST", (162.56, YJ), mirror="y", part="hdr_1x2")       # was J202
