@@ -94,7 +94,7 @@ TICK = 1 / 170e6                    # s: the channel controller's timers (STM32G
                                     # between its commands
 PARASITIC = (6e-12, 16e-12)         # F on each timer: the switch's S, 6 pF (SCDS410D p. 7, typical, in its model), and
                                     # the TLV3201's input and the layout, 0-10 pF more. With none of it the least dead
-                                    # times still pass: 249.3 ns of 228.1 and 67.2 of 52.9
+                                    # times still pass: 248.3 ns of 228.1 and 67.2 of 52.9
 RAMP_PARASITIC = (10e-12, 20e-12)   # F on the ramp: the TMUX1102's D, 10 pF (in its model), and the two comparators'
                                     # inputs and the layout, 0-10 pF more
 LVC_ROH, LVC_ROL = 75.0, 37.5       # Ω: SN74LVC1G11 at 2.3 V, SCES487J p. 5: 1.7 V at -8 mA, 0.3 V at 8 mA
@@ -268,14 +268,15 @@ def timer_sum(nl, rkey: str, ckey: str, s: int) -> float:
 def rect_delay(nl, s: int) -> float:
     """From RECT_REQ rising to RECT_DLY rising at U713: U726 letting go, the RC from empty to the SN74LVC3G17's
     rising threshold, and the buffer. U726's S adds 6 pF, U725's input and the layout 0-10 pF more, and the high
-    corner the driver's output resistance."""
+    corner the driver's output resistance. U726's own delay counts only at the high corner: through R738 C717 already
+    charges while the switch is still on, so at the low corner that delay adds next to nothing (0.05 ns)."""
     v = {k: val(p) for k, p in roles(nl).items()}
     hi = s > 0
     sw = rect_switch(nl)
-    # with U726: its S (6 pF, in its model) on RECT_RC, and it lets go of C717 only its delay after RECT_REQ rises
+    # with U726: its S (6 pF, in its model) on RECT_RC
     added = PARASITIC[hi] if sw else (10e-12 if hi else 0)
     tau = (v["dly_r"] * (1 + s * RF) + (LVC_ROH if hi else 0)) * (v["dly_c"] * (1 + s * CT) + added)
-    return tau * math.log(1 / (1 - VT_PLUS[hi])) + TPD["lvc17"][hi] + (TPD["tmux"][hi] if sw else 0)
+    return tau * math.log(1 / (1 - VT_PLUS[hi])) + TPD["lvc17"][hi] + (TPD["tmux"][1] if sw and hi else 0)
 
 
 def rect_switch(nl):
@@ -323,14 +324,14 @@ def race_window() -> float:
 
 
 def rect_delay_from(nl, v0: float) -> float:
-    """rect_delay at the quick corner with RECT_RC starting at v0 volts, not at none."""
+    """rect_delay at the quick corner with RECT_RC starting at v0 volts, not at none, as RECT_REQ rises."""
     v = {k: val(p) for k, p in roles(nl).items()}
     sw = rect_switch(nl)
     tau = v["dly_r"] * (1 - RF) * (v["dly_c"] * (1 - CT) + (PARASITIC[0] if sw else 0))
     vtp = VT_PLUS[0] * V3V3[1]
     if v0 >= vtp:
         return 0.0
-    return tau * math.log((V3V3[1] - v0) / (V3V3[1] - vtp)) + TPD["lvc17"][0] + (TPD["tmux"][0] if sw else 0)
+    return tau * math.log((V3V3[1] - v0) / (V3V3[1] - vtp)) + TPD["lvc17"][0]
 
 
 def interlock_sums(nl, s: int) -> tuple[float, float]:

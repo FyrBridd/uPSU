@@ -3874,17 +3874,6 @@
 			(embedded_fonts no)
 		)
 	)
-	(text "RECT_DLY: RECT_REQ through R736 and C717, 48-124 ns to U725's threshold.\nRECT_DRV needs it, so a RECT_REQ the gate cuts short never reaches the rectifier.\nU726 empties C717 through R738 while RECT_REQ is low, so each delay starts from none."
-		(exclude_from_sim no)
-		(at 228.6 449.58 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "1bfb887b-129a-5942-96e9-44c20ca132d9")
-	)
 	(text "Interlock, rectifier side: from RECT_REQ falling, the gate waits for U716's timer (1k and 22k, 100 pF) to reach HALF; U715 as U708. The rectifier's own limits: U720's ramp (3.01k, 2.2 nF)\nfrom RECT_DLY rising ends it at the on-time limit (U721) and blanks the zero-current comparator (U722)."
 		(exclude_from_sim no)
 		(at 25.4 340.36 0)
@@ -3950,6 +3939,17 @@
 			(justify left)
 		)
 		(uuid "8520b849-eb5a-5519-a68c-2c951468b72e")
+	)
+	(text "RECT_DLY: RECT_REQ through R736 and C717, 47-124 ns to U725's threshold.\nRECT_DRV needs it, so a RECT_REQ the gate cuts short never reaches the rectifier.\nU726 empties C717 through R738 while RECT_REQ is low, so each delay starts from none."
+		(exclude_from_sim no)
+		(at 228.6 449.58 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "8dcfe18f-0abe-5c39-9b0f-3ef560f8ea3d")
 	)
 	(text "R737 loads 3V3 so that, lost, it falls no slower\nfor the two inverters' 100 nF (C744, C745)"
 		(exclude_from_sim no)
