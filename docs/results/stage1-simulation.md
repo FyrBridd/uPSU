@@ -61,9 +61,9 @@ Where a test has several cases, the table shows the worst one. `simulation/repor
 
 **Open**, Full voltage, 5 V, 3 A source: output at 0.29 A: with R102 in the model, the firmware's input hold acts on the load step's 7.4% fall of VIN and MID sags to 31.6 V, so the output setting, kept 1.7 V below MID, falls with it for about 20 ms; handed to the firmware plan.
 
-**Open**, Efficiency, 30 V at 1.5 A, From 20 V, flyback VIN to MID: the interlock on the channel board makes the dead times, 272 ns after the gate and 211 ns before it at nominal (428 and 291 ns at worst), and Q402's body diode carries for them; at the worst pair the stage reads 89.51%; no timer can reach the limit, so the choice is the owner's (Ruling AS).
+**Open**, Efficiency, 30 V at 1.5 A, From 20 V, flyback VIN to MID: the interlock on the channel board makes the dead times, 272 ns after the gate and 211 ns before it at nominal (455 and 306 ns at worst), and Q402's body diode carries for them; at the worst pair the stage reads 89.48%; no timer can reach the limit, so the choice is the owner's (Ruling AS).
 
-**Open**, Efficiency, 30 V at 1.5 A, From 28 V, flyback VIN to MID: the interlock on the channel board makes the dead times, 272 ns after the gate and 211 ns before it at nominal (428 and 291 ns at worst), and Q402's body diode carries for them; at the worst pair the stage reads 91.18%; no timer can reach the limit, so the choice is the owner's (Ruling AS).
+**Open**, Efficiency, 30 V at 1.5 A, From 28 V, flyback VIN to MID: the interlock on the channel board makes the dead times, 272 ns after the gate and 211 ns before it at nominal (455 and 306 ns at worst), and Q402's body diode carries for them; at the worst pair the stage reads 91.15%; no timer can reach the limit, so the choice is the owner's (Ruling AS).
 
 <!-- table ends -->
 
