@@ -20,7 +20,7 @@ import netlist
 import sim
 import spice
 from netlist import kind, si
-from hw_common import PARTS, ROOT
+from hw_common import PARTS, ROOT, Network
 
 SHEET = ROOT / "hardware" / "channel" / "linear.kicad_sch"
 LINEAR_INC = ROOT / "simulation" / "models" / "linear.inc"
@@ -119,6 +119,13 @@ def one(nl, a, b, which=None):
     return found[0]
 
 
+def ohms(nl, a, b) -> Network:
+    """The fitted resistor between two nets, whether one part or several (hw_common.py)."""
+    found = Network(nl, a, b)
+    assert found.parts, f"no resistor from {a} to {b}"
+    return found
+
+
 def by_mpn(nl, mpn: str, **pins) -> list:
     """The parts of that MPN whose named pins are on the named nets."""
     return [p for p in nl.parts.values() if p.mpn.startswith(mpn)
@@ -154,6 +161,11 @@ def row(mpn: str) -> dict:
 @pytest.mark.parametrize("name,a,b,value", [pytest.param(*e, id=e[0]) for e in model_elements()])
 def test_every_value_of_linear_inc_is_drawn_between_the_same_nets(nl, name, a, b, value):
     if name in NOT_ONE_PART:
+        return
+    if name[0] == "R":      # linear.inc's resistors between the two nodes, in parallel, against the drawn ones
+        model = 1 / sum(1 / si(v) for n, x, y, v in model_elements() if n[0] == "R" and {x, y} == {a, b})
+        drawn = ohms(nl, NODES[a], NODES[b])
+        assert drawn.ohms() == pytest.approx(model, rel=1e-9), f"{name}: {drawn.refs} make {drawn.ohms():.1f} Ω"
         return
     part = one(nl, NODES[a], NODES[b], name[0])
     assert val(part) == pytest.approx(si(value), rel=1e-9), f"{name}: {part.ref} is {part.value}"
@@ -221,9 +233,9 @@ def test_sink_and_fail_safe_load(nl):
     a resistor in its source (its value: the two tests below)."""
     q = the(nl, "BCP56", C="OUT_B", B="COM", E="SINK_E")
     assert "SOT-223" in q.footprint
-    r = one(nl, "SINK_E", "-5V", "R")
-    # 4.85-5.15 V, VBE 0.6-0.75 V: 7.6-8.6 mA
-    assert 7e-3 <= (4.85 - 0.75) / (val(r) * 1.01) and (5.15 - 0.6) / (val(r) * 0.99) <= 9e-3
+    r = ohms(nl, "SINK_E", "-5V")
+    # 4.85-5.15 V, VBE 0.6-0.75 V: 7.5-8.6 mA
+    assert 7e-3 <= (4.85 - 0.75) / r.most and (5.15 - 0.6) / r.least <= 9e-3
     assert the(nl, "BSP129", G="-5V", D="OUT_B", S="FS_S")
     assert one(nl, "FS_S", "COM", "R")
 
@@ -345,7 +357,7 @@ def test_imon_temp_and_sense_sel(nl):
     """IMON: 1 kΩ 0.1% to COM (0.2 V/A); the control sheet adds the 10 kΩ to PB15 (pins.md). REG_TEMP: 2 kΩ, 0.25 V at
     125 °C, inside TEMP's OUT + 0.4 V with the output at 0 V (3081fc p. 10). SENSE_SEL: at most 100 kΩ to COM."""
     assert val(one(nl, "IMON", "COM", "R")) == 1e3
-    assert val(one(nl, "REG_TEMP", "COM", "R")) * 135e-6 <= 0.4
+    assert ohms(nl, "REG_TEMP", "COM").most * 135e-6 <= 0.4
     assert val(one(nl, "SENSE_SEL", "COM", "R")) <= 100e3
 
 
@@ -359,21 +371,24 @@ def test_common_mode_choke_place_is_bypassed(nl):
         assert val(r) == 0 and "2 A rated" in PARTS[r.mpn]["description"]
 
 
-def loop_parts(nl) -> list:
-    """The fitted resistors and capacitors of the loops: linear.inc's (not the fail-safe load's 91 Ω), the
-    dividers, ISET's."""
+def loop_parts(nl) -> list[list]:
+    """For each value of the loops, the fitted resistors or capacitors that make it: linear.inc's (not the fail-safe
+    load's 91 Ω), the dividers, ISET's."""
     pairs = [(NODES[a], NODES[b]) for name, a, b, _ in model_elements() if name not in {*NOT_ONE_PART, "Rfs"}]
     pairs += [("OUT_SENSE", "VFB_OUT"), ("VFB_OUT", "COM"), ("BALL_A", "VFB_REG"), ("VFB_REG", "COM"),
               ("DAC_I", "ISET")]
-    return [one(nl, a, b) for a, b in pairs]
+    return [fitted(nl, a, b) for a, b in dict.fromkeys(pairs)]
 
 
 def test_loop_parts_are_0603_or_larger_with_an_empty_pad_pair_beside(nl):
-    for p in loop_parts(nl):
-        assert size(p) >= SIZES["0603"], p.ref
-        twins = [q for q in nl.parts.values() if q.dnp and kind(q) == kind(p)
-                 and sorted(q.pins.values()) == sorted(p.pins.values())]
-        assert len(twins) == 1 and size(twins[0]) >= size(p), p.ref
+    """One spare pad pair for each value, whether one part makes it or two in parallel."""
+    for made in loop_parts(nl):
+        assert made and len({kind(p) for p in made}) == 1, [p.ref for p in made]
+        for p in made:
+            assert size(p) >= SIZES["0603"], p.ref
+            twins = [q for q in nl.parts.values() if q.dnp and kind(q) == kind(p)
+                     and sorted(q.pins.values()) == sorted(p.pins.values())]
+            assert len(twins) == 1 and size(twins[0]) >= size(p), p.ref
 
 
 def test_loop_capacitors_are_c0g(nl):
@@ -497,11 +512,11 @@ Cm5 m5v com 10u
 Bdl dl com V={min(lost_p9+lost_p5,1)}*(1-V(lost,com))
 Bdv dv com V=V(dl,com)<0.5 ? V(dac_v,com) : @dac_full@
 Bdi di com V=V(dl,com)<0.5 ? V(dac_i,com) : @dac_full@
-* SENSE_SEL from the controller at 3.3 V; KILL at its lowest high level, from MID through trips_output's 39 kOhm
+* SENSE_SEL from the controller at 3.3 V; KILL at its lowest high level, from MID through trips_output's 39.2 kOhm
 Bsel sel_d com V=V(sense_sel,com)>0.5 ? 3.3 : 0
 Rsel sel_d ssel 50
 Bkl kl_d com V=V(kill,com)>0.5 ? @kill_high@ : 0
-Rkl kl_d kl 39k
+Rkl kl_d kl 39.2k
 Xs com fin p9v p5v m5v out out rtn dv di ssel kl imon rtemp set spin fs vamp vo io vfb vset linear_sheet vt={vt}
 + vtf={vt*failsafe+100*(1-failsafe)} iq={iq}
 .model swrail sw vt=0.5 vh=0.1 ron=1m roff=1e12

@@ -24,7 +24,7 @@ import netlist
 import sim
 import test_hw_board as board
 from fit import BARRIER, side
-from hw_common import PARTS
+from hw_common import PARTS, Network
 from known_open import KnownOpen
 from netlist import kind, si
 from test_hw_board import keep, total
@@ -170,7 +170,7 @@ def test_ten_volts_alone_leaves_the_output_under_1_v(nl, monkeypatch):
     q = nl.one("BCP56")
     assert (nl.on(q, "C"), nl.on(q, "B")) == (nl.name("OUT_B"), nl.name("COM"))
     assert one(nl, "OUT_B", "OUT").value == "0"
-    sink = (SINK_5V - SINK_VBE) / (val(one(nl, nl.on(q, "E"), "-5V")) * (1 + RF))
+    sink = (SINK_5V - SINK_VBE) / Network(nl, nl.on(q, "E"), "-5V").most
     figures = f"{pushed * 1e3:.3f} mA pushed in against the sink's {sink * 1e3:.2f} mA; MID up to {mid:.3f} V"
     print(figures)
     sim.note("pushed", pushed)

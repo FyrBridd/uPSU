@@ -57,7 +57,9 @@ Rdac dac_v vref 10k
 Xv vref vfb vsel n5 voa ltc2057hv
 Sv voa vo lost com swlost
 Cv vo cv 560p
-Rvz cv vfb 36k
+* two resistors of the board's kit, 35.9k
+Rvz cv vfb 100k
+Rvz2 cv vfb 56k
 Dv set vo dsk
 Qv kv bv vo qclamp
 Dqv kv vfb dsig
@@ -80,7 +82,9 @@ Ri1 ig ifb 10k
 Xi dac_i ifb vsel n5 ioa ltc2057hv
 Si ioa io lost com swlost
 Ci io ci 10n
-Riz ci ifb 499
+* 500 Ohm
+Riz ci ifb 1k
+Riz2 ci ifb 1k
 Di set io dsig
 Qi ki bi io qclamp
 Dqi ki ifb dsig

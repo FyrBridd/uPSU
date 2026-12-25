@@ -523,8 +523,19 @@ CLAMP_VF = 0.6          # V: SET's clamp diode, as the linear sheet takes it (R8
 def lifted(nl, dc, net: str, amps: float, high: bool) -> float:
     """A net that only resistors and a current output set: its highest (with the output's current) or lowest
     level, each resistor's far end at its own highest or lowest (DC) and each resistor at the end of its 1% that
-    moves the net furthest."""
-    ends = [(si(p.value, "Ω"), next(n for n in p.pins.values() if n != net)) for p in fitted(nl)
+    moves the net furthest. Resistors in series, with nothing else at the joint, count as one."""
+    parts = [p for p in fitted(nl) if p.symbol != "Connector:TestPoint"]
+
+    def follow(p, start):
+        """The ohms from start through p, and on through each resistor alone at its far end, and the net reached."""
+        end = next(n for n in p.pins.values() if n != start)
+        on = [q for q in parts if q is not p and end in q.pins.values()]
+        if end in dc.driven or len(on) != 1 or kind(on[0]) != "R" or len(set(on[0].pins.values())) != 2:
+            return si(p.value, "Ω"), end
+        ohms, last = follow(on[0], end)
+        return si(p.value, "Ω") + ohms, last
+
+    ends = [follow(p, net) for p in parts
             if kind(p) == "R" and net in p.pins.values() and len(set(p.pins.values())) == 2]
     far = [(r, dc.level(n)[1 if high else 0]) for r, n in ends]
     volts = 0.0
@@ -589,7 +600,7 @@ LT3081_EXCEPTIONS = {
     ("SET", "IN"): (34.213, "as OUT-IN, with SET at most SET-OUT's 0.887 V above OUT (86% of 40 V)"),
     ("OUT", "IMON"): (33.326, "IMON, a current into 1k to COM, sits near 0 V while the output is at its highest "
                               "(83% of 40 V)"),
-    ("OUT", "TEMP"): (33.326, "TEMP, a current into 2k to COM, as IMON (83% of 40 V)"),
+    ("OUT", "TEMP"): (33.326, "TEMP, a current into R811 and R845, 1k each, to COM, as IMON (83% of 40 V)"),
 }
 
 
@@ -731,12 +742,15 @@ POWER_FIGURES = {
                           "(linear sheet)"),
     "R806": (2e-4, None, "OUT_B to OUT_SENSE: the ballast's 0.1 V at 2 A"),
     "R809": (4.4e-4, None, "IMON: 200 µA/A into 1k, at 3 A, above the LT3081's limit"),
-    "R811": (5.4e-5, None, "REG_TEMP: 165 µA at 150 °C into 2k (CURRENT_OUTPUTS)"),
+    "R811": (2.8e-5, None, "REG_TEMP: 165 µA at 150 °C (CURRENT_OUTPUTS) into 1k, R845 the same"),
     "R814": (2.9e-3, None, "the divider's lower leg: 35.5 V / 6.6 across 10k"),
     "R818": (2.9e-3, None, "as R814"),
-    "R822": (0.044, None, "U802's compensation: the most a full 40.65 V swing could put across 36k"),
+    "R822": (0.017, None, "U802's compensation: the most a full 40.65 V swing could put across 100k"),
     "R830": (5e-3, None, "IA's feedback: 11.5 x IMON, 0.66 V at 3 A, across 11.5k"),
-    "R836": (8e-3, None, "U804's compensation: ½ x 10 nF x 40.65² = 8 µJ per full swing, a thousand a second"),
+    "R836": (4e-3, None, "U804's compensation: half of ½ x 10 nF x 40.65² = 8 µJ per full swing, a thousand a second"),
+    "R845": (2.8e-5, None, "as R811"),
+    "R846": (0.030, None, "as R822, across 56k"),
+    "R847": (4e-3, None, "as R836, the other half"),
     "R917": (1.5e-6, None, "VREF to the DAC: 0.38 mA at most (control sheet) in 10 Ohm"),
 }
 # The gate resistors: (the gate's charge, the driver's supply, source). Each takes all the gate's energy, Qg x V at
@@ -758,14 +772,16 @@ POWER_ELSEWHERE = {
 
 
 def series_rc(nl) -> set[str]:
-    """Resistors with an end that meets only capacitors: their current is AC, which DC bounds cannot see."""
+    """Resistors with an end that meets only capacitors, and any resistor in parallel with them: their current is AC,
+    which DC bounds cannot see."""
     found = set()
     for p in fitted(nl):
         if kind(p) != "R":
             continue
         for net in set(p.pins.values()):
             others = [r for r, _ in nl.net(net) if r != p.ref and not nl.parts[r].dnp
-                      and nl.parts[r].symbol != "Connector:TestPoint"]
+                      and nl.parts[r].symbol != "Connector:TestPoint"
+                      and not (kind(nl.parts[r]) == "R" and set(nl.parts[r].pins.values()) == set(p.pins.values()))]
             if others and all(kind(nl.parts[r]) == "C" for r in others):
                 found.add(p.ref)
     return found
@@ -1642,9 +1658,9 @@ def test_a_lost_3v3_leaves_the_rectifier_off(nl):
 
 TALLEST_ON_TOP, TALLEST_BELOW = 15.0, 2.5      # mm (module design section 6)
 # mm: the module's length by each way of counting copper, sums, within 0.01 mm; and whether the first meets the goal
-LENGTH_RECORDED = {"inner": 127.35, "outer": 167.01}
+LENGTH_RECORDED = {"inner": 127.62, "outer": 167.28}
 GOAL_MET = False
-LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 167.01 mm long against the 150 mm "
+LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 167.28 mm long against the 150 mm "
                "accepted. It keeps to 150 mm only if inner layers carry the heat copper of Q401, Q402 and Q803 "
                "(600 mm² each) and the LT3081's 2,500 mm² of backside copper; the layout must provide that (task 9)")
 

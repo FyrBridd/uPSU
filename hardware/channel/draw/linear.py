@@ -38,9 +38,10 @@ BAT46WJ (Nexperia), MA50V JIERR Rev 2.0)
     (p. 2); 6.5 Ω at most at VGS 2.5 V, 25 °C (p. 6), twice that hot (p. 8). VGS ±20 V (p. 2). With 30 V held on
     OUT, (30 - 0.6) / (1.5k + 400 Ω) = 15.5 mA flows through the LT3081's SET clamp (3081fc p. 4, note 6) and R802:
     0.36 W, so R802 is a 2512 of 1 W; Q801 then holds SET at 15.5 mA x 13 Ω = 0.2 V.
-    Sink: R807 536 Ω from SINK_E to -5V (4.85-5.15 V), VBE 0.60-0.75 V (BCP56 Rev 11 p. 6 gives none at 8 mA;
-    0.65 V at 25 °C by the model): (4.85 - 0.75) / 541 = 7.6 mA to (5.15 - 0.6) / 531 = 8.6 mA. Q804 takes
-    33.75 V x 8.6 mA = 0.29 W at most (0.65 W on the standard footprint, p. 2); R807 39 mW.
+    Sink: R807 470 Ω and R843 100 Ω in series, beside R844 10 kΩ, 539 Ω from SINK_E to -5V (4.85-5.15 V), each 1%
+    and 100 ppm/K (1.65% over 65 K); VBE 0.60-0.75 V (BCP56 Rev 11 p. 6 gives none at 8 mA; 0.65 V at 25 °C by the
+    model): (4.85 - 0.75) / 548 = 7.5 mA to (5.15 - 0.6) / 530 = 8.6 mA. Q804 takes 33.75 V x 8.6 mA = 0.29 W at
+    most (0.65 W on the standard footprint, p. 2); R807 31 mW.
     Fail-safe, Q803 with R808 (91 Ω 1%, 1206) in its source; BSP129 Rev 1.42. The case: -5V lost and a battery or
     source holding OUT at 33 V (the OUT trip), for as long as it is connected, so a steady state. Strongest: IDSS
     has no maximum (p. 2), so the current is bounded only by (gate - VGS(th)) / R808. The gate is at most 0.35 V
@@ -56,8 +57,8 @@ BAT46WJ (Nexperia), MA50V JIERR Rev 2.0)
     Dividers: 56k over 10k (1/6.6), 0.1%, 10 ppm/K; 5.0 V at 33 V. Each draws 0.5 mA. U805's leakage, 45 nA at most
     to 125 °C (SCDS407F p. 10), into 8.5 kΩ: 0.4 mV at V_FB, 2.5 mV at the output.
     R806 (100 Ω, OUT_B to OUT_SENSE): if the OUT_SENSE track opens, the divider's 0.5 mA sets the output 50 mV high.
-    REG_TEMP: TEMP sources 1 µA/°C, ±10 µA (3081fc p. 4); R811 2 kΩ gives 0.27 V at 125 °C at most, under TEMP's
-    OUT + 0.4 V with OUT at 0 V (p. 10). C821 filters it (0.2 ms).
+    REG_TEMP: TEMP sources 1 µA/°C, ±10 µA (3081fc p. 4); R811 and R845, 1 kΩ each in series, give 0.27 V at 125 °C at
+    most, under TEMP's OUT + 0.4 V with OUT at 0 V (p. 10). C821 filters it (0.2 ms).
     IMON: R809 1 kΩ 0.1%, 0.2 V/A (290-330 µA at 1.5 A, p. 3). The control sheet takes it to PB15 through 100 kΩ
     (R908, into C918 and the BAS116 clamps) and 10 kΩ (R932), and to the AD7124's AIN1 through 100 kΩ (R924).
     ILIM open, the internal limit active; NC free (p. 10). SD and SDCOM of each LTC2057 float with 10 nF between
@@ -68,6 +69,8 @@ BAT46WJ (Nexperia), MA50V JIERR Rev 2.0)
     Loads: VAMP 5.8 mA (from MID_F, or from +9V3 while MID_F is under about 9 V); -5V 5.8 mA (amplifiers) + 8.6 mA
     (sink) + 0.05 mA (nothing else) = 14.5 mA; +5V nothing fitted (U806, unfitted, would take 2.4 mA, SBOS662C
     p. 5); 3V3, 3V3P and 10V nothing.
+Two values of the loops are made of two parts of the kit in parallel: R822 100 kΩ and R846 56 kΩ (35.9 kΩ), R836 and
+R847 1 kΩ (500 Ω); linear.inc has the same two each.
 Every loop resistor and capacitor has an unfitted twin of the same size between the same nets (a spare pad pair).
 """
 import pathlib
@@ -144,6 +147,13 @@ def twin(ref, spare, value, key, p1, d, side, gap=10.16):
         s.wire(p[n], q[n])
         s.junction(p[n])
     return p
+
+
+def beside(p, ref, value, key, d, side, gap=10.16):
+    """A second fitted resistor wired in parallel with p, which runs in direction d, on side: the two make one value."""
+    q = two(ref, value, key, mv(p["1"], STEP[side][0] * gap, STEP[side][1] * gap), d)
+    for n in ("1", "2"):
+        s.wire(p[n], q[n])
 
 
 def to_ground(ref, value, key, p1, ground="COM"):
@@ -257,7 +267,8 @@ stub(r["2"], "COM", "d")
 p = u["TEMP"]
 path(p, (116.84, p[1]), (116.84, 137.16), (147.32, 137.16), dots=[(127, 137.16), (137.16, 137.16)])
 label("REG_TEMP", (147.32, 137.16), "r")
-to_ground("R811", "2k", "r2k_0603", (127, 137.16))
+r = two("R811", "1k", "r1k_01_0603", (127, 137.16))
+to_ground("R845", "1k", "r1k_01_0603", r["2"])
 to_ground("C821", "100n", "c100n_0603", (137.16, 137.16))
 # REG_OUT, C801, the ballast
 rs = s.part("Device:R_Shunt", "R801", "50m", (177.8, YM), rot=90, part="r50m_kelvin_2512")
@@ -289,7 +300,8 @@ path(rs["4"], (203.2, YM), (300.99, YM), dots=OUT_B)
 s.local("OUT_B", (203.2, YM))
 c = s.part("Device:C_Polarized", "C802", "22u", (195.58, YM + 3.81), part="ma50v22m6x6")
 stub(c["2"], "COM", "d")
-s.note("8 mA sink to -5V (Q804, R807) and the fail-safe load (Q803, R808),\nwhich conducts once -5V is lost. "
+s.note("8 mA sink to -5V (Q804; R807 and R843 beside R844) and the fail-safe load (Q803, R808),\n"
+       "which conducts once -5V is lost. "
        "Layout: Q803 needs 6 cm² of copper on its tab (OUT_B):\nup to 31 mA and 0.94 W with a battery holding 33 V "
        "on OUT, Tj 121 °C at 55 °C ambient", (228.6, 50.8))
 q = s.part("Transistor_BJT:BCP56", "Q804", "BCP56", (218.44, 114.3), part="bcp56")
@@ -299,10 +311,16 @@ s.junction(q["2"])
 b = q["1"]
 path(b, mv(b, -2.54), mv(b, -2.54, 2.54))
 label("COM", mv(b, -2.54, 2.54), "d")
-r = two("R807", "536", "r536r_0603", mv(q["3"], 0, 7.62))
+r = two("R807", "470", "r470r_0603", mv(q["3"], 0, 7.62))
 s.wire(q["3"], r["1"])
 s.local("SINK_E", r["1"], rot=ROT["u"])
-stub(r["2"], "-5V", "d")
+r2 = two("R843", "100", "r100r_0603", r["2"])
+r3 = two("R844", "10k", "r10k_0603", mv(r["1"], 10.16))
+path(r["1"], r3["1"])
+path(r3["2"], mv(r2["2"], 10.16), r2["2"])
+s.junction(r["1"])
+s.junction(r2["2"])
+stub(r2["2"], "-5V", "d")
 q = s.part("upsu:BSP129", "Q803", "BSP129", (246.38, 114.3), part="bsp129")
 path((248.92, YM), q["D"])
 g = q["G"]
@@ -344,7 +362,7 @@ for i, net in enumerate(TEST_POINTS):
 
 # ------------------------------------------------------------------------------------------- voltage loop
 XV, YV = 172.72, 260.35
-s.note("Voltage loop: U802 compares VSET (DAC_V through R820) with V_FB; C805 and R822 its compensation;\n"
+s.note("Voltage loop: U802 compares VSET (DAC_V through R820) with V_FB; C805 and R822 beside R846 its compensation;\n"
        "D801 pulls SET down. Q805 keeps VO near SET; Q806 keeps VO from falling far below OUT (R826 limits its "
        "current)", (XV - 60.96, YV - 71.12))
 u = amp("U802", (XV, YV), "SD_V", "SDC_V", "C811", "C815", "C818")
@@ -377,7 +395,8 @@ path(u["OUT"], (XV + 30.48, YV - 7.62), d["K"], dots=[(XV + 20.32, YV - 7.62), (
 s.local("VO", (XV + 30.48, YV - 7.62))
 c = twin("C805", "C806", "560p", "c560p_np0_0603", (XV + 17.78, yf), "l", "d")
 path((XV + 20.32, YV - 7.62), (XV + 20.32, yf), c["1"])
-r = twin("R822", "R823", "36k", "r36k_0603", (XV - 5.08, yf), "l", "d")
+r = twin("R822", "R823", "100k", "r100k_0603", (XV - 5.08, yf), "l", "d")
+beside(r, "R846", "56k", "r56k_01b_0603", "l", "u")
 path(c["2"], (XV + 2.54, yf), r["1"])
 s.local("V_CV", (XV + 2.54, yf))
 s.wire(r["2"], (xf, yf))
@@ -443,7 +462,7 @@ s.local("V_FB", (XS + 15.24, YS))
 XA, XI, YI = 325.12, 426.72, YV        # U803, U804; U803 sits lower, its output on U804's feedback row
 YA = YI + 22.86
 s.note("Current loop: U803 multiplies IMON by 12.5 (R830, R832); U804 integrates against ISET (DAC_I through R840) "
-       "with C807 and R836;\nD804 pulls SET down. Q807 keeps IO near SET.", (XA - 48.26, YI - 71.12))
+       "with C807 and R836 beside R847;\nD804 pulls SET down. Q807 keeps IO near SET.", (XA - 48.26, YI - 71.12))
 # U803: IMON x (1 + 11.5k / 1k)
 u = amp("U803", (XA, YA), "SD_A", "SDC_A", "C812", "C816", "C819")
 s.wire((XA - 38.1, YA - 7.62), u["+IN"])
@@ -476,7 +495,8 @@ path(u["OUT"], (XI + 30.48, YI - 7.62), d["K"], dots=[(XI + 20.32, YI - 7.62), (
 s.local("IO", (XI + 30.48, YI - 7.62))
 c = twin("C807", "C808", "10n", "c10n_np0_0603", (XI + 17.78, yf), "l", "d")
 path((XI + 20.32, YI - 7.62), (XI + 20.32, yf), c["1"])
-r = twin("R836", "R837", "499", "r499r_0603", (XI - 5.08, yf), "l", "d")
+r = twin("R836", "R837", "1k", "r1k_01_0603", (XI - 5.08, yf), "l", "d")
+beside(r, "R847", "1k", "r1k_01_0603", "l", "u")
 path(c["2"], (XI + 2.54, yf), r["1"])
 s.local("I_CI", (XI + 2.54, yf))
 s.wire(r["2"], (xf, yf))
