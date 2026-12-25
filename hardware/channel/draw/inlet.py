@@ -28,10 +28,10 @@ Connector: J101, wired from connectors.csv, a 2 x 13 pin header, HCTL PZ254-2-13
     against the 3.64 V that VCLK's supervisor needs.
 
 Button: the switch, its 1k and its 100 nF are on the carrier or the base, and BUTTON is the debounced line. R114 = 100k
-    pulls it to 3V3P. U105 (SN74LVC3G17, Schmitt buffer, on 3V3P with C120) makes BUTTON_SH from it, and R115 = 200 Ohm
-    takes that to BUTTON_N (U313 on the trips_input sheet).
+    pulls it to 3V3P. U105 (SN74LVC3G17, Schmitt buffer, on 3V3P with C120) makes BUTTON_SH from it, and R115 +
+    R119 = 2 x 100 Ohm take that to BUTTON_N (U313 on the trips_input sheet).
     BUTTON open: 3.234 V - 5 µA (II, SCES470F p. 5) x 101.7k = 2.73 V, above VT+, 2.08 V at most at 3.366 V.
-    BUTTON_N's edge: U105's output is 29 Ohm at most (VOH 2.3 V at -24 mA, VCC 3 V), with R115 at most 232 Ohm; into
+    BUTTON_N's edge: U105's output is 29 Ohm at most (VOH 2.3 V at -24 mA, VCC 3 V), with the two at most 232 Ohm; into
     50 pF (U313, tracks, a test point) 10-90% takes 25.5 ns, 9.9 ns/V over 2.59 V, inside the SN74LVC1G11's 10 ns/V
     (SCES487J p. 5). No capacitor on BUTTON_N. The spare gates' inputs (6, 3) are on GNDP.
     A controller powered alone meets U105's input on BUTTON, which takes 6.5 V with VCC at 0 and passes 10 µA at most
@@ -195,19 +195,21 @@ label("GNDP", (165.1, Y_G), "l")
 s.no_connect(ldo["NC"])
 
 # ------------------------------------------------------------------------------------------- button
-s.note("Button: BUTTON is debounced on the base. R114 holds it released if its pin is open;\nU105 (Schmitt) and R115 "
-       "give BUTTON_N fast edges whatever the base sends.", (149.86, 109.22))
+s.note("Button: BUTTON is debounced on the base. R114 holds it released if its pin is open;\nU105 (Schmitt), R115 and "
+       "R119 give BUTTON_N fast edges whatever the base sends.", (149.86, 109.22))
 YB = 142.24
 r114 = two("R114", "100k", "r100k_0603", (175.26, YB), "u")                         # was R214
 stub(r114["2"], "3V3P", "u")
 g = s.part("74xGxx:74LVC3G17", "U105", "SN74LVC3G17", (200.66, YB), part="sn74lvc3g17", unit=1)      # was U203
 path((165.1, YB), g["1"], dots=[r114["1"]])
 label("BUTTON", (165.1, YB), "l")
-r115 = two("R115", "200", "r200r_0603", (228.6, YB), "r")                           # was R215
+r115 = two("R115", "100", "r100r_0603", (228.6, YB), "r")                           # was R215
+r119 = two("R119", "100", "r100r_0603", (241.3, YB), "r")
 path(g["7"], (215.9, YB), r115["1"])
 s.local("BUTTON_SH", (215.9, YB))
-s.wire(r115["2"], (243.84, YB))
-label("BUTTON_N", (243.84, YB), "r")
+s.wire(r115["2"], r119["1"])
+s.wire(r119["2"], (256.54, YB))
+label("BUTTON_N", (256.54, YB), "r")
 
 s.note("U105's spare gates, inputs on GNDP; its supply.", (287.02, 109.22))
 g2 = s.part("74xGxx:74LVC3G17", "U105", "SN74LVC3G17", (314.96, 129.54), part="sn74lvc3g17", unit=2)

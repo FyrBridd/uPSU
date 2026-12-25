@@ -7,6 +7,8 @@ import csv
 import pathlib
 import re
 
+import numpy as np
+
 import netlist
 from netlist import kind, si
 
@@ -52,6 +54,87 @@ def other(nl, part, net: str) -> str:
 
 def refs(nl, net: str) -> set[str]:
     return {ref for ref, _ in nl.net(net)}
+
+
+# -------------------------------------------------------------------------------- a value made of several resistors
+
+# Temperature coefficient by order code, in ppm/K, the first that fits. RT0603 (Yageo, 0.1%): the letter after BR.
+# UNI-ROYAL's 0603WAF (series sheet V.3 of 12 February 2019, p. 6): 100 above 10 Ohm; its 10 Ohm part is taken at the
+# 400 of its JLCPCB listing (200 in the series sheet). The rest by their listings.
+PPM_PER_K = (("RT0603BRB", 10), ("RT0603BRD", 25), ("RT0603BRE", 50), ("0603WAF100J", 400), ("0603WAF", 100),
+             ("RC0603FR-0710ML", 100))
+DT = 65.0                       # K: the board from 25 °C to 90 °C, its hottest
+
+
+def spread(part) -> float:
+    """How far a resistor may be from its value: the tolerance and the drift over DT of the part fitted."""
+    ppm = next((v for k, v in PPM_PER_K if part.mpn.startswith(k)), None)
+    assert ppm is not None, f"{part.ref} ({part.mpn}): give its temperature coefficient in PPM_PER_K"
+    return tol(part) + ppm * 1e-6 * DT
+
+
+class Network:
+    """The fitted resistors that make one value between two nets: one part, or several in series or parallel through
+    nets that meet nothing else (a test point apart)."""
+
+    def __init__(self, nl, a: str, b: str):
+        self.a, self.b = nl.name(a), nl.name(b)
+        fitted = {r: p for r, p in nl.parts.items() if not p.dnp and p.symbol != "Connector:TestPoint"}
+        joined = {}
+        for p in fitted.values():
+            for net in p.pins.values():
+                joined.setdefault(net, set()).add(p.ref)
+
+        def inner(net):
+            return net not in (self.a, self.b) and all(kind(fitted[r]) == "R" and len(set(fitted[r].pins.values())) == 2
+                                                       for r in joined[net])
+        self.parts, seen = [], set()
+        for ref in sorted(joined.get(self.a, ())):
+            if ref in seen or kind(fitted[ref]) != "R":
+                continue
+            group, ends, todo = set(), set(), [ref]
+            while todo:
+                r = todo.pop()
+                if r in group:
+                    continue
+                group.add(r)
+                for net in fitted[r].pins.values():
+                    if inner(net):
+                        todo += joined[net]
+                    else:
+                        ends.add(net)
+            seen |= group
+            if ends == {self.a, self.b}:
+                self.parts += [fitted[r] for r in sorted(group)]
+
+    @property
+    def refs(self) -> list[str]:
+        return [p.ref for p in self.parts]
+
+    def ohms(self, factor=lambda part: 1.0) -> float:
+        """The value with each part at its own value times factor(part)."""
+        assert self.parts, f"no resistor makes {self.a} to {self.b}"
+        nets = sorted({n for p in self.parts for n in p.pins.values()} - {self.b})
+        g = np.zeros((len(nets), len(nets)))
+        for p in self.parts:
+            x, y = p.pins.values()
+            s = 1 / (si(p.value, "Ω") * factor(p))
+            for m, n in ((x, y), (y, x)):
+                if m in nets:
+                    g[nets.index(m), nets.index(m)] += s
+                    if n in nets:
+                        g[nets.index(m), nets.index(n)] -= s
+        amps = np.zeros(len(nets))
+        amps[nets.index(self.a)] = 1.0
+        return round(float(np.linalg.solve(g, amps)[nets.index(self.a)]), 9)
+
+    @property
+    def least(self) -> float:
+        return self.ohms(lambda p: 1 - spread(p))
+
+    @property
+    def most(self) -> float:
+        return self.ohms(lambda p: 1 + spread(p))
 
 
 # ------------------------------------------------------------------------------------------------- the isolated rails

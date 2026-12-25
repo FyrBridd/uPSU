@@ -16,7 +16,7 @@ import connectors
 import erc
 import kicad
 import netlist
-from hw_common import OVP, PARTS, ROOT, only, refs, span
+from hw_common import OVP, PARTS, ROOT, Network, only, refs, span
 from netlist import kind, si
 from test_hw_link import SHEET as LINK_SHEET
 from test_hw_pins import PINS
@@ -265,19 +265,19 @@ def test_button_is_buffered_to_button_n(nl, sheets):
     """From the old primary sheet's test_button_is_debounced_to_button_n, the part that is on the module: a
     Schmitt buffer, an SN74LVC3G17 on 3V3P, makes BUTTON_N from the base's slow edge, so that U313 (an SN74LVC1G11 on
     the trips_input sheet) sees a fast one (test_button_edge_needs_no_help_from_the_base). It reaches BUTTON_N through
-    a resistor: a controller's pin set as an output against it then drives at most 20 mA. BUTTON_N carries no
+    two resistors in series: a controller's pin set as an output against it then drives at most 20 mA. BUTTON_N carries no
     capacitor on any sheet. With the base missing the buffer, on 3V3P, still drives BUTTON_N high, and U313's own
     pull-up holds it without the buffer."""
     buf, used, out = button_gate(nl)
     assert nl.on(buf, "VCC") == nl.name("3V3P") and nl.on(buf, "GND") == nl.name("GNDP")
     assert DECOUPLING in caps(nl, "3V3P", "GNDP"), "the buffer's own; the regulator's 4.7 µF does not count"
-    rs = one(nl, buf.pins[out], "BUTTON_N")
+    rs = Network(nl, buf.pins[out], "BUTTON_N")
     for a in SCHMITT_GATES:
         if a != used:
             assert buf.pins[a] in (nl.name("GNDP"), nl.name("3V3P")), f"unused input {a} held"
     for sheet in on_the_sheets(sheets, "BUTTON_N").values():
         assert not [p for ref, _ in sheet.net("BUTTON_N") for p in [sheet.parts[ref]] if kind(p) == "C"]
-    assert max(NUC_3V3[1], V3V3P[1]) / (val(rs) * (1 - RF)) <= min(NUC_IIO, LVC_IO)
+    assert max(NUC_3V3[1], V3V3P[1]) / rs.least <= min(NUC_IIO, LVC_IO)
     assert one(sheets["trips_input"], "BUTTON_N", "3V3P")
 
 
@@ -293,12 +293,12 @@ def test_button_line_open_reads_released(nl):
 
 
 def test_button_edge_needs_no_help_from_the_base(nl):
-    """The buffer's 29 Ohm and its resistor into 50 pF move BUTTON_N within the 10 ns/V that U313 takes, however slow
+    """The buffer's 29 Ohm and its two resistors into 50 pF move BUTTON_N within the 10 ns/V that U313 takes, however slow
     BUTTON is. BUTTON_N does not leave the module."""
     _, _, out = button_gate(nl)
     buf = nl.one("SN74LVC3G17")
-    rs = one(nl, buf.pins[out], "BUTTON_N")
-    assert 2.2 * (SCHMITT_ROUT + val(rs) * (1 + RF)) * BUTTON_N_LOAD / (0.8 * V3V3P[0]) <= LVC_EDGE
+    rs = Network(nl, buf.pins[out], "BUTTON_N")
+    assert 2.2 * (SCHMITT_ROUT + rs.most) * BUTTON_N_LOAD / (0.8 * V3V3P[0]) <= LVC_EDGE
     assert "J101" not in refs(nl, "BUTTON_N")
 
 

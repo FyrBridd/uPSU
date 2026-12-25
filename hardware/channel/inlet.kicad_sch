@@ -2502,17 +2502,6 @@
 		)
 		(uuid "6755a7cf-e014-5296-bd98-0ea1308227b1")
 	)
-	(text "Button: BUTTON is debounced on the base. R114 holds it released if its pin is open;\nU105 (Schmitt) and R115 give BUTTON_N fast edges whatever the base sends."
-		(exclude_from_sim no)
-		(at 149.86 109.22 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "6cd1d41a-cfdc-5853-b05f-b15315f1944e")
-	)
 	(text "U105's spare gates, inputs on GNDP; its supply."
 		(exclude_from_sim no)
 		(at 287.02 109.22 0)
@@ -2534,6 +2523,17 @@
 			(justify left)
 		)
 		(uuid "a5f7f920-c449-502f-baaa-0ce97d0c9bef")
+	)
+	(text "Button: BUTTON is debounced on the base. R114 holds it released if its pin is open;\nU105 (Schmitt), R115 and R119 give BUTTON_N fast edges whatever the base sends."
+		(exclude_from_sim no)
+		(at 149.86 109.22 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "c3d5d022-98df-581e-95b7-cb96f27562d9")
 	)
 	(text "3V3P, from 10 V alone. No power-good output. Load it with at most 47 mA.\nAt 55 °C around U103: (125 - 55 °C) / 212 °C/W / (10.3 - 3.3 V) = 47 mA."
 		(exclude_from_sim no)
@@ -2803,6 +2803,16 @@
 	)
 	(wire
 		(pts
+			(xy 236.22 142.24) (xy 241.3 142.24)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "2eb02771-802c-5b1e-8b69-436dd56294e8")
+	)
+	(wire
+		(pts
 			(xy 350.52 124.46) (xy 350.52 119.38)
 		)
 		(stroke
@@ -3020,6 +3030,16 @@
 			(type default)
 		)
 		(uuid "754cee62-8211-5aaa-b494-3568a6319394")
+	)
+	(wire
+		(pts
+			(xy 248.92 142.24) (xy 256.54 142.24)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "7b3d3205-922e-539c-af88-20819fef216f")
 	)
 	(wire
 		(pts
@@ -3380,16 +3400,6 @@
 			(type default)
 		)
 		(uuid "f52e54d6-d767-50ec-a288-e356b9752919")
-	)
-	(wire
-		(pts
-			(xy 236.22 142.24) (xy 243.84 142.24)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "f601333e-96be-5999-9c0b-74532df2b8c8")
 	)
 	(wire
 		(pts
@@ -4117,17 +4127,6 @@
 			)
 		)
 	)
-	(hierarchical_label "BUTTON_N"
-		(shape output)
-		(at 243.84 142.24 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "1adb2293-91e1-59e6-9e26-2baf08c9b9f5")
-	)
 	(hierarchical_label "RUN_OFF"
 		(shape output)
 		(at 86.36 86.36 0)
@@ -4204,6 +4203,17 @@
 			(justify left)
 		)
 		(uuid "8bd4eedb-1a3f-58e6-8d10-5d6134dc6483")
+	)
+	(hierarchical_label "BUTTON_N"
+		(shape output)
+		(at 256.54 142.24 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "a5ff86db-3b56-5225-8c31-d8f1bd9be4ba")
 	)
 	(hierarchical_label "TEST_FITTED"
 		(shape output)
@@ -4531,6 +4541,107 @@
 			(project ""
 				(path "/81a83951-7ebb-5001-afed-22fa345461e2"
 					(reference "J101")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 245.11 142.24 90)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "14dc0b59-93c9-52ed-a94a-18a60a8c3941")
+		(property "Reference" "R119"
+			(at 245.11 137.414 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "100"
+			(at 245.11 139.954 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 245.11 142.24 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 245.11 142.24 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 245.11 142.24 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "0603WAF1000T5E"
+			(at 245.11 142.24 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C22775"
+			(at 245.11 142.24 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "81a42367-cda8-50fc-8b7b-407ae65a38f8")
+		)
+		(pin "2"
+			(uuid "9ec5e571-cdfe-52fc-9390-2c347ba477b4")
+		)
+		(instances
+			(project ""
+				(path "/81a83951-7ebb-5001-afed-22fa345461e2"
+					(reference "R119")
 					(unit 1)
 				)
 			)
@@ -5098,7 +5209,7 @@
 				)
 			)
 		)
-		(property "Value" "200"
+		(property "Value" "100"
 			(at 232.41 139.954 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5141,7 +5252,7 @@
 				)
 			)
 		)
-		(property "MPN" "0603WAF2000T5E"
+		(property "MPN" "0603WAF1000T5E"
 			(at 232.41 142.24 90)
 			(hide yes)
 			(show_name no)
@@ -5152,7 +5263,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C8218"
+		(property "LCSC" "C22775"
 			(at 232.41 142.24 90)
 			(hide yes)
 			(show_name no)

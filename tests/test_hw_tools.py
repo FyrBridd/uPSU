@@ -4,6 +4,7 @@
 import itertools
 import subprocess
 import sys
+import types
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -13,6 +14,7 @@ import kicad
 import netdiff
 import netlist
 import sheet
+from hw_common import Network, spread
 from netlist import si
 
 # one worker draws the shared hierarchy once
@@ -516,3 +518,48 @@ def test_two_unnamed_nets_join_under_the_modules_name(parts, tmp_path):
     net = nl.parts["R1"].pins["1"]
     assert net == module.parts["R1"].pins["1"] and net.startswith("Net-(")
     assert nl.net(net) == {("R1", "1"), ("R11", "1")} and len(nl.between(net, "GND")) == 2
+
+
+# ------------------------------------------------------------- a value made of several resistors (tests/hw_common.py)
+
+BRD, WAF, TEN = "RT0603BRD071KL", "0603WAF1002T5E", "0603WAF100JT5E"      # 0.1% 25 ppm/K, 1% 100, 1% 400
+
+
+def ladder(*resistors, dnp=()):
+    """A netlist of resistors only: (ref, value, mpn, net, net) each."""
+    symbol = {"R": "Device:R", "U": "x:Comparator", "T": "Connector:TestPoint"}
+    found = {ref: netlist.Part(ref, value, mpn, "", "", ref in dnp, {"1": a, "2": b}, symbol[ref[0]])
+             for ref, value, mpn, a, b in resistors}
+    return types.SimpleNamespace(parts=found, name=lambda net: net)
+
+
+def test_network_is_one_resistor_or_several_in_series_and_parallel():
+    one = Network(ladder(("R1", "10k", WAF, "A", "B")), "A", "B")
+    assert (one.refs, one.ohms()) == (["R1"], 10e3)
+    two = Network(ladder(("R1", "10k", WAF, "A", "x"), ("R2", "1k", BRD, "x", "B"), ("TP1", "", "", "x", "x")), "A", "B")
+    assert (two.refs, two.ohms()) == (["R1", "R2"], 11e3)
+    three = Network(ladder(("R1", "10k", WAF, "A", "x"), ("R2", "1k", BRD, "x", "B"), ("R3", "11k", WAF, "B", "A")),
+                    "B", "A")
+    assert (three.refs, three.ohms()) == (["R1", "R2", "R3"], pytest.approx(5.5e3))
+
+
+def test_network_leaves_out_unfitted_parts_and_paths_through_other_nets():
+    """R2 is not fitted; R3 and R4 meet at U1's input, which is a node of its own and not part of the value."""
+    nl = ladder(("R1", "10k", WAF, "A", "B"), ("R2", "10k", WAF, "A", "B"), ("R3", "10k", WAF, "A", "y"),
+                ("R4", "10k", WAF, "y", "B"), ("U1", "", "", "y", "C"), dnp=("R2",))
+    assert Network(nl, "A", "B").refs == ["R1"]
+    with pytest.raises(AssertionError, match="no resistor"):
+        Network(nl, "A", "C").ohms()
+
+
+def test_network_takes_each_part_at_its_own_spread():
+    nl = ladder(("R1", "10k", WAF, "A", "x"), ("R2", "1k", BRD, "x", "B"), ("R3", "10", TEN, "B", "C"))
+    assert [spread(nl.parts[r]) for r in ("R1", "R2", "R3")] == pytest.approx([0.0165, 0.002625, 0.036])
+    n = Network(nl, "A", "B")
+    assert n.most == pytest.approx(10165 + 1002.625) and n.least == pytest.approx(9835 + 997.375)
+    assert n.ohms(lambda p: 2.0 if p.ref == "R2" else 1.0) == pytest.approx(12e3)
+
+
+def test_spread_refuses_a_part_whose_coefficient_is_not_given():
+    with pytest.raises(AssertionError, match="PPM_PER_K"):
+        spread(ladder(("R1", "0.05", "RLP25FEGR050", "A", "B")).parts["R1"])
