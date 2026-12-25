@@ -7,7 +7,7 @@ Checked here: KiCad's ERC on the whole module; that no circuit the modules can s
 sheets that share it; only the barrier's parts join the input side to the isolated side; every fitted part can be
 ordered or is fitted by hand; no part runs above 80% of its voltage rating or 60% of its power rating; the shared
 supplies carry no more than their sources can give; no supply can be lifted by another through a signal; the parts fit
-the floor plan (hardware/tools/fit.py); and bom.csv is the schematic's parts list. The sheets' own tests hold the
+the module's outline (hardware/tools/fit.py); and bom.csv is the schematic's parts list. The sheets' own tests hold the
 detailed sums; this file adds what only the whole module shows, and cites those tests where it takes a figure from
 them. Known open cases are marked xfail, strictly.
 """
@@ -1642,25 +1642,7 @@ def test_a_lost_3v3_leaves_the_rectifier_off(nl):
 
 # ------------------------------------------------------------------------------------------------------------ fit
 
-CHANNEL_WIDTH = 50.0        # mm across the channel area (design section 6)
-# Known open (task 16 fix report), by region and way of counting copper (hardware/tools/fit.py)
-FIT_OPEN = {
-    ("back", "outer"): "known open: the back needs 2,743 mm² of its 2 x 1,100 (125%): the input side's flyback parts "
-                       "1,280 (Q401 and Q402 600 mm² each on top), the inlet 596 (J101 290), trips_input 534, the "
-                       "bridge driver 333 (task 6 fix report)",
-    ("back", "inner"): "known open: the back's top needs 1,196 mm² of its 1,100 (109%) with Q401's and Q402's copper "
-                       "on inner layers; both sides together need 2,200 of 2,200 (task 6 fix report)",
-    ("front", "outer"): "known open: the front needs 9,313 mm² of its 2 x 2,100 (222%): the LT3081's 2,500 mm² of "
-                        "backside copper alone is more than the region's bottom (task 16 fix report)",
-    ("front", "inner"): "known open: the front needs 5,750 mm² of its 2 x 2,100 (137%) with Q803's and the LT3081's "
-                        "copper on inner layers (task 16 fix report)",
-}
-# (top, bottom) mm² of each known-open region as fit.py places it now: sums, within 0.5 mm²
-FIT_RECORDED = {("back", "outer"): (1738.8, 1003.9), ("back", "inner"): (1196.2, 1003.9),
-                ("front", "outer"): (6813.3, 2500.0), ("front", "inner"): (3651.8, 2098.3)}
-STRIP_RECORDED = 51.29      # mm: T1, T2 and the isolator across the channel, a sum
-STRIP_OPEN = ("known open: across the channel T1 takes 36.39 mm, T2 9.5 and the isolator 5.4: 51.29 mm against 50 "
-              "(task 16 fix report)")
+TALLEST_ON_TOP, TALLEST_BELOW = 15.0, 2.5      # mm (module design section 6)
 
 
 @pytest.fixture(scope="module")
@@ -1675,35 +1657,48 @@ def test_fit_counts_every_part_once(nl, plans):
         placed = [r for reg in plan.by_region.values() for r in reg.on_top + reg.below]
         assert sorted(set(placed)) == sorted(expected)
         assert len(placed) == len(expected) + len(fit.BOTH_SIDES)
+        for ref in fit.BOTH_SIDES:
+            assert [(ref in reg.on_top, ref in reg.below) for reg in plan.by_region.values()
+                    if ref in reg.on_top + reg.below] == [(True, True)], ref
 
 
-@pytest.mark.parametrize("name,way", [pytest.param(r, w, marks=pytest.mark.xfail(strict=True, raises=KnownOpen,
-                                                                                 reason=FIT_OPEN[r, w]))
-                                      if (r, w) in FIT_OPEN else (r, w) for r in fit.CAPACITY for w in fit.WAYS])
-def test_each_region_fits_on_each_side(plans, name, way):
-    """Tall and high-current parts on top, the rest below until the bottom is full (hardware/tools/fit.py), with
-    the copper the ratings need on the outer layers or on inner ones."""
-    r = plans[way].by_region[name]
-    figures = f"{name}, {way}: top {r.top:.1f} and bottom {r.bottom:.1f} mm² of {r.capacity:.0f}"
-    if (name, way) in FIT_OPEN:
-        keep(r.top, FIT_RECORDED[name, way][0], 0.5, figures)
-        keep(r.bottom, FIT_RECORDED[name, way][1], 0.5, figures)
-    if r.top > r.capacity or r.bottom > r.capacity:
-        raise (KnownOpen if (name, way) in FIT_OPEN else AssertionError)(figures)
+def test_fit_names_only_parts_and_sheets_of_the_module(nl):
+    """A part that has left the module must leave the tool's lists with it, and every sheet has a region."""
+    named = {*fit.MIDDLE, *fit.BOTH_SIDES, *fit.COPPER, *fit.COPPER_BELOW, *fit.LOOPS, *fit.BARRIER}
+    assert named - set(nl.parts) == set()
+    assert {*fit.SHEET_REGION, *fit.SPLIT_SHEETS} == set(SHEETS)
 
 
-@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=STRIP_OPEN)
-def test_t2_and_the_isolator_fit_beside_t1(nl):
-    """The barrier passes T1, T2 and the isolator in one straight line across the channel (design section 6),
+def test_module_fits_its_length(nl):
+    """The back, the middle and the front, each as long as its fuller side needs at the module's width
+    (hardware/tools/fit.py), with the heat copper of the MOSFETs and the LT3081 on inner layers."""
+    got = fit.length(nl, "inner")
+    assert got.total == pytest.approx(got.back + got.middle + got.front)
+    assert got.middle >= fit.T1_LENGTH
+    assert got.total <= fit.LIMIT, f"{got} mm; the goal is {fit.GOAL:.0f}"
+
+
+def test_strip_fits_the_width(nl):
+    """The barrier passes T1, T2 and the isolator in one straight line across the module (module design section 6),
     between each one's input pads and its isolated pads: each takes its courtyard along that line, the axis read
     from its pads (hardware/tools/fit.py along_barrier)."""
     sides = side(nl)
     lengths = {r: fit.along_barrier(nl.parts[r], sides) for r in ("T401", "T601", "U501")}
     figures = " + ".join(f"{r} {v:.2f}" for r, v in lengths.items()) \
-        + f" = {sum(lengths.values()):.2f} mm across the {CHANNEL_WIDTH:.0f} mm channel"
-    keep(sum(lengths.values()), STRIP_RECORDED, 0.005, figures)
-    if sum(lengths.values()) > CHANNEL_WIDTH:
-        raise KnownOpen(figures)
+        + f" = {sum(lengths.values()):.2f} mm across the {fit.WIDTH:.0f} mm module"
+    assert sum(lengths.values()) <= fit.WIDTH, figures
+
+
+def test_no_part_is_too_tall(nl, plans):
+    """On the side the fit puts it, by either way of counting copper. Below the board only T1's core and the two
+    mating headers, which are the boards' spacing, may stand taller. A part with no height on record fails."""
+    heights = {p.ref: fit.height(p) for p in nl.parts.values() if p.symbol != "Connector:TestPoint"}
+    assert [r for r, h in heights.items() if h is None] == []
+    for way, plan in plans.items():
+        for name, reg in plan.by_region.items():
+            assert {r: heights[r] for r in reg.on_top if heights[r] > TALLEST_ON_TOP} == {}, (way, name)
+            assert {r: heights[r] for r in reg.below
+                    if heights[r] > TALLEST_BELOW and r not in ("T401", "J101", "J1001")} == {}, (way, name)
 
 
 # ------------------------------------------------------------------------------------------------------ parts list
