@@ -15,13 +15,15 @@ import netlist
 import sim
 from fit import BARRIER, side
 from hw_common import PARTS
+from known_open import KnownOpen
 from netlist import kind, si
-from test_hw_board import total
+from test_hw_board import keep, total
 from test_hw_carrier import SHEET as CARRIER, VIN_MAX, VIN_RISE_MAX, bulk
-from test_hw_housekeeping import LDO_DROP, LDO_EN_ON, SUP_VIT
+from test_hw_flyback import UCC_VOH_DROP
+from test_hw_housekeeping import LDO_DROP, LDO_EN_ON, SUP_VIT, V10
 from test_hw_inlet import RF, one, val
 from test_hw_join import MODULE, series
-from test_hw_trips_input import ON_TIME, TERMINAL, TRIP_9A, SLOWEST
+from test_hw_trips_input import C_LEAST, I_LIMIT, ON_TIME, RISE_SLOWEST, SLOWEST, TERMINAL, TRIP_9A
 from test_mid_loop import CARRIER_BULK, CARRIER_DAMPING, CARRIER_DAMPING_TOL, carrier_input
 from test_power_stage import BLANKINGS
 
@@ -33,6 +35,22 @@ CRSS, VTH_MIN = 28e-12, 2.2
 # UCC27517A, TI SLUSBQ0C p. 6: VOFF, the falling UVLO threshold, 3.45 V at least, -40 to 140 °C; under it the output is
 # held low whatever the inputs (p. 12)
 UCC27517A_VOFF_MIN = 3.45
+VGS_SPECIFIED = 6.0     # V: BSC070N10NS5 Rev 2.3 p. 4: RDS(on) is given at VGS 10 V and 6 V (10.2 mOhm at most, 20 A)
+
+# Known open (task 8 rulings). Each figure is a sum, so its test fails if a part change makes it worse, or cures it.
+LIFT_RECORDED = 1.5654      # V on the gate
+LIFT_OPEN = ("known open: with 10V at 0 V and VIN rising at 5.5 V/µs, the MOSFET's reverse-transfer capacitance lifts "
+             "its gate to 1.57 V against 1.10 V, half the lowest threshold. The unpowered driver's output diode to 10V "
+             "probably clamps the gate, but its datasheet does not say so. A fix must meet the charge sum over VIN's "
+             "whole rise, where the capacitance is larger, and not only this static sum (task 8 report)")
+VCLK_RECORDED = 3.172e-6    # s/V
+VCLK_OPEN = ("known open: when 10V steps, U606's 500 mA into VCLK's least capacitance, 1.59 µF, raises VCLK at 3.2 "
+             "µs/V. The TPS3809 (U609) gives RESET low during power-up only for 15 µs/V or slower. About 6 µF more on "
+             "VCLK at its least, such as the two 10 µF parts 3V3P has, would close it (task 8 report)")
+SAG_RECORDED = 3.45         # V on 10V
+SAG_OPEN = ("known open: as 10V sags, nothing stops the gate until the driver's lockout, 3.45 V at the least, but the "
+            "MOSFET's on-resistance is given down to a 6 V gate only, 6.13 V on 10V with the driver's drop. A "
+            "supervisor on 10V that stops the gate between 6.13 and 9.7 V would close it (task 8 report)")
 
 
 @pytest.fixture(scope="module")
@@ -61,6 +79,7 @@ def test_nothing_joins_10v_or_3v3p_to_vin(nl):
     assert not supplied & {p.ref for p in on(nl, reached)}
 
 
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=LIFT_OPEN)
 def test_vin_alone_cannot_lift_the_gate(nl):
     """10V at 0 V, VIN rising as fast as the carrier's surge case gives. The driver has no supply, so its datasheet
     promises nothing of its output, and only R404 holds the gate, to the source and through R401 to GNDP. The current
@@ -74,7 +93,9 @@ def test_vin_alone_cannot_lift_the_gate(nl):
     volts = CRSS * VIN_RISE_MAX * ohms
     figures = f"{CRSS * VIN_RISE_MAX * 1e6:.0f} µA x {ohms / 1e3:.2f} kOhm = {volts:.2f} V against {VTH_MIN / 2:.2f} V"
     sim.note("gate_lift", volts)
-    assert volts < VTH_MIN / 2, figures
+    keep(volts, LIFT_RECORDED, 5e-4, figures)
+    if volts >= VTH_MIN / 2:
+        raise KnownOpen(figures)
 
 
 def test_ten_volts_alone_switches_nothing(nl):
@@ -107,6 +128,29 @@ def test_ten_volts_alone_switches_nothing(nl):
     assert nl.on(q, "D") in reached and not {nl.on(q, "G"), nl.on(q, "S")} & reached
 
 
+# ------------------------------------------------------------------------------------------------------- 10V arriving
+
+
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=VCLK_OPEN)
+def test_a_10v_step_cannot_outrun_the_clock_supervisor(nl):
+    """test_3v3p_rises_no_faster_than_the_supervisor_is_given_for's sum, for VCLK: 10V steps, and U606's largest current
+    limit goes into VCLK's least capacitance, each part less its tolerance, DC bias and temperature. (VCLK's loads,
+    which slow the rise, are left out.) The rise must be 15 µs/V or slower for U609 to give RESET low during it."""
+    ldo, sup = nl.parts["U606"], nl.parts["U609"]
+    vclk, gndp = nl.name("VCLK"), nl.name("GNDP")
+    assert ldo.mpn.startswith("TPS70933") and nl.on(ldo, "IN") == nl.name("10V") and nl.on(ldo, "OUT") == vclk
+    assert sup.mpn.startswith("TPS3809K33") and nl.on(sup, "VCC") == vclk
+    caps = [p for p in on(nl, [vclk]) if kind(p) == "C" and not p.dnp]
+    assert all(set(p.pins.values()) == {vclk, gndp} for p in caps), caps
+    least = sum(val(p) * C_LEAST[p.mpn] for p in caps)
+    rise = least / I_LIMIT
+    figures = f"{least * 1e6:.3f} µF at {I_LIMIT} A: {rise * 1e6:.2f} µs/V against {RISE_SLOWEST * 1e6:.0f}"
+    sim.note("vclk_rise", rise)
+    keep(rise, VCLK_RECORDED, 5e-9, figures)
+    if rise < RISE_SLOWEST:
+        raise KnownOpen(figures)
+
+
 # ------------------------------------------------------------------------------------------------- the order of leaving
 
 
@@ -133,6 +177,29 @@ def test_10v_leaving_first_stops_the_gate_before_the_logic_fails(nl):
     figures = f"off at {UCC27517A_VOFF_MIN} V; the supervisor at {SUP_VIT[1]} + {dropout:.3f} = {needed:.3f} V"
     sim.note("margin", UCC27517A_VOFF_MIN - needed)
     assert UCC27517A_VOFF_MIN > needed, figures
+
+
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=SAG_OPEN)
+def test_a_sagging_10v_never_leaves_the_gate_half_driven(nl):
+    """The lowest 10V at which the gate can still run is at or above the lowest gate voltage that the MOSFET's
+    on-resistance is given at, plus the driver's drop. Two things stop the gate as 10V falls: the driver's own lockout,
+    and U314, which clears RUN once 3V3P is under its threshold (3V3P is never above 10V). Nothing else on the module
+    reads 10V: its ICs are the two drivers and two regulators, and its resistors only divide it for the regulators'
+    EN."""
+    v10 = nl.name("10V")
+    parts = [p for p in on(nl, [v10]) if kind(p) != "C"]
+    assert sorted(p.mpn[:9] for p in parts if kind(p) != "R") == ["TPS70933D", "TPS70933D", "UCC27517A", "UCC27524A"], \
+        "a new part reads 10V: revisit this known-open item"
+    enables = {nl.on(nl.parts[u], "EN") for u in ("U103", "U606")}
+    assert {n for p in parts if kind(p) == "R" for n in p.pins.values()} == {v10} | enables
+    stops = max(UCC27517A_VOFF_MIN, SUP_VIT[0])
+    needed = VGS_SPECIFIED + UCC_VOH_DROP
+    assert needed <= V10[0], "10V in its range drives the gate fully"
+    figures = f"the gate runs down to {stops:.2f} V on 10V against {VGS_SPECIFIED} + {UCC_VOH_DROP} = {needed:.2f} V"
+    sim.note("gate_stops", stops)
+    keep(stops, SAG_RECORDED, 1e-9, figures)
+    if stops < needed:
+        raise KnownOpen(figures)
 
 
 # ------------------------------------------------------------------------------------------------------ VIN returning
