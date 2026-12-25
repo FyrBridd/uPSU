@@ -33,7 +33,7 @@ import spice
 from netlist import kind, si
 from known_open import KnownOpen
 from test_hw_board import keep
-from test_hw_flyback import MID_MAX, PARTS, SHEET, allowed, bleed_chain, curves, hot_low
+from test_hw_flyback import MID_MAX, PARTS, SHEET, TEMP_RISE, allowed, bleed_chain, curves, hot_low
 from hw_common import other
 
 pytestmark = pytest.mark.xdist_group("flyback_bleed")
@@ -288,7 +288,7 @@ CHARGE_SPREAD = 1.5
 C_GATE_ON = CHARGE_SPREAD * (52 - 16.5) * 1e-9 / 7
 ON_LEAST = 61e-6            # s: the drive's shortest on-interval but for one per limiter cycle (flyback sheet)
 V5, V3 = (4.83, 5.17), (3.248, 3.377)       # V: +5V and 3V3 (flyback sheet)
-STEP_MARGIN = 0.2           # V: how far beyond BLEED_REF each edge of the drive goes at once
+STEP_MARGIN = 0.2           # V: how far beyond BLEED_REF the drive's rising edge goes at once, at least
 
 
 def output(curve, vcc: float, volts: float, series: float) -> tuple[float, float]:
@@ -376,57 +376,82 @@ QGD, C_ISS = 4.5e-9, 3.6e-9         # C at 48 V; F
 PLATEAU, STOPS = 0.24, 0.046
 
 
-def conducts_after(vcc: float, series: float, charge: float, curve=None) -> float:
-    """From the drive's fall until the bleed is off: U404 at its weakest, or as `curve`; the MOSFET at its lowest
-    threshold; `charge` times its typical gate charge."""
-    amps = lambda gate: output(curve or SINK, vcc, gate, series)[0]
-    plateau, off = FET_VTH[0] + PLATEAU, FET_VTH[0] + STOPS
+# The MOSFET's temperature here, °C. No thermal figure of the project is Q403's own, so it is the board's hottest: 25 °C
+# and the 65 K of every tolerance (TEMP_RISE, test_hw_flyback.py; test_hw_board.py calls 90 °C the board's hottest). Its
+# own heating, FET_W's sums at 40 K/W, is about 1 K more and not counted. FET_VTH's 0.98 V, in the simulations, is
+# at 70 °C and no source says that is Q403's
+HOTTEST = 25 + TEMP_RISE
+VTH_HOT = 1.2 - 5e-3 * (HOTTEST - 25)   # V: the least threshold, less 5 mV/K (onsemi p. 2)
+# The MOSFET's safe area at the bleed's highest voltage: 1.2 A for 10 ms (onsemi p. 4 figure 11, case 25 °C, one
+# pulse), taken down in a straight line to nothing at TJ 175 °C (p. 1)
+SOA_A, SOA_S = 1.2 * (175 - HOTTEST) / (175 - 25), 10e-3
+
+
+def turns_off(vcc: float, series: float, charge: float, vth: float = VTH_HOT, curve=SINK) -> tuple[float, float]:
+    """From the drive's fall until the bleed is off, and how much of that the MOSFET is half on (from the plateau's
+    start), s: U404 as `curve`, its weakest; the MOSFET at the threshold; `charge` times its typical gate charge."""
+    amps = lambda gate: output(curve, vcc, gate, series)[0]
+    plateau, off = vth + PLATEAU, vth + STOPS
 
     def falls(start, end, farads, steps=200):
         edges = np.linspace(start, end, steps + 1)
         return sum(farads * (a - b) / amps((a + b) / 2) for a, b in zip(edges, edges[1:]))
-    return charge * (falls(vcc, plateau, C_GATE_ON / CHARGE_SPREAD) + QGD / amps(plateau) + falls(plateau, off, C_ISS))
+    half_on = charge * (QGD / amps(plateau) + falls(plateau, off, C_ISS))
+    return charge * falls(vcc, plateau, C_GATE_ON / CHARGE_SPREAD) + half_on, half_on
 
 
-AFTER_RECORDED = {1.0: 1.9938e-6, CHARGE_SPREAD: 2.9907e-6}     # s: sums, so exact
-AFTER_OPEN = ("known open, there before the cost-down: with U404 at its weakest the bleed conducts 1.99 µs after its drive "
-              "falls at typical gate charge, just inside the 2 µs the limiter's sums allow, and 2.99 µs with 50% more; "
-              "cured by a gate driver between U404 and R410, such as the UCC27517A already on the board")
+# s: the bleed off, and the MOSFET half on, by the gate's charge; sums, so exact
+TURN_OFF_RECORDED = {1.0: (2.1442e-6, 0.8219e-6), CHARGE_SPREAD: (3.2163e-6, 1.2328e-6)}
+TURN_OFF_OPEN = ("known open, there before the cost-down: with U404 at its weakest and the MOSFET at 90 °C the bleed "
+                 "conducts 2.14 µs after its drive falls at typical gate charge and 3.22 µs with 50% more, against the "
+                 "2 µs the limiter's sums allow, and with 50% more the MOSFET is half on for 1.23 µs of 1 µs; cured by "
+                 "a gate driver between U404 and R410, such as the UCC27517A already on the board")
 
 
-@pytest.mark.parametrize("charge", [
-    pytest.param(1.0, id="typical-charge"),
-    pytest.param(CHARGE_SPREAD, id="50%-more-charge",
-                 marks=pytest.mark.xfail(strict=True, raises=KnownOpen, reason=AFTER_OPEN))])
-def test_the_bleed_stops_within_the_mismatch_of_its_drive(nl, charge):
-    """From the drive's fall until the bleed is off, against MISMATCH: at or under it passes. At typical charge it is
-    1.9938 µs, 6 ns under, so that case is an ordinary test; with 50% more charge it is 2.9907 µs, the known-open item.
-    The switch's own opening delay would shorten the uncounted time, but has no stated minimum, so none is credited.
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=TURN_OFF_OPEN)
+@pytest.mark.parametrize("charge", [1.0, CHARGE_SPREAD], ids=["typical-charge", "50%-more-charge"])
+def test_the_bleed_turns_off_within_what_its_sums_allow(nl, charge):
+    """From the drive's fall until the bleed is off, against MISMATCH, and how long of it the MOSFET is half on, against
+    T_LIN; at or under passes. The switch's own opening delay would shorten the first, but has no stated minimum, so
+    none is credited. Turn-on is shorter: the gate then has over twice the voltage to drive it across the plateau.
 
-    By hand, from datasheet figures. Two of them are allowances, not datasheet limits: U404's spread (its typical curve
-    times 40/48, and the scaling to its supply), and the 50% on the MOSFET's gate charge, for which onsemi gives typical
-    figures only. The MOSFET's threshold is FET_VTH's least, at 70 °C.
+    By hand, from datasheet figures. Three are allowances, not datasheet limits: U404's spread (its typical curve times
+    40/48), the scaling to its supply, and the 50% on the MOSFET's gate charge, for which onsemi gives typical figures
+    only. The MOSFET is at 90 °C, the board's hottest (HOTTEST). The figures move with it: at 70 °C they are 1.994 and
+    2.991 µs, and 0.75 and 1.13 µs half on; the typical 1.994 µs passes 2 µs about 1 K higher.
 
-    First, as an ordinary check in both cases, the bleed resistors stay inside their ratings with this much uncounted
-    at every closing, 61 µs apart: the longest pulse, and then the largest share of time the limiter allows."""
+    First, as ordinary checks in both cases, nothing exceeds a rating. The bleed resistors: with this much uncounted at
+    every closing, 61 µs apart, the longest pulse and then the largest share of time the limiter allows. The MOSFET,
+    which T_LIN protects: the bleed's current at the full voltage stays inside its safe area, whose 10 ms is far longer
+    than a transition; one transition's energy is under that area's; and every transition of the worst 10 s, with its
+    conduction, averages FET_W at most."""
     (r410,) = [p for p in nl.between(nl.on(the_and(nl), "OUT"), nl.on(nl.one("NTMFS5C628NL"), "G")) if kind(p) == "R"]
-    after = max(conducts_after(v5, si(r410.value, "Ω") * (1 + sign * R_TOL), charge) for v5 in V5 for sign in (-1, 1))
+    ends = [turns_off(v5, si(r410.value, "Ω") * (1 + sign * R_TOL), charge) for v5 in V5 for sign in (-1, 1)]
+    after, half_on = (max(times) for times in zip(*ends))
     longest = max(first_pulse(nl, c, 0.0, open_pin=0.0) for c in CORNERS) + after
     # the switch's share of time at the trip level if the request added nothing to the timer
     share = max(thresholds(nl, c, 1e6)["dstar"] * 1e6 for c in CORNERS) * (1 + after / ON_LEAST)
     on = longest + share * (WINDOW - longest)
-    figures = f"the bleed conducts {after * 1e6:.4f} µs after its drive falls, against {MISMATCH * 1e6:g} µs; then on " \
-              f"{share:.2%} of the time, {on:.4f} s in any {WINDOW:g} s"
+    amps = MID_MAX / bleed_ohms(nl)
+    # V I / 2: at most what a transition with one of them at full value and the other on a straight line takes
+    energy = MID_MAX * amps / 2 * half_on
+    fet = (2 * on / ON_LEAST * energy + amps ** 2 * 3.3e-3 * on) / WINDOW      # 3.3 mOhm at most, VGS 4.5 V (p. 2)
+    figures = f"the bleed conducts {after * 1e6:.4f} µs after its drive falls, against {MISMATCH * 1e6:g} µs, the MOSFET " \
+              f"half on for {half_on * 1e6:.4f} µs of it, against {T_LIN * 1e6:g} µs; then on {share:.2%} of the time, " \
+              f"{on:.4f} s in any {WINDOW:g} s; MOSFET {energy * 1e6:.1f} µJ a transition of " \
+              f"{MID_MAX * SOA_A * SOA_S * 1e3:.0f} mJ, {amps:.3f} A of {SOA_A:.3f} A, {fet * 1e3:.0f} mW on average"
     for p in bleed_chain(nl):
-        peak = (MID_MAX / bleed_ohms(nl)) ** 2 * si(p.value, "Ω") * (1 - hot_low(p))
+        peak = amps ** 2 * si(p.value, "Ω") * (1 - hot_low(p))
         curve = curves(p.mpn)
         limit, average = allowed(curve["repeated"], on), peak * on / WINDOW
         figures += f"; {p.ref} {peak:.2f} W of {limit:.2f} W, {average:.3f} W on average"
         assert peak <= limit and peak <= allowed(curve["one pulse"], longest), figures
         assert average <= float(PARTS[p.mpn]["max_w"]), figures
+    assert amps <= SOA_A and half_on <= SOA_S and energy <= MID_MAX * SOA_A * SOA_S and fet <= FET_W, figures
     print(figures)
-    keep(after, AFTER_RECORDED[charge], 5e-10, figures)
-    if after > MISMATCH:
+    for figure, recorded in zip((after, half_on), TURN_OFF_RECORDED[charge]):
+        keep(figure, recorded, 5e-10, figures)
+    if after > MISMATCH or half_on > T_LIN:
         raise KnownOpen(figures)
 
 

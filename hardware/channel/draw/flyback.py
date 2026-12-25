@@ -52,13 +52,17 @@ Bleed: R409 and R425, 2 x 27 Ohm in series, 54 Ohm (TE CRGP2512F27R, pulse withs
     on, it sits at +5V, 4.83 V or more, so the MOSFET is at most 3.3 mOhm (1.4 mW at 0.66 A). Each edge draws at
     most 5.17 V / 140 Ohm = 37 mA for well under 1 µs (Ciss 3600 pF, p. 2), within U404's 40 mA short-circuit
     current (TI SBOS561C p. 5). R411 = 100k gate to source.
-    Time half on, by the datasheet's typical charges (pp. 2 and 4; no maximum is given): at turn-off the gate
+    Time half on, by the datasheet's typical charges (pp. 2 and 4; no maximum is given), U404 at 40 Ohm and the MOSFET
+    at 70 °C: at turn-off the gate
     current at the Miller plateau is at least (0.98 + 0.24) V / 141 Ohm = 8.6 mA (the plateau at 0.66 A is 0.24 V
     above VGS(th) in the simulation's model), and QGD is 4.5 nC at 48 V, so the plateau lasts at most 0.52 µs, and
     the gate then falls below conduction in 0.09 µs: 0.61 µs; at turn-on (4.83 - 2.24) V / 141 Ohm = 18 mA, 0.25 µs.
-    The tests allow 1 µs per transition (T_LIN), so 60% more charge than typical still passes.
-    Energy in the MOSFET per transition at most 35.5 V x 0.66 A / 2 x 1 µs = 12 µJ. The SOA (p. 4, figure 11, single
-    pulse, 25 °C) allows about 1.2 A at 35.5 V for 10 ms: 0.66 A for 1 µs is far inside it.
+    The tests allow 1 µs per transition (T_LIN). KNOWN OPEN: with U404 at its weakest (the U406 paragraph below) and
+    the MOSFET at 90 °C, the board's hottest, the turn-off is 0.82 µs at typical charge and 1.23 µs with 50% more
+    (test_the_bleed_turns_off_within_what_its_sums_allow; channel design section 12). No rating is passed:
+    Energy in the MOSFET per transition at most 35.5 V x 0.67 A / 2 x 1.23 µs = 14.7 µJ. The SOA (p. 4, figure 11,
+    single pulse, 25 °C) allows about 1.2 A at 35.5 V for 10 ms, 0.68 A taken down to 90 °C of TJ's 175 °C: 0.67 A for
+    1.23 µs is inside it, for a time thousands of times shorter.
 
 Bleed limiter: one pulse of 160-231 ms per request, then a rest of 13 s or more; on average the bleed on 2.7% of
 the time at most, whatever the request does (design section 4.3; Rulings AE and AG)
@@ -116,8 +120,9 @@ the time at most, whatever the request does (design section 4.3; Rulings AE and 
     most 1.3 µs more each time the drive goes on, 1.9 µs with 50% more gate charge than typical; the tests
     allow 2 µs (MISMATCH); the simulations give 1.27-1.43 µs. KNOWN OPEN: these sums take U404 at
     40 Ohm and the gate at Ciss, 3.6 nF. With U404 weak, as above, and the 5.07 nF of the gate charge curve, onsemi
-    p. 4 figure 8, the 1.3 µs is 1.99 µs, and 2.99 µs with 50% more charge; the resistors' ratings still hold
-    (test_the_bleed_stops_within_the_mismatch_of_its_drive; channel design section 12). Each on-interval of the drive lasts 61 µs or more
+    p. 4 figure 8, the 1.3 µs is 2.14 µs with the MOSFET at 90 °C, the board's hottest, and 3.22 µs with 50% more
+    charge (1.99 and 2.99 µs at 70 °C); the resistors' and the MOSFET's ratings still hold
+    (test_the_bleed_turns_off_within_what_its_sums_allow; channel design section 12). Each on-interval of the drive lasts 61 µs or more
     (below), so the bleed conducts at most 2 / 61 = 3.3% longer than the switch counts: 2.56% x 1.033 = 2.64% of
     the time on average. (The one shorter interval, 17 µs, comes when the request and BLEED_OK fall together,
     once per limiter cycle, and adds one more 2 µs.)
@@ -126,7 +131,8 @@ the time at most, whatever the request does (design section 4.3; Rulings AE and 
     0.58 W on average over those 10 s and 0.32 W over a long time, against 2 W; the longest pulse, 229 ms,
     against 31 W in the one-pulse curve. The MOSFET takes 12 µJ per transition: at the fastest the drive allows,
     a transition every 43 µs at least, that is 0.28 W, only for a pulse's length; over any 10 s at most
-    2 x 2.64% / 61 µs x 12 µJ = 10 mW plus the first pulse's 0.06 J, 0.02 W in all.
+    2 x 2.64% / 61 µs x 12 µJ = 10 mW plus the first pulse's 0.06 J, 0.02 W in all. (With the 14.7 µJ of the
+    known-open item above, 0.34 W for a pulse's length and still 0.02 W in all.)
     tests/test_hw_flyback_bleed.py simulates the held, short, toggled, modulated (10 Hz to 10 MHz), steady-level,
     ramped and re-asked requests at the corners, with the bias and the leakage.
     U404 (TLV3201 on +5V) is the AND, with a low-pass and hysteresis. BLEED_SUM = (BLEED_CMD + BLEED_OK) / 2 through
