@@ -22,6 +22,7 @@ import csv
 import math
 import re
 
+import numpy as np
 import pytest
 
 import erc
@@ -33,6 +34,7 @@ from netlist import kind, si
 from hw_common import PARTS, ROOT
 from test_hw_link import SHEET as LINK_SHEET
 from known_open import KnownOpen
+from test_hw_board import keep
 from test_hw_pins import PINS
 
 SHEET = ROOT / "hardware" / "channel" / "trips_input.kicad_sch"
@@ -686,3 +688,63 @@ def test_no_gate_train_passes_more_than_the_200_khz_case(nl, on, off, s):
     assert duty == pytest.approx(TRAIN_DUTY[(on, off, s)], abs=RECORDED_BAND), figures
     if duty > limit:
         raise KnownOpen(figures)
+
+
+# A switch that empties (or fills) a capacitor takes its whole voltage across its own resistance at first, so the peak
+# current is that voltage over the switch's lowest on-resistance and what is drawn in series. TMUX1101 and TMUX1102,
+# SCDS410D (both parts): the on-resistance at 3.3 V has no minimum (p. 6: 3.7 Ω typical, 8.8 Ω most, 25 °C), so the
+# typical figure is taken; a part below it takes more.
+SWITCH_RON = 3.7                    # Ω, typical
+# The rated peak, p. 4: for a 1 ms period at most and 10% duty at most, against the junction's temperature. The board's
+# hottest is 90 °C (DT's), and the switch adds nothing to speak of; between two points of the table, a straight line.
+SWITCH_PEAK = ((25, 85, 125, 130), (0.300, 0.300, 0.180, 0.160))    # °C, A
+HOTTEST = 25 + DT                   # °C
+FLYBACK_SHEET = ROOT / "hardware" / "channel" / "flyback.kicad_sch"
+RAMP_MAX = 2.5 * (1 + REF)          # V: VREF_P, where the ramp ends if GATE_P or TEST_PULSE stays high
+TIMER_MAX = 3.377                   # V: 3V3 at its highest (housekeeping sheet), as U405 closes on an empty timer
+RAMP_RECORDED = 0.6763              # A: a sum, so exact
+RAMP_OPEN = ("known open: U305 empties C304 with nothing in series, 676 mA at first from VREF_P against 285 mA; cured "
+             "by about 10 Ω between C304 and U305, with V_BLANK's divider changed to keep the 150 ns blanking")
+# (sheet, the capacitor's net, its highest voltage across the switch, the recorded peak of a known-open item)
+SWITCHED_CAPACITORS = [
+    pytest.param(SHEET, "RAMP", RAMP_MAX, RAMP_RECORDED, id="U305-ramp",
+                 marks=pytest.mark.xfail(strict=True, raises=KnownOpen, reason=RAMP_OPEN)),
+    pytest.param(FLYBACK_SHEET, "BLEED_T", TIMER_MAX, None, id="U405-bleed-timer"),
+]
+
+
+def switch_on_capacitor(nl, net: str) -> tuple:
+    """The TMUX1101 or TMUX1102 with a pin on the capacitor's net, directly or through one resistor, and that
+    resistance, Ω."""
+    net = nl.name(net)
+    assert any(kind(p) == "C" for p in nl.parts.values() if net in p.pins.values()), f"no capacitor on {net}"
+    found = []
+    for s in nl.parts.values():
+        if s.mpn.startswith(("TMUX1101", "TMUX1102")):
+            for pin in ("1", "2"):
+                if s.pins[pin] == net:
+                    found.append((s, 0.0))
+                else:
+                    found += [(s, si(r.value, "Ω")) for r in nl.between(s.pins[pin], net) if kind(r) == "R"]
+    assert len(found) == 1, f"{net}: {[(s.ref, r) for s, r in found]}"
+    return found[0]
+
+
+@pytest.mark.parametrize("sheet,net,volts,recorded", SWITCHED_CAPACITORS)
+def test_a_switch_on_a_capacitor_stays_inside_its_peak_current(sheet, net, volts, recorded):
+    s, series = switch_on_capacitor(netlist.read(sheet), net)
+    peak = volts / (SWITCH_RON + series)
+    rated = float(np.interp(HOTTEST, *SWITCH_PEAK))
+    figures = f"{s.ref} on {net}: {volts:.3f} V over {SWITCH_RON} + {series:g} Ω is {peak * 1e3:.4g} mA, against " \
+              f"{rated * 1e3:.0f} mA at {HOTTEST} °C"
+    if recorded is not None:
+        keep(peak, recorded, 5e-4, figures)
+    if peak > rated:
+        raise (KnownOpen if recorded is not None else AssertionError)(figures)
+
+
+def test_the_threshold_switches_have_no_capacitor(nl):
+    """U306 and U307 only switch a resistor onto the peak and on-time thresholds: no capacitor on either side of it, so
+    neither needs a row above."""
+    for net in ("V_PEAK", "V_PEAK_SW", "V_TIMER", "V_TIMER_SW"):
+        assert not [p.ref for p in nl.parts.values() if kind(p) == "C" and nl.name(net) in p.pins.values()], net
