@@ -1,6 +1,7 @@
 MID regulated by the C control core, into a constant-current load
 * SPDX-FileCopyrightText: 2026 The μPSU contributors
 * SPDX-License-Identifier: GPL-3.0-or-later
+* @network@: power.inc's input network parameters, if not its defaults
 .include @models@/options.inc
 .include @models@/source.inc
 .include @models@/t1.inc
@@ -10,7 +11,7 @@ MID regulated by the C control core, into a constant-current load
 .model ctlmodel d_cosim simulation="@shim@" delay=1e-10 sim_args=["vin0=@vin@" "mid0=@mid0@" "mid_lo=@mid_lo@" "mid_fs=@mid_fs@" @script@]
 Xsrc in 0 source v=@vin@ ilim=20
 Viin in vin 0
-Xpow vin 0 mid com gatep sr bleed ipri vsw power vin0=@vin@ mid0=@mid0@ cmid=@cmid@
+Xpow vin 0 mid com gatep sr bleed ipri vsw power vin0=@vin@ mid0=@mid0@ cmid=@cmid@ @network@
 * the gate signal crosses the digital isolator
 Egate gatep 0 gate com 1
 Iload lx com @iload@

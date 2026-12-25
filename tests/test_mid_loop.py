@@ -8,10 +8,27 @@ import pytest
 
 import sim
 from ctrl import budget_current
+from test_hw_carrier import BULK_Z_MAX, HYBRID_TOL, PAIR_L, PIN_R, SIGNALS
 
 SOURCE_W = {4.5: 7.5, 9: 27, 20: 60, 28: 140}
 I_MIN = .008
 CORNERS = [(vin, vout, load) for vin in (4.5, 9, 20, 28) for vout in (0, 5, 12, 24, 30) for load in ("min", "max")]
+
+# The test carrier's bulk capacitor and its series resistor (hardware/carrier/draw/carrier.py: C1101, UHE1J221MPD,
+# 220 µF ±20 %, at most 0.20 Ohm; R1101, 0.18 Ohm ±5 %). tests/test_hw_supplies.py checks them against the sheet.
+CARRIER_BULK, CARRIER_DAMPING, CARRIER_DAMPING_TOL = 220e-6, 0.18, 0.05
+CARRIER_CORNERS = {"small": (-1, 0.0), "large": (1, BULK_Z_MAX)}    # (way of the tolerances, the capacitor's own Ohm)
+
+
+def carrier_input(corner: str) -> str:
+    """power.inc's input network for the module on its test carrier: no filter inductor; the bulk capacitor and its
+    resistor on the carrier; J101's pins at their largest resistance, four of VIN and six of GNDP, and their loop."""
+    way, esr = CARRIER_CORNERS[corner]
+    power, ground = len(SIGNALS["inlet"]["VIN"]), len(SIGNALS["inlet"]["GNDP"])
+    values = {"mcin0": CARRIER_BULK * (1 + way * HYBRID_TOL) / 1.97e-6,     # a multiple of the model's capacitor
+              "rin0": CARRIER_DAMPING * (1 + way * CARRIER_DAMPING_TOL) + esr,
+              "r102": PIN_R / power, "rl101": PIN_R / ground, "ll101": PAIR_L / power, "cin1": 1e-12}
+    return " ".join(f"{k}={v:.6g}" for k, v in values.items())
 
 
 def load_current(vin, vout, load):
@@ -32,10 +49,10 @@ def skips_pulses(vin, vout, load):
 def closed(vin, mid0, script, iload="0.008", stop="10m", measures="", **params):
     return sim.run("flyback_closed", "shim", {
         "vin": vin, "mid0": mid0, "iload": iload, "stop": stop, "measures": measures,
-        "cmid": "300u", "mid_lo": 0, "mid_fs": 40, **params}, script)
+        "cmid": "300u", "mid_lo": 0, "mid_fs": 40, "network": "", **params}, script)
 
 
-def phase_margin(vin, vout, load, c_scale=1.0):
+def phase_margin(vin, vout, load, c_scale=1.0, network=""):
     """Reads MID over a 4 V range instead of 40 V. The response at light load is
     smaller than one step of the real converter, so its noise would hide it."""
     i, mid = load_current(vin, vout, load), vout + 2
@@ -46,7 +63,8 @@ def phase_margin(vin, vout, load, c_scale=1.0):
         freqs = [75] + freqs
     script = [f"0:mid={mid}"] + [f"6m:loopgain={f}" for f in freqs]
     ms = 6 + 2.5 + max(4, 2e3 / freqs[0])
-    r = closed(vin, mid, script, iload=i, stop=f"{ms:.1f}m", cmid=f"{300 * c_scale:.0f}u", mid_lo=mid - 2, mid_fs=4)
+    r = closed(vin, mid, script, iload=i, stop=f"{ms:.1f}m", cmid=f"{300 * c_scale:.0f}u", mid_lo=mid - 2, mid_fs=4,
+               network=network)
     done = np.flatnonzero(np.diff(r.log["lg_freq"], prepend=0))
     f, g, p = (r.log[k][done] for k in ("lg_freq", "lg_gain", "lg_phase"))
     assert len(f) == len(freqs), "loop gain measurement did not finish"
@@ -83,6 +101,16 @@ meas tran ripple pp vm from=10m to=20m""").meas
 def test_phase_margin_with_capacitor_tolerance(c_scale):
     """28 V in, 5 V out, full load: the lowest result in the paper check."""
     assert phase_margin(28, 5, "max", c_scale) >= 45
+
+
+@pytest.mark.parametrize("corner", CARRIER_CORNERS)
+@pytest.mark.parametrize("vin,vout,load", [c for c in CORNERS if c[0] == min(SOURCE_W) and c[2] == "max"])
+def test_carrier_input_is_stable(vin, vout, load, corner):
+    """The lowest input, where the flyback's input resistance is lowest, with the module on its test carrier: the margin
+    of test_phase_margin, at each output's largest load, with the carrier's bulk branch at both ends of its tolerances.
+    (At the least load the network moves a margin by about 1 degree at most, and all are over 80.)"""
+    assert not skips_pulses(vin, vout, load)
+    assert phase_margin(vin, vout, load, network=carrier_input(corner)) >= 45
 
 
 def test_mid_droop():

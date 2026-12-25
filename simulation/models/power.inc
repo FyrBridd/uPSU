@@ -6,7 +6,15 @@
 * ipri: primary current, 1 V/A to gndp, read across the current resistor and its
 * inductance. vsw: secondary winding voltage, to com;
 * it equals 1.667 x VIN while the primary switch is on.
+* The input network's parameters have two sets. The defaults, described below, are the first channel board's input sheet
+* (now hardware/base/), the stand-in for the base board. The other is the module on its test carrier, which has no
+* filter inductor; tests/test_mid_loop.py's carrier_input() gives it. There vin is the carrier's VIN: Cin0 and rin0 are
+* its bulk capacitor and series resistor; r102, rl101 and ll101 are J101's VIN pins, its GNDP pins and their loop; vf
+* is the module's VIN; and there is no bulk capacitor after the pins, so cin1 is 1 pF.
+* mcin0 is Cin0 as a multiple of 1.97 uF. The 1.97u stays a number in its line: ngspice reads it one digit in the last
+* place lower through a parameter, and with that one run of the first set stops with "timestep too small".
 .subckt power vin gndp mid com gate sr bleed ipri vsw vin0=20 mid0=0 cmid=300u rsh=10m lsh=1n ll101=470n rl101=4.68m
++ mcin0=1 rin0=2m r102=10m cin1=100u rin1=128m
 * input path: vin is the source's side of L101, the input sheet's filter inductor (SPM6530T-R47M170, 470 nH,
 * at most 3.63 mOhm, hot x 1.29: 4.68 mOhm; TDK SPM6530 p. 1). vf is the drawn VIN after it.
 * C117 on the source's side: 4.7 uF X7R 50 V 1206 (FH 1206B475K500NT), 2 mOhm. FH publishes no curve of
@@ -15,17 +23,17 @@
 * 25 C and 1 kHz, read 2026-12-20: 4.91 uF at 0 V, 2.87 uF at 20 V, 1.97 uF at 29.4 V. The model takes the
 * 29.4 V figure, the smaller. Without C117 the inductor meets the bench source's ideal diode at a node with no
 * capacitance.
-Cin0 vin c0 1.97u ic={vin0}
-Rin0 c0 gndp 2m
+Cin0 vin c0 1.97u ic={vin0} m={mcin0}
+Rin0 c0 gndp {rin0}
 * R102: the input sheet's 10 mOhm current resistor, between C117 and L101
-Rr102 vin vr 10m
+Rr102 vin vr {r102}
 Ll101 vr vl {ll101} ic=0
 Rl101 vl vf {rl101}
 * input capacitors. Cin1 and Rin1: C101 on the input sheet, 100 uF hybrid with at most 28 mOhm ESR, in
 * series with R101, 100 mOhm, which damps the bench leads. Vcin1 reads the current in that branch.
 * Cin2: the ceramics on VIN, 15 uF left at 29.4 V.
-Cin1 vf ci 100u ic={vin0}
-Rin1 ci cr 128m
+Cin1 vf ci {cin1} ic={vin0}
+Rin1 ci cr {rin1}
 Vcin1 cr gndp 0
 Cin2 vf gndp 15u ic={vin0}
 * primary

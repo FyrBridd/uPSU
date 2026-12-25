@@ -27,6 +27,7 @@ clock period, 1.26 µs; at a current no higher than I it carries at most I² x 1
 (5 A)² x 0.5 µs while I <= 5 A x sqrt(0.5 / 1.26) = 3.15 A. Running, the current must stay inside 0.3 A RMS. The
 start exceeds 0.3 A RMS for a while: an accepted exception, guarded by test_start_stays_inside_the_accepted_exception.
 """
+import bisect
 import functools
 import math
 import re
@@ -169,14 +170,48 @@ def pwl(points) -> str:
     return "PWL(" + " ".join(f"{t:.12g} {v:.6g}" for t, v in points) + ")"
 
 
+# ngspice searches a PWL list from its start at every step, so a run of 100 ms needs its long lists shorter. A list of
+# up to LONG points is written as it is.
+LONG = 20000
+
+
+def thin(points) -> list:
+    """The PWL list without the points that lie on the line between their neighbours, if it is long."""
+    if len(points) <= LONG // 4:
+        return list(points)
+    kept = [points[0]]
+    for p, (t2, v2) in zip(points[1:], points[2:]):
+        t0, v0 = kept[-1]
+        if abs(v0 + (v2 - v0) * (p[0] - t0) / (t2 - t0) - p[1]) > 1e-9:
+            kept.append(p)
+    return kept + [points[-1]]
+
+
+def square(name: str, points) -> list:
+    """The source of node s<name> for a list from steps(). A long one that ends in an even square wave has that part
+    drawn by a PULSE source in series, with the same edges."""
+    times = [t for t, _ in points[1::2]]
+    if len(points) <= LONG:
+        return [f"V{name} s{name} 0 {pwl(points)}"]
+    gaps = np.diff(times)
+    uneven = np.flatnonzero(np.abs(gaps - gaps[-1]) > 1e-12)
+    k = int(uneven[-1]) + 1 if len(uneven) else 0
+    half = (times[-1] - times[k]) / (len(times) - 1 - k)
+    head = points[:1 + 2 * k]
+    return [f"V{name} s{name} t{name} {pwl(head)}",
+            f"V{name}_t t{name} 0 PULSE(0 {1 - 2 * head[-1][1]} {times[k]:.12g} {EDGE} {EDGE} {half - EDGE:.12g} "
+            f"{2 * half:.12g})"]
+
+
 def at(points, t: float) -> float:
     """A PWL list's value at t."""
     if t <= points[0][0]:
         return points[0][1]
-    for (t0, v0), (t1, v1) in zip(points, points[1:]):
-        if t <= t1:
-            return v1 if t1 == t0 else v0 + (v1 - v0) * (t - t0) / (t1 - t0)
-    return points[-1][1]
+    i = bisect.bisect_left(points, t, key=lambda p: p[0])
+    if i == len(points):
+        return points[-1][1]
+    (t0, v0), (t1, v1) = points[i - 1], points[i]
+    return v1 if t1 == t0 else v0 + (v1 - v0) * (t - t0) / (t1 - t0)
 
 
 def cross(points, level: float) -> list:
@@ -275,7 +310,8 @@ def logic(sc: dict, c: int, f_osc: float, vclk) -> tuple[list, list]:
     timeouts = [a + width + delay for a, b in zip(triggers, triggers[1:] + [math.inf]) if b - a > width]
 
     def mono(t):
-        return not reset(t) and any(a <= t < a + width for a in triggers)
+        i = bisect.bisect_right(triggers, t)
+        return not reset(t) and i > 0 and t < triggers[i - 1] + width
 
     events = [(t + duty * period, "edge") for t in rises] + [(x, "reset") for x in falls]
     events += [(t, "up" if up else "down") for t, up in cross(vclk, LVC_VCC_MIN)]
@@ -328,8 +364,8 @@ def circuit(nl, c: int, f_osc: float, sc: dict) -> str:
              f".options temp={TEMP[c]} tnom=25",
              ".options method=gear reltol=2e-3 abstol=1e-6 vntol=1e-5 chgtol=1e-9 itl4=200",
              f"Vvdd vdd_s 0 {pwl(vdd)}", "Rvdd vdd_s vdd 10m",
-             f"Vclk vclk 0 {pwl(vclk)}",
-             f"Vqa sqa 0 {pwl(qa)}", f"Vqb sqb 0 {pwl([(t, 1 - v) for t, v in qa])}", f"Ven sen 0 {pwl(en)}",
+             f"Vclk vclk 0 {pwl(thin(vclk))}",
+             *square("qa", qa), *square("qb", [(t, 1 - v) for t, v in qa]), f"Ven sen 0 {pwl(en)}",
              # EN: the sync flip-flop's /Q, the pull-down, both pull-ups to VDD
              "Ben en_l 0 V=v(vclk)*v(sen)", f"Ren en_l en {R_LVC[c]}",
              f"R{en_down.ref} en 0 {span(en_down)[1 - c]}", f"Renpu en vdd {UCC_EN_PULL}", "Cen en 0 10p",
@@ -429,7 +465,8 @@ wrdata waves.txt i(vpri)
 """ + "".join(f"meas tran id_{d}_max max i(v{d})\n" for d in diodes)
     result = sim.run("drawn", None, {"lib": spice.MODELS, "subckt": "",
                                      "circuit": circuit(nl, c, f_osc, scenario),
-                                     "step": "10n", "stop": f"{stop} 0 40n uic", "measures": measures})
+                                     "step": "10n", "stop": f"{stop} 0 {scenario.get('tmax', '40n')} uic",
+                                     "measures": measures})
     m = dict(result.meas)
     m["diode_peak"] = max(m.pop(f"id_{d}_max") for d in diodes)
     m["start_settle"] = settle(result.waves, 2 / f_osc)
