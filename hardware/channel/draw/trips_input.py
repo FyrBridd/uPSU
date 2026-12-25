@@ -53,18 +53,19 @@ The 9 A trip (Rulings AM and AR: 7.5-10.3 A at worst at 1.61 A/µs; at 5 A/µs 1
     The divider's 22.6 µA in the track is 1.1 µV, left out of the sums.
     With the ISENSE_RTN track open, the comparator reads ISENSE against GNDP at R301, 22.6 µA x 10.36 Ohm = 0.23 mV
     higher: the trip is 0.024 A later (simulated), plus whatever the plane between R401 and R301 drops. With every
-    tolerance high at 5 A/µs it ends at 10.12 A, inside the window. Only a supply below GNDP or a detector could make
+    tolerance high at 5 A/µs it ends at 10.11 A, inside the window. Only a supply below GNDP or a detector could make
     it trip early instead; a link at R401's pads (the review's other way) would be worse, as ISENSE_RTN would then
     float up through R303 and the trip would never act.
     A step in that ground difference also moves VREF_P against GNDP, which the ramp and its dividers use: 50 mV
     0.5 µs before the on-time limit moves the limit by 0.11 µs (simulated, 4.48-4.70 µs at nominal). A steady
     difference does not move it, as the ramp and its levels are both shares of VREF_P. At the low corners, with
     -50 mV steady or as a step at the worst time (scanned): on-time 4.304 µs at least (step 2.5 ns before the
-    corner's own end; limit 4.3), with the jumper 9.386 µs (9.2), blanking 154.0 ns (150).
-    Threshold, VREF_P over R303 (107k) and R304 (5.76k) || R305 (11k), the switch U306 on while no jumper is fitted:
+    corner's own end; limit 4.3), with the jumper 9.328 µs (9.2), blanking 154.0 ns (150).
+    Threshold, VREF_P over R303 (107k) and R304 (5.76k) || R305 + R318 (10k + 1k), the switch U306 on while no
+    jumper is fitted:
         5.76k || 11k = 3.780k; 2.5 V x 3.780 / (107 + 3.780) = 85.31 mV, 8.531 A. With the jumper U306 is off:
         2.5 x 5.76 / 112.76 = 127.70 mV, 12.77 A.
-    Filter: R302 1k (1%) and C303 33 pF (5% C0G) to ISENSE_RTN, tau = 33 ns. A ramp lags its RC filter by tau.
+    Filter: R302 1k (0.1%) and C303 33 pF (5% C0G) to ISENSE_RTN, tau = 33 ns. A ramp lags its RC filter by tau.
         R302 also limits the current into the comparator's input clamps when ISENSE swings to -6.4 V at turn-off:
         6.4 mA, below the 10 mA the clamps take (SBOS561C p. 4).
     Comparator error, IN- passing IN+: offset 4 mV plus the common-mode term |1.65 - 0.085| V x 10^(-56/20) =
@@ -72,27 +73,28 @@ The 9 A trip (Rulings AM and AR: 7.5-10.3 A at worst at 1.61 A/µs; at 5 A/µs 1
         low corner takes none and the high corner +0.6 mV.
     R401's own inductance, 1 nH (RLP25FEGR010 model), adds L x di/dt to ISENSE while the current rises: 1.61 mV
         at 1.61 A/µs, 5 mV at 5 A/µs. Ruling AR takes it as 1 nH at the low corner and none at the high corner.
-    High corner: VREF 2.50239 V, R303 -0.26%, R304 and R305 +0.26%, Ron 9.8 Ohm: V_PEAK 85.85 mV; + 6.48 + 0.6
-        = 92.93 mV; R401 9.8675 mOhm: 9.418 A static. Delays: filter 35.3 ns (1.0165k x 34.7 pF), TLV3201 55,
-        SN74LVC1G74 8.2, SN74LVC1G11 6.2, UCC27517A 26: 130.7 ns.
-        At 1.61 A/µs: 9.418 + 1.61 x 0.1307 = 9.629 A. At 5 A/µs: 9.418 + 0.654 = 10.072 A (limit 10.3).
-    Low corner: VREF 2.49761 V: V_PEAK 84.80 mV; - 6.48 + 0 = 78.32 mV; R401 10.1325 mOhm: 7.730 A. Delays:
-        30.8 + 3 + 1.7 + 1.3 + 4 = 40.8 ns. At 1.61 A/µs: 7.795 A, less 1.61 mV / 10.1325 mOhm = 0.159 A for the
-        inductance: 7.636 A (limit 7.5). At 5 A/µs: 7.933 - 0.493 = 7.440 A (reported, not limited).
-    Simulated (the drawn sheet, same corners, 1 nH at the low corner): 7.642-9.634 A at 1.61 A/µs, 7.459-10.092 A
+    High corner: VREF 2.50239 V, R303 -0.26%, R304 +0.26%, R305 +0.17%, R318 +0.26%, Ron 9.8 Ohm: V_PEAK
+        85.83 mV; + 6.48 + 0.6
+        = 92.91 mV; R401 9.8675 mOhm: 9.416 A static. Delays: filter 34.8 ns (1.0026k x 34.7 pF), TLV3201 55,
+        SN74LVC1G74 8.2, SN74LVC1G11 6.2, UCC27517A 26: 130.2 ns.
+        At 1.61 A/µs: 9.416 + 1.61 x 0.1302 = 9.625 A. At 5 A/µs: 9.416 + 0.651 = 10.067 A (limit 10.3).
+    Low corner: VREF 2.49761 V: V_PEAK 84.83 mV; - 6.48 + 0 = 78.35 mV; R401 10.1325 mOhm: 7.732 A. Delays:
+        31.2 + 3 + 1.7 + 1.3 + 4 = 41.2 ns. At 1.61 A/µs: 7.798 A, less 1.61 mV / 10.1325 mOhm = 0.159 A for the
+        inductance: 7.640 A (limit 7.5). At 5 A/µs: 7.938 - 0.493 = 7.445 A (reported, not limited).
+    Simulated (the drawn sheet, same corners, 1 nH at the low corner): 7.645-9.632 A at 1.61 A/µs, 7.464-10.086 A
         at 5 A/µs.
     Why 85 mV and not the 90 mV of the first design (Ruling AN): with these delays 90 mV would end at 10.55 A at
         5 A/µs, 0.25 A over the window's upper end; 85.3 mV leaves at least 0.30 A at the low end, 0.23 A at the top.
     With the test jumper (13 A nominal; Ruling AR: 11.5-14.04 A at 1.61 A/µs, 11.5-14.5 A at 5 A/µs):
-        high 128.47 + 6.41 + 0.6 = 135.48 mV, 13.730 A: 13.940 A at 1.61, 14.383 A at 5 A/µs;
-        low 126.95 - 6.41 + 0 = 120.54 mV, 11.896 A: 11.962 A at 1.61, 12.100 A at 5 A/µs; less the inductance,
-        11.803 A and 11.606 A.
-        Simulated: 11.801-13.953 A and 11.619-14.408 A.
+        high 128.47 + 6.41 + 0.6 = 135.48 mV, 13.730 A: 13.939 A at 1.61, 14.381 A at 5 A/µs;
+        low 126.95 - 6.41 + 0 = 120.54 mV, 11.896 A: 11.962 A at 1.61, 12.102 A at 5 A/µs; less the inductance,
+        11.803 A and 11.608 A.
+        Simulated: 11.802-13.952 A and 11.619-14.403 A.
         For the bench: on a worst-case board the 13 A backstop can end a pulse at about 11.8 A, so "pulses to 12 A"
         in the saturation test (design section 9) may read 11.8 A; that still passes the 0.32 T point.
     Budget in the form of the first pass's budget.py, as a share of the threshold at 5 A/µs: comparator -6.48
         to +7.08 mV, -7.6% to +8.3% of 85.3 mV; R401 1.325%; reference and divider 0.096% + 0.26% x 2 = 0.62%;
-        static -9.5% to +10.2%; the delay spread (130.7 - 40.8) ns x 5 A/µs = 0.45 A, 5.3% of 8.53 A.
+        static -9.5% to +10.2%; the delay spread (130.2 - 41.2) ns x 5 A/µs = 0.45 A, 5.3% of 8.53 A.
 
 Ramp, on-time limit and blanking
     R306 3.01k (0.1%) from VREF_P charges C304 2.2 nF (1% C0G) while GATE_SRC is high; U305 holds it at zero
@@ -108,13 +110,15 @@ Ramp, on-time limit and blanking
     (test_a_switch_on_a_capacitor_stays_inside_its_peak_current; channel design section 12). About 10 Ohm in series
     with C304 would cure it, but it starts the ramp 8 mV up and ends the blanking 22 ns early, under its 150 ns, so the
     blanking's divider must change with it.
-    On-time: R307 15k over R308 52.3k || R309 20.5k (U307 on while no jumper): 14.73k / 29.73k = 0.4954,
-        V_TIMER 1.2385 V, 4.550 µs. Jumper: 52.3 / 67.3 = 0.7771, 1.9428 V, 9.986 µs.
+    On-time: R307 15k over R308 + R319 + R320 (51.1k + 280 + 280 = 51.66k) || R309 || R321 (2 x 41.2k = 20.6k;
+        U307 on while no jumper): 14.73k / 29.73k = 0.4954, V_TIMER 1.2385 V, 4.550 µs. Jumper: 51.66 / 66.66 =
+        0.7750, 1.9374 V, 9.922 µs. The kit's values are chosen so that the longest on-time does not rise: the
+        falling-3V3 window (tests/test_hw_board.py, known open) counts pulses of that length.
         Error: offset 4 mV + |1.65 - 1.24| x 10^(-56/20) = 4.65 mV, and half the hysteresis, none at the short
         end and 0.6 mV at the long end; delays U305 1-22 ns, TLV3201 3-55 ns, SN74LVC1G74 CLK to Q-bar
         2.2-8.2 ns. GATE_DRV's own gate delay is on both edges.
-        Worst: 4.427-4.748 µs (limit 4.3-4.9; the firmware's longest pulse is 4.25 µs); jumper 9.746-10.306 µs
-        (9.2-10.8). Simulated: 4.430-4.749 µs and 9.748-10.307 µs.
+        Worst: 4.427-4.748 µs (limit 4.3-4.9; the firmware's longest pulse is 4.25 µs); jumper 9.684-10.240 µs
+        (9.2-10.8). Simulated: 4.430-4.749 µs and 9.686-10.243 µs.
     Blanking: R310 107k over R311 3.16k: 0.02868, V_BLANK 71.7 mV, 193.6 ns, plus delays. Offset 4 + 2.50 mV is
         +-9% of 71.7 mV; hysteresis none at the short end, 0.6 mV at the long end. Worst: 156.7-302.4 ns (at
         least 150 ns). Simulated, with 20 A flowing at turn-on: 158.0-304.6 ns. Task 13's trips.inc takes 150 ns
@@ -348,7 +352,8 @@ s.note("9 A: ISENSE (10 mV/A) against 85 mV; 128 mV with the test jumper", (25.4
 cmp_pk = s.part("upsu:TLV3201", "U302", "TLV3201", (109.22, 119.38), part="tlv3201")
 up(cmp_pk["VCC"])
 down(cmp_pk["GND"])
-# the threshold: VREF_P / R303 / V_PEAK / R304 to ISENSE_RTN, and R305 through U306 while no jumper is fitted
+# the threshold: VREF_P / R303 / V_PEAK / R304 to ISENSE_RTN, and R305 + R318 through U306 while no jumper is
+# fitted
 path((66.04, 116.84), cmp_pk["IN+"], dots=[(71.12, 116.84), (76.2, 116.84), (86.36, 116.84), (93.98, 116.84)])
 s.local("V_PEAK", (71.12, 116.84), rot=90)
 tp((93.98, 116.84))
@@ -358,10 +363,12 @@ s.local("VREF_P", (76.2, 106.68), rot=90)
 r = R("R304", "5.76k", (86.36, 120.65), "r5k76_01_0603")
 path(r["2"], (86.36, 127.0))
 s.port("ISENSE_RTN", (86.36, 127.0), rot=270)
-r = R("R305", "11k", (66.04, 120.65), "r11k_01_0603")
+r = R("R305", "10k", (66.04, 120.65), "r10k_01b_0603")
+r2 = R("R318", "1k", (66.04, 128.27), "r1k_01_0603")
+s.wire(r["2"], r2["1"])
 sw_pk = s.part("Analog_Switch:TMUX1102DBV", "U306", "TMUX1102", (48.26, 129.54), part="tmux1102")
-path(r["2"], (66.04, 129.54), sw_pk["1"])
-s.local("V_PEAK_SW", (66.04, 129.54))
+path(r2["2"], (60.96, 132.08), (60.96, 129.54), sw_pk["1"])
+s.local("V_PEAK_SW", (60.96, 132.08), rot=270)
 left(sw_pk["2"], "ISENSE_RTN", "port", shape="passive")
 SEL = sw_pk["4"]
 path(SEL, (38.1, SEL[1]), (38.1, 137.16), (33.02, 137.16))
@@ -370,7 +377,7 @@ up(sw_pk["5"])
 down(sw_pk["3"])
 # ISENSE through its filter, from below
 s.port("ISENSE", (25.4, 152.4), rot=180, shape="input")
-r = R("R302", "1k", (45.72, 152.4), "r1k_0603", rot=90)
+r = R("R302", "1k", (45.72, 152.4), "r1k_01_0603", rot=90)
 a, b = ends(r)
 path((25.4, 152.4), a)
 path(b, (96.52, 152.4), (96.52, 119.38), cmp_pk["IN-"], dots=[(88.9, 152.4), (96.52, 134.62), (96.52, 144.78)])
@@ -425,16 +432,23 @@ for u, net, out in ((cmp_to, "V_TIMER", "TIMEOUT"), (cmp_bl, "V_BLANK", "BLANK_D
     path(o, (274.32, o[1]), dots=[(266.7, o[1])])
     s.local(out, (274.32, o[1]))
     tp((266.7, o[1]))
-# the on-time divider: R307 over R308, with R309 across R308 through U307 while no jumper is fitted
+# the on-time divider: R307 over R308 + R319 + R320, with R309 || R321 across them through U307 while no jumper is fitted
 VT_Y = 139.7
 path((200.66, VT_Y), (223.52, VT_Y), dots=[(208.28, VT_Y), (218.44, VT_Y)])
 s.local("V_TIMER", (223.52, VT_Y), rot=90)
 r = R("R307", "15k", (208.28, 135.89), "r15k_01_0603")
 path(r["1"], (208.28, 129.54))
 s.local("VREF_P", (208.28, 129.54), rot=90)
-r = R("R308", "52.3k", (218.44, 143.51), "r52k3_01_0603")
-down(r["2"])
-r = R("R309", "20.5k", (200.66, 143.51), "r20k5_01_0603")
+r = R("R308", "51.1k", (218.44, 143.51), "r51k1_01_0603")
+r2 = R("R319", "280", (218.44, 151.13), "r280r_01_0603")
+r3 = R("R320", "280", (218.44, 158.75), "r280r_01_0603")
+s.wire(r["2"], r2["1"])
+s.wire(r2["2"], r3["1"])
+down(r3["2"])
+r = R("R309", "41.2k", (200.66, 143.51), "r41k2_01_0603")
+r2 = R("R321", "41.2k", (208.28, 143.51), "r41k2_01_0603")
+s.wire(r2["2"], r["2"])
+s.junction(r["2"])
 sw_t = s.part("Analog_Switch:TMUX1102DBV", "U307", "TMUX1102", (193.04, 157.48), part="tmux1102")
 path(r["2"], (200.66, sw_t["1"][1]))
 s.local("V_TIMER_SW", (200.66, sw_t["1"][1]))

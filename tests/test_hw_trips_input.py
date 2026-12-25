@@ -31,7 +31,7 @@ import netlist
 import sim
 import spice
 from netlist import kind, si
-from hw_common import PARTS, ROOT
+from hw_common import PARTS, ROOT, Network, spread
 from test_hw_link import SHEET as LINK_SHEET
 from known_open import KnownOpen
 from test_hw_board import keep
@@ -63,7 +63,7 @@ TEST_ON_TIME = (9.2e-6, 10.8e-6)    # s: 10 µs ± 8%
 
 # Tolerances; temperatures 25 to 90 °C (65 K)
 DT = 65
-RT = 0.001 + 25e-6 * DT             # RT0603BRD: 0.1%, 25 ppm/K (Yageo RT_L)
+# The resistors of the sums take their own part's tolerance and coefficient (hw_common.py: spread)
 RF = 0.01 + 100e-6 * DT             # 0603WAF: 1%, 100 ppm/K (UNI-ROYAL 0603WAF)
 CF = 0.05 + 30e-6 * DT              # CC0603JRNPO: 5% C0G, 30 ppm/K
 CT = 0.01 + 30e-6 * DT              # CC0603FRNPO: 1% C0G, 30 ppm/K
@@ -114,10 +114,11 @@ def switch(nl, d: str):
     return driver(nl, d, "TMUX1102", "1")
 
 
-def resistor(nl, a, b):
-    found = [p for p in nl.between(a, b) if kind(p) == "R"]
-    assert len(found) == 1, f"{a}-{b}: {[p.ref for p in found]}"
-    return found[0]
+def resistor(nl, a, b) -> Network:
+    """The resistor between two nets, whether one part or several (hw_common.py)."""
+    found = Network(nl, a, b)
+    assert found.parts, f"no resistor from {a} to {b}"
+    return found
 
 
 def capacitor(nl, a, b):
@@ -138,6 +139,8 @@ def roles(nl) -> dict:
 
 
 def val(part) -> float:
+    if isinstance(part, Network):
+        return part.ohms()
     return si(part.value, "Ω" if kind(part) == "R" else "F")
 
 
@@ -155,6 +158,16 @@ def inside(limits, lo: float, hi: float) -> bool:
     return (limits[0] is None or limits[0] <= lo) and hi <= limits[1]
 
 
+def end(r: Network, s: int) -> float:
+    """The resistor at its most (s = +1) or its least (-1)."""
+    return r.most if s > 0 else r.least
+
+
+def scales(r: Network, s: int) -> dict[str, float]:
+    """The same for a simulation: each of its parts and its factor."""
+    return {p.ref: 1 + s * spread(p) for p in r.parts}
+
+
 def parallel(a, b):
     return a * b / (a + b)
 
@@ -164,15 +177,15 @@ def parallel(a, b):
 
 def peak_sum(nl, slope: float, s: int, test: bool) -> float:
     """The current, A, at which the gate drive ends, by hand: s = +1 every tolerance high, -1 low."""
-    v = {k: val(p) for k, p in roles(nl).items()}
+    r = roles(nl)
     vref = 2.5 * (1 + s * REF)
-    top, bot = v["pk_top"] * (1 - s * RT), v["pk_bot"] * (1 + s * RT)
+    top, bot = end(r["pk_top"], -s), end(r["pk_bot"], s)
     if not test:
-        bot = parallel(bot, v["pk_x"] * (1 + s * RT) + RON[s > 0])
+        bot = parallel(bot, end(r["pk_x"], s) + RON[s > 0])
     vp = vref * bot / (top + bot)
     vth = vp + hyst(s) / 2 + s * vos_max(vp)
     shunt = 0.01 * (1 - s * SHUNT)
-    tau = v["filt_r"] * (1 + s * RF) * v["filt_c"] * (1 + s * CF)     # a ramp lags its RC filter by tau
+    tau = end(r["filt_r"], s) * val(r["filt_c"]) * (1 + s * CF)     # a ramp lags its RC filter by tau
     delay = tau + sum(TPD[k][s > 0] for k in ("tlv3201", "lvc74", "lvc11", "ucc"))
     inductive = L_SHUNT * slope * 1e6 if s < 0 else 0.0      # L di/dt adds to ISENSE, so the trip comes sooner
     return (vth - inductive) / shunt + slope * 1e6 * delay
@@ -181,14 +194,14 @@ def peak_sum(nl, slope: float, s: int, test: bool) -> float:
 def ramp_time(nl, s: int, level_top: str, level_bot: str, x: str | None) -> float:
     """From the gate signal to the end of the drive, by hand, when the ramp passes a divider's level: s = +1 the
     longest, -1 the shortest. The ramp charges from what the switch's Ron leaves towards VREF_P."""
-    v = {k: val(p) for k, p in roles(nl).items()}
-    tau = v["ramp_r"] * (1 + s * RT) * (v["ramp_c"] * (1 + s * CT) + 10e-12)    # 10 pF: the switch's D
-    top, bot = v[level_top] * (1 - s * RT), v[level_bot] * (1 + s * RT)
+    r = roles(nl)
+    tau = end(r["ramp_r"], s) * (val(r["ramp_c"]) * (1 + s * CT) + 10e-12)    # 10 pF: the switch's D
+    top, bot = end(r[level_top], -s), end(r[level_bot], s)
     if x:
-        bot = parallel(bot, v[x] * (1 + s * RT) + RON[s > 0])
+        bot = parallel(bot, end(r[x], s) + RON[s > 0])
     k = bot / (top + bot)
     level = k + (hyst(s) / 2 + s * vos_max(2.5 * k)) / 2.5     # as a share of VREF_P
-    start = 0 if s > 0 else RON[1] / (v["ramp_r"] + RON[1])
+    start = 0 if s > 0 else RON[1] / (val(r["ramp_r"]) + RON[1])
     return (tau * math.log((1 - start) / (1 - level))
             + sum(TPD[k][s > 0] for k in ("tmux", "tlv3201", "lvc74")))
 
@@ -283,7 +296,7 @@ def test_peak_comparator_reads_isense_against_its_own_return(nl):
     tie = [p for p in nl.between("ISENSE_RTN", "GNDP")]
     assert len(tie) == 1 and kind(tie[0]) == "R" and val(tie[0]) > 0
     ref_cap = capacitor(nl, "VREF_P", "ISENSE_RTN")
-    assert on_rtn == {r["pk_bot"].ref, r["filt_c"].ref, sw.ref, tie[0].ref, nl.one("REF3425").ref, ref_cap.ref}
+    assert on_rtn == {*r["pk_bot"].refs, r["filt_c"].ref, sw.ref, tie[0].ref, nl.one("REF3425").ref, ref_cap.ref}
 
 
 def test_gate_drv_needs_run_the_gate_signal_and_both_pulse_latches(nl):
@@ -411,8 +424,8 @@ def corner(nl, block: str, s: int) -> dict:
         params[comparator(nl, "ISENSE_F").ref] = f"vos={-s * vos_max(vp)} hyst={hyst(s)} tpd={TPD['tlv3201'][hi]}"
         params[nl.one("REF3425").ref] = f"vref={2.5 * (1 + s * REF)}"
         params[switch(nl, "V_PEAK_SW").ref] = f"ron={RON[hi]}"
-        scale = {r["pk_top"].ref: 1 - s * RT, r["pk_bot"].ref: 1 + s * RT, r["pk_x"].ref: 1 + s * RT,
-                 r["filt_r"].ref: 1 + s * RF, r["filt_c"].ref: 1 + s * CF}
+        scale = {**scales(r["pk_top"], -s), **scales(r["pk_bot"], s), **scales(r["pk_x"], s),
+                 **scales(r["filt_r"], s), r["filt_c"].ref: 1 + s * CF}
     else:
         top, bot, cmp_net = ("to_top", "to_bot", "V_TIMER") if block == "timer" else ("bl_top", "bl_bot", "V_BLANK")
         k = val(r[bot]) / (val(r[top]) + val(r[bot]))
@@ -420,8 +433,8 @@ def corner(nl, block: str, s: int) -> dict:
         params[comparator(nl, cmp_net).ref] = f"vos={s * vos_max(2.5 * k)} hyst={hyst(s)} tpd={TPD['tlv3201'][hi]}"
         params[switch(nl, "RAMP").ref] = f"ron={RON[not hi]} tt={TPD['tmux'][hi]}"
         params[switch(nl, "V_TIMER_SW").ref] = f"ron={RON[hi]}"
-        scale = {r["ramp_r"].ref: 1 + s * RT, r["ramp_c"].ref: 1 + s * CT, r[top].ref: 1 - s * RT,
-                 r[bot].ref: 1 + s * RT, r["to_x"].ref: 1 + s * RT}
+        scale = {**scales(r["ramp_r"], s), r["ramp_c"].ref: 1 + s * CT, **scales(r[top], -s),
+                 **scales(r[bot], s), **scales(r["to_x"], s)}
     return {"params": params, "scale": scale}
 
 
@@ -534,7 +547,7 @@ def grounds(step_at: float) -> list[str]:
 
 
 BLANK_STEP = T0 + 153e-9                                    # s: the worst -50 mV step for the blanking
-ON_TIME_STEP = {False: T0 + 4.3025e-6, True: T0 + 8.8e-6}   # s: and for the on-time, without and with the jumper
+ON_TIME_STEP = {False: T0 + 4.3025e-6, True: T0 + 8.7e-6}   # s: and for the on-time, without and with the jumper
 
 
 @pytest.mark.parametrize("ground", grounds(BLANK_STEP))
@@ -734,8 +747,8 @@ SWITCHED_CAPACITORS = [
 
 
 def switch_on_capacitor(nl, net: str) -> tuple:
-    """The TMUX1101 or TMUX1102 with a pin on the capacitor's net, directly or through one resistor, and that
-    resistance, Ω."""
+    """The TMUX1101 or TMUX1102 with a pin on the capacitor's net, directly or through a resistor, and that
+    resistor (None if there is none)."""
     net = nl.name(net)
     assert any(kind(p) == "C" for p in nl.parts.values() if net in p.pins.values()), f"no capacitor on {net}"
     found = []
@@ -743,22 +756,23 @@ def switch_on_capacitor(nl, net: str) -> tuple:
         if s.mpn.startswith(("TMUX1101", "TMUX1102")):
             for pin in ("1", "2"):
                 if s.pins[pin] == net:
-                    found.append((s, 0.0))
-                else:
-                    found += [(s, si(r.value, "Ω")) for r in nl.between(s.pins[pin], net) if kind(r) == "R"]
-    assert len(found) == 1, f"{net}: {[(s.ref, r) for s, r in found]}"
+                    found.append((s, None))
+                elif (r := Network(nl, s.pins[pin], net)).parts:
+                    found.append((s, r))
+    assert len(found) == 1, f"{net}: {[s.ref for s, _ in found]}"
     return found[0]
 
 
 @pytest.mark.parametrize("sheet,net,volts,recorded", SWITCHED_CAPACITORS)
 def test_a_switch_on_a_capacitor_stays_inside_its_peak_current(sheet, net, volts, recorded):
-    s, series = switch_on_capacitor(netlist.read(sheet), net)
+    s, resistor_ = switch_on_capacitor(netlist.read(sheet), net)
+    series = val(resistor_) if resistor_ else 0.0
     peak = volts / (SWITCH_RON + series)
     rated = float(np.interp(HOTTEST, *SWITCH_PEAK))
     figures = f"{s.ref} on {net}: {volts:.3f} V over {SWITCH_RON} + {series:g} Ω is {peak * 1e3:.4g} mA, against " \
               f"{rated * 1e3:.0f} mA at {HOTTEST} °C"
     if series:      # with a resistor in series there is a bound: the resistor at its least and no on-resistance
-        bound = volts / (series * (1 - RF))
+        bound = volts / resistor_.least
         assert bound <= rated, f"{figures}; {bound * 1e3:.0f} mA with no on-resistance"
     if recorded is not None:
         keep(peak, recorded, 5e-4, figures)
