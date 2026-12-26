@@ -354,7 +354,7 @@ def test_vin_returning_meets_the_9a_trip(corner, network, phase, blanking):
     trip or on the on-time limit, whichever comes first; those the trip ends must end inside the window, and no instant
     of any pulse may pass its top. T1 and the trip are at TRIP_CORNERS, the blanking at both its ends, the rest nominal.
 
-    peak_sum() gives the current as the drive ends on a clean ramp, 7.64-9.63 A, and the first tripped pulse here agrees
+    peak_sum() gives the current as the drive ends on a clean ramp, 7.64-9.62 A, and the first tripped pulse here agrees
     (9.62 A at the high corner). The highest instant is another thing: in later pulses the secondary's snubber and
     capacitance, seen through T1, add a ring on top of the current already there, early in the pulse."""
     at = STEP_AT + phase * PERIOD

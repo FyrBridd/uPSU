@@ -35,8 +35,8 @@ Parts and pages:
         output low (p. 1). The LVC output gives at least VCC - 0.1 V = 3.13 V high and 0.1 V low at 100 µA (p. 5),
         so 3.3 V logic drives it with margin, and with 3V3P off the driver stays off.
 
-Tolerances, 25 to 90 C (65 K): RT0603BRD (0.1%, 25 ppm/K) 0.26%; 0603WAF (1%, 100 ppm/K) 1.65%; 5% C0G (30 ppm/K)
-5.2%; 1% C0G 1.2%; R401 (1%, 50 ppm/K) 1.325%; REF3425 0.05% + 0.039% + 0.0035% + 0.003% = 0.096%.
+Tolerances, 25 to 90 C (65 K): RT0603BRD (0.1%, 25 ppm/K) 0.26%; 0603WAF (1%, 100 ppm/K) 1.65%; 1% C0G
+(30 ppm/K) 1.2%; R401 (1%, 50 ppm/K) 1.325%; REF3425 0.05% + 0.039% + 0.0035% + 0.003% = 0.096%.
 
 The 9 A trip (Rulings AM and AR: 7.5-10.3 A at worst at 1.61 A/µs; at 5 A/µs 10.3 A at most, the low end reported)
     ISENSE is 10 mV/A across R401, between ISENSE and ISENSE_RTN, which run as a pair of tracks from R401's sense
@@ -49,11 +49,11 @@ The 9 A trip (Rulings AM and AR: 7.5-10.3 A at worst at 1.61 A/µs; at 5 A/µs 1
     its GNDP pad 4 (about 1 mOhm, TRLP-250S008F p. 3), so a difference Vg between GNDP there and here drives
     Vg / (R301 + 51 mOhm) round that loop, and the ISENSE_RTN track's share of it moves the trip: 50 mV x 51 mOhm /
     9.64 Ohm = 0.26 mV, 0.026 A. Simulated, with 50 mV of either sign, steady or as a step while the current rises:
-    at most 0.027 A, and the comparator's inputs stay at -0.05 V or above (its range starts at -0.2 V, SBOS561C p. 6).
+    at most 0.026 A, and the comparator's inputs stay at -0.05 V or above (its range starts at -0.2 V, SBOS561C p. 6).
     The divider's 22.6 µA in the track is 1.1 µV, left out of the sums.
     With the ISENSE_RTN track open, the comparator reads ISENSE against GNDP at R301, 22.6 µA x 10.36 Ohm = 0.23 mV
-    higher: the trip is 0.024 A later (simulated), plus whatever the plane between R401 and R301 drops. With every
-    tolerance high at 5 A/µs it ends at 10.11 A, inside the window. Only a supply below GNDP or a detector could make
+    higher: the trip is 0.023 A later (simulated), plus whatever the plane between R401 and R301 drops. With every
+    tolerance high at 5 A/µs it ends at 10.10 A, inside the window. Only a supply below GNDP or a detector could make
     it trip early instead; a link at R401's pads (the review's other way) would be worse, as ISENSE_RTN would then
     float up through R303 and the trip would never act.
     A step in that ground difference also moves VREF_P against GNDP, which the ramp and its dividers use: 50 mV
@@ -65,7 +65,8 @@ The 9 A trip (Rulings AM and AR: 7.5-10.3 A at worst at 1.61 A/µs; at 5 A/µs 1
     jumper is fitted:
         5.76k || 11k = 3.780k; 2.5 V x 3.780 / (107 + 3.780) = 85.31 mV, 8.531 A. With the jumper U306 is off:
         2.5 x 5.76 / 112.76 = 127.70 mV, 12.77 A.
-    Filter: R302 1k (0.1%) and C303 33 pF (5% C0G) to ISENSE_RTN, tau = 33 ns. A ramp lags its RC filter by tau.
+    Filter: R302 1k (0.1%) and 33.3 pF to ISENSE_RTN, C303 + C323 + C324, three 100 pF (1% C0G) in series, tau =
+        33.3 ns. A ramp lags its RC filter by tau.
         R302 also limits the current into the comparator's input clamps when ISENSE swings to -6.4 V at turn-off:
         6.4 mA, below the 10 mA the clamps take (SBOS561C p. 4).
     Comparator error, IN- passing IN+: offset 4 mV plus the common-mode term |1.65 - 0.085| V x 10^(-56/20) =
@@ -75,26 +76,26 @@ The 9 A trip (Rulings AM and AR: 7.5-10.3 A at worst at 1.61 A/µs; at 5 A/µs 1
         at 1.61 A/µs, 5 mV at 5 A/µs. Ruling AR takes it as 1 nH at the low corner and none at the high corner.
     High corner: VREF 2.50239 V, R303 -0.26%, R304 +0.26%, R305 +0.17%, R318 +0.26%, Ron 9.8 Ohm: V_PEAK
         85.83 mV; + 6.48 + 0.6
-        = 92.91 mV; R401 9.8675 mOhm: 9.416 A static. Delays: filter 34.8 ns (1.0026k x 34.7 pF), TLV3201 55,
-        SN74LVC1G74 8.2, SN74LVC1G11 6.2, UCC27517A 26: 130.2 ns.
-        At 1.61 A/µs: 9.416 + 1.61 x 0.1302 = 9.625 A. At 5 A/µs: 9.416 + 0.651 = 10.067 A (limit 10.3).
+        = 92.91 mV; R401 9.8675 mOhm: 9.416 A static. Delays: filter 33.8 ns (1.0026k x 33.7 pF), TLV3201 55,
+        SN74LVC1G74 8.2, SN74LVC1G11 6.2, UCC27517A 26: 129.2 ns.
+        At 1.61 A/µs: 9.416 + 1.61 x 0.1292 = 9.624 A. At 5 A/µs: 9.416 + 0.646 = 10.062 A (limit 10.3).
     Low corner: VREF 2.49761 V: V_PEAK 84.83 mV; - 6.48 + 0 = 78.35 mV; R401 10.1325 mOhm: 7.732 A. Delays:
-        31.2 + 3 + 1.7 + 1.3 + 4 = 41.2 ns. At 1.61 A/µs: 7.798 A, less 1.61 mV / 10.1325 mOhm = 0.159 A for the
-        inductance: 7.640 A (limit 7.5). At 5 A/µs: 7.938 - 0.493 = 7.445 A (reported, not limited).
-    Simulated (the drawn sheet, same corners, 1 nH at the low corner): 7.645-9.632 A at 1.61 A/µs, 7.464-10.086 A
+        32.8 + 3 + 1.7 + 1.3 + 4 = 42.8 ns. At 1.61 A/µs: 7.801 A, less 1.61 mV / 10.1325 mOhm = 0.159 A for the
+        inductance: 7.642 A (limit 7.5). At 5 A/µs: 7.946 - 0.493 = 7.453 A (reported, not limited).
+    Simulated (the drawn sheet, same corners, 1 nH at the low corner): 7.648-9.629 A at 1.61 A/µs, 7.469-10.081 A
         at 5 A/µs.
-    Why 85 mV and not the 90 mV of the first design (Ruling AN): with these delays 90 mV would end at 10.55 A at
-        5 A/µs, 0.25 A over the window's upper end; 85.3 mV leaves at least 0.30 A at the low end, 0.23 A at the top.
+    Why 85 mV and not the 90 mV of the first design (Ruling AN): with these delays 90 mV would end at 10.54 A at
+        5 A/µs, 0.24 A over the window's upper end; 85.3 mV leaves at least 0.30 A at the low end, 0.23 A at the top.
     With the test jumper (13 A nominal; Ruling AR: 11.5-14.04 A at 1.61 A/µs, 11.5-14.5 A at 5 A/µs):
-        high 128.47 + 6.41 + 0.6 = 135.48 mV, 13.730 A: 13.939 A at 1.61, 14.381 A at 5 A/µs;
-        low 126.95 - 6.41 + 0 = 120.54 mV, 11.896 A: 11.962 A at 1.61, 12.102 A at 5 A/µs; less the inductance,
-        11.803 A and 11.608 A.
-        Simulated: 11.802-13.952 A and 11.619-14.403 A.
+        high 128.47 + 6.41 + 0.6 = 135.48 mV, 13.730 A: 13.938 A at 1.61, 14.376 A at 5 A/µs;
+        low 126.95 - 6.41 + 0 = 120.54 mV, 11.896 A: 11.965 A at 1.61, 12.110 A at 5 A/µs; less the inductance,
+        11.806 A and 11.617 A.
+        Simulated: 11.805-13.950 A and 11.629-14.398 A.
         For the bench: on a worst-case board the 13 A backstop can end a pulse at about 11.8 A, so "pulses to 12 A"
         in the saturation test (design section 9) may read 11.8 A; that still passes the 0.32 T point.
     Budget in the form of the first pass's budget.py, as a share of the threshold at 5 A/µs: comparator -6.48
         to +7.08 mV, -7.6% to +8.3% of 85.3 mV; R401 1.325%; reference and divider 0.096% + 0.26% x 2 = 0.62%;
-        static -9.5% to +10.2%; the delay spread (130.2 - 41.2) ns x 5 A/µs = 0.45 A, 5.3% of 8.53 A.
+        static -9.5% to +10.2%; the delay spread (129.2 - 42.8) ns x 5 A/µs = 0.43 A, 5.1% of 8.53 A.
 
 Ramp, on-time limit and blanking
     R306 3.01k (0.1%) from VREF_P charges C304 2.2 nF (1% C0G) while GATE_SRC is high; U305 holds it at zero
@@ -384,17 +385,19 @@ path(b, (96.52, 152.4), (96.52, 119.38), cmp_pk["IN-"], dots=[(88.9, 152.4), (96
 s.local("ISENSE_F", (96.52, 134.62))
 path((96.52, 144.78), (101.6, 144.78))
 s.part("Connector:TestPoint", f"TP{next(tps)}", "", (101.6, 144.78))
-c = C("C303", "33p", (88.9, 156.21), "c33p_np0_0603")
-path(c["2"], (88.9, 162.56))
-s.port("ISENSE_RTN", (88.9, 162.56), rot=270)
+# 33.3 pF: three 100 pF in series
+column = [C(ref_, "100p", (88.9, 156.21 + 7.62 * i), "c100p_np0_0603") for i, ref_ in enumerate(("C303", "C323", "C324"))]
+assert all(x["2"] == y["1"] for x, y in zip(column, column[1:]))
+path(column[-1]["2"], (88.9, 177.8))
+s.port("ISENSE_RTN", (88.9, 177.8), rot=270)
 # the one place ISENSE_RTN meets GNDP
 s.port("ISENSE_RTN", (25.4, 175.26), rot=180)
 r = R("R301", "10", (30.48, 179.07), "r10r_0603")
 path((25.4, 175.26), r["1"])
 down(r["2"])
-s.note("R301: ISENSE_RTN's only path to GNDP on this sheet, for an open track;\n"
-       "10 Ohm, so that it carries no loop current worth counting. Place it at U302.\n"
-       "Layout: ISENSE and ISENSE_RTN from R401's sense pads, 50 mOhm each at most.", (38.1, 182.88))
+s.note("R301: ISENSE_RTN's only path to\nGNDP on this sheet, for an open\ntrack; 10 Ohm, so that it carries no\n"
+       "loop current worth counting. Place\nit at U302. Layout: ISENSE and\nISENSE_RTN from R401's sense pads,\n"
+       "50 mOhm each at most.", (38.1, 185.42))
 # the comparator's output
 path(cmp_pk["OUT"], (134.62, cmp_pk["OUT"][1]), dots=[(124.46, cmp_pk["OUT"][1])])
 s.local("PEAK_OK", (134.62, cmp_pk["OUT"][1]))

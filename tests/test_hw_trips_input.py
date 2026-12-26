@@ -65,7 +65,6 @@ TEST_ON_TIME = (9.2e-6, 10.8e-6)    # s: 10 µs ± 8%
 DT = 65
 # The resistors of the sums take their own part's tolerance and coefficient (hw_common.py: spread)
 RF = 0.01 + 100e-6 * DT             # 0603WAF: 1%, 100 ppm/K (UNI-ROYAL 0603WAF)
-CF = 0.05 + 30e-6 * DT              # CC0603JRNPO: 5% C0G, 30 ppm/K
 CT = 0.01 + 30e-6 * DT              # CC0603FRNPO: 1% C0G, 30 ppm/K
 SHUNT = 0.01 + 50e-6 * DT           # R401, RLP25FEGR010: 1%, 50 ppm/K
 REF = 0.0005 + 6e-6 * DT + 35e-6 + 30e-6    # REF3425, SBAS804G p. 6: 0.05%, 6 ppm/K, 35 ppm drift, 30 ppm hysteresis
@@ -131,7 +130,7 @@ def roles(nl) -> dict:
     """The timing and threshold parts, found by their nets."""
     r = {"pk_top": resistor(nl, "VREF_P", "V_PEAK"), "pk_bot": resistor(nl, "V_PEAK", "ISENSE_RTN"),
          "pk_x": resistor(nl, "V_PEAK", "V_PEAK_SW"), "filt_r": resistor(nl, "ISENSE", "ISENSE_F"),
-         "filt_c": capacitor(nl, "ISENSE_F", "ISENSE_RTN"), "ramp_r": resistor(nl, "VREF_P", "RAMP"),
+         "filt_c": Network(nl, "ISENSE_F", "ISENSE_RTN", "C"), "ramp_r": resistor(nl, "VREF_P", "RAMP"),
          "ramp_c": capacitor(nl, "RAMP", "GNDP"), "to_top": resistor(nl, "VREF_P", "V_TIMER"),
          "to_bot": resistor(nl, "V_TIMER", "GNDP"), "to_x": resistor(nl, "V_TIMER", "V_TIMER_SW"),
          "bl_top": resistor(nl, "VREF_P", "V_BLANK"), "bl_bot": resistor(nl, "V_BLANK", "GNDP")}
@@ -140,7 +139,7 @@ def roles(nl) -> dict:
 
 def val(part) -> float:
     if isinstance(part, Network):
-        return part.ohms()
+        return part.value()
     return si(part.value, "Ω" if kind(part) == "R" else "F")
 
 
@@ -159,7 +158,7 @@ def inside(limits, lo: float, hi: float) -> bool:
 
 
 def end(r: Network, s: int) -> float:
-    """The resistor at its most (s = +1) or its least (-1)."""
+    """The resistor or capacitor at its most (s = +1) or its least (-1)."""
     return r.most if s > 0 else r.least
 
 
@@ -185,7 +184,7 @@ def peak_sum(nl, slope: float, s: int, test: bool) -> float:
     vp = vref * bot / (top + bot)
     vth = vp + hyst(s) / 2 + s * vos_max(vp)
     shunt = 0.01 * (1 - s * SHUNT)
-    tau = end(r["filt_r"], s) * val(r["filt_c"]) * (1 + s * CF)     # a ramp lags its RC filter by tau
+    tau = end(r["filt_r"], s) * end(r["filt_c"], s)     # a ramp lags its RC filter by tau
     delay = tau + sum(TPD[k][s > 0] for k in ("tlv3201", "lvc74", "lvc11", "ucc"))
     inductive = L_SHUNT * slope * 1e6 if s < 0 else 0.0      # L di/dt adds to ISENSE, so the trip comes sooner
     return (vth - inductive) / shunt + slope * 1e6 * delay
@@ -296,7 +295,8 @@ def test_peak_comparator_reads_isense_against_its_own_return(nl):
     tie = [p for p in nl.between("ISENSE_RTN", "GNDP")]
     assert len(tie) == 1 and kind(tie[0]) == "R" and val(tie[0]) > 0
     ref_cap = capacitor(nl, "VREF_P", "ISENSE_RTN")
-    assert on_rtn == {*r["pk_bot"].refs, r["filt_c"].ref, sw.ref, tie[0].ref, nl.one("REF3425").ref, ref_cap.ref}
+    filt = [p.ref for p in r["filt_c"].parts if nl.name("ISENSE_RTN") in p.pins.values()]
+    assert on_rtn == {*r["pk_bot"].refs, *filt, sw.ref, tie[0].ref, nl.one("REF3425").ref, ref_cap.ref}
 
 
 def test_gate_drv_needs_run_the_gate_signal_and_both_pulse_latches(nl):
@@ -422,7 +422,7 @@ def corner(nl, block: str, s: int) -> dict:
         params[nl.one("REF3425").ref] = f"vref={2.5 * (1 + s * REF)}"
         params[switch(nl, "V_PEAK_SW").ref] = f"ron={RON[hi]}"
         scale = {**scales(r["pk_top"], -s), **scales(r["pk_bot"], s), **scales(r["pk_x"], s),
-                 **scales(r["filt_r"], s), r["filt_c"].ref: 1 + s * CF}
+                 **scales(r["filt_r"], s), **scales(r["filt_c"], s)}
     else:
         top, bot, cmp_net = ("to_top", "to_bot", "V_TIMER") if block == "timer" else ("bl_top", "bl_bot", "V_BLANK")
         k = val(r[bot]) / (val(r[top]) + val(r[bot]))

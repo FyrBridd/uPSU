@@ -2413,17 +2413,6 @@
 		)
 		(uuid "3332bdb0-bedc-52a4-94c5-d6f0752a6add")
 	)
-	(text "R301: ISENSE_RTN's only path to GNDP on this sheet, for an open track;\n10 Ohm, so that it carries no loop current worth counting. Place it at U302.\nLayout: ISENSE and ISENSE_RTN from R401's sense pads, 50 mOhm each at most."
-		(exclude_from_sim no)
-		(at 38.1 182.88 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "38025b4f-ac49-5f63-8d53-6ba75d42ef84")
-	)
 	(text "C319, C320: 3V3P rises at 15 µs/V or slower,\nas U314's power-up reset needs"
 		(exclude_from_sim no)
 		(at 139.7 264.16 0)
@@ -2500,6 +2489,17 @@
 			(justify left)
 		)
 		(uuid "f275f7b4-82bb-5cac-bb6a-96a8c5ebe171")
+	)
+	(text "R301: ISENSE_RTN's only path to\nGNDP on this sheet, for an open\ntrack; 10 Ohm, so that it carries no\nloop current worth counting. Place\nit at U302. Layout: ISENSE and\nISENSE_RTN from R401's sense pads,\n50 mOhm each at most."
+		(exclude_from_sim no)
+		(at 38.1 185.42 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "f8085a05-1a74-5ded-ae8c-66425b1beb66")
 	)
 	(text "Inputs from the primary controller rest where they are safe"
 		(exclude_from_sim no)
@@ -4562,16 +4562,6 @@
 	)
 	(wire
 		(pts
-			(xy 88.9 160.02) (xy 88.9 162.56)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "b3dc120c-65d0-5637-8174-87f491065af3")
-	)
-	(wire
-		(pts
 			(xy 165.1 114.3) (xy 162.56 114.3)
 		)
 		(stroke
@@ -5119,6 +5109,16 @@
 			(type default)
 		)
 		(uuid "e665881a-29a1-55f9-acd1-38d8c6eb1a4d")
+	)
+	(wire
+		(pts
+			(xy 88.9 175.26) (xy 88.9 177.8)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "e72faa87-8181-5746-b012-2635012c5ea6")
 	)
 	(wire
 		(pts
@@ -6828,6 +6828,17 @@
 			)
 		)
 	)
+	(hierarchical_label "ISENSE_RTN"
+		(shape passive)
+		(at 88.9 177.8 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "0b2ac834-a0cf-5655-a314-b73d3cb1eacf")
+	)
 	(hierarchical_label "BUTTON_N"
 		(shape input)
 		(at 144.78 73.66 180)
@@ -7025,17 +7036,6 @@
 			(justify right)
 		)
 		(uuid "aaa2a98c-4f3d-54d5-8171-ca305edf1f03")
-	)
-	(hierarchical_label "ISENSE_RTN"
-		(shape passive)
-		(at 88.9 162.56 270)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "abb66c5e-b712-5e85-8760-d31c297bc847")
 	)
 	(hierarchical_label "TEST_FITTED"
 		(shape input)
@@ -10766,6 +10766,109 @@
 	)
 	(symbol
 		(lib_id "Device:C")
+		(at 88.9 171.45 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "5fe7cedd-614f-5f72-abf6-39dbad6bc8a1")
+		(property "Reference" "C324"
+			(at 92.202 170.18 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "100p"
+			(at 92.202 172.72 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 88.9 171.45 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 88.9 171.45 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Unpolarized capacitor"
+			(at 88.9 171.45 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "CC0603FRNPO9BN101"
+			(at 88.9 171.45 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C513648"
+			(at 88.9 171.45 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "c1f24a33-a229-5b1c-80ac-1550f8e798d8")
+		)
+		(pin "2"
+			(uuid "5b6040d8-17b7-5300-b424-23b011bcee4c")
+		)
+		(instances
+			(project ""
+				(path "/907f071b-9d34-50b7-8a9d-64ffe1f8c828"
+					(reference "C324")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
 		(at 238.76 53.34 0)
 		(unit 1)
 		(body_style 1)
@@ -12973,7 +13076,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "33p"
+		(property "Value" "100p"
 			(at 92.202 157.48 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -13017,7 +13120,7 @@
 				)
 			)
 		)
-		(property "MPN" "CC0603JRNPO9BN330"
+		(property "MPN" "CC0603FRNPO9BN101"
 			(at 88.9 156.21 0)
 			(hide yes)
 			(show_name no)
@@ -13028,7 +13131,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C107047"
+		(property "LCSC" "C513648"
 			(at 88.9 156.21 0)
 			(hide yes)
 			(show_name no)
@@ -13947,6 +14050,109 @@
 			(project ""
 				(path "/907f071b-9d34-50b7-8a9d-64ffe1f8c828"
 					(reference "TP307")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 88.9 163.83 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "f17c1a98-2c16-58a4-8c39-180277b6e889")
+		(property "Reference" "C323"
+			(at 92.202 162.56 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "100p"
+			(at 92.202 165.1 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 88.9 163.83 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 88.9 163.83 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Unpolarized capacitor"
+			(at 88.9 163.83 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "CC0603FRNPO9BN101"
+			(at 88.9 163.83 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C513648"
+			(at 88.9 163.83 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "28ef748c-be36-546b-a205-74ce9ac37dcb")
+		)
+		(pin "2"
+			(uuid "2087dedb-bd0c-5954-ac3c-2ef82cff04b8")
+		)
+		(instances
+			(project ""
+				(path "/907f071b-9d34-50b7-8a9d-64ffe1f8c828"
+					(reference "C323")
 					(unit 1)
 				)
 			)
