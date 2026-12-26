@@ -20451,7 +20451,7 @@
 				)
 			)
 		)
-		(property "MPN" "0603B103K500NT"
+		(property "MPN" "CC0603JRNPO9BN103"
 			(at 48.26 496.57 0)
 			(hide yes)
 			(show_name no)
@@ -20462,7 +20462,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C57112"
+		(property "LCSC" "C389113"
 			(at 48.26 496.57 0)
 			(hide yes)
 			(show_name no)
@@ -24236,7 +24236,7 @@
 				)
 			)
 		)
-		(property "MPN" "0603B103K500NT"
+		(property "MPN" "CC0603JRNPO9BN103"
 			(at 142.24 468.63 0)
 			(hide yes)
 			(show_name no)
@@ -24247,7 +24247,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C57112"
+		(property "LCSC" "C389113"
 			(at 142.24 468.63 0)
 			(hide yes)
 			(show_name no)

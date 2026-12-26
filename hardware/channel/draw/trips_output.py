@@ -75,13 +75,15 @@ MID over 35 V and OUT over 33 V
 OUT over THR
     TRIP_PWM (20 kHz, duty = threshold / 35 V) switches U702, on VREF_T, between COM and VREF_T, so the isolator's
     own levels do not matter; 100% is 2.5 V, 35 V at the output. R701 4.7k, C704 100 nF, R702 1k, C705 470 nF:
-    470 µs and 470 µs; ripple at THR_F at most 1.1 mV p-p (16 mV at the output). R711 44.2k over R712 3.4k, MID's
+    470 µs and 470 µs; ripple at THR_F 1.1 mV p-p at 50% (16 mV at the output), and 2.3 mV with each capacitor at its
+    least (0.34 µF for C705: 10%, 15% for temperature, and its typical DC-bias curve less an allowance,
+    tests/hw_common.py ceramic). R711 44.2k over R712 3.4k, MID's
     divider, k = 0.071429, and R713 2.2k to IN-, so IN- sees 5.357k against IN+'s 5.7k.
     Error terms at the output (x 14.0): offset 4 mV; VREF 0.096%; the dividers 0.26% each way; the buffer's output
     resistance, duty (1 - duty) VREF_T (Rol - Roh) / 4.7k, from +37.5 Ohm to -75 Ohm (5.6 mV at THR_F at 50%,
     0.6 mV at 1 V); the bias currents (at most 1.2 mV); the link's pulse width distortion, 7.9 ns at 20 kHz
     (0.4 mV); half the ripple.
-    Worst, against +-(2% + 100 mV): 1 V 0.900-1.095; 2 V 1.878-2.110; 5 V 4.817-5.151; 10 V 9.737-10.208;
+    Worst, against +-(2% + 100 mV): 1 V 0.900-1.096; 2 V 1.877-2.111; 5 V 4.814-5.154; 10 V 9.732-10.213;
     17.5 V 17.16-17.77; 25 V 24.65-25.30; 33 V 32.70-33.29. Simulated (1, 10, 33 V; the model's buffer
     has no output resistance and the PWM no distortion, so these are narrower): 0.911-1.053, 9.908-10.138,
     32.762-33.054 V.
@@ -206,7 +208,8 @@ Back-powering (one side or one rail off)
     and the UCC27517A (takes -6 to 20 V whatever its VDD), both on the same 3V3. R737 (100 kOhm from 3V3 to COM) is for
     a lost 3V3 (tests/test_hw_board.py): the 200 nF that U727 and U728 bring would have it fall from 2.25 to 1.7 V in
     33.01 ms instead of 32.90, and with R737 it was 32.41 ms, held at 1.435 V instead of 1.441 V; with the control
-    sheet's dividers from the kit it is 32.19 ms and 1.430 V. Only one side
+    sheet's dividers from the kit it was 32.19 ms and 1.430 V, and with the capacitor kit, whose 3 x 10 µF hold up 3V3
+    less than 2 x 22 µF did, 25.61 ms. Only one side
     powered: GATE_OUT is low (U719 unpowered, the isolator's F default), and KILL holds the output off from MID.
 
 Loads
@@ -408,6 +411,7 @@ s.local("THR_1", (176.53, o[1]))
 to_ground("C704", "100n", "c100n_0603", (175.26, o[1]))
 r = two("R702", "1k", "r1k_01_0603", (182.88, o[1]), "r")
 path(r["2"], (210.82, o[1]), dots=[(198.12, o[1])])
+# a type of its own: two 1 µF in series, 500 nF, would let a lost TRIP_PWM trip 25 µs too late (tests/test_trips.py)
 to_ground("C705", "470n", "c470n_0603", (198.12, o[1]))
 label("THR_F", (210.82, o[1]), "r")
 y = 101.6
@@ -702,7 +706,7 @@ stub(q["D"], "VSW", "u", 10.16)
 path(q["G"], (48.26, y4), dots=[(48.26, y4)])
 s.local("VSW_G", (55.88, y4))
 hung("3V3", "R728", "1k", "r1k_01_0603", (48.26, y4))
-to_ground("C714", "10n", "c10n_0603", (48.26, y4))
+to_ground("C714", "10n", "c10n_np0_0603", (48.26, y4))
 ys = y4 + 12.7
 path(q["S"], (73.66, ys), (96.52, ys), dots=[(81.28, ys), (91.44, ys)])
 s.local("VSW_S", (73.66, y4 + 10.16), rot=180)
@@ -722,7 +726,7 @@ s.local("ZC_REF", (143.51, yz))
 r = two("R732", "4.7M", "r4m7_0603", (121.92, yz + 7.62), "u")
 stub(r["1"], "-5V", "d")
 to_ground("R731", "3.01k", "r3k01_01_0603", (132.08, yz))
-to_ground("C716", "10n", "c10n_0603", (142.24, yz))
+to_ground("C716", "10n", "c10n_np0_0603", (142.24, yz))
 path(z["V-"], mv(z["V-"], 0, 2.54), mv(z["SHDN"], 0, 2.54), z["SHDN"], dots=[mv(z["V-"], 0, 2.54)])
 gnd(mv(z["V-"], 0, 2.54))
 dec(z["V+"], "C741")

@@ -24,7 +24,7 @@ import netlist
 import sim
 import spice
 from netlist import kind, si
-from hw_common import PARTS, ROOT, Network, spread
+from hw_common import PARTS, ROOT, Network, ceramic, spread
 from test_hw_pins import PINS
 
 SHEET = ROOT / "hardware" / "channel" / "trips_output.kicad_sch"
@@ -108,7 +108,7 @@ def nl():
 
 def val(part) -> float:
     if isinstance(part, Network):
-        return part.ohms()
+        return part.value()
     return si(part.value, "Ω" if kind(part) == "R" else "F")
 
 
@@ -166,8 +166,8 @@ def roles(nl) -> dict:
          "o33_bot": resistor(nl, "OUT_S33", "COM"), "o33_ref": resistor(nl, "VREF_T", "OUT33_REF"),
          "o_top": resistor(nl, "OUT", "OUT_D"), "o_bot": resistor(nl, "OUT_D", "COM"),
          "o_ser": resistor(nl, "OUT_D", "OUT_S"),
-         "thr_r1": resistor(nl, "THR_PWM", "THR_1"), "thr_c1": capacitor(nl, "THR_1", "COM"),
-         "thr_r2": resistor(nl, "THR_1", "THR_F"), "thr_c2": capacitor(nl, "THR_F", "COM"),
+         "thr_r1": resistor(nl, "THR_PWM", "THR_1"), "thr_c1": Network(nl, "THR_1", "COM", "C"),
+         "thr_r2": resistor(nl, "THR_1", "THR_F"), "thr_c2": Network(nl, "THR_F", "COM", "C"),
          "thr_adc": resistor(nl, "THR_PWM", "THR"),
          "g_r": resistor(nl, "3V3", "GATE_TMR"), "g_c": capacitor(nl, "GATE_TMR", "COM"),
          "r_r": resistor(nl, "3V3", "RECT_TMR"), "r_c": capacitor(nl, "RECT_TMR", "COM"),
@@ -210,8 +210,10 @@ def adjustable_sum(nl, volts: float, s: int) -> float:
     """The adjustable trip's level, V, for a threshold of `volts` at the output, by hand."""
     r = roles(nl)
     # the filter's resistors at their least: each error they carry is then at its most, whichever its sign
-    v = {k: p.least if isinstance(p, Network) else val(p) for k, p in r.items()}
+    v = {k: p.least for k, p in r.items() if k in ("thr_r1", "thr_r2", "thr_adc")}
     duty = min(volts / 35, 1.0)
+    # the filter's capacitors at their least with the threshold across them;
+    c1, c2 = (r[k].farads(lambda p: ceramic(p, 2.5 * duty)[0]) for k in ("thr_c1", "thr_c2"))
     top, bot = end(r["o_top"], s), end(r["o_bot"], -s)
     k = bot / (top + bot)
     vref = 2.5 * (1 + s * REF)
@@ -222,8 +224,8 @@ def adjustable_sum(nl, volts: float, s: int) -> float:
     share = 1 + r1 / v["thr_adc"]
     buf = vref * duty * (1 - duty) * (LVC_ROL if s > 0 else -LVC_ROH) / r1 * share
     pwd = s * PWD * TRIP_PWM_HZ * vref
-    ripple = s * vref * duty * (1 - duty) / (TRIP_PWM_HZ * r1 * v["thr_c1"] * 0.9) \
-        / (2 * math.pi * TRIP_PWM_HZ * v["thr_r2"] * v["thr_c2"] * 0.9) / 2
+    ripple = s * vref * duty * (1 - duty) / (TRIP_PWM_HZ * r1 * c1) \
+        / (2 * math.pi * TRIP_PWM_HZ * v["thr_r2"] * c2) / 2
     thr_f = duty * vref + buf + pwd + ripple
     r_thr = end(r["thr_r1"], s) + end(r["thr_r2"], s)
     r_out = parallel(top, bot) + end(r["o_ser"], -s)
