@@ -1,9 +1,14 @@
 # SPDX-FileCopyrightText: 2026 The μPSU contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
+import os
 import pathlib
 import sys
 
 import pytest
+
+# One thread for numpy's linear algebra: its matrices here are small, and the test workers already share the cores.
+# It counts only if it is set before numpy loads, which "import sim" below does, in each pytest-xdist worker too.
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "simulation"))

@@ -10,9 +10,10 @@ removal (module design, section 5). What each check proves, and no more:
 - VIN returning is simulated, with the 9 A trip's threshold, its delay and T1's inductance nominal and at the project's
   own worst corners, each at 0.325 and 0.43 µH of leakage, both modelled: the floor (ideal turns at the least board
   tolerance) and the drawn copper at the worst (tests/hw_common.py). The current as the drive ends stays inside
-  7.5-10.3 A in every case. The highest instant, a ring 165-235 ns into the pulse, passes 10.3 A at the high corner at
-  either leakage (11.01 A at most), and in four of the eight nominal cases at the floor (10.56 A at most): known open.
-  The other nominal cases are inside, the nearest by 0.05 A at the floor and by 0.09 A at 0.43 µH.
+  7.5-10.3 A in every case. The highest instant, a ring, passes 10.3 A at the high corner at either leakage (11.01 A at
+  most), and in four of the eight nominal cases at the floor (10.56 A at most): known open. The other nominal cases are
+  inside, the nearest by 0.05 A at the floor and by 0.09 A at 0.43 µH. The ring's timing, 165-235 ns into the pulse, was
+  read from waveforms; no test holds it.
 
 The other checks are sums from the module's netlist with every figure at its worst. 10V's rise is in
 tests/test_hw_housekeeping_events.py.
@@ -286,10 +287,11 @@ RING_CLOSES = {"nominal": "A measured leakage of 0.40 µH or more would close al
                           "0.01 µH, that no test holds, the last came inside at 0.40 µH (10.28 A)",
                "high": "It is over at both leakages, so measuring T1's leakage does not close it"}
 RING_OPEN = ("known open: VIN returning with the gate commanded, {parts}, T1's leakage at {leakage} µH, {which}: once "
-             "the trip has begun to end pulses, the primary's current rings to {rings} A 165-235 ns after turn-on in later "
-             "pulses, over the window's 10.3 A and under T1's 11.4 A point; the current as the drive ends stays inside "
-             "the window. A threshold lower by the {over:.2f} A that the highest is over would put the low corner, "
-             "7.68 A at the least, under 7.5 A, so that alone does not close it. {closes}. Related to C1 (Ruling BG), "
+             "the trip has begun to end pulses, the primary's current rings to {rings} A 165-235 ns after turn-on (read "
+             "from waveforms; no test holds the timing) in later pulses, over the window's 10.3 A and under T1's 11.4 A "
+             "point; the current as the drive ends stays inside the window. A threshold lower by the {over:.2f} A that "
+             "the highest is over would put the low corner, 7.68 A at the least, under 7.5 A, so that alone does not "
+             "close it. {closes}. Related to C1 (Ruling BG), "
              "pulses the blanking lets through, but not the same: this is at 200 kHz (task 8 report)")
 CIRCUIT = """
 {t1}

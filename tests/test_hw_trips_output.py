@@ -829,8 +829,9 @@ LOST_THR, LOST_AT, LOST_BY = 4.13, 0.2e-3, 1.2e-3
 LOST_RECORDED, LOST_BAND = 1.332e-3, 3e-6       # s in that test's time, simulated
 LOST_OPEN = ("known open: with every part of its path at its slow end, a lost TRIP_PWM (4.13 V set, OUT at 3.3 V) "
              "raises KILL at 1.332 ms in the test's time, 1.13 ms after the loss, against the limit of 1.2 ms. C704 "
-             "and C705 are 10% and 15% high for tolerance and temperature, with no credit for DC bias. Found by task "
-             "13, not made by it: neither part changed, and no test ran this corner. At nominal it is 0.99 ms")
+             "and C705 are each 10% high for tolerance and a further 15% for temperature, with no credit for DC bias. "
+             "Found by task 13, not made by it: neither part changed, and no test ran this corner. At nominal it is "
+             "0.99 ms")
 
 
 def lost_signal(nl) -> float:

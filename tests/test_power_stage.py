@@ -160,9 +160,10 @@ FAST_RECORDED = {(LEAKAGE_FLOOR, "157n"): (15.18, 19.56), (LEAKAGE_FLOOR, "302n"
 TRAIN_RECORDED = {(LEAKAGE_FLOOR, "302n"): 10.50}
 TRAIN_OPEN = (f"known open: at {LEAKAGE_FLOOR} µH, the modelled floor of T1's leakage (ideal turns at the least board "
               "tolerance), and the longest blanking, 302 ns, a 200 kHz train into an empty MID rings the primary's "
-              "current to 10.50 A about 170 ns after turn-on, over the window's 10.3 A and under T1's 11.4 A point. At "
-              "157 ns, and at 0.43 µH, it stays inside. A measured leakage of 0.39 µH or more would close it: in trial "
-              "runs in steps of 0.01 µH, that no test holds, it read 10.31 A at 0.38 µH and 10.27 A at 0.39 µH")
+              "current to 10.50 A about 170 ns after turn-on (read from a waveform; no test holds the timing), over the "
+              "window's 10.3 A and under T1's 11.4 A point. At 157 ns, and at 0.43 µH, it stays inside. A measured "
+              "leakage of 0.39 µH or more would close it: in trial runs in steps of 0.01 µH, that no test holds, it "
+              "read 10.31 A at 0.38 µH and 10.27 A at 0.39 µH")
 
 
 def gate_rate(on: float, period: float, blanking: str, leakage: float) -> dict:
