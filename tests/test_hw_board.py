@@ -1383,7 +1383,6 @@ SUPERVISOR = (2.87, 0.2, 10e-6)     # TPS3809K33, SLVS228D p. 5: VIT- 2.87 V at 
 LVC_MIN, LVC_RETENTION = 1.65, 1.5  # SN74LVC1G74, SCES794G p. 6: operating from 1.65 V, data retention only to 1.5 V
 UCC_VIN_L_MIN = 1.0         # UCC27517A, SLUSBQ0C p. 6: VIN_L 1.0 V at least; VIN_H 2.2 V typical, 2.4 V at most, no
                             # minimum: below VIN_L the output is low, between VIN_L and VIN_H it is not specified
-CERAMIC_LEAST = 0.5         # a ceramic with no curve in hw_common.BIAS, at half: tolerance and DC bias
 BLEED_ONE_PULSE = (30.0, 0.25)      # TE CRGP2512F27R, one pulse (parts.csv): 30 W for 0.25 s
 TLV3201_MIN = 2.7           # TI SBOS561C p. 1: supply 2.7-5.5 V
 DAC_VIH, DAC_VIL = 1.62, 0.45       # DAC80502, SBAS793A p. 4; a write needs SYNC low for 24 SCLK falling edges (p. 24)
@@ -1409,9 +1408,9 @@ def test_a_lost_3v3_on_its_own(nl):
       3V3 is between 2.25 and 1.7 V, the isolator's outputs are undetermined, for up to 26 ms
       (test_a_falling_3v3_keeps_mid_inside_its_ratings, known open).
     - The trip latch sets while its logic still works (guaranteed): 3V3 falls from VIT- - 0.2 V, 2.67 V, to 1.65 V
-      in 0.27 ms at least (its ceramics at their least, the board's 105 mA), and the TPS3809 pulls POR_N low within 10 µs, so
-      TRIP_SET_N presets U706 and TRIP_OK, GC_OK, RECT_REQ and RECT_DRV go low, and KILL rises, with 3V3 at 1.65 V
-      or more. POR_N stays at 0.2 V at most down to 1.1 V. At 1.43 V the latch and its gates are below their 1.5 V
+      in 0.26 ms at least (its ceramics at their least, the board's 105 mA), and the TPS3809 pulls POR_N low within
+      10 µs, so TRIP_SET_N presets U706 and TRIP_OK, GC_OK, RECT_REQ and RECT_DRV go low, and KILL rises, with 3V3
+      at 1.65 V or more. POR_N stays at 0.2 V at most down to 1.1 V. At 1.43 V the latch and its gates are below their 1.5 V
       data retention: not specified. TRIP_OK may then rise to 1.43 V and turn Q702 back on: KILL is not guaranteed
       (test_kill_rises_with_a_rail_lost[3V3], known open).
     - The rectifier's driver: not guaranteed off. U713's RECT_DRV is not specified at 1.43 V and may sit at up to
@@ -1437,8 +1436,7 @@ def test_a_lost_3v3_on_its_own(nl):
     assert iso.mpn.startswith("ISO7762F") and nl.on(iso, "Vcc2") == nl.name("3V3")
     assert nl.on(iso, "OUTE") == nl.name("GATE_P") and nl.on(iso, "Vcc1") == nl.name("3V3P")
     # the latch sets while its logic runs
-    c = sum(si(p.value, "F") * (ceramic(p, RAILS["3V3"][1])[0] if p.mpn in BIAS else CERAMIC_LEAST)
-            for p in nl.between("3V3", "COM") if kind(p) == "C")
+    c = sum(si(p.value, "F") * ceramic(p, RAILS["3V3"][1])[0] for p in nl.between("3V3", "COM") if kind(p) == "C")
     load = dict(rails.BOARD)["3V3"]
     vit, below, t_phl = SUPERVISOR
     fall = c * (vit - below - LVC_MIN) / load
@@ -1547,9 +1545,9 @@ WINDOW_OPEN = ("known open: while 3V3 falls from 2.25 to 1.7 V the ISO7762F's GA
 
 
 # s: sums by backfeed(), within 10 µs. Near-nominal in the resistors, not a worst case, as KILL_RECORDED: every resistor
-# 1% low gives 1% more current and so 1% less time than nominal (25.87 and 23.10 ms). With each resistor at its own
-# spread() the way that raises 3V3, 27.9 and 24.7 ms (by hand, 26 December 2026)
-WINDOW_RECORDED = {"regulator": 25.61e-3, "HK_OFF": 22.87e-3}
+# 1% low gives 1% more current and so 1% less time than nominal (26.25 and 23.44 ms). With each resistor at its own
+# spread() the way that raises 3V3, 28.3 and 25.0 ms (by hand, 26 December 2026)
+WINDOW_RECORDED = {"regulator": 25.98e-3, "HK_OFF": 23.21e-3}
 WINDOW_TO_40, WINDOW_TO_50 = 100.89, 368.15                          # pulses from 35.5 V: sums
 
 
@@ -1668,9 +1666,9 @@ def test_a_lost_3v3_leaves_the_rectifier_off(nl):
 
 TALLEST_ON_TOP, TALLEST_BELOW = 15.0, 2.5      # mm (module design section 6)
 # mm: the module's length by each way of counting copper, sums, within 0.01 mm; and whether the first meets the goal
-LENGTH_RECORDED = {"inner": 129.04, "outer": 168.81}
+LENGTH_RECORDED = {"inner": 129.20, "outer": 168.97}
 GOAL_MET = False
-LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 168.81 mm long against the 150 mm "
+LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 168.97 mm long against the 150 mm "
                "accepted. It keeps to 150 mm only if inner layers carry the heat copper of Q401, Q402 and Q803 "
                "(600 mm² each) and the LT3081's 2,500 mm² of backside copper; the layout must provide that (task 9)")
 

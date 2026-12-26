@@ -78,13 +78,14 @@ DAC80502 (TI SBAS793A) on its own rail, VDAC
     56k / 10k) = 5.28 V (R918, R919). VFB 0.8 V ±1% over load and temperature (p. 6); the resistors 0.1% and
     10 ppm/K, ±0.165% over 65 K: 0.792 / 0.15194 to 0.808 / 0.15109, 5.213-5.348 V, inside 5.0025-5.5 V. (1%
     resistors would give 5.10-5.50 V: too wide.) Divider 80 µA, over 5 µA, so no CFF (p. 5). C901 4.7 µF out
-    (1-220 µF, 0.5 µF effective at least, p. 5), C902 1 µF in. Dropout, 1.5 V at most at 1 A in this package (p. 6),
-    is under the 2.15 V between 7.5 V and 5.35 V. TLV76701DGNR, the HVSSOP-8 (pins pp. 3-4), 60.1 K/W (p. 6): at
-    3.6 mA from 10.2 V, 18 mW, it runs 1.1 K over the board.
+    (1-220 µF, 0.5 µF effective at least, p. 5; 3.1 µF at its least), C902 1 µF in. Dropout, 1.5 V at most at 1 A in
+    this package (p. 6), is under the 2.15 V between 7.5 V and 5.35 V. TLV76701DGNR, the HVSSOP-8 (pins pp. 3-4),
+    60.1 K/W (p. 6): at 3.6 mA from 10.2 V, 18 mW, it runs 1.1 K over the board.
     VDAC also feeds the REF5025 (VIN 2.7-18 V): the two rise and fall together, so VREFIO never sits above an
     unpowered VDD, and neither depends on -5V or on +5V, which KILL watches.
     Straps: RSTSEL and SPI2C to AGND: zero code at power-up and SPI (p. 22). VOUTA is DAC_V, VOUTB DAC_I.
-    VREFIO from VREF through R917 = 10 Ohm with C921 = 220 nF (at least 150 nF, p. 21). The internal reference is
+    VREFIO from VREF through R917 = 10 Ohm with C921 = 1 µF (at least 150 nF, p. 21; no most is given): 645 nF at its
+    least. 220 nF was a type of its own, and two 100 nF could leave 138 nF. The internal reference is
     on at power-up until firmware turns it off, its first step (p. 37); meanwhile 10 Ohm bounds the current
     between it (2.4975-2.5025 V, p. 6) and the REF5025 (2.49875-2.50125 V) to 0.38 mA. Its 25 µA input current
     (p. 8) costs 0.25 mV, 0.01% of gain.
@@ -100,7 +101,7 @@ DAC80502 (TI SBAS793A) on its own rail, VDAC
     DAC keeps its setting, as the linear sheet assumes.
 
 REF5025 (SBOS410O, high grade): VREF 2.5 V ±0.05%, 3 ppm/K. VIN from VDAC with 1 µF and 100 nF; VOUT 10 µF (1-50
-    µF) and 100 nF; TRIM/NR 1 µF. TEMP, DNC and NC open. Loads: DAC 25 µA, AD7124 REFIN through 10k (nA with its
+    µF: 7.3 µF at its least) and 100 nF; TRIM/NR 1 µF. TEMP, DNC and NC open. Loads: DAC 25 µA, AD7124 REFIN through 10k (nA with its
     buffer on), PB2, the -5V reading's divider 0.20 mA: 0.23 mA, against 10 mA.
 
 AD7124-4 (Analog Devices Rev. D)
@@ -256,7 +257,7 @@ corner = (X5 + 10.16, r["2"][1])
 path(fb, (X5 + 10.16, fb[1]), corner, r["2"])
 s.junction(r["2"])
 s.local("DAC_FB", corner)
-to_ground("C901", "4.7u", "c4u7_0805", (X5 + 30.48, out[1]))
+to_ground("C901", "4.7u", "c4u7_1206", (X5 + 30.48, out[1]))
 
 # ------------------------------------------------------------------------------------------- VREF
 X4, Y4 = 167.64, 66.04
@@ -274,7 +275,7 @@ stub(u["4"], "QGND", "d")
 vo = u["6"]
 path(vo, (X4 + 45.72, vo[1]), dots=[(X4 + 25.4, vo[1]), (X4 + 38.1, vo[1])])
 label("VREF", (X4 + 45.72, vo[1]), "r")
-to_ground("C905", "10u", "c10u_1206", (X4 + 25.4, vo[1]), "QGND")
+to_ground("C905", "10u", "c10u_1210", (X4 + 25.4, vo[1]), "QGND")
 to_ground("C906", "100n", "c100n_0603", (X4 + 38.1, vo[1]), "QGND")
 nr = u["5"]
 path(nr, (X4 + 17.78, nr[1]))
@@ -323,7 +324,7 @@ u = s.part("MCU_ST_STM32G4:STM32G474CBTx", "U901", "STM32G474CBT6", (X, Y), part
 YS = Y - 63.5
 vdds = [u[n] for n in ("1", "24", "36", "48")]
 caps = [("C908", "100n", "c100n_0603"), ("C909", "100n", "c100n_0603"), ("C910", "100n", "c100n_0603"),
-        ("C911", "100n", "c100n_0603"), ("C912", "4.7u", "c4u7_0805"), ("R913", "1k", "r1k_01_0603")]
+        ("C911", "100n", "c100n_0603"), ("C912", "4.7u", "c4u7_1206"), ("R913", "1k", "r1k_01_0603")]
 xs = [X - 12.7 - 12.7 * i for i in range(len(caps))]
 path((X - 81.28, YS), (X + 10.16, YS), dots=[(p[0], YS) for p in vdds] + [(x, YS) for x in xs])
 label("3V3", (X - 81.28, YS), "l")
@@ -476,7 +477,7 @@ d = s.part("Diode:BAS21", "D904", "BAS116", (xs, yi + 3.81), rot=270, part="bas1
 assert d["3"] == mv((xs, yi))
 s.no_connect(d["2"])
 stub(d["1"], "COM", "d")
-to_ground("C918", "10n", "c10n_0603", (xf + 33.02, yi))
+to_ground("C918", "10n", "c10n_np0_0603", (xf + 33.02, yi))
 r = two("R932", "10k", "r10k_0603", (xf + 45.72, yi), "r")
 stub(r["2"], "IMON_ADC", "r", 5.08)
 
@@ -519,7 +520,7 @@ stub(r["2"], "3V3", "u")
 p = u["10"]
 path(p, (Xd + 20.32, p[1]), (Xd + 20.32, Yd - 20.32), (Xd + 35.56, Yd - 20.32), dots=[(Xd + 30.48, Yd - 20.32)])
 s.local("VREF_DAC", (Xd + 20.32, Yd - 20.32))
-to_ground("C921", "220n", "c220n_0603", (Xd + 30.48, Yd - 20.32), "QGND")
+to_ground("C921", "1u", "c1u_0603", (Xd + 30.48, Yd - 20.32), "QGND")
 r = two("R917", "10", "r10r_0603", (Xd + 43.18, Yd - 20.32), "l")
 stub(r["1"], "VREF", "r")
 # outputs; Q901 shorts DAC_V while -9V3 is down

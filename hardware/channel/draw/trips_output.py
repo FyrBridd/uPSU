@@ -209,8 +209,8 @@ Back-powering (one side or one rail off)
     a lost 3V3 (tests/test_hw_board.py): the 200 nF that U727 and U728 bring would have it fall from 2.25 to 1.7 V in
     33.01 ms instead of 32.90, and with R737 it was 32.41 ms, held at 1.435 V instead of 1.441 V; with the control
     sheet's dividers from the kit it was 32.19 ms and 1.430 V, and with the capacitor kit, whose 3 x 10 µF hold up 3V3
-    less than 2 x 22 µF did, 25.61 ms. Only one side
-    powered: GATE_OUT is low (U719 unpowered, the isolator's F default), and KILL holds the output off from MID.
+    less than 2 x 22 µF did, 25.98 ms. Only one side powered: GATE_OUT is low (U719 unpowered, the isolator's F
+    default), and KILL holds the output off from MID.
 
 Loads
     3V3: TLV3501 5 mA; four TLV3201 0.26 mA; 15 LVC parts, four switches and U704 0.18 mA; HALF 0.11 mA, V_RBLANK 30

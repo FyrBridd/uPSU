@@ -20,7 +20,7 @@ import erc
 import kicad
 import netlist
 from netlist import kind, si
-from hw_common import PARTS, ROOT, Network, spread
+from hw_common import PARTS, ROOT, Network, ceramic, spread
 from test_hw_pins import PINS
 
 SHEET = ROOT / "hardware" / "channel" / "control.kicad_sch"
@@ -62,10 +62,11 @@ BAS116_VF_COLD, BAS116_IR = 0.95, 80e-9
 DAC_VDD_MAX, DAC_HEADROOM, DAC_VREFIO_C = 5.5, 0.3, 150e-9
 # REF5025 SBOS410O: VOUT 2.5 V ±0.05% (high grade), CL 1-50 µF, VIN bypass 1 µF at least, NR 1 µF.
 VREF = (2.5 * 0.9995, 2.5 * 1.0005)
+REF_CL = (1e-6, 50e-6)
 # TLV767, SLVSE84D: VIN 2.5-16 V (p. 5, abs 18 V), VFB 0.8 V ±1% over load and temperature (p. 6), COUT 1-220 µF
 # with 0.5 µF effective at least (p. 5), divider current 5 µA at least or a CFF (p. 5).
 VFB = (0.8 * 0.99, 0.8 * 1.01)
-LDO_VIN_MAX = 16.0
+LDO_VIN_MAX, LDO_COUT = 16.0, (0.5e-6, 220e-6)
 # What the linear sheet needs from the DAC (linear.py): DAC_V up to 30 V x 10 / 66 = 4.55 V, DAC_I 3.75 V at 1.5 A.
 DAC_V_NEEDED = 30.0 * 10 / 66
 # The linear sheet's back-feed into DAC_V with a battery holding OUT at 33 V and the channel off: Q806 through
@@ -104,6 +105,13 @@ def one(nl, a, b) -> Network:
 
 def caps(nl, a, b) -> list[float]:
     return [val(p) for p in nl.between(a, b) if kind(p) == "C"]
+
+
+def left(nl, a, b, volts: float) -> tuple[float, float]:
+    """The least and the most capacitance between two nets with volts across it, all of it X5R or X7R: each part's
+    tolerance, DC bias and temperature (hw_common.ceramic)."""
+    found = [(val(p), ceramic(p, volts)) for p in nl.between(a, b) if kind(p) == "C"]
+    return sum(v * lo for v, (lo, _) in found), sum(v * hi for v, (_, hi) in found)
 
 
 def stm32_pins() -> dict[str, str]:
@@ -299,6 +307,8 @@ def test_dac_rail_holds_vrefio_under_half_vdd(nl):
     r_total = val(one(nl, "VDAC", fb)) + val(one(nl, fb, "COM"))
     assert lo / r_total >= 5e-6, "the divider's current, or a CFF (SLVSE84D p. 5)"
     assert any(c >= 2.2e-6 for c in caps(nl, "VDAC", "COM"))
+    least, most = left(nl, "VDAC", "COM", hi)
+    assert least >= LDO_COUT[0] and most <= LDO_COUT[1], f"{least * 1e6:.2f}-{most * 1e6:.1f} µF"
     assert any(c >= 1e-6 for c in caps(nl, "+9V3", "COM"))
 
 
@@ -306,7 +316,7 @@ def test_dac_is_strapped_to_start_at_zero_with_an_external_reference(nl):
     """RSTSEL to AGND: zero code at power-up (SBAS793A p. 22); SPI2C to AGND: SPI. VOUTA is DAC_V, VOUTB DAC_I.
     VREFIO from VREF through at most 10 Ohm, which bounds the current while the internal reference is still on
     after power-up (it is on until firmware turns it off, p. 21, p. 37) to (2.5025 - 2.49875) / 10 = 0.38 mA, and
-    costs 25 µA x 10 Ohm = 0.01% of gain; 150 nF at least at VREFIO (p. 21)."""
+    costs 25 µA x 10 Ohm = 0.01% of gain; 150 nF at least at VREFIO (p. 21), with the capacitor at its least."""
     dac = nl.one("DAC80502")
     agnd = nl.on(dac, "AGND")
     assert agnd == nl.name("QGND")
@@ -314,7 +324,8 @@ def test_dac_is_strapped_to_start_at_zero_with_an_external_reference(nl):
     assert nl.on(dac, "VOUTA") == nl.name("DAC_V") and nl.on(dac, "VOUTB") == nl.name("DAC_I")
     vrefio = nl.on(dac, "VREFIO")
     assert val(one(nl, "VREF", vrefio)) <= 10
-    assert any(c >= DAC_VREFIO_C for c in caps(nl, vrefio, "QGND"))
+    least, _ = left(nl, vrefio, "QGND", VREF[1])
+    assert least >= DAC_VREFIO_C, f"{least * 1e9:.0f} nF"
     assert len([c for c in caps(nl, "VDAC", "QGND") + caps(nl, "VDAC", "COM") if c >= DECOUPLING]) >= 2
 
 
@@ -342,7 +353,8 @@ def test_dac_v_is_shunted_while_the_rails_are_lost(nl):
 def test_reference_feeds_the_dac_and_the_adc(nl):
     ref, adc = nl.one("REF5025"), nl.one("AD7124")
     assert nl.on(ref, "Vout") == nl.name("VREF") and nl.on(ref, "GND") == nl.name("QGND")
-    assert 1e-6 <= max(caps(nl, "VREF", "QGND")) <= 50e-6
+    least, most = left(nl, "VREF", "QGND", VREF[1])
+    assert REF_CL[0] <= least and most <= REF_CL[1], f"{least * 1e6:.2f}-{most * 1e6:.1f} µF"
     assert any(c >= 1e-6 for c in caps(nl, nl.on(ref, "Trim/NR"), "QGND"))
     assert any(c >= 1e-6 for c in caps(nl, "VDAC", "QGND") + caps(nl, "VDAC", "COM"))
     refp = nl.on(adc, "REFIN1(+)")

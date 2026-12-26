@@ -12643,7 +12643,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
 			(at 93.98 64.77 0)
 			(hide yes)
 			(show_name no)
@@ -12676,7 +12676,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL21A475KAQNNNE"
+		(property "MPN" "1206B475K500NT"
 			(at 93.98 64.77 0)
 			(hide yes)
 			(show_name no)
@@ -12687,7 +12687,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C1779"
+		(property "LCSC" "C29823"
 			(at 93.98 64.77 0)
 			(hide yes)
 			(show_name no)
@@ -12824,7 +12824,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
 			(at 71.12 137.16 0)
 			(hide yes)
 			(show_name no)
@@ -12857,7 +12857,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL21A475KAQNNNE"
+		(property "MPN" "1206B475K500NT"
 			(at 71.12 137.16 0)
 			(hide yes)
 			(show_name no)
@@ -12868,7 +12868,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C1779"
+		(property "LCSC" "C29823"
 			(at 71.12 137.16 0)
 			(hide yes)
 			(show_name no)
@@ -18782,7 +18782,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
+		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric"
 			(at 193.04 67.31 0)
 			(hide yes)
 			(show_name no)
@@ -18815,7 +18815,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL31A106KBHNNNE"
+		(property "MPN" "CL32A106KBJNNNE"
 			(at 193.04 67.31 0)
 			(hide yes)
 			(show_name no)
@@ -18826,7 +18826,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C13585"
+		(property "LCSC" "C380537"
 			(at 193.04 67.31 0)
 			(hide yes)
 			(show_name no)
@@ -19141,7 +19141,7 @@
 				)
 			)
 		)
-		(property "MPN" "0603B103K500NT"
+		(property "MPN" "CC0603JRNPO9BN103"
 			(at 269.24 259.08 0)
 			(hide yes)
 			(show_name no)
@@ -19152,7 +19152,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C57112"
+		(property "LCSC" "C389113"
 			(at 269.24 259.08 0)
 			(hide yes)
 			(show_name no)
@@ -22651,7 +22651,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "220n"
+		(property "Value" "1u"
 			(at 135.382 325.12 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -22695,7 +22695,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL10B224KA8NNNC"
+		(property "MPN" "CL10A105KB8NNNC"
 			(at 132.08 323.85 0)
 			(hide yes)
 			(show_name no)
@@ -22706,7 +22706,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C21120"
+		(property "LCSC" "C15849"
 			(at 132.08 323.85 0)
 			(hide yes)
 			(show_name no)
