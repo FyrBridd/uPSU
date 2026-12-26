@@ -75,10 +75,13 @@ print t_kill""", **inputs)
 
 
 def test_lost_threshold_signal_trips(circuit):
+    """TRIP_PWM lost at 0.2 ms: KILL rises by 1.2 ms, the limit, and the gate stays off from there (by ruling the gate's
+    window starts at the limit; it was 1 ms). Every part at nominal; tests/test_hw_trips_output.py has the drawn sheet
+    at its slowest."""
     m = trips(circuit, """
 meas tran t_kill_on when v(kill)=0.5 rise=1
 meas tran t_gate when v(gate_out)=0.5 fall=last
-meas tran gate_end max v(gate_out) from=1m to=2m""", thr="PWL(0 4.13 200u 4.13 201u 0)", stop="2m")
+meas tran gate_end max v(gate_out) from=1.2m to=2m""", thr="PWL(0 4.13 200u 4.13 201u 0)", stop="2m")
     assert 200e-6 < m["t_kill_on"] <= 1.2e-3 and m["gate_end"] < .1  # filter decays from 4.13 to 3.3 V
 
 

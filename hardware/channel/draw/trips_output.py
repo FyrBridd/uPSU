@@ -87,6 +87,8 @@ OUT over THR
     17.5 V 17.16-17.77; 25 V 24.65-25.30; 33 V 32.70-33.29. Simulated (1, 10, 33 V; the model's buffer
     has no output resistance and the PWM no distortion, so these are narrower): 0.911-1.053, 9.908-10.138,
     32.762-33.054 V.
+    TRIP_PWM lost at 0.2 ms, 4.13 V set, OUT at 3.3 V: KILL at 0.99 ms at nominal, by 1.2 ms wanted. KNOWN OPEN:
+    1.332 ms with every part of the path at its slow end, C704 and C705 10% and 15% high (tests/test_hw_trips_output.py).
     THR: R703 100k from THR_PWM to C706 100 nF, 10 ms, for the controller's PB0; its leakage, 150 nA at most, flows
     through R703 alone and does not touch THR_F.
 +9V3 under 6.2 V
@@ -411,7 +413,8 @@ s.local("THR_1", (176.53, o[1]))
 to_ground("C704", "100n", "c100n_0603", (175.26, o[1]))
 r = two("R702", "1k", "r1k_01_0603", (182.88, o[1]), "r")
 path(r["2"], (210.82, o[1]), dots=[(198.12, o[1])])
-# a type of its own: two 1 µF in series, 500 nF, would let a lost TRIP_PWM trip 25 µs too late (tests/test_trips.py)
+# a type of its own: at the parts' most a lost TRIP_PWM raises KILL at 1.332 ms, over the 1.2 ms limit (known open), and
+# two 1 µF in series would make that 1.388 ms
 to_ground("C705", "470n", "c470n_0603", (198.12, o[1]))
 label("THR_F", (210.82, o[1]), "r")
 y = 101.6

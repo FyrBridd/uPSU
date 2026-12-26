@@ -23,8 +23,9 @@ import kicad
 import netlist
 import sim
 import spice
-from netlist import kind, si
 from hw_common import PARTS, ROOT, Network, ceramic, spread
+from known_open import KnownOpen, keep
+from netlist import kind, si
 from test_hw_pins import PINS
 
 SHEET = ROOT / "hardware" / "channel" / "trips_output.kicad_sch"
@@ -820,6 +821,59 @@ def test_each_trip_acts_within_5us(nl, case):
             drives={"GATE_CMD": "PWL(0 0 10u 0 10.002u 3.3)"}).meas
     for name in ("t_trip", "t_gate", "t_kill"):
         assert 50e-6 < m[name] <= 50e-6 + ACT, f"{name} {m[name] * 1e6:.2f} µs"
+
+
+# TRIP_PWM lost, the case of tests/test_trips.py (test_lost_threshold_signal_trips) and its limit: the threshold is
+# 4.13 V with OUT at 3.3 V, the signal goes at 0.2 ms and KILL rises by 1.2 ms
+LOST_THR, LOST_AT, LOST_BY = 4.13, 0.2e-3, 1.2e-3
+LOST_RECORDED, LOST_BAND = 1.332e-3, 3e-6       # s in that test's time, simulated
+LOST_OPEN = ("known open: with every part of its path at its slow end, a lost TRIP_PWM (4.13 V set, OUT at 3.3 V) "
+             "raises KILL at 1.332 ms in the test's time, 1.13 ms after the loss, against the limit of 1.2 ms. C704 "
+             "and C705 are 10% and 15% high for tolerance and temperature, with no credit for DC bias. Found by task "
+             "13, not made by it: neither part changed, and no test ran this corner. At nominal it is 0.99 ms")
+
+
+def lost_signal(nl) -> float:
+    """When KILL passes the test's 1.65 V, in tests/test_trips.py's time, with everything the way that makes it late:
+    OUT's comparator, dividers, reference and the filter's resistors at corner(THR, +1); C704 and C705 at their most,
+    unbiased; the buffer at its largest resistance to COM, in R701 and in the duty's mean, with the link's pulse width
+    distortion; the logic, KILL's chain and the BSS138s' leakage at their most. The signal goes at the end of a pulse,
+    when the filter holds most, after 3 ms of running."""
+    r, c = roles(nl), corner(nl, "THR", 1)
+    params, scale = c["params"], c["scale"]
+    for ref in r["thr_r1"].refs:
+        scale[ref] *= 1 + LVC_ROL / r["thr_r1"].most
+    scale |= scales(resistor(nl, "MID", "KILL"), 1)
+    scale |= {p.ref: ceramic(p, 0)[1] for k in ("thr_c1", "thr_c2") for p in r[k].parts}
+    for p in nl.parts.values():
+        for mpn, kind_of in (("SN74LVC1G11", "lvc11"), ("SN74LVC1G74", "lvc74"), ("SN74LVC1G04", "lvc04")):
+            if p.mpn.startswith(mpn):
+                params[p.ref] = f"tpd={TPD[kind_of][1]}"
+        if p.mpn.startswith("BSS138"):
+            params[p.ref] = "vth=1.5 ileak=5u"
+    duty, period, lost = LOST_THR / 35, 1 / TRIP_PWM_HZ, 3e-3
+    r1 = r["thr_r1"].least
+    duty += duty * (1 - duty) * LVC_ROL / r1 * (1 + r1 / r["thr_adc"].least) + PWD * TRIP_PWM_HZ
+    points = ["0 0"]
+    for k in reversed(range(round(lost / period))):
+        end_, start = lost - k * period, lost - k * period - duty * period
+        points += [f"{start:.9g} 0", f"{start + 1e-9:.9g} 3.3", f"{end_ - 1e-9:.9g} 3.3", f"{end_:.9g} 0"]
+    m = run(nl, f"meas tran before max v(kill) from=10u to={lost}\nmeas tran t_kill when v(kill)=1.65 rise=1\n"
+                "meas tran t_gate when v(gate_out)=1.65 fall=last", "5m", c=c, tmax="200n", thr=duty * 35,
+            drives={"TRIP_PWM": f"PWL({' '.join(points)})", "GATE_CMD": "PWL(0 0 10u 0 10.002u 3.3)"}).meas
+    assert m["before"] < LOW and lost < m["t_gate"] <= m["t_kill"] + 1e-6, m
+    return m["t_kill"] - lost + LOST_AT
+
+
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=LOST_OPEN)
+def test_a_lost_threshold_signal_trips_at_the_worst_case(nl):
+    """TRIP_PWM lost and stuck low, every part of its path at its slow end, against tests/test_trips.py's limit."""
+    t = lost_signal(nl)
+    figures = f"KILL at {t * 1e3:.4f} ms against {LOST_BY * 1e3:.1f} ms"
+    sim.note("lost_kill", t)
+    keep(t, LOST_RECORDED, LOST_BAND, figures)
+    if t > LOST_BY:
+        raise KnownOpen(figures)
 
 
 # ------------------------------------------------------------------ the latch
