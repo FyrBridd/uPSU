@@ -66,4 +66,4 @@ These pins are TT_a, not 5 V tolerant (DS12288 Rev 6 and DS12589 Rev 6, Table 12
 - **`TRIP_PWM`** runs at 20 kHz (`TRIP_PWM_P`, TIM2_CH1 on the primary).
 - **The DAC80502** starts with its internal reference on and the external one fed to VREFIO through 10 Ω (control sheet). Firmware's first DAC writes: a soft reset (code 1010 in TRIGGER's SOFT-RESET bits, SBAS793A p. 22), then REF-PWDWN = 1 in CONFIG, then the gains, then the codes. It writes the DAC again before it clears a trip.
 - **The AD7124-4** uses REFIN1: firmware sets REF_BUFP = 1 and REF_BUFM = 0. Every channel has AINM = AVSS. Gain 2 for `OUT_SENSE` (AIN0), `IMON` (AIN1) and `REG_TEMP` (AIN2); gain 1, buffered, for `BOARD_TEMP` (AIN3), +5V (AIN4) and -5V (AIN5). AIN6 and AIN7 are not connected.
-- **Fast ADC sampling.** `MID` and `VSW` have 1.5 kΩ sources at most and are sampled for 24.5 cycles; `OUT` has 4.14 kΩ and is sampled for 92.5 cycles or more (DS12288 Table 67).
+- **Fast ADC sampling.** `MID` and `VSW` have 1.5 kΩ sources at most and are sampled for 24.5 cycles; `OUT` has 4.29 kΩ (4.36 kΩ at most) and is sampled for 92.5 cycles or more (DS12288 Table 67).

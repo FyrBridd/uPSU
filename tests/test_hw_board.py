@@ -522,25 +522,26 @@ CLAMP_VF = 0.6          # V: SET's clamp diode, as the linear sheet takes it (R8
 
 def lifted(nl, dc, net: str, amps: float, high: bool) -> float:
     """A net that only resistors and a current output set: its highest (with the output's current) or lowest
-    level, each resistor's far end at its own highest or lowest (DC) and each resistor at the end of its 1% that
-    moves the net furthest. Resistors in series, with nothing else at the joint, count as one."""
+    level, each resistor's far end at its own highest or lowest (DC) and each resistor at the end of its own spread
+    (tolerance and drift) that moves the net furthest. Resistors in series, with nothing else at the joint, count as one."""
     parts = [p for p in fitted(nl) if p.symbol != "Connector:TestPoint"]
 
     def follow(p, start):
-        """The ohms from start through p, and on through each resistor alone at its far end, and the net reached."""
+        """p, and on through each resistor alone at its far end from start: those resistors, and the net reached."""
         end = next(n for n in p.pins.values() if n != start)
         on = [q for q in parts if q is not p and end in q.pins.values()]
         if end in dc.driven or len(on) != 1 or kind(on[0]) != "R" or len(set(on[0].pins.values())) != 2:
-            return si(p.value, "Ω"), end
-        ohms, last = follow(on[0], end)
-        return si(p.value, "Ω") + ohms, last
+            return [p], end
+        rest, last = follow(on[0], end)
+        return [p, *rest], last
 
     ends = [follow(p, net) for p in parts
             if kind(p) == "R" and net in p.pins.values() and len(set(p.pins.values())) == 2]
-    far = [(r, dc.level(n)[1 if high else 0]) for r, n in ends]
+    far = [(chain, dc.level(n)[1 if high else 0]) for chain, n in ends]
     volts = 0.0
-    for _ in range(3):          # each resistor's tolerance by which side of the net its far end is
-        r = [ohms * (R_LOW if (v > volts) == high else 2 - R_LOW) for ohms, v in far]
+    for _ in range(3):          # each resistor's end by which side of the net its far end is
+        r = [sum(si(p.value, "Ω") * (1 - spread(p) if (v > volts) == high else 1 + spread(p)) for p in chain)
+             for chain, v in far]
         volts = (amps * high + sum(v / x for (_, v), x in zip(far, r))) / sum(1 / x for x in r)
     return volts
 
@@ -1305,7 +1306,11 @@ KILL_OPEN = {"3V3": "known open: a lost 3V3 is held at 1.43 V by the ADC clamps 
                     "the trip latch sets while 3V3 falls through 1.65 V (test_a_lost_3v3_on_its_own), but U706, on "
                     "3V3, is specified only down to 1.5 V for data retention, so at 1.43 V TRIP_OK may sit up to "
                     "1.43 V, against Q702's 0.146 V (task 16 fix report)"}
-KILL_RECORDED = {"3V3": 1.4302}     # V at the MOSFET's gate: backfeed()'s solution, within 1 mV
+# V at the MOSFET's gate: backfeed()'s solution, within 1 mV. A near-nominal figure of a known-open item, not a worst
+# case: backfeed() takes every resistor 1% low together, so the ratios cancel, and every part at nominal gives the same
+# 1.4302 V. With each resistor at its own spread() to whichever end raised 3V3 when it was moved alone, 1.462 V (by
+# hand, 26 December 2026). RECT_RECORDED and WINDOW_RECORDED below rest on the same solution.
+KILL_RECORDED = {"3V3": 1.4302}
 
 
 def kill_chain(nl) -> list:
@@ -1540,7 +1545,10 @@ WINDOW_OPEN = ("known open: while 3V3 falls from 2.25 to 1.7 V the ISO7762F's GA
                "10 A, and only while the clamp survives (task 16 fix report; final fix report)")
 
 
-WINDOW_RECORDED = {"regulator": 32.19e-3, "HK_OFF": 28.75e-3}    # s: sums by backfeed(), within 10 µs
+# s: sums by backfeed(), within 10 µs. Near-nominal in the resistors, not a worst case, as KILL_RECORDED: every resistor
+# 1% low gives 1% more current and so 1% less time than nominal (32.51 and 29.04 ms). With each resistor at its own
+# spread() the way that raises 3V3, 35.1 and 31.0 ms (by hand, 26 December 2026)
+WINDOW_RECORDED = {"regulator": 32.19e-3, "HK_OFF": 28.75e-3}
 WINDOW_TO_40, WINDOW_TO_50 = 100.89, 368.15                          # pulses from 35.5 V: sums
 
 
@@ -1632,7 +1640,9 @@ RECT_OPEN = ("known open: with 3V3 lost and held at 1.43 V, U713 (on 3V3) is not
              "0.64 A/µs; T1's saturation and Q402's pulse rating are not checked for it (task 16 fix report)")
 
 
-RECT_RECORDED = 1.4302     # V: 3V3 held, backfeed()'s solution, within 1 mV
+# V: 3V3 held, backfeed()'s solution, within 1 mV. Near-nominal, not a worst case, as KILL_RECORDED: 1.462 V with each
+# resistor at its own spread() the way that raises 3V3
+RECT_RECORDED = 1.4302
 
 
 @pytest.mark.xfail(strict=True, raises=KnownOpen, reason=RECT_OPEN)
