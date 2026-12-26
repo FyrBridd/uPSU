@@ -321,16 +321,17 @@ def test_en_is_low_whenever_the_logic_is_off(nl):
     en = nl.on(drv, "ENA")
     down = one(nl.between(en, "GNDP"), "R")
     assert refs(nl, en) == {drv.ref, sync.ref, down.ref}
-    off = V10[1] * span(down)[1] / (span(down)[1] + UCC_EN_PULL)
+    least, most = drifted(down)
+    off = V10[1] * most / (most + UCC_EN_PULL)
     assert off <= UCC_VEN_L[0] and off <= LVC_OFF_MAX, off
-    assert V_CLK[1] / span(down)[0] <= LVC_IOH and LVC_VOH >= UCC_VEN_H[1]
+    assert V_CLK[1] / least <= LVC_IOH and LVC_VOH >= UCC_VEN_H[1]
     assert V10[1] <= UCC_PIN_MAX
 
 
 def test_hk_off_has_its_safe_pull_down(nl):
     """Open, R606 holds HK_OFF low: the bridge runs (pins.md: at most 100 kOhm to its safe level)."""
     down = one(nl.between("HK_OFF", "GNDP"), "R")
-    assert span(down)[1] <= SAFE_PULL_MAX
+    assert drifted(down)[1] <= SAFE_PULL_MAX
     _, sync = flip_flops(nl)
     assert refs(nl, "HK_OFF") == {sync.ref, down.ref}
     assert HK_OFF_HIGH >= LVC_VIH
@@ -356,8 +357,8 @@ def vclk_load(nl) -> float:
     drv = nl.one("UCC27524A")
     down = one(nl.between(nl.on(drv, "ENA"), "GNDP"), "R")
     lvc = 3 * (LVC_ICC + LVC_DICC)
-    mono = MONO_ICC + LVC_DICC + V_CLK[1] / span(monostable(nl)["r"])[0]
-    return LTC6900_I + lvc + mono + SUP_I + V_CLK[1] / span(down)[0]
+    mono = MONO_ICC + LVC_DICC + V_CLK[1] / drifted(monostable(nl)["r"])[0]
+    return LTC6900_I + lvc + mono + SUP_I + V_CLK[1] / drifted(down)[0]
 
 
 def test_vclk_comes_from_its_own_regulator_on_10v(nl):

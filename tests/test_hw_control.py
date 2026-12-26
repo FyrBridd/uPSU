@@ -117,12 +117,12 @@ def channel_rows() -> list[dict]:
         return [r for r in csv.DictReader(f) if r["board"] == "channel"]
 
 
-def divider(nl, top_net: str, tap: str, bottom: str) -> tuple[float, float, float]:
-    """The ratio tap / top at its least and most, and the Thevenin resistance at the tap, for the resistors from
-    top_net to tap and from tap to bottom."""
+def divider(nl, top_net: str, tap: str, bottom: str) -> tuple[float, float, tuple[float, float]]:
+    """The ratio tap / top at its least and most, and the Thevenin resistance at the tap at its least and most, for
+    the resistors from top_net to tap and from tap to bottom."""
     top, low = one(nl, top_net, tap), one(nl, tap, bottom)
     return low.least / (low.least + top.most), low.most / (low.most + top.least), \
-        val(top) * val(low) / (val(top) + val(low))
+        tuple(a * b / (a + b) for a, b in ((top.least, low.least), (top.most, low.most)))
 
 
 def clamped(nl, net: str, low: str, high: str):
@@ -236,7 +236,7 @@ def test_fast_inputs_reach_80_to_95_percent_of_full_scale(nl):
         least, most, rth = divider(nl, top, tap, "COM")
         assert FULL_SCALE[0] <= case * least / V3V3[1] and case * most / V3V3[0] <= FULL_SCALE[1], \
             f"{top}: {case * least / V3V3[1]:.3f}-{case * most / V3V3[0]:.3f}"
-        assert rth <= rain, f"{top}: {rth:.0f} Ohm"
+        assert rth[1] <= rain, f"{top}: {rth[1]:.0f} Ohm"
         assert not caps(nl, tap, "COM")
 
 
@@ -255,7 +255,8 @@ def test_adc_inputs_are_clamped_inside_their_ratings(nl):
 def test_3v3_is_not_lifted_by_the_clamps(nl):
     """With 3V3 at 0 the clamps' upper diodes feed it. R9xx, the bleed, keeps it under 0.7 V with a battery holding
     OUT at 33 V (a steady state), and under BOR0's 1.60 V while MID's capacitors still hold 35 V as well (VSW then
-    sits at MID). Each source is its divider's open voltage less the diode's 0.25 V, through its Thevenin."""
+    sits at MID). Each source is its divider's highest open voltage less the diode's 0.25 V, through its least
+    Thevenin resistance."""
     bleed = one(nl, "3V3", "COM")
     rb = bleed.most
 
@@ -267,7 +268,7 @@ def test_3v3_is_not_lifted_by_the_clamps(nl):
 
     def source(top, tap, volts):
         least, most, rth = divider(nl, top, tap, "COM")
-        return volts * most, rth
+        return volts * most, rth[0]
 
     battery = [source("OUT", "OUT_ADC", OUT_CASE)]
     assert lift(battery) <= 0.7
@@ -437,9 +438,9 @@ def test_quiet_ground_joins_com_at_one_net_tie(nl):
 def test_supply_loads(nl):
     """What this sheet draws, for the report and Task 16: +9V3 feeds VDAC (DAC 1.9 mA with an external reference,
     SBAS793A p. 8; REF5025 1.2 mA hot and its load; the divider); +5V and -5V only their readings' dividers."""
-    rb = val(one(nl, "+5V", "P5_AD")) + val(one(nl, "P5_AD", "QGND"))
+    rb = one(nl, "+5V", "P5_AD").least + one(nl, "P5_AD", "QGND").least
     assert P5V[1] / rb <= 0.2e-3
-    rn = val(one(nl, "VREF", "N5_TAP")) + val(one(nl, "N5_TAP", "-5V"))
+    rn = one(nl, "VREF", "N5_TAP").least + one(nl, "N5_TAP", "-5V").least
     assert (VREF[1] - N5V[0]) / rn <= 0.2e-3
     assert (VREF[1] - MINUS_5V_LOST) / rn <= 0.1e-3, "what it pushes through D809 with -5V lost"
 

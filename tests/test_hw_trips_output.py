@@ -209,7 +209,8 @@ def fixed_sum(nl, which: str, s: int) -> float:
 def adjustable_sum(nl, volts: float, s: int) -> float:
     """The adjustable trip's level, V, for a threshold of `volts` at the output, by hand."""
     r = roles(nl)
-    v = {k: val(p) for k, p in r.items()}
+    # the filter's resistors at their least: each error they carry is then at its most, whichever its sign
+    v = {k: p.least if isinstance(p, Network) else val(p) for k, p in r.items()}
     duty = min(volts / 35, 1.0)
     top, bot = end(r["o_top"], s), end(r["o_bot"], -s)
     k = bot / (top + bot)

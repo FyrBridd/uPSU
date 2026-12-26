@@ -81,8 +81,8 @@ OUT over THR
     resistance, duty (1 - duty) VREF_T (Rol - Roh) / 4.7k, from +37.5 Ohm to -75 Ohm (5.6 mV at THR_F at 50%,
     0.6 mV at 1 V); the bias currents (at most 1.2 mV); the link's pulse width distortion, 7.9 ns at 20 kHz
     (0.4 mV); half the ripple.
-    Worst, against +-(2% + 100 mV): 1 V 0.901-1.095; 2 V 1.879-2.110; 5 V 4.819-5.150; 10 V 9.739-10.207;
-    17.5 V 17.17-17.77; 25 V 24.65-25.29; 33 V 32.70-33.29. Simulated (1, 10, 33 V; the model's buffer
+    Worst, against +-(2% + 100 mV): 1 V 0.900-1.095; 2 V 1.878-2.110; 5 V 4.817-5.151; 10 V 9.737-10.208;
+    17.5 V 17.16-17.77; 25 V 24.65-25.30; 33 V 32.70-33.29. Simulated (1, 10, 33 V; the model's buffer
     has no output resistance and the PWM no distortion, so these are narrower): 0.911-1.053, 9.908-10.138,
     32.762-33.054 V.
     THR: R703 100k from THR_PWM to C706 100 nF, 10 ms, for the controller's PB0; its leakage, 150 nA at most, flows

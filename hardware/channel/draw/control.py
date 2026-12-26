@@ -22,17 +22,17 @@ STM32G474CBT6 (DS12288 Rev 6), every pin as pins.csv gives it
 Fast ADC inputs: full scale is VREF+ = VDDA = 3V3, 3.248-3.377 V. Resistors 1% and 100 ppm/K over 65 K: ±1.65%;
     0.1% and 25 ppm/K: ±0.26%.
     MID (PA1): R904 16.5k (1206) over R905 2.2k beside R942 4.7k (1.499k). k = 0.08077-0.08581; at 35 V 2.827-3.003
-    V: 83.7-92.5% of full scale. Source 1.374 kOhm, inside 1.5 kOhm for 24.5 cycles (Table 67, p. 141): MID is read
-    every 5 µs cycle. 16.5k takes 35^2 / 18k = 68 mW at most, so 1206 (0.25 W).
+    V: 83.7-92.5% of full scale. Source 1.374 kOhm, 1.396 at most, inside 1.5 kOhm for 24.5 cycles (Table 67, p. 141):
+    MID is read every 5 µs cycle. 16.5k takes 35^2 / 18k = 68 mW at most, so 1206 (0.25 W).
     OUT (PB1): R906 100k beside R943 107k (0.1%) and R944 1M (49.15k), over R907 4.7k. k = 0.08518-0.08942; at 33 V
-    2.811-2.951 V: 83.2-90.9%. Source 4.29 kOhm, inside 4.7 kOhm for 92.5 cycles. The larger values keep a battery on
-    OUT from lifting 3V3 (below).
+    2.811-2.951 V: 83.2-90.9%. Source 4.29 kOhm, 4.36 at most, inside 4.7 kOhm for 92.5 cycles. The larger values
+    keep a battery on OUT from lifting 3V3 (below).
     VSW (PA0): R901 + R902, 2 x 21k (1206, 200 V each), over R903 2.2k beside R941 4.7k. VSW is read while the switch
     is on, 250 ns before it opens: MID plus 29.4 V x 10 / 6 (T1, 6:10) = 84.0 V at MID 35 V. k = 0.03337-0.03557:
-    2.803-2.987 V, 83.0-92.0%. Source 1.447 kOhm (24.5 cycles). At the drain's 120 V peak each 21k takes 60 V; the clamp
-    takes (120 - 3.38) / 42k = 2.8 mA. On average about 0.1 W in the pair. Each has a BAT54S (D901-D903) to COM and 3V3
-    at the pin, no capacitor: at most 3.377 + 0.45 = 3.83 V, inside the TT pins' 4.0 V (Table 14, p. 82); no positive
-    injection on these pins (Table 15, p. 83).
+    2.803-2.987 V, 83.0-92.0%. Source 1.447 kOhm, 1.471 at most (24.5 cycles). At the drain's 120 V peak each 21k takes
+    60 V; the clamp takes (120 - 3.38) / 42k = 2.8 mA. On average about 0.1 W in the pair. Each has a BAT54S
+    (D901-D903) to COM and 3V3 at the pin, no capacitor: at most 3.377 + 0.45 = 3.83 V, inside the TT pins' 4.0 V
+    (Table 14, p. 82); no positive injection on these pins (Table 15, p. 83).
 IMON (PB15), the current loop's feedback node (R809, Rimon = 1 kOhm, on the linear sheet; linear.inc unchanged):
     R908 = 100k into IMON_RC with C918 = 10 nF, then R932 = 10k to the pin. Above its 160 Hz corner the branch is
     100k across Rimon, and the AD7124's (R924 = 100k into 100 nF) another: |Z| / Rimon at least 0.980 and its
@@ -66,9 +66,9 @@ THR (PB0) meets only R703 and C706 on the trips_output sheet, passives: straight
 
 3V3 lifted through the clamps, with 3V3 at 0: R913 = 1k bleeds it (3.4 mA, 11 mW, when 3V3 is up)
     Each clamp's upper diode feeds 3V3 with (the divider's open voltage - 0.15 V hot - V3V3) / its source; R913 at
-    1.0026 kOhm. A battery holding OUT at 33 V, a steady state: 2.95 V through 4.29k: 3V3 at 0.53 V. While MID's
-    capacitors also hold 35 V (VSW then sits at MID): MID 3.00 V through 1.374k, VSW 1.25 V through 1.447k, with
-    OUT: 1.32 V, under BOR0's 1.60 V (p. 85), so the STM32 stays in reset and drives nothing.
+    1.0026 kOhm and each source at its least. A battery holding OUT at 33 V, a steady state: 2.95 V through 4.22k:
+    3V3 at 0.54 V. While MID's capacitors also hold 35 V (VSW then sits at MID): MID 3.00 V through 1.351k, VSW 1.24 V
+    through 1.423k, with OUT: 1.32 V, under BOR0's 1.60 V (p. 85), so the STM32 stays in reset and drives nothing.
 
 DAC80502 (TI SBAS793A) on its own rail, VDAC
     With an external 2.5 V reference and gain 2, VREFIO must be at most VDD / 2 (p. 4, REF-DIV 0), so VDD at least
