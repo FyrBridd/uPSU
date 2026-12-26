@@ -4800,6 +4800,17 @@
 		)
 		(uuid "e1a753ae-1a37-523b-a8be-6da342a5fefa")
 	)
+	(text "DAC80502: RSTSEL and SPI2C to AGND (zero code at power-up, SPI).\nVREFIO from VREF through R917 (10 Ohm), 1 µF. SPI through 10k each.\nQ901 shorts DAC_V to COM while -9V3 is down (a battery on OUT)."
+		(exclude_from_sim no)
+		(at 35.56 297.18 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "e4a7d002-cdae-5c9d-9add-b88efd540f68")
+	)
 	(text "STM32 supplies (DS12288 Fig. 16): 100 nF at VBAT and each VDD, 4.7 µF on 3V3;\nVDDA through FB901 with 1 µF and 100 nF, VREF+ = VDDA with its own; NRST 100 nF.\nR913 bleeds 3V3 so the clamps cannot lift it (sums in control.py)."
 		(exclude_from_sim no)
 		(at 68.58 110.49 0)
@@ -4810,17 +4821,6 @@
 			(justify left)
 		)
 		(uuid "f4a4047b-9398-58aa-8a66-dd734ab87391")
-	)
-	(text "DAC80502: RSTSEL and SPI2C to AGND (zero code at power-up, SPI).\nVREFIO from VREF through R917 (10 Ohm), 220 nF. SPI through 10k each.\nQ901 shorts DAC_V to COM while -9V3 is down (a battery on OUT)."
-		(exclude_from_sim no)
-		(at 35.56 297.18 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "f5ade90d-8f17-55db-a869-00ee45829b8d")
 	)
 	(text "AD7124-4: AINM = AVSS. AIN0 OUT_SENSE / 31 (gain 2), AIN1 IMON (gain 2), AIN2 REG_TEMP (gain 2),\nAIN3 BOARD_TEMP, AIN4 +5V / 3, AIN5 -5V from VREF (gain 1, buffered). REFIN1(+) from VREF, buffer on."
 		(exclude_from_sim no)

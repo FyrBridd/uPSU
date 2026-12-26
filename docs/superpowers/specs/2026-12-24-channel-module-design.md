@@ -228,10 +228,11 @@ The cost-down's sections 6 and 7 apply to the module as written: its rules, its 
   | Resistors | 42 | The input damper | 41 | 39 |
   | Capacitors | 18 | The 10 V converter's soft-start part | 17 | 16 |
   | Integrated circuits | 33 | Ideal-diode controller, input monitor, 10 V converter, thermostat | 29 | 29 |
-  | Transistors | 9 | Fan switch | 8 | 8 |
+  | Transistors | 9 | Fan switch | 8 (now 9, below) | 8 |
   | Diodes, inductors, connectors and the rest | 24 | Suppressor, two indicator colours, two inductors, four connectors, fuse holder, button; two pin headers arrive | 15 | 15 |
   | **Total** | **126** | | **110** | **107** |
 
+  The transistors' cap is 9 since the capacitor kit: the one merge left, a single BSS138 type, does not pass (channel design, section 12). The other caps stand, the total among them.
 - Three of the cost-down's riskiest changes concerned the 10 V converter and the input damper. They leave with those parts.
 - The load step's driver is a carrier part now, so that change is dropped.
 - The cost-down's rule that known-open figures must not get worse stands. The fit is judged against the new outline (section 6).

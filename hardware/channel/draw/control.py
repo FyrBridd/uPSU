@@ -484,7 +484,7 @@ stub(r["2"], "IMON_ADC", "r", 5.08)
 # ------------------------------------------------------------------------------------------- DAC
 Xd, Yd = 101.6, 340.36
 s.note("DAC80502: RSTSEL and SPI2C to AGND (zero code at power-up, SPI).\nVREFIO from VREF through R917 (10 Ohm), "
-       "220 nF. SPI through 10k each.\nQ901 shorts DAC_V to COM while -9V3 is down (a battery on OUT).",
+       "1 µF. SPI through 10k each.\nQ901 shorts DAC_V to COM while -9V3 is down (a battery on OUT).",
        (Xd - 66.04, Yd - 43.18))
 u = s.part("Analog_DAC:DAC80502", "U902", "DAC80502", (Xd, Yd), part="dac80502")
 ys = Yd - 25.4

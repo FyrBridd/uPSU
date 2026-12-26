@@ -12,7 +12,6 @@ import pytest
 
 import kicad
 import sheet
-from known_open import KnownOpen
 from sheet import _get, _is, _parse
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -23,12 +22,9 @@ PITCH = 0.5  # mm, the finest lead pitch we assemble
 
 # Part types fitted by JLCPCB on the module, by the first letters of their references: the module design's caps
 # (section 9, its table of part types). A cap rises only for a change that was dropped with no other merge found
-# (cost-down section 7).
+# (cost-down section 7). Q was 8: one BSS138 type in place of two does not pass (channel design, section 12).
 MODULE_BOM = ROOT / "hardware" / "channel" / "bom.csv"
-CAPS = {"R": 41, "C": 17, "U": 29, "Q": 8, "other": 15, "total": 110}
-TYPES_RECORDED = {"R": 41, "C": 17, "U": 28, "Q": 9, "other": 15, "total": 110}
-TYPES_OPEN = ("known open until Task 13 (cost-down): part types fitted by JLCPCB on the module, recorded "
-              + ", ".join(f"{name} {TYPES_RECORDED[name]} of {cap}" for name, cap in CAPS.items()))
+CAPS = {"R": 41, "C": 17, "U": 29, "Q": 9, "other": 15, "total": 110}
 
 # Every part has its footprint file now; T1's is drawn by hardware/tools/t1_footprint.py (Task 16).
 NO_FOOTPRINT_YET: set[str] = set()
@@ -495,15 +491,11 @@ def fitted_types(bom_path) -> dict[str, int]:
     return found | {"total": len(set().union(*codes.values()))}
 
 
-@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=TYPES_OPEN)
 def test_part_types_stay_under_the_cap():
-    """Each part type costs its feeder's loading (cost-down section 7): every class and the total at or under CAPS.
-    The recorded counts are exact, so a type added or saved is seen."""
+    """Each part type costs its feeder's loading (cost-down section 7): every class and the total at or under CAPS."""
     found = fitted_types(MODULE_BOM)
     over = ", ".join(f"{name} {found[name]} of {cap}" for name, cap in CAPS.items() if found[name] > cap)
-    assert found == TYPES_RECORDED, f"{found}: not the recorded {TYPES_RECORDED}"
-    if over:
-        raise KnownOpen(over)
+    assert not over, over
 
 
 def test_fitted_types_counts_order_codes_by_class(tmp_path):
