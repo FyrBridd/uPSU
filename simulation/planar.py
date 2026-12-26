@@ -152,12 +152,22 @@ def inductance(d, spacer):
     return d.np ** 2 / (1 / d.al + gap)
 
 
+def corners(d):
+    """The design with every tolerance at either end."""
+    return [d._replace(**{k: getattr(d, k) * (1 + s * v) for (k, v), s in zip(TOLERANCE.items(), signs)})
+            for signs in product((-1, 1), repeat=len(TOLERANCE))]
+
+
+def least_leakage(d):
+    """With every tolerance at either end. For ideal turns, as leakage()."""
+    return min(map(leakage, corners(d)))
+
+
 def worst_case(d):
     """The highest of each figure, with every tolerance at either end."""
-    corners = [d._replace(**{k: getattr(d, k) * (1 + s * v) for (k, v), s in zip(TOLERANCE.items(), signs)})
-               for signs in product((-1, 1), repeat=len(TOLERANCE))]
-    return dict(leakage=max(map(leakage, corners)), capacitance=max(map(capacitance, corners)),
-                primary_ohms=max(resistance(c)[0] for c in corners),
+    every = corners(d)
+    return dict(leakage=max(map(leakage, every)), capacitance=max(map(capacitance, every)),
+                primary_ohms=max(resistance(c)[0] for c in every),
                 flux_at_10A=1.1 * 20e-6 * 10 / (d.np * d.area * 1e-6))
 
 
@@ -165,7 +175,7 @@ if __name__ == "__main__":
     worst = worst_case(T1)
     rp, rs = resistance(T1)
     print(f"Tracks         {track(T1, 'P'):.2f} mm primary, {track(T1, 'S'):.2f} mm secondary")
-    print(f"Leakage        {leakage(T1) * 1e6:.2f} uH, at most {worst['leakage'] * 1e6:.2f}")
+    print(f"Leakage        {leakage(T1) * 1e6:.2f} uH, {least_leakage(T1) * 1e6:.3f} to {worst['leakage'] * 1e6:.3f}")
     print(f"Capacitance    {capacitance(T1) * 1e12:.0f} pF, at most {worst['capacitance'] * 1e12:.0f}")
     print(f"Resistance     {rp * 1e3:.0f} and {rs * 1e3:.0f} mOhm at 20 C; "
           f"{resistance(T1, 90)[0] * 1e3:.0f} and {resistance(T1, 90)[1] * 1e3:.0f} at 90 C")

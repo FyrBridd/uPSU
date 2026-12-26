@@ -7,7 +7,8 @@ import re
 import pytest
 
 import sim
-from hw_common import CLAMP_SHARE, FLYBACK_IPRI_RMS, SNUBBER_W
+from hw_common import (CLAMP_SHARE, CLAMP_W, FLYBACK_IIN_MEAN, FLYBACK_IPRI_RMS, LEAKAGE_FLOOR, LEAKAGES,
+                       SNUBBER_W)
 from known_open import KnownOpen, keep
 from test_hw_input import FET_HOT, FET_RDS_ON, FUSE_R, VAK_REG_MAX
 
@@ -21,10 +22,6 @@ WORST = (453.7e-9, 305.8e-9)
 LIMITS = {20: .90, 28: .915}                    # the flyback stage's efficiency, design section 5.1
 FLOORS = {NOMINAL: {20: .8921, 28: .9097}, WORST: {20: .8891, 28: .909}}     # what it reads now, less a little
 FULL_DUTY = {20: .5138, 28: .4235}
-# µH: the ends of T1's modelled leakage (the 2026-12-24 study; module design, section 8), still to be measured. The low
-# end is ideal turns; the study puts the drawn copper above it. The high end, t1.inc's own, is the worst for the clamp
-# and the efficiency at full power, and the kind end for the primary's peaks, so those are run at both.
-LEAKAGES = (0.36, 0.43)
 
 
 def test_t1_current_and_saturation():
@@ -128,15 +125,19 @@ def test_stress_on_parts(vin, duty, iload):
     assert m["ipoly_rms"] <= 2.5
     assert m["icer_rms"] <= 2.5
     assert m["p_clamp"] <= 1.8  # shared by two suppressors in SMC packages
+    if vin == 20:
+        keep(m["p_clamp"], CLAMP_W, 0.01, f"the clamp {m['p_clamp']:.4f} W")
     assert m["isn_rms"] ** 2 * 68 <= 1.0  # half the snubber resistor's 2 W rating
 
 
 @pytest.mark.parametrize("vin,duty", [(20, .5138), (29.4, .4110)])
 def test_stress_that_rises_as_the_leakage_falls(vin, duty):
-    """At T1's lowest modelled leakage and full load: the primary's RMS current and the snubber's heat, no more than the
-    figures the sheets' tests take, and the rectifier's peak voltage."""
-    m = open_loop(vin, duty, 1.5, leakage=LEAKAGES[0])
+    """At the floor of T1's leakage and full load: the primary's RMS current, the source's mean at its worst input for
+    the ripple, and the snubber's heat, against the figures the sheets' tests take; and the rectifier's peak voltage."""
+    m = open_loop(vin, duty, 1.5, leakage=LEAKAGE_FLOOR)
     assert m["ipri_rms"] <= FLYBACK_IPRI_RMS
+    if vin == 20:
+        assert m["pin_avg"] / vin >= FLYBACK_IIN_MEAN
     assert m["isn_rms"] ** 2 * 68 <= SNUBBER_W
     assert m["vds_sec_pk"] <= 120
 
@@ -153,13 +154,15 @@ CLAMP_PART_W = 1.5      # W: each of the clamp's two SMCJ20A (parts.csv; design 
 BLANKINGS = ["157n", "302n"]
 RATE_RUN, RATE_FROM = 200e-6, 150e-6    # s: the run, and where its powers are averaged from
 # 1 MHz, recorded 2026-12-26: (primary peak, A; the clamp's power, W) at each leakage and blanking. Simulated, so +-5%
-FAST_RECORDED = {(0.36, "157n"): (14.06, 19.29), (0.36, "302n"): (23.94, 71.72),
+FAST_RECORDED = {(LEAKAGE_FLOOR, "157n"): (15.18, 19.56), (LEAKAGE_FLOOR, "302n"): (25.80, 75.05),
                  (0.43, "157n"): (12.03, 18.17), (0.43, "302n"): (20.79, 66.37)}
 # 200 kHz: the primary's peak, A, where it passes WINDOW. Simulated
-TRAIN_RECORDED = {(0.36, "302n"): 10.39}
-TRAIN_OPEN = ("known open: at T1's lowest modelled leakage, 0.36 µH, and the longest blanking, 302 ns, a 200 kHz train "
-              "into an empty MID rings the primary's current to 10.39 A, over the window's 10.3 A and under T1's 11.4 A "
-              "point. At 0.43 µH, and at 157 ns, it stays inside. As VIN returning (tests/test_hw_supplies.py)")
+TRAIN_RECORDED = {(LEAKAGE_FLOOR, "302n"): 10.50}
+TRAIN_OPEN = (f"known open: at {LEAKAGE_FLOOR} µH, the modelled floor of T1's leakage (ideal turns at the least board "
+              "tolerance), and the longest blanking, 302 ns, a 200 kHz train into an empty MID rings the primary's "
+              "current to 10.50 A about 170 ns after turn-on, over the window's 10.3 A and under T1's 11.4 A point. At "
+              "157 ns, and at 0.43 µH, it stays inside. A measured leakage of 0.39 µH or more would close it: in trial "
+              "runs in steps of 0.01 µH, that no test holds, it read 10.31 A at 0.38 µH and 10.27 A at 0.39 µH")
 
 
 def gate_rate(on: float, period: float, blanking: str, leakage: float) -> dict:

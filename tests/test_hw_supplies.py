@@ -8,10 +8,11 @@ removal (module design, section 5). What each check proves, and no more:
   that can be pushed into it (test_ten_volts_alone_leaves_the_output_under_1_v).
 - VIN alone, 10V stepping and 10V sagging each miss a worst-case sum: three strict known-open items.
 - VIN returning is simulated, with the 9 A trip's threshold, its delay and T1's inductance nominal and at the project's
-  own worst corners, each at both ends of T1's modelled leakage, 0.36 and 0.43 µH. The current as the drive ends stays
-  inside 7.5-10.3 A in every case. The highest instant, a ring about 200 ns into the pulse, passes 10.3 A at the high
-  corner at either leakage, and with nominal parts at 0.36 µH from the base board with the longest blanking (10.41 A):
-  known open. The other nominal cases are inside, the nearest by 0.03 A at 0.36 µH and 0.09 A at 0.43 µH.
+  own worst corners, each at 0.325 and 0.43 µH of leakage, both modelled: the floor (ideal turns at the least board
+  tolerance) and the drawn copper at the worst (tests/hw_common.py). The current as the drive ends stays inside
+  7.5-10.3 A in every case. The highest instant, a ring 165-235 ns into the pulse, passes 10.3 A at the high corner at
+  either leakage (11.01 A at most), and in four of the eight nominal cases at the floor (10.56 A at most): known open.
+  The other nominal cases are inside, the nearest by 0.05 A at the floor and by 0.09 A at 0.43 µH.
 
 The other checks are sums from the module's netlist with every figure at its worst. 10V's rise is in
 tests/test_hw_housekeeping_events.py.
@@ -25,7 +26,7 @@ import netlist
 import sim
 import test_hw_board as board
 from fit import BARRIER, side
-from hw_common import PARTS, Network, ceramic
+from hw_common import LEAKAGE_FLOOR, LEAKAGES, PARTS, Network, ceramic
 from known_open import KnownOpen
 from netlist import kind, si
 from test_hw_board import keep, total
@@ -37,7 +38,7 @@ from test_hw_join import MODULE, series
 from test_hw_trips_input import (I_LIMIT, L_SHUNT, LDO_MAX, ON_TIME, RISE_SLOWEST, SHEET as TRIPS, SLOWEST, TERMINAL,
                                  TRIP_9A, peak_sum)
 from test_mid_loop import CARRIER_BULK, CARRIER_DAMPING, CARRIER_DAMPING_TOL, carrier_input
-from test_power_stage import BLANKINGS, LEAKAGES, t1_model
+from test_power_stage import BLANKINGS, t1_model
 
 MADE_FROM_10V = ("10V", "3V3P", "VCLK")     # 10V and what the module's two TPS70933 make of it
 # BSC070N10NS5, Infineon Rev 2.3, p. 4: Crss 28 pF at most, given at VDS 50 V only; VGS(th) 2.2 V at least, 25 °C.
@@ -272,18 +273,24 @@ MODEL_FILTER, MODEL_STEP = 30e-9, 21e-9     # s: trips.inc's filter on ipri: its
 # The highest instant, A, in the cases that pass the window, simulated: at each leakage (µH), corner, network and phase,
 # with the blanking at its least and its most; None is inside
 RING_RECORDED = {
-    (0.36, "nominal", "base", 0.0): (None, 10.41), (0.36, "nominal", "base", 0.5): (None, 10.33),
-    (0.36, "high", "base", 0.0): (10.86, 10.90), (0.36, "high", "base", 0.5): (10.73, 10.76),
-    (0.36, "high", "carrier", 0.0): (10.55, 10.55), (0.36, "high", "carrier", 0.5): (10.70, 10.70),
+    (LEAKAGE_FLOOR, "nominal", "base", 0.0): (10.33, 10.56), (LEAKAGE_FLOOR, "nominal", "base", 0.5): (None, 10.46),
+    (LEAKAGE_FLOOR, "nominal", "carrier", 0.5): (None, 10.31),
+    (LEAKAGE_FLOOR, "high", "base", 0.0): (10.92, 11.01), (LEAKAGE_FLOOR, "high", "base", 0.5): (10.78, 10.87),
+    (LEAKAGE_FLOOR, "high", "carrier", 0.0): (10.60, 10.61), (LEAKAGE_FLOOR, "high", "carrier", 0.5): (10.75, 10.75),
     (0.43, "high", "base", 0.0): (10.77, 10.77), (0.43, "high", "base", 0.5): (10.64, 10.64),
-    (0.43, "high", "carrier", 0.0): (10.46, 10.46), (0.43, "high", "carrier", 0.5): (10.62, 10.62)}
-RING_PARTS = {"nominal": "nominal parts and the longest blanking, from the base board",
-              "high": "T1 at 18.3 µH and the 9 A trip at its highest"}
-RING_OPEN = ("known open: VIN returning with the gate commanded, {parts}, T1's leakage at {leakage} µH (modelled): from "
-             "the second tripped pulse the primary's current rings to {rings} A about 200 ns after turn-on, over the "
-             "window's 10.3 A and under T1's 11.4 A point; the current as the drive ends stays inside the window. A "
-             "threshold 0.5 A lower would put the low corner under 7.5 A, so that alone does not close it. Related to "
-             "C1 (Ruling BG), pulses the blanking lets through, but not the same: this is at 200 kHz (task 8 report)")
+    (0.43, "high", "carrier", 0.0): (10.46, 10.47), (0.43, "high", "carrier", 0.5): (10.62, 10.62)}
+RING_PARTS = {"nominal": "nominal parts", "high": "T1 at 18.3 µH and the 9 A trip at its highest"}
+RING_LEAKAGES = {LEAKAGE_FLOOR: "its modelled floor (ideal turns at the least board tolerance)",
+                 0.43: "the drawn copper's modelled worst"}
+RING_CLOSES = {"nominal": "A measured leakage of 0.40 µH or more would close all of these: in trial runs in steps of "
+                          "0.01 µH, that no test holds, the last came inside at 0.40 µH (10.28 A)",
+               "high": "It is over at both leakages, so measuring T1's leakage does not close it"}
+RING_OPEN = ("known open: VIN returning with the gate commanded, {parts}, T1's leakage at {leakage} µH, {which}: once "
+             "the trip has begun to end pulses, the primary's current rings to {rings} A 165-235 ns after turn-on in later "
+             "pulses, over the window's 10.3 A and under T1's 11.4 A point; the current as the drive ends stays inside "
+             "the window. A threshold lower by the {over:.2f} A that the highest is over would put the low corner, "
+             "7.68 A at the least, under 7.5 A, so that alone does not close it. {closes}. Related to C1 (Ruling BG), "
+             "pulses the blanking lets through, but not the same: this is at 200 kHz (task 8 report)")
 CIRCUIT = """
 {t1}
 .include {models}/power.inc
@@ -343,7 +350,9 @@ def ring_recorded(leakage: float, corner: str, network: str, phase: float, blank
 
 def ring_open(leakage: float, corner: str) -> str:
     rings = [a for (l, c, *_), pair in RING_RECORDED.items() if (l, c) == (leakage, corner) for a in pair if a]
-    return RING_OPEN.format(parts=RING_PARTS[corner], leakage=leakage, rings=f"{min(rings):.1f}-{max(rings):.1f}")
+    return RING_OPEN.format(parts=RING_PARTS[corner], leakage=leakage, which=RING_LEAKAGES[leakage],
+                            rings=f"{min(rings):.2f}-{max(rings):.2f}", over=max(rings) - TRIP_9A[SLOWEST][1],
+                            closes=RING_CLOSES[corner])
 
 
 def ring_cases() -> list:
@@ -366,8 +375,8 @@ def test_vin_returning_meets_the_9a_trip(leakage, corner, network, phase, blanki
     """tests/test_power_stage.py's per-pulse case, MID empty, with 10V up and the gate already commanded for the longest
     on-time the limit allows, 4.9 µs in 5 µs, while VIN steps from 0 to 29.4 V at VIN_RISE_MAX. A pulse ends on the 9 A
     trip or on the on-time limit, whichever comes first; those the trip ends must end inside the window, and no instant
-    of any pulse may pass its top. T1 and the trip are at TRIP_CORNERS, T1's leakage and the blanking each at both ends,
-    the rest nominal.
+    of any pulse may pass its top. T1 and the trip are at TRIP_CORNERS, T1's leakage at
+    LEAKAGES, the blanking at both its ends, the rest nominal.
 
     peak_sum() gives the current as the drive ends on a clean ramp, 7.64-9.62 A, and the first tripped pulse here agrees
     (9.62 A at the high corner). The highest instant is another thing: in later pulses the secondary's snubber and

@@ -28,7 +28,7 @@ import fit
 import kicad
 import netlist
 import test_hw_housekeeping_rails as rails
-from hw_common import BIAS, CLAMP_SHARE, SNUBBER_W, Network, ceramic, check_rail, spread, tol
+from hw_common import BIAS, CLAMP_SHARE, CLAMP_W, SNUBBER_W, Network, ceramic, check_rail, spread, tol
 from known_open import KnownOpen, keep
 from netlist import kind, si
 
@@ -716,9 +716,9 @@ def test_lt3081_set_pin_current_is_inside_80_percent(nl, dc):
 # D402's 0.43 µH: T1's drawn copper at the worst board tolerance, modelled in the 2026-12-24 study (module design,
 # section 8). A modelled figure, still to be measured on the first board. tests/test_power_stage.py simulates the clamp
 # at it: 1.776 W at 20 V in, the most of its three inputs. D402 and D403 are in series, so either may be the one at the
-# top of the SMCJ20A's breakdown range with the other at the bottom: 1.776 x 24.5 / (24.5 + 22.2) = 0.932 W
-# (CLAMP_SHARE, tests/hw_common.py). The whole 1.776 W is taken as theirs, though the clamp's diode, D401, has a little.
-CLAMP_W = 1.776
+# top of the SMCJ20A's breakdown range with the other at the bottom: 1.776 x 24.5 / (24.5 + 22.2) = 0.932 W (CLAMP_W
+# and CLAMP_SHARE, tests/hw_common.py). The whole 1.776 W is taken as theirs, though the clamp's diode, D401, has a
+# little.
 POWER_FIGURES = {
     "D402": (CLAMP_W * CLAMP_SHARE, None, "the clamp's 1.776 W at T1's 0.43 µH, its modelled worst leakage "
                                           "(tests/test_power_stage.py), at the parts' worst split"),
@@ -732,7 +732,7 @@ POWER_FIGURES = {
     "Q901": (4e-5, None, "shorts DAC_V while the rails are down: 1.02 mA x 36 mV (control sheet)"),
     "R301": (1.1e-3, None, "carries the share of R401's drop round ISENSE_RTN: 0.103 V at the 10.3 A trip"),
     "R401": (1.07, None, "10.3 A, the trip, taken as RMS: 10.3² x 10.1 mOhm"),
-    "R405": (SNUBBER_W, None, "the snubber: 0.93 W at 29.4 V in and T1's least leakage (tests/test_power_stage.py)"),
+    "R405": (SNUBBER_W, None, "the snubber: 0.938 W at 29.4 V in and T1's leakage floor (tests/test_power_stage.py)"),
     "R409": (0.58, None, "the bleed: 11.9 W pulses inside the repeated-pulse curve's 12.7 W (flyback sheet); "
                          "0.58 W on average over any 10 s"),
     "R425": (0.58, None, "as R409"),
@@ -822,11 +822,12 @@ def test_no_part_takes_more_than_60_percent_of_its_power_rating(nl, dc):
     assert found == []
 
 
-CLAMP_RECORDED = 0.9317     # W in the worse of D402 and D403: a sum on a simulated 1.776 W, so exact
+CLAMP_RECORDED = 0.9317     # W in the worse of D402 and D403: a sum on CLAMP_W, which the simulation is held to
 CLAMP_OPEN = ("known open, for the owner: at T1's highest modelled leakage, 0.43 µH, the primary's clamp loses 1.776 W at "
               "20 V in, and with one SMCJ20A at 24.5 V and the other at 22.2 V the first takes 0.932 W, over 60% of its "
-              "1.5 W (0.9 W) and under the 1.5 W. A third clamp part or a higher clamp voltage would close it (module "
-              "design, section 8)")
+              "1.5 W (0.9 W) and under the 1.5 W. A third clamp part or a higher clamp voltage would be a fix (module "
+              "design, section 8). A measured leakage of 0.41 µH or less would close it: in trial runs that no test "
+              "holds, the worse part took 0.883 W at 0.41 µH and 0.907 W at 0.42 µH")
 
 
 @pytest.mark.xfail(strict=True, raises=KnownOpen, reason=CLAMP_OPEN)

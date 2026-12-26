@@ -19,12 +19,23 @@ with open(ROOT / "hardware" / "lib" / "parts.csv", newline="") as f:
 # The 10 V converter's overshoot: the LM51581's FB rising, at most, times its set level (TI SNVSBZ7 p. 8)
 OVP = 1.13
 FLYBACK_CERAMIC_V = 50.0        # the 10 µF ceramics on VIN on the flyback sheet (design section 4.1)
-# The flyback's input ripple at full load. Worst input is 20 V at 1.5 A (tests/test_power_stage.py, open loop): the
-# primary's current is 3.76 A RMS on 2.63 A mean, so its ripple is sqrt(3.76² - 2.63²) = 2.68 A RMS.
-# Less leakage raises it, and 3.76 A is at the lowest modelled, 0.36 µH (3.73 A at 0.43 µH).
-FLYBACK_IPRI_RMS = 3.76
-FLYBACK_RIPPLE_RMS = 2.68
-SNUBBER_W = 0.94        # R405, the rectifier's snubber, at full load from 29.4 V: 0.930 W at 0.36 µH, 0.913 W at 0.43 µH
+# T1's leakage, µH, both ends modelled and T1 still to be measured. The two are not a matching pair:
+# - LEAKAGE_FLOOR: ideal turns at the least board tolerance, simulation/planar.py (tests/test_planar.py ties it). The
+#   2026-12-24 study puts the drawn copper above ideal turns, and gives no low-tolerance figure for the drawn copper.
+# - 0.43: the drawn copper at the worst board tolerance, by the study (module design, section 8); t1.inc's own.
+# The high end is the worst for the clamp and the efficiency at full power; the floor is for the primary's peaks.
+LEAKAGE_FLOOR = 0.325
+LEAKAGES = (LEAKAGE_FLOOR, 0.43)
+# The flyback's input ripple at full load. Its worst input is 20 V at 1.5 A, and it is highest at LEAKAGE_FLOOR: the
+# primary's current is 3.769 A RMS, and the source gives 2.645 A on average (tests/test_power_stage.py holds both). So
+# at most sqrt(3.77² - 2.64²) = 2.69 A RMS.
+FLYBACK_IPRI_RMS, FLYBACK_IIN_MEAN = 3.77, 2.64
+FLYBACK_RIPPLE_RMS = (FLYBACK_IPRI_RMS ** 2 - FLYBACK_IIN_MEAN ** 2) ** 0.5
+# R405, the rectifier's snubber, at full load from 29.4 V: 0.938 W at LEAKAGE_FLOOR, 0.913 W at 0.43 µH
+SNUBBER_W = 0.94
+# The primary clamp's heat at full load from 20 V, its worst input, at 0.43 µH, simulated: tests/test_power_stage.py
+# holds it both ways, so that what rests on it is redone when it moves
+CLAMP_W = 1.776
 # The primary clamp's two SMCJ20A, D402 and D403, are in series, so they share its heat as their voltages. Breakdown at
 # 1 mA and 25 °C, V: Littelfuse SMCJ series, revised 11/20/15, p. 2. It gives no tighter bound for two parts together.
 # CLAMP_SHARE is the most one part can take of what the two take: 24.5 / (24.5 + 22.2) = 0.525

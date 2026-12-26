@@ -37,7 +37,7 @@ Rectifier: BSC093N15NS5 (Infineon Rev 2.2) in the secondary's return, with a UCC
     about 11.7 mOhm at 7.37 V, against 10 mOhm in the simulation's model. R406 = 2.2 Ohm, R408 = 100k gate to
     source (COM), R407 = 100k on RECT_DRV.
     C409 = 100 nF and C410 = 1 µF at VDD. Snubber C408 = 680 pF (NP0, 630 V) from VSW and R405 = 68 Ohm (TE
-    CRGP2512F68R, 2 W at 70 °C, p. 1) to COM: 0.93 W at most at 29.4 V in (tests/test_power_stage.py).
+    CRGP2512F68R, 2 W at 70 °C, p. 1) to COM: 0.94 W at most at 29.4 V in (tests/test_power_stage.py).
 
 MID: C411-C413, three EEHZA1H101P (300 µF, 28 mOhm each). Ceramics C414-C418, 5 x 10 µF 1210: 10 x 0.9 x 0.3878
     (32 V) x 0.85 = 2.97 µF each, 14.8 µF, at least 12 µF.

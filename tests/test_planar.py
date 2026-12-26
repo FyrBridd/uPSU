@@ -6,6 +6,7 @@ from math import log, pi
 import pytest
 
 import planar
+from hw_common import LEAKAGE_FLOOR
 from planar import MU0, Layer
 
 
@@ -40,6 +41,10 @@ def test_t1_meets_its_limits_at_the_worst_tolerances():
     assert worst["leakage"] <= .4e-6
     assert worst["capacitance"] <= 100e-12
     assert worst["flux_at_10A"] <= .32        # least saturation at 100 C for 3C95 and 3C94
+
+
+def test_the_leakage_floor_the_simulations_use_is_the_least_at_the_board_tolerances():
+    assert planar.least_leakage(planar.T1) * 1e6 == pytest.approx(LEAKAGE_FLOOR, abs=.0005)
 
 
 def test_t1_barrier_by_way_of_the_core():

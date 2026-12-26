@@ -27,7 +27,7 @@ Main input: J1102 (red) and J1103 (black), 4 mm sockets; F1101 = 5 A, 5 x 20 mm 
     (tests/test_hw_carrier.py, simulated): VIN reaches 37.6 V at most, with D1101 at its largest breakdown, where it
     passes about 1 mA. At its lowest, 33.4 V at 0 °C, and with the least slope (Fig. 7, typical, 1.0 V at 24 A) it passes
     28.6 A and takes 39 mJ at most, in microseconds, against 30.1 A and 1.5 J in its 10/1000 µs pulse. F1101 sees 0.97 A²s,
-    and VIN rises at 5.1 V/µs at most. Ripple: all of the flyback's 2.68 A RMS through R1101 would lose 1.36 W, 54%
+    and VIN rises at 5.1 V/µs at most. Ripple: all of the flyback's 2.69 A RMS through R1101 would lose 1.37 W, 55%
     of 2.5 W. In fact the module's ceramics, 19 µF at 29.4 V (41 mOhm at 200 kHz), take most of it: with a tenth of its
     0.20 Ohm as resistance, C1101 carries 0.57 A.
 
