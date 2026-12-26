@@ -38,13 +38,13 @@ import pytest
 import netlist
 import sim
 import spice
-from known_open import KnownOpen
+from known_open import KnownOpen, keep
 from netlist import kind
 from test_hw_housekeeping import (ET_SHARE, LDO_START, LTC6900_DUTY, LTC6900_V_MIN, LVC_VCC_MIN, RAIL_RATING, SHEET,
                                   SUP_VALID, SUP_VIT, T2_ET, T2_L, T_SKEW, UCC_EN_PULL, UCC_VEN_H, UCC_VEN_L, UCC_VIN_H,
                                   UCC_VIN_H_MIN, UCC_VIN_L, UCC_VOFF, UCC_VON, V10, V_CLK, drifted, fault_limit,
                                   on_net, oscillator, stop_delay, window)
-from hw_common import PARTS, span
+from hw_common import CLASS_2_DRIFT, PARTS, span
 
 pytestmark = pytest.mark.xdist_group("housekeeping_rails")
 
@@ -111,9 +111,8 @@ DIODE = ("D(IS=2.26e-7 N=1 RS=0.06 CJO=416p VJ=0.5 M=0.5 EG=0.69 XTI=2)",
 DIODE_PEAK = 2.0
 BODY = "D(IS=1e-12 RS=0.1)"
 TEMP = (-40, 25)
-# On the smallest value at low, the largest at high. The high corner is at 25 °C, so it has no temperature term. At the
-# edge of X5R's class elsewhere, +15%, a start would last 0.430 ms of the accepted 0.42 and 0.523 ms at the board's loads,
-# where 0.455 is known open (one run at 1.15, 26 December 2026); Samsung's typical curve rises by 0.5% at most
+# On the smallest value at low, the largest at high. The high corner is at 25 °C, so it has no temperature term; the
+# start with 15% more, the edge of X5R's and X7R's class, is known open: test_start_with_the_ceramics_at_their_most
 CERAMIC = (0.5, 1.0)
 ESR = 5e-3
 # VCLK's regulator: off below 1.8 V on 10V (its EN divider at 0.9 V), on 200-600 µs after 10V passes 2.7 V; then
@@ -381,7 +380,7 @@ def circuit(nl, c: int, f_osc: float, sc: dict) -> str:
                   f"Dbh{x} {out[x]} vdd dbody", f"Dbl{x} 0 {out[x]} dbody"]
     leak, rw = T2_LEAK[c], T2_R[c]
     lines += [f"R{leg.ref} {out['a']} {n(mid)} {drifted(leg)[1 - c]}",
-              f"C{block.ref} {n(mid)} blk {span(block)[c]}", f"Rblk blk {p1} {ESR}",
+              f"C{block.ref} {n(mid)} blk {span(block)[c] * (1 + sc.get('drift', 0))}", f"Rblk blk {p1} {ESR}",
               # T2: winding 1-6 and 3-4, coupled by its leakage; Vpri and Vsec measure the windings' currents
               f"Vpri {p1} w1 0", f"Rw1 w1 l1 {rw}", f"L1 l1 {p6} {T2_L}",
               f"Vsec {n(t2.pins['3'])} w3 0", f"Rw3 w3 l3 {rw}", f"L2 l3 {n(t2.pins['4'])} {T2_L}",
@@ -392,7 +391,7 @@ def circuit(nl, c: int, f_osc: float, sc: dict) -> str:
     for p in raw_parts(nl):
         if kind(p) == "C":
             lo, hi = span(p)
-            value = lo * CERAMIC[0] if c == 0 else hi * CERAMIC[1]
+            value = (lo * CERAMIC[0] if c == 0 else hi * CERAMIC[1]) * (1 + sc.get("drift", 0))
             x, y = (n(net) for net in p.pins.values())
             lines += [f"C{p.ref} {x} {p.ref}_e {value}", f"R{p.ref} {p.ref}_e {y} {ESR}"]
         else:
@@ -645,3 +644,29 @@ def test_board_loads_start_inside_the_accepted_exception(corner, edge):
             f"{figures}: not as recorded"
     if m["start_settle"] > START_SETTLE_MAX:
         raise (KnownOpen if corner in BOARD_START_OPEN else AssertionError)(figures)
+
+
+# Known open (task 13 review): the start with every ceramic at the edge of its class. s above 0.3 A RMS, simulated
+CLASS_EDGE_RECORDED = {("steady", "slowest"): 0.429e-3, ("steady", "fastest"): 0.430e-3,
+                       ("board", "slowest"): 0.522e-3, ("board", "fastest"): 0.524e-3}
+CLASS_EDGE_BAND = 0.002e-3
+CLASS_EDGE_OPEN = ("known open: with every ceramic of the bridge and the raw rails at its tolerance's most and 15% "
+                   "more, the edge of X5R's and X7R's class over temperature, the start's RMS over a bridge period "
+                   "stays above 0.3 A for 0.430 ms at the high corner and 0.524 ms at the board's loads, against the "
+                   "0.42 ms the accepted exception allows. Found by task 13, not made by it: the 1206 parts before had "
+                   "the same nominal values and tolerance. No credit is taken for the capacitance lost to DC bias")
+
+
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=CLASS_EDGE_OPEN)
+@pytest.mark.parametrize("edge", EDGES)
+@pytest.mark.parametrize("loads", ["steady", "board"])
+def test_start_with_the_ceramics_at_their_most(loads, edge):
+    """The high corner with C606 and the raw rails' ceramics 15% over their tolerance's most: the start's length
+    against the accepted exception, at the corner's own loads and at the board's. Its RMS and its peak stay inside."""
+    at_loads = {"loads": BOARD} if loads == "board" else {}
+    m = run(f"class_edge_{loads}", "high", edge, stop=STOP, drift=CLASS_2_DRIFT, **at_loads)
+    assert m["start_rms"] <= START_RMS_MAX and max(m["ipri_max"], -m["ipri_min"]) <= START_PEAK_MAX, m
+    figures = f"{m['start_settle'] * 1e3:.4f} ms against {START_SETTLE_MAX * 1e3:.2f} ms"
+    keep(m["start_settle"], CLASS_EDGE_RECORDED[loads, edge], CLASS_EDGE_BAND, figures)
+    if m["start_settle"] > START_SETTLE_MAX:
+        raise KnownOpen(figures)

@@ -29,7 +29,7 @@ import kicad
 import netlist
 import test_hw_housekeeping_rails as rails
 from hw_common import BIAS, Network, ceramic, check_rail, spread, tol
-from known_open import KnownOpen
+from known_open import KnownOpen, keep
 from netlist import kind, si
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -966,12 +966,6 @@ def test_isolated_rails_are_inside_what_housekeeping_was_simulated_at(rail):
 @pytest.mark.parametrize("rail", ("+9V3", "-9V3"))
 def test_raw_rails_carry_no_more_than_housekeeping_was_simulated_at(rail):
     check_rail(rail, {r: total(r) for r in LOADS}, SIMULATED, BUCK_EFFICIENCY)
-
-
-def keep(figure: float, recorded: float, tol: float, figures: str) -> None:
-    """A known-open item's figure must stay as recorded, within tol (exact for a sum, a band for a simulation), so
-    that its test fails if the item gets worse as well as if it is cured (review M1)."""
-    assert figure == pytest.approx(recorded, abs=tol), f"{figures}: not the recorded {recorded:.6g}"
 
 
 # Known open (Ruling BF): housekeeping's draw at the module's 10V pins, at the board's loads, against the design's 1.0 W
