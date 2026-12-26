@@ -24,7 +24,7 @@ import netlist
 import sim
 import test_hw_board as board
 from fit import BARRIER, side
-from hw_common import PARTS, Network
+from hw_common import PARTS, Network, ceramic
 from known_open import KnownOpen
 from netlist import kind, si
 from test_hw_board import keep, total
@@ -33,7 +33,7 @@ from test_hw_flyback import UCC_VOH_DROP
 from test_hw_housekeeping import LDO_DROP, LDO_EN_ON, SUP_VIT, V10
 from test_hw_inlet import RF, one, val
 from test_hw_join import MODULE, series
-from test_hw_trips_input import (I_LIMIT, L_SHUNT, ON_TIME, RISE_SLOWEST, SHEET as TRIPS, SLOWEST, TERMINAL,
+from test_hw_trips_input import (I_LIMIT, L_SHUNT, LDO_MAX, ON_TIME, RISE_SLOWEST, SHEET as TRIPS, SLOWEST, TERMINAL,
                                  TRIP_9A, peak_sum)
 from test_mid_loop import CARRIER_BULK, CARRIER_DAMPING, CARRIER_DAMPING_TOL, carrier_input
 from test_power_stage import BLANKINGS
@@ -55,11 +55,10 @@ LIFT_OPEN = ("known open: with 10V at 0 V and VIN rising at 5.5 V/µs, the MOSFE
              "its gate to 1.57 V against 1.10 V, half the lowest threshold. The unpowered driver's output diode to 10V "
              "probably clamps the gate, but its datasheet does not say so. A fix must meet the charge sum over VIN's "
              "whole rise, where the capacitance is larger, and not only this static sum (task 8 report)")
-C_LEAST = {"CC0603KRX7R9BB104": 0.9 * 0.95 * 0.85, "CL21A475KAQNNNE": 0.9 * 0.32 * 0.85}   # bias assumed
-VCLK_RECORDED = 3.172e-6    # s/V
-VCLK_OPEN = ("known open: when 10V steps, U606's 500 mA into VCLK's least capacitance, 1.59 µF, raises VCLK at 3.2 "
-             "µs/V. The TPS3809 (U609) gives RESET low during power-up only for 15 µs/V or slower. About 6 µF more on "
-             "VCLK at its least, such as the two 10 µF parts 3V3P has, would close it. Its consequence is bounded: "
+VCLK_RECORDED = 7.277e-6    # s/V
+VCLK_OPEN = ("known open: when 10V steps, U606's 500 mA into VCLK's least capacitance, 3.64 µF, raises VCLK at 7.3 "
+             "µs/V. The TPS3809 (U609) gives RESET low during power-up only for 15 µs/V or slower. 3.9 µF more on VCLK "
+             "at its least would close it, such as a 10 µF 50 V 1210 part in C625's place. Its consequence is bounded: "
              "released at once, the bridge starts inside its flux and current limits "
              "(test_an_unheld_power_up_stays_inside_the_limits)")
 SAG_RECORDED = 3.45         # V on 10V
@@ -193,7 +192,7 @@ def test_a_10v_step_cannot_outrun_the_clock_supervisor(nl):
     assert sup.mpn.startswith("TPS3809K33") and nl.on(sup, "VCC") == vclk
     caps = [p for p in on(nl, [vclk]) if kind(p) == "C" and not p.dnp]
     assert all(set(p.pins.values()) == {vclk, gndp} for p in caps), caps
-    least = sum(val(p) * C_LEAST[p.mpn] for p in caps)
+    least = sum(val(p) * ceramic(p, LDO_MAX)[0] for p in caps)
     rise = least / I_LIMIT
     figures = f"{least * 1e6:.3f} µF at {I_LIMIT} A: {rise * 1e6:.2f} µs/V against {RISE_SLOWEST * 1e6:.0f}"
     sim.note("vclk_rise", rise)

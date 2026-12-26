@@ -12,8 +12,8 @@ VCLK: TPS70933 (TI SBVS186G) from 10V, for the input side's logic only (design s
     3.267-3.333 V (±1%, p. 6). EN from 10V through R615 and R616, 100k each: 5.20 V at most on 10.3 V, below its
     6.5 V (p. 4); 1.68 V at least when 10V is at 3.4 V, the lowest at which the driver can still run (VOFF, SLUSBP4C
     p. 5), above its 0.9 V. Load at most 6.5 mA (tests/test_hw_housekeeping.py, vclk_load): dropout 0.65 V x
-    6.5 / 50 = 0.08 V, so VCLK holds its range whenever the driver can run. C624 = 1 µF in and C625 = 4.7 µF out
-    (2.2 µF each, p. 6).
+    6.5 / 50 = 0.08 V, so VCLK holds its range whenever the driver can run. C624 = 1 µF in, beside
+    C605's 4.7 µF, and C625 = 4.7 µF out (2.2 µF each, p. 6): 2.94 µF and 3.64 µF at the least.
 
 Oscillator: LTC6900 (Linear Technology 6900fa), changed from a Schmitt-trigger RC (design section 12)
     An SN74LVC1G14 at 3 V has VT+ 1.5-1.87 V and VT- 0.84-1.14 V (TI SCES218AA p. 7). Its period goes with
@@ -22,7 +22,7 @@ Oscillator: LTC6900 (Linear Technology 6900fa), changed from a Schmitt-trigger R
     1k = 24k: 10 MHz x 20k / (10 x 24k) = 833 kHz. R601 1% and ±1.3% drift, the 1k parts 0.1% and 25 ppm/K:
     23.49k-24.51k. Error ±2.5% (I grade, -40 to 85 °C, p. 2) and 0.1 %/V x 0.33 V above
     the 3 V it is given at: 795.2-872.9 kHz, inside 765-935 kHz. RSET within 20k-200k (Note 2, p. 3).
-    C601 = 100n on V+ and C602 = 1n on the open DIV pin (p. 5). The LTC1799 fits the same pads with RSET = 12k
+    C601 = 100n on V+ and C602 = 1n (C0G, C622's part) on the open DIV pin (p. 5). The LTC1799 fits the same pads with RSET = 12k
     (parts.csv, alternative).
 
 Toggle: SN74LVC1G74 (TI SCES794G) U602, D from /Q: Q is the clock halved. Q drives INA and /Q drives INB, with
@@ -73,21 +73,24 @@ T2: Würth 760301105, 1-6 the primary and 3-4 the secondary; 2-5 not connected (
 Raw rails: a single secondary, with a bridge and two pumps (design section 12)
     D601-D604 (PMEG6020ER, 60 V) rectify both ends to +9V3 against COM. -9V3 comes from C607 and C608, one pump on
     each end of the winding, through D605-D608: both ends carry the same current, so the winding carries no DC.
-    C609 and C610 = 10 µF. Every part on +9V3 and -9V3 is rated 20 V or more (14 V needed).
+    C609 and C610 = 10 µF, 50 V 1210: 6.3 µF at the least at 10.3 V. Every part on +9V3 and -9V3 is rated 20 V or more (14 V needed).
     tests/test_hw_housekeeping_rails.py gives the rails at each corner.
 
 ±5 V: LT3032-5 (3032ff rev F)
     ±4.85-5.15 V for 6 V <= |VIN| <= 20 V (p. 3). SHDN pins to their inputs: open, they turn the outputs off.
-    C613 and C614 = 10n from BYP to OUT, the most allowed and the lowest noise (p. 1, p. 15). C615 and C616 = 10 µF
-    each: with a BYP capacitor 4.7 µF is needed (p. 17); 9 µF at -10%, 5.4 µF if DC bias leaves 60%.
+    C613 and C614 = 10n (C0G) from BYP to OUT, the most allowed and the lowest noise (p. 1, p. 15). C615 and C616 = 10 µF
+    each: with a BYP capacitor 4.7 µF is needed (p. 17); 7.1 µF is the least at 5.25 V.
     R607-R610 are for the adjustable LT3032 on the same pads, and DNP: the -5's pins 2 and 8 may be tied to any
     point (p. 15), so no link is needed for either part. Fitted: VOUT = 1.22 x (1 + 46.4k / 15k) = 4.99 V (p. 16);
     with ADJ 1.184-1.256 V (p. 3), 0 to 100 nA into ADJ (p. 4) and 0.1% resistors: 4.83-5.17 V. R1 = 15k < 250k.
 
 3.3 V: TPS560430X (TI SLVSE22B) from +9V3, EN tied to VIN (p. 3)
-    Table 1, 1.1 MHz, 3.3 V (p. 15): L601 = 12 µH, 22 µF out (C620 and C621, two against DC bias), RFBT 51.1k, RFBB
+    Table 1, 1.1 MHz, 3.3 V (p. 15): L601 = 12 µH, 22 µF out (C620, C621 and C629, 3 x 10 µF 50 V 1210), RFBT 51.1k, RFBB
     22.1k. VOUT = 1.0 x (1 + 51.1 / 22.1) = 3.312 V. With VREF 0.985-1.015 V (p. 5), 50 nA at FB and 0.1% resistors:
     3.248-3.377 V, inside 3.201-3.399 V (±3%). 1% parts cannot: their ratio alone moves ±2%.
+    The three leave 21.7 µF at the least at 3.4 V; two 22 µF 25 V 0805 parts, there before, left 18.4 µF. The least of
+    each ceramic here takes 10% tolerance, 15% for temperature, and its typical DC-bias curve less an allowance, as no
+    maker gives a limit for the bias (tests/hw_common.py: ceramic).
     L601 FNR4030S120MT: Isat 1.70 A, above the 1.4 A current limit (p. 6). C617 = 4.7 µF and C618 = 100n at VIN
     (2.2 µF and 0.1 µF, p. 19); C619 = 100n, 50 V for CB (0.1 µF, 16 V or more, p. 19).
 
@@ -165,7 +168,7 @@ r_set3 = s.part("Device:R", "R619", "1k", (25.4, 63.5), part="r1k_01_0603")
 path(r_set["2"], r_set2["1"])
 path(r_set2["2"], r_set3["1"])
 c_osc = s.part("Device:C", "C601", "100n", (45.72, 50.8), part="c100n_0603")
-c_div = s.part("Device:C", "C602", "1n", (27.94, 85.09), part="c1n_0603")
+c_div = s.part("Device:C", "C602", "1n", (27.94, 85.09), part="c1n_np0_0603")
 ff = s.part("74xGxx:74AUC1G74", "U602", "SN74LVC1G74", (68.58, 68.58), part="sn74lvc1g74")
 c_ff = s.part("Device:C", "C603", "100n", (55.88, 50.8), part="c100n_0603")
 vclk((17.78, TOP), rot=180)
@@ -255,7 +258,7 @@ ldo = s.part("upsu:TPS70933", "U606", "TPS70933", (48.26, 137.16), part="tps7093
 c_in = s.part("Device:C", "C624", "1u", (20.32, 130.81), part="c1u_0603")
 r_top = s.part("Device:R", "R615", "100k", (30.48, 130.81), part="r100k_0603")
 r_bot = s.part("Device:R", "R616", "100k", (30.48, 143.51), part="r100k_0603")
-c_out = s.part("Device:C", "C625", "4u7", (63.5, 138.43), part="c4u7_0805")
+c_out = s.part("Device:C", "C625", "4u7", (63.5, 138.43), part="c4u7_1206")
 s.power("10V", (20.32, 121.92), rot=90)
 s.wire((20.32, 121.92), (20.32, 127.0))
 line(127.0, [20.32, 30.48, 35.56])
@@ -327,7 +330,7 @@ d_a = s.part("Device:D", "D601", "PMEG6020ER", (A, 60.96), rot=270, part="pmeg60
 d_c = s.part("Device:D", "D603", "PMEG6020ER", (A, 76.2), rot=270, part="pmeg6020er")
 d_b = s.part("Device:D", "D602", "PMEG6020ER", (B, 60.96), rot=270, part="pmeg6020er")
 d_d = s.part("Device:D", "D604", "PMEG6020ER", (B, 76.2), rot=270, part="pmeg6020er")
-c_pos = s.part("Device:C", "C609", "10u", (271.78, 69.85), part="c10u_1206")
+c_pos = s.part("Device:C", "C609", "10u", (271.78, 69.85), part="c10u_1210")
 s.port("+9V3", (213.36, POS), rot=180, shape="output")
 line(POS, [213.36, 215.9, A, B, 271.78, 309.88, 320.04])
 flag((215.9, POS))
@@ -351,7 +354,7 @@ d_na = s.part("Device:D", "D606", "PMEG6020ER", (PA, 114.3), rot=270, part="pmeg
 c_pb = s.part("Device:C", "C608", "1u", (256.54, 106.68), rot=90, part="c1u_0603")
 d_pb = s.part("Device:D", "D607", "PMEG6020ER", (PB, 99.06), rot=270, part="pmeg6020er")
 d_nb = s.part("Device:D", "D608", "PMEG6020ER", (PB, 114.3), rot=270, part="pmeg6020er")
-c_neg = s.part("Device:C", "C610", "10u", (284.48, 106.68), part="c10u_1206")
+c_neg = s.part("Device:C", "C610", "10u", (284.48, 106.68), part="c10u_1210")
 s.local("SEC_A", (215.9, 106.68), rot=180)
 path((215.9, 106.68), c_pa["1"])
 s.local("SEC_B", (248.92, 106.68), rot=180)
@@ -378,10 +381,10 @@ s.note("±5 V: LT3032-5", (309.88, 27.94), size=2)
 ldo = s.part("upsu:LT3032-5", "U604", "LT3032-5", (340.36, 76.2), part="lt3032_5")
 c_inp = s.part("Device:C", "C611", "1u", (309.88, 54.61), part="c1u_0603")
 c_inn = s.part("Device:C", "C612", "1u", (307.34, 120.65), part="c1u_0603")
-c_bypp = s.part("Device:C", "C613", "10n", (368.3, 63.5), part="c10n_0603")
-c_bypn = s.part("Device:C", "C614", "10n", (365.76, 87.63), part="c10n_0603")
-c_outp = s.part("Device:C", "C615", "10u", (381.0, 54.61), part="c10u_1206")
-c_outn = s.part("Device:C", "C616", "10u", (381.0, 105.41), part="c10u_1206")
+c_bypp = s.part("Device:C", "C613", "10n", (368.3, 63.5), part="c10n_np0_0603")
+c_bypn = s.part("Device:C", "C614", "10n", (365.76, 87.63), part="c10n_np0_0603")
+c_outp = s.part("Device:C", "C615", "10u", (381.0, 54.61), part="c10u_1210")
+c_outn = s.part("Device:C", "C616", "10u", (381.0, 105.41), part="c10u_1210")
 # inputs: INP and SHDNP from +9V3, INN and SHDNN from -9V3
 path(c_inp["1"], (309.88, POS))
 com(c_inp["2"])
@@ -437,8 +440,8 @@ c_cb = s.part("Device:C", "C619", "100n", (294.64, 187.96), rot=90, part="c100n_
 ind = s.part("Device:L", "L601", "12u", (309.88, 185.42), rot=90, part="fnr4030s120")
 r_fbt = s.part("Device:R", "R611", "51k1", (322.58, 189.23), part="r51k1_01_0603")
 r_fbb = s.part("Device:R", "R612", "22k1", (322.58, 209.55), part="r22k1_01_0603")
-c_o1 = s.part("Device:C", "C620", "22u", (335.28, 189.23), part="c22u_0805")
-c_o2 = s.part("Device:C", "C621", "22u", (347.98, 189.23), part="c22u_0805")
+c_out3 = [s.part("Device:C", ref, "10u", (x, 189.23), part="c10u_1210")
+          for ref, x in (("C620", 335.28), ("C621", 347.98), ("C629", 360.68))]
 VIN = buck["VIN"][1]
 s.local("+9V3", (231.14, VIN), rot=180)
 line(VIN, [231.14, 238.76, 251.46, 264.16, buck["VIN"][0]])
@@ -451,13 +454,13 @@ SW = buck["SW"][1]
 line(SW, [buck["SW"][0], 298.45, ind["1"][0]])
 path(buck["CB"], c_cb["1"])
 path(c_cb["2"], (298.45, SW))
-line(SW, [ind["2"][0], 322.58, 335.28, 347.98, 360.68])
-s.port("3V3", (360.68, SW), shape="output")
+line(SW, [ind["2"][0], 322.58, 335.28, 347.98, 360.68, 373.38])
+s.port("3V3", (373.38, SW), shape="output")
 path(buck["FB"], (292.1, buck["FB"][1]), (292.1, 205.74), (322.58, 205.74))
 column(322.58, [r_fbt["2"][1], 205.74])
 s.junction((322.58, 205.74))
 com(r_fbb["2"])
-for c in (c_o1, c_o2):
+for c in c_out3:
     com(c["2"])
 s.note("FB: 1.0 V x (1 + 51.1k / 22.1k) = 3.31 V; 3.25-3.38 V at worst\n"
        "with 0.1% resistors. EN tied to VIN: on above 4.0 V.", (233.68, 223.52))

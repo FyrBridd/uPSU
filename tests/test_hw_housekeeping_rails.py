@@ -111,7 +111,10 @@ DIODE = ("D(IS=2.26e-7 N=1 RS=0.06 CJO=416p VJ=0.5 M=0.5 EG=0.69 XTI=2)",
 DIODE_PEAK = 2.0
 BODY = "D(IS=1e-12 RS=0.1)"
 TEMP = (-40, 25)
-CERAMIC = (0.5, 1.0)        # on the smallest value at low, the largest at high
+# On the smallest value at low, the largest at high. The high corner is at 25 °C, so it has no temperature term. At the
+# edge of X5R's class elsewhere, +15%, a start would last 0.430 ms of the accepted 0.42 and 0.523 ms at the board's loads,
+# where 0.455 is known open (one run at 1.15, 26 December 2026); Samsung's typical curve rises by 0.5% at most
+CERAMIC = (0.5, 1.0)
 ESR = 5e-3
 # VCLK's regulator: off below 1.8 V on 10V (its EN divider at 0.9 V), on 200-600 µs after 10V passes 2.7 V; then
 # 10V less 0.1 V, at most VCLK.

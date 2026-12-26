@@ -186,7 +186,7 @@ def test_stop_leaves_no_charge_to_restart_with(event, rise):
 @pytest.mark.xdist_group("housekeeping_supply_10us")
 def test_an_unheld_power_up_stays_inside_the_limits(q):
     """The consequence of the known-open supervisor item (test_a_10v_step_cannot_outrun_the_clock_supervisor): 10 V
-    rises in 10 µs, VCLK at the rate that test finds, 3.2 µs/V, the oscillator runs as soon as VCLK reaches 2.7 V, and
+    rises in 10 µs, VCLK at the rate that test finds, 7.3 µs/V, the oscillator runs as soon as VCLK reaches 2.7 V, and
     the supervisor holds nothing. The bridge starts at once, inside the same flux and current limits as every start."""
     m = run(f"power_up_unheld_q{q}", "high", FAST, stop=T_RUN, release=0.0, q0=q, osc_delay=0.0,
             ldo_start=V_CLK[1] * VCLK_RECORDED, vdd=((0, 0), (RISES["10us"], V10[1])))

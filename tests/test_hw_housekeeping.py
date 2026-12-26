@@ -16,7 +16,7 @@ import erc
 import kicad
 import netlist
 from netlist import kind, si
-from hw_common import PARTS, Network, only as one, other, refs, span
+from hw_common import PARTS, Network, ceramic, only as one, other, refs, span
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SHEET = ROOT / "hardware" / "channel" / "housekeeping.kicad_sch"
@@ -84,9 +84,9 @@ T2_L, T2_ET, ET_SHARE = 260e-6, 25.2e-6, 0.6
 # ADJ pins 1.184-1.256 V. p. 4: ADJ bias current at most 100 nA, which adds to the top resistor's current. p. 15: the
 # fixed parts' pins 2 and 8 may be tied to ground, floated or tied to any other point; BYP at most 0.01 µF. p. 16:
 # VOUT = 1.22 V x (1 + R2 / R1) + IADJ x R2, R1 the bottom resistor, under 250 kOhm. p. 17: with a BYP capacitor
-# of 330 pF or more, 4.7 µF on each output. The 50 V X5R ceramics are taken to keep 60% at 5 V (assumed).
+# of 330 pF or more, 4.7 µF on each output.
 LT3032_ADJ, LT3032_IADJ, LT3032_R1_MAX, LT3032_BYP_MAX, LT3032_COUT_MIN = (1.184, 1.256), 100e-9, 250e3, 10e-9, 4.7e-6
-BIAS_5V = 0.6
+OUT_5V, RAW_MAX = 5.25, V10[1]     # V: for the ceramics' DC bias, ±5 V with the alternative part and the raw rails
 # The adjustable part is the alternative only: it must give the -5's ±5 V within ±5%. The tightest limit on +5V is the
 # TLV3501's 5.5 V supply (TI SBOS321, p. 4), and the amplifiers run from ±4.75 V.
 ALT_5V = (4.75, 5.25)
@@ -137,9 +137,16 @@ def drifted(part) -> tuple[float, float]:
     return lo * (1 - tcr * T_SPAN), hi * (1 + tcr * T_SPAN)
 
 
-def at_least(nl, a: str, b: str) -> float:
-    """The smallest total capacitance between two nets."""
-    return sum(span(p)[0] for p in caps(nl, a, b))
+def least(part, volts: float) -> float:
+    """A capacitor's smallest value with volts across it: an X5R or X7R part's as hw_common.ceramic gives it."""
+    if re.search("X[57]R", PARTS[part.mpn]["description"]):
+        return si(part.value, "F") * ceramic(part, volts)[0]
+    return span(part)[0]
+
+
+def at_least(nl, a: str, b: str, volts: float) -> float:
+    """The smallest total capacitance between two nets with volts across it."""
+    return sum(least(p, volts) for p in caps(nl, a, b))
 
 
 def on_net(nl, net: str, letter: str) -> list:
@@ -215,7 +222,7 @@ def test_oscillator_is_850_khz_within_10_percent(nl):
     lo, hi = oscillator(nl)
     assert F_OSC * (1 - F_TOL) <= lo and hi <= F_OSC * (1 + F_TOL), (lo, hi)
     u = nl.one("LTC6900")
-    assert at_least(nl, nl.on(u, "V+"), "GNDP") >= 0.1e-6 * 0.9
+    assert sum(span(p)[0] for p in caps(nl, nl.on(u, "V+"), "GNDP")) >= 0.1e-6 * 0.9
 
 
 def test_one_flip_flop_drives_both_inputs_straight(nl):
@@ -376,7 +383,7 @@ def test_vclk_comes_from_its_own_regulator_on_10v(nl):
     load = vclk_load(nl)
     drop = LDO_DROP[0] * load / LDO_DROP[1]
     assert UCC_VOFF[0] - drop >= V_CLK[0], (load, drop)
-    assert at_least(nl, "10V", "GNDP") >= LDO_C and at_least(nl, "VCLK", "GNDP") >= LDO_C
+    assert at_least(nl, "10V", "GNDP", V10[1]) >= LDO_C and at_least(nl, "VCLK", "GNDP", V_CLK[1]) >= LDO_C
 
 
 def test_t2_primary_has_a_blocking_capacitor_and_stays_inside_its_volt_seconds(nl):
@@ -439,6 +446,14 @@ def test_parts_on_the_raw_rails_are_rated_for_14v(nl):
         assert float(PARTS[part.mpn]["max_v"]) >= RAIL_RATING, part.ref
 
 
+def test_the_raw_rails_reservoirs_keep_the_half_the_simulation_takes(nl):
+    """tests/test_hw_housekeeping_rails.py's low corner takes every ceramic at half of its smallest value. C609 and
+    C610, the rails' 10 µF reservoirs, keep more than that with the highest rail across them."""
+    for rail in ("+9V3", "-9V3"):
+        (c,) = [p for p in caps(nl, rail, "COM") if si(p.value, "F") == 10e-6]
+        assert least(c, RAW_MAX) >= span(c)[0] / 2, c.ref
+
+
 # ---------------------------------------------------------------------------------------------------- ±5 V
 
 
@@ -452,8 +467,8 @@ def test_lt3032_5_makes_both_5v_rails(nl):
         c = one(nl.between(nl.on(u, byp), out), "C")
         assert refs(nl, nl.on(u, byp)) == {u.ref, c.ref}
         assert span(c)[1] <= LT3032_BYP_MAX * 1.1 and si(c.value, "F") == 10e-9, "10 nF for the lowest noise (p. 1)"
-        assert at_least(nl, out, "COM") * BIAS_5V >= LT3032_COUT_MIN
-    assert at_least(nl, "+9V3", "COM") >= 1e-6 and at_least(nl, "-9V3", "COM") >= 1e-6
+        assert at_least(nl, out, "COM", OUT_5V) >= LT3032_COUT_MIN
+    assert at_least(nl, "+9V3", "COM", RAW_MAX) >= 1e-6 and at_least(nl, "-9V3", "COM", RAW_MAX) >= 1e-6
     assert u.pins["13"].startswith("unconnected-")
 
 
@@ -509,7 +524,9 @@ def test_tps560430x_makes_3v3_within_3_percent(nl):
     assert isat >= TPS_ILIM, "the inductor holds the switch's current limit"
     cb = one(nl.between(nl.on(u, "CB"), sw), "C")
     assert si(cb.value, "F") == 0.1e-6 and float(PARTS[cb.mpn]["max_v"]) >= TPS_CB_V
+    # Table 1's 22 µF is a nominal value; two 22 µF 25 V parts, the sheet's before, left 18.4 µF at their least
     assert sum(si(c.value, "F") for c in caps(nl, "3V3", "COM")) >= TPS_COUT
+    assert at_least(nl, "3V3", "COM", V3V3[1]) >= 18.4e-6
     values = sorted(si(c.value, "F") for c in caps(nl, "+9V3", "COM"))
     assert 0.1e-6 in values and sum(values) - 0.1e-6 >= TPS_CIN
 

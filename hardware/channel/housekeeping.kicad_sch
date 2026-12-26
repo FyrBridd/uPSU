@@ -3468,6 +3468,12 @@
 		(uuid "0916de2b-f46e-5a15-ab48-77f4286f017c")
 	)
 	(junction
+		(at 360.68 185.42)
+		(diameter 1.016)
+		(color 0 0 0 0)
+		(uuid "0f9fa092-ea52-5fa4-9967-72a085dabe43")
+	)
+	(junction
 		(at 335.28 185.42)
 		(diameter 1.016)
 		(color 0 0 0 0)
@@ -5557,6 +5563,16 @@
 	)
 	(wire
 		(pts
+			(xy 360.68 185.42) (xy 373.38 185.42)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "eea85d6c-5d6f-5f93-b722-23395f51d9d0")
+	)
+	(wire
+		(pts
 			(xy 81.28 144.78) (xy 86.36 144.78)
 		)
 		(stroke
@@ -5724,6 +5740,16 @@
 			(justify left bottom)
 		)
 		(uuid "0002114d-54d1-5869-9d51-94800b6749f5")
+	)
+	(label "COM"
+		(at 360.68 193.04 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "035df58d-889e-5223-a636-55fbd11a9969")
 	)
 	(label "ADJN"
 		(at 368.3 140.97 0)
@@ -6730,14 +6756,14 @@
 	)
 	(hierarchical_label "3V3"
 		(shape output)
-		(at 360.68 185.42 0)
+		(at 373.38 185.42 0)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
 			(justify left)
 		)
-		(uuid "85d07f73-5135-5eb1-80de-870652e10877")
+		(uuid "8728471e-aaab-5536-9a78-7e8aac44582f")
 	)
 	(hierarchical_label "HK_OFF"
 		(shape input)
@@ -6924,7 +6950,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
+		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric"
 			(at 381 105.41 0)
 			(hide yes)
 			(show_name no)
@@ -6957,7 +6983,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL31A106KBHNNNE"
+		(property "MPN" "CL32A106KBJNNNE"
 			(at 381 105.41 0)
 			(hide yes)
 			(show_name no)
@@ -6968,7 +6994,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C13585"
+		(property "LCSC" "C380537"
 			(at 381 105.41 0)
 			(hide yes)
 			(show_name no)
@@ -7994,7 +8020,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL10B102KB8NNNC"
+		(property "MPN" "CC0603JRNPO9BN102"
 			(at 27.94 85.09 0)
 			(hide yes)
 			(show_name no)
@@ -8005,7 +8031,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C1588"
+		(property "LCSC" "C106246"
 			(at 27.94 85.09 0)
 			(hide yes)
 			(show_name no)
@@ -8371,7 +8397,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
 			(at 63.5 138.43 0)
 			(hide yes)
 			(show_name no)
@@ -8404,7 +8430,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL21A475KAQNNNE"
+		(property "MPN" "1206B475K500NT"
 			(at 63.5 138.43 0)
 			(hide yes)
 			(show_name no)
@@ -8415,7 +8441,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C1779"
+		(property "LCSC" "C29823"
 			(at 63.5 138.43 0)
 			(hide yes)
 			(show_name no)
@@ -8861,7 +8887,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
+		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric"
 			(at 381 54.61 0)
 			(hide yes)
 			(show_name no)
@@ -8894,7 +8920,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL31A106KBHNNNE"
+		(property "MPN" "CL32A106KBJNNNE"
 			(at 381 54.61 0)
 			(hide yes)
 			(show_name no)
@@ -8905,7 +8931,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C13585"
+		(property "LCSC" "C380537"
 			(at 381 54.61 0)
 			(hide yes)
 			(show_name no)
@@ -9235,7 +9261,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "22u"
+		(property "Value" "10u"
 			(at 351.282 190.5 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -9246,7 +9272,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric"
 			(at 347.98 189.23 0)
 			(hide yes)
 			(show_name no)
@@ -9279,7 +9305,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL21A226MAQNNNE"
+		(property "MPN" "CL32A106KBJNNNE"
 			(at 347.98 189.23 0)
 			(hide yes)
 			(show_name no)
@@ -9290,7 +9316,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C45783"
+		(property "LCSC" "C380537"
 			(at 347.98 189.23 0)
 			(hide yes)
 			(show_name no)
@@ -10060,7 +10086,7 @@
 				)
 			)
 		)
-		(property "MPN" "0603B103K500NT"
+		(property "MPN" "CC0603JRNPO9BN103"
 			(at 368.3 63.5 0)
 			(hide yes)
 			(show_name no)
@@ -10071,7 +10097,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C57112"
+		(property "LCSC" "C389113"
 			(at 368.3 63.5 0)
 			(hide yes)
 			(show_name no)
@@ -10446,7 +10472,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "22u"
+		(property "Value" "10u"
 			(at 338.582 190.5 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10457,7 +10483,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric"
 			(at 335.28 189.23 0)
 			(hide yes)
 			(show_name no)
@@ -10490,7 +10516,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL21A226MAQNNNE"
+		(property "MPN" "CL32A106KBJNNNE"
 			(at 335.28 189.23 0)
 			(hide yes)
 			(show_name no)
@@ -10501,7 +10527,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C45783"
+		(property "LCSC" "C380537"
 			(at 335.28 189.23 0)
 			(hide yes)
 			(show_name no)
@@ -11307,7 +11333,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
+		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric"
 			(at 271.78 69.85 0)
 			(hide yes)
 			(show_name no)
@@ -11340,7 +11366,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL31A106KBHNNNE"
+		(property "MPN" "CL32A106KBJNNNE"
 			(at 271.78 69.85 0)
 			(hide yes)
 			(show_name no)
@@ -11351,7 +11377,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C13585"
+		(property "LCSC" "C380537"
 			(at 271.78 69.85 0)
 			(hide yes)
 			(show_name no)
@@ -11372,6 +11398,109 @@
 			(project ""
 				(path "/55d821f8-c0c5-59d5-b562-9d779ee648d0"
 					(reference "C609")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 360.68 189.23 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "a2603f97-796e-5b2d-89aa-5f901a71e313")
+		(property "Reference" "C629"
+			(at 363.982 187.96 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "10u"
+			(at 363.982 190.5 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric"
+			(at 360.68 189.23 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 360.68 189.23 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Unpolarized capacitor"
+			(at 360.68 189.23 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "CL32A106KBJNNNE"
+			(at 360.68 189.23 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C380537"
+			(at 360.68 189.23 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "df22549c-ee6a-57b0-a28a-56ee1d7fb5cf")
+		)
+		(pin "2"
+			(uuid "8c4e3f7f-edf5-548b-b68c-9028db663e28")
+		)
+		(instances
+			(project ""
+				(path "/55d821f8-c0c5-59d5-b562-9d779ee648d0"
+					(reference "C629")
 					(unit 1)
 				)
 			)
@@ -11513,7 +11642,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
+		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric"
 			(at 284.48 106.68 0)
 			(hide yes)
 			(show_name no)
@@ -11546,7 +11675,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL31A106KBHNNNE"
+		(property "MPN" "CL32A106KBJNNNE"
 			(at 284.48 106.68 0)
 			(hide yes)
 			(show_name no)
@@ -11557,7 +11686,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C13585"
+		(property "LCSC" "C380537"
 			(at 284.48 106.68 0)
 			(hide yes)
 			(show_name no)
@@ -11649,7 +11778,7 @@
 				)
 			)
 		)
-		(property "MPN" "0603B103K500NT"
+		(property "MPN" "CC0603JRNPO9BN103"
 			(at 365.76 87.63 0)
 			(hide yes)
 			(show_name no)
@@ -11660,7 +11789,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C57112"
+		(property "LCSC" "C389113"
 			(at 365.76 87.63 0)
 			(hide yes)
 			(show_name no)
