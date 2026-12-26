@@ -19,13 +19,17 @@ BEGIN, END = "<!-- table begins -->", "<!-- table ends -->"
 # Known open, by name only: a case its test marks xfail(strict=True). Its row shows the value measured and reads Open.
 # Any other expected failure counts as a failure.
 OPEN = {"test_channel.test_full_voltage_from_every_source[5-3-0.319-60]":
-        "with R102 in the model, the firmware's input hold acts on the load step's 7.4% fall of VIN and MID sags to 31.6 V, "
+        "with R102 in the model, the firmware's input hold acts on the load step's 7.4% fall of VIN and MID sags to 31.5 V, "
         "so the output setting, kept 1.7 V below MID, falls with it for about 20 ms; handed to the firmware plan",
+        "test_channel.test_full_voltage_through_a_long_cable":
+        "at 0.43 µH, the highest leakage modelled for T1, the firmware's low-input shutdown at 4.3 V acts as the load arrives: it "
+        "reads the input from T1's winding, about 0.2 V low, while the input itself stays above 4.47 V; marginal, as it passed "
+        "with one of three ADC noise seeds; handed to the firmware plan",
         **{f"test_power_stage.test_efficiency_meets_the_design_limits[{v}]":
            "the interlock on the channel board makes the dead times, 272 ns after the gate and 211 ns before it at "
            "nominal (455 and 306 ns at worst), and Q402's body diode carries for them; at the worst pair the stage "
            f"reads {worst}; no timer can reach the limit, so the choice is the owner's (Ruling AS)"
-           for v, worst in ((20, "89.48%"), (28, "91.15%"))}}
+           for v, worst in ((20, "89.19%"), (28, "90.93%"))}}
 
 
 class Row(NamedTuple):

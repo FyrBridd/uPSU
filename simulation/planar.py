@@ -40,7 +40,9 @@ class Design(NamedTuple):
     shift: float = 0.0              # secondary misplaced sideways
 
 
-# E32/6/20 with a PLT32/20/3.2 plate (Ferroxcube). Board: JLCPCB 4 layers, 1.6 mm, 2 oz
+# E32/6/20 with a PLT32/20/3.2 plate (Ferroxcube). al: 8750 nH +-25%, an E half in 3C95 on a plate with no gap
+# (Ferroxcube data handbook, E32/6/20 page dated 2013 Jul 31, p. 357). The 7690 nH on the core's own datasheet is for
+# two E halves (the same handbook, p. 356). Board: JLCPCB 4 layers, 1.6 mm, 2 oz
 # throughout, stack-up JLC041622-7628. The mean turn includes 5 mm for the vias that join
 # the layers, at the ends of the board's tongue.
 T1 = Design(np=6, ns=10, outer=.070, inner=.061, prepreg=.435, middle=.5, er=4.41,
@@ -141,7 +143,10 @@ def resistance(d, celsius=20):
 
 
 def inductance(d, spacer):
-    """With a film of this thickness under every leg. Fringing widens each gap by its own length."""
+    """With a film of this thickness under every leg. Fringing widens each gap by its own length.
+
+    With 0.14 mm of film this gives 20.1 uH. In the 2026-12-24 study a 2D finite-element solution gave 22.4-23.1 uH and
+    OpenMagnetics 21.0 uH. So the film is set by measurement, to give 20 uH +-10%: 0.16-0.18 mm is expected."""
     a, b = d.post
     gap = 2 * spacer * 1e3 / (MU0 * (a + spacer) * (b + spacer))   # the outer legs add up to the post
     return d.np ** 2 / (1 / d.al + gap)

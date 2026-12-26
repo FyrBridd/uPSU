@@ -332,7 +332,7 @@ T1's windings are printed in the channel board (D). Changing them means a new ch
 | Isolation | 70 V DC working, 500 V DC test, ≥ 1.5 mm creepage at the surface and ≥ 0.4 mm through the board |
 | Height | ≤ 12 mm |
 
-The core is an E32/6/20 with a PLT32/20/3.2 plate, and the windings have 6:10 turns on four layers. Calculated values are 0.36 µH of leakage, at most 0.40 µH, and 56 pF between windings. See the [channel board design](2026-12-16-channel-board-design.md). The 750318962 in the sim is a forward-converter part and is not suitable.
+The core is an E32/6/20 with a PLT32/20/3.2 plate, and the windings have 6:10 turns on four layers. Calculated values are 0.36 µH of leakage, at most 0.43 µH for the copper as drawn, and 56 pF between windings. See the [channel board design](2026-12-16-channel-board-design.md). The 750318962 in the sim is a forward-converter part and is not suitable.
 
 Low interwinding capacitance and low leakage pull against each other. Where they conflict, meet the capacitance target first, because it sets the noise coupled between channels.
 

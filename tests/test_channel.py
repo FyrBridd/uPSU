@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 import sim
+from known_open import KnownOpen, keep
 
 CH_ON, CH_FAULT = 2, 3
 READY = 24  # ms: 5 ms for the threshold, then 30 V rises
@@ -51,14 +52,27 @@ meas tran i_load avg i(vout) from={ready + 10}m to={ready + 12}m""", vin=v, ilim
     assert r.meas["vin_min"] >= 4.5 * v / 5 and not tripped(r)
 
 
+CABLE_RECORDED = 1.880      # V on the output 12 to 15 ms after the load arrives, as it falls after the fault. Simulated
+CABLE_OPEN = ("known open: at T1's 0.43 µH, its highest modelled leakage, the firmware's low-input shutdown (4.3 V, read "
+              "from the winding) acts within 0.4 ms of the load arriving, and the output falls. The input itself stays "
+              "above 4.47 V; the reading is about 0.2 V lower. Marginal: in trial runs that no test holds, one of three "
+              "ADC noise seeds passed, and at 0.40 µH both seeds tried did; firmware plan")
+
+
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=CABLE_OPEN)
 def test_full_voltage_through_a_long_cable():
-    """5 V, 1.5 A through 0.25 Ohm. The input sits near 4.6 V at full power."""
+    """5 V, 1.5 A through 0.25 Ohm. The input should sit near 4.6 V at full power."""
     r = channel(start(30, 1.5), 140, switch("load", 30 / (.9 * .136), "PWL(0 0 125m 0 125.1m 1)"), """
 meas tran vout avg v(out) from=137m to=140m
 meas tran vin_end avg v(vin) from=137m to=140m
 meas tran vin_min min v(vin)""", vin=5, ilim=1.5, supply="Xsrc s 0 source v=5 ilim=1.6\nRcable s in 0.25")
-    assert r.meas["vin_end"] < 4.75  # 95% of 5 V
-    assert r.meas["vout"] == pytest.approx(30, abs=.05) and r.meas["vin_min"] >= 4.3 and not tripped(r)
+    assert r.meas["vin_min"] >= 4.3
+    figures = f"output {r.meas['vout']:.3f} V, input {r.meas['vin_end']:.3f} V at the end, {r.meas['vin_min']:.3f} V at " \
+              f"the least; fault: {tripped(r)}"
+    keep(r.meas["vout"], CABLE_RECORDED, .05, figures)
+    # 95% of 5 V
+    if not (r.meas["vin_end"] < 4.75 and r.meas["vout"] == pytest.approx(30, abs=.05)) or tripped(r):
+        raise KnownOpen(figures)
 
 
 def test_load_step():

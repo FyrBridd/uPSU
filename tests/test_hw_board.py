@@ -713,14 +713,13 @@ def test_lt3081_set_pin_current_is_inside_80_percent(nl, dc):
 
 # Power where the nets' DC bounds cannot tell it: transistors, suppressors, resistors in series with a capacitor
 # (whose current is AC), and resistors the bounds overstate. (watts, rating if not parts.csv's, why)
-# D402's 0.415 µH: a 2D estimate by cuts through the drawn footprint's copper, made in task 16 in a scratch script
-# that was not kept: 0.377 µH nominal (the calculated 0.362 µH of design section 4.3, plus 4.2% for the drawn
-# copper) and about 0.415 µH at worst. The worst case's basis was not recorded; design section 4.3 leaves it to the
-# owner to accept or to measure in stage 1.
+# D402's 0.43 µH: T1's drawn copper at the worst board tolerance, modelled in the 2026-12-24 study (module design,
+# section 8). A modelled figure, still to be measured on the first board. tests/test_power_stage.py simulates the clamp
+# at it: 1.776 W at 20 V in, the most of its three inputs. Half each takes the two parts' voltages as equal.
 POWER_FIGURES = {
-    "D402": (0.86, None, "half the clamp's 1.65 W at T1's 0.40 µH leakage (design section 4.3), 0.86 W at the drawn "
-                         "footprint's worst 0.415 µH (task 16 report)"),
-    "D403": (0.86, None, "as D402"),
+    "D402": (0.888, None, "half the clamp's 1.776 W at T1's 0.43 µH, its modelled worst leakage "
+                          "(tests/test_power_stage.py)"),
+    "D403": (0.888, None, "as D402"),
     "Q401": (1.1, None, "design section 6.1: MOSFETs, gate drive and core 0.5-1.1 W in all, taken whole for each"),
     "Q402": (1.1, None, "as Q401"),
     "Q802": (0.006, None, "holds SET with -5V lost: the SET clamp's 17 mA at most, 20 Ohm"),

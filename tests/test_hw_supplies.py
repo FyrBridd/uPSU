@@ -9,8 +9,9 @@ removal (module design, section 5). What each check proves, and no more:
 - VIN alone, 10V stepping and 10V sagging each miss a worst-case sum: three strict known-open items.
 - VIN returning is simulated, with the 9 A trip's threshold, its delay and T1's inductance nominal and at the project's
   own worst corners. The current as the drive ends stays inside 7.5-10.3 A at every corner. The highest instant, a ring
-  about 200 ns into the pulse, is 10.28 A with nominal parts, 0.02 A inside, and passes 10.3 A at the high corner: known
-  open.
+  about 200 ns into the pulse, is 10.21 A with nominal parts, 0.09 A inside, and passes 10.3 A at the high corner: known
+  open. All at T1's highest modelled leakage, 0.43 µH, which is the kind side for the ring: less leakage raises it. In
+  trial runs no test holds, the nominal case read 10.28 A at 0.40 µH, 10.31 A at 0.39 and 10.41 A at 0.36.
 
 The other checks are sums from the module's netlist with every figure at its worst. 10V's rise is in
 tests/test_hw_housekeeping_events.py.
@@ -268,7 +269,7 @@ NETWORKS = {"base": "", "carrier": carrier_input("small")}
 # and at the least
 TRIP_CORNERS = {"nominal": (20, 0), "high": (board.L_T1_MIN * 1e6, 1), "low": (board.L_T1_MAX * 1e6, -1)}
 MODEL_FILTER, MODEL_STEP = 30e-9, 21e-9     # s: trips.inc's filter on ipri: its time constant; its delay to a step
-RING_RECORDED = {("base", 0.0): 10.82, ("base", 0.5): 10.68, ("carrier", 0.0): 10.51, ("carrier", 0.5): 10.66}  # A
+RING_RECORDED = {("base", 0.0): 10.77, ("base", 0.5): 10.64, ("carrier", 0.0): 10.46, ("carrier", 0.5): 10.62}  # A
 RING_OPEN = ("known open: VIN returning with the gate commanded, T1 at 18.3 µH and the 9 A trip at its highest: from "
              "the second tripped pulse the primary's current rings to 10.5-10.8 A about 200 ns after turn-on, over the "
              "window's 10.3 A and under T1's 11.4 A point; the current as the drive ends stays inside the window. A "

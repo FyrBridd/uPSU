@@ -181,7 +181,7 @@ R1 a b {1e9-closed*(1e9-1m)}
 * T1, the planar flyback transformer (design section 5), pins P1, P2, S1, S2; the dots are at P1 and S1, so
 * that while P1 is above P2, S1 is n times that above S2. Linear: the full model, with saturation and the
 * winding loss at ringing, is simulation/models/t1.inc, which this follows.
-.subckt T1 p1 p2 s1 s2 lm=20u llk=0.4u n=1.6667 rpri=68m rsec=231m
+.subckt T1 p1 p2 s1 s2 lm=20u llk=0.43u n=1.6667 rpri=68m rsec=231m
 Rpri p1 pr {rpri}
 Llk pr x {llk}
 Lm x p2 {lm}
