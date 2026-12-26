@@ -1,9 +1,10 @@
 Flyback at a fixed duty into a resistor
 * SPDX-FileCopyrightText: 2026 The μPSU contributors
 * SPDX-License-Identifier: GPL-3.0-or-later
+* T1 is t1.inc's text with the test's leakage, filled in below.
 .include @models@/options.inc
 .include @models@/source.inc
-.include @models@/t1.inc
+@t1@
 .include @models@/power.inc
 Xsrc in 0 source v=@vin@ ilim=20
 Viin in vin 0

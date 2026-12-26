@@ -29,7 +29,13 @@ OPEN = {"test_channel.test_full_voltage_from_every_source[5-3-0.319-60]":
            "the interlock on the channel board makes the dead times, 272 ns after the gate and 211 ns before it at "
            "nominal (455 and 306 ns at worst), and Q402's body diode carries for them; at the worst pair the stage "
            f"reads {worst}; no timer can reach the limit, so the choice is the owner's (Ruling AS)"
-           for v, worst in ((20, "89.19%"), (28, "90.93%"))}}
+           for v, worst in ((20, "89.19%"), (28, "90.93%"))},
+        "test_power_stage.test_at_200_khz_the_primary_stays_inside_the_trip_window[0.36-302n]":
+        "at 0.36 µH, the lowest leakage modelled for T1, a 200 kHz gate train into an empty MID rings the primary's "
+        "current to 10.39 A, over the 9 A trip's 10.3 A window",
+        **{f"test_power_stage.test_a_1_mhz_gate_train_keeps_the_power_stage_inside_its_ratings[{case}]":
+           "nothing limits how often the gate may pulse (Ruling BG)"
+           for case in ("0.36-157n", "0.36-302n", "0.43-157n", "0.43-302n")}}
 
 
 class Row(NamedTuple):

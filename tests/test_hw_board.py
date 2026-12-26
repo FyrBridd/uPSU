@@ -28,7 +28,7 @@ import fit
 import kicad
 import netlist
 import test_hw_housekeeping_rails as rails
-from hw_common import BIAS, Network, ceramic, check_rail, spread, tol
+from hw_common import BIAS, CLAMP_SHARE, SNUBBER_W, Network, ceramic, check_rail, spread, tol
 from known_open import KnownOpen, keep
 from netlist import kind, si
 
@@ -715,11 +715,14 @@ def test_lt3081_set_pin_current_is_inside_80_percent(nl, dc):
 # (whose current is AC), and resistors the bounds overstate. (watts, rating if not parts.csv's, why)
 # D402's 0.43 µH: T1's drawn copper at the worst board tolerance, modelled in the 2026-12-24 study (module design,
 # section 8). A modelled figure, still to be measured on the first board. tests/test_power_stage.py simulates the clamp
-# at it: 1.776 W at 20 V in, the most of its three inputs. Half each takes the two parts' voltages as equal.
+# at it: 1.776 W at 20 V in, the most of its three inputs. D402 and D403 are in series, so either may be the one at the
+# top of the SMCJ20A's breakdown range with the other at the bottom: 1.776 x 24.5 / (24.5 + 22.2) = 0.932 W
+# (CLAMP_SHARE, tests/hw_common.py). The whole 1.776 W is taken as theirs, though the clamp's diode, D401, has a little.
+CLAMP_W = 1.776
 POWER_FIGURES = {
-    "D402": (0.888, None, "half the clamp's 1.776 W at T1's 0.43 µH, its modelled worst leakage "
-                          "(tests/test_power_stage.py)"),
-    "D403": (0.888, None, "as D402"),
+    "D402": (CLAMP_W * CLAMP_SHARE, None, "the clamp's 1.776 W at T1's 0.43 µH, its modelled worst leakage "
+                                          "(tests/test_power_stage.py), at the parts' worst split"),
+    "D403": (CLAMP_W * CLAMP_SHARE, None, "as D402: only one of the two can be the worse"),
     "Q401": (1.1, None, "design section 6.1: MOSFETs, gate drive and core 0.5-1.1 W in all, taken whole for each"),
     "Q402": (1.1, None, "as Q401"),
     "Q802": (0.006, None, "holds SET with -5V lost: the SET clamp's 17 mA at most, 20 Ohm"),
@@ -729,7 +732,7 @@ POWER_FIGURES = {
     "Q901": (4e-5, None, "shorts DAC_V while the rails are down: 1.02 mA x 36 mV (control sheet)"),
     "R301": (1.1e-3, None, "carries the share of R401's drop round ISENSE_RTN: 0.103 V at the 10.3 A trip"),
     "R401": (1.07, None, "10.3 A, the trip, taken as RMS: 10.3² x 10.1 mOhm"),
-    "R405": (0.9, None, "the snubber: 0.9 W at 29.4 V in (tests/test_power_stage.py, flyback sheet)"),
+    "R405": (SNUBBER_W, None, "the snubber: 0.93 W at 29.4 V in and T1's least leakage (tests/test_power_stage.py)"),
     "R409": (0.58, None, "the bleed: 11.9 W pulses inside the repeated-pulse curve's 12.7 W (flyback sheet); "
                          "0.58 W on average over any 10 s"),
     "R425": (0.58, None, "as R409"),
@@ -765,6 +768,9 @@ F_SW = 200e3                    # Hz: the flyback's highest (flyback sheet)
 for _ref, (_qg, _rail, _why) in GATE_DRIVE.items():
     POWER_FIGURES[_ref] = (_qg * RAILS[_rail][1] * F_SW, None, f"gate drive: {_why} x {RAILS[_rail][1]} V x "
                                                               f"{F_SW / 1e3:.0f} kHz, all of it here")
+# Parts whose figure passes POWER_SHARE, each held by a strict known-open test of its own
+POWER_OPEN = {"D402": "test_the_clamp_parts_stay_under_60_percent_at_their_worst_split"}
+POWER_OPEN["D403"] = POWER_OPEN["D402"]
 # Parts whose power is not a single figure here, and where it is checked
 POWER_ELSEWHERE = {
     "U801": "the LT3081: no power rating; its junction is summed in test_lt3081_junction_stays_under_its_limit",
@@ -790,14 +796,14 @@ def series_rc(nl) -> set[str]:
 def test_no_part_takes_more_than_60_percent_of_its_power_rating(nl, dc):
     """Every resistor: its worst voltage squared over its least value, unless POWER_FIGURES gives the figure.
     Every other part with a power rating needs a figure. A resistor's figure stands only while the bounds alone
-    would fail, or while its current is AC."""
+    would fail, or while its current is AC. The parts in POWER_OPEN are over, and checked there."""
     found, ac = [], series_rc(nl)
     for p in rated(nl):
         max_w = rating(p, "max_w")
         if p.ref in POWER_FIGURES:
             watts, own, _ = POWER_FIGURES[p.ref]
             limit = own or max_w
-            if watts > POWER_SHARE * limit:
+            if watts > POWER_SHARE * limit and p.ref not in POWER_OPEN:
                 found.append(f"{p.ref}: {watts:.3f} W against {POWER_SHARE * limit:.3f} W")
             if kind(p) == "R" and p.ref not in ac:
                 volts = dc.across(*p.pins.values())
@@ -816,8 +822,28 @@ def test_no_part_takes_more_than_60_percent_of_its_power_rating(nl, dc):
     assert found == []
 
 
+CLAMP_RECORDED = 0.9317     # W in the worse of D402 and D403: a sum on a simulated 1.776 W, so exact
+CLAMP_OPEN = ("known open, for the owner: at T1's highest modelled leakage, 0.43 µH, the primary's clamp loses 1.776 W at "
+              "20 V in, and with one SMCJ20A at 24.5 V and the other at 22.2 V the first takes 0.932 W, over 60% of its "
+              "1.5 W (0.9 W) and under the 1.5 W. A third clamp part or a higher clamp voltage would close it (module "
+              "design, section 8)")
+
+
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=CLAMP_OPEN)
+def test_the_clamp_parts_stay_under_60_percent_at_their_worst_split(nl):
+    """D402 and D403, in series in the primary's clamp, with their voltages as far apart as the datasheet allows."""
+    assert set(POWER_OPEN) == {"D402", "D403"} and {nl.parts[r].mpn for r in POWER_OPEN} == {"SMCJ20A"}
+    for ref in POWER_OPEN:
+        watts, _, _ = POWER_FIGURES[ref]
+        limit = POWER_SHARE * rating(nl.parts[ref], "max_w")
+        figures = f"{ref}: {watts:.4f} W against {limit:.3f} W"
+        keep(watts, CLAMP_RECORDED, 5e-5, figures)
+    if watts > limit:
+        raise KnownOpen(figures)
+
+
 # C1 (Ruling BG): nothing on the board limits how often the gate may pulse. The snubber's resistor R405 takes C V²
-# at every cycle, so at the normal duty its power is in proportion to the gate's rate: POWER_FIGURES' 0.9 W
+# at every cycle, so at the normal duty its power is in proportion to the gate's rate: POWER_FIGURES' 0.94 W
 # (simulated) holds at firmware's 200 kHz only. The sum takes the swing at VSW's highest, MID at its 35.5 V trip.
 WRONG_RATE = 1e6            # Hz: a wrong HRTIM period on the channel controller, the review's case
 SNUBBER_RECORDED = 4.855    # W at WRONG_RATE: a sum, so exact

@@ -55,7 +55,9 @@ meas tran i_load avg i(vout) from={ready + 10}m to={ready + 12}m""", vin=v, ilim
 CABLE_RECORDED = 1.880      # V on the output 12 to 15 ms after the load arrives, as it falls after the fault. Simulated
 CABLE_OPEN = ("known open: at T1's 0.43 µH, its highest modelled leakage, the firmware's low-input shutdown (4.3 V, read "
               "from the winding) acts within 0.4 ms of the load arriving, and the output falls. The input itself stays "
-              "above 4.47 V; the reading is about 0.2 V lower. Marginal: in trial runs that no test holds, one of three "
+              "above 4.47 V; the reading is about 0.2 V lower. A small part of that, 0.15% (7 mV), is that the "
+              "co-simulation's firmware corrects it for 0.4 µH (simulation/cosim/shim.c); the case is so near that with "
+              "0.43 there it passed, in one trial run. Marginal: in trial runs that no test holds, one of three "
               "ADC noise seeds passed, and at 0.40 µH both seeds tried did; firmware plan")
 
 

@@ -21,7 +21,15 @@ OVP = 1.13
 FLYBACK_CERAMIC_V = 50.0        # the 10 µF ceramics on VIN on the flyback sheet (design section 4.1)
 # The flyback's input ripple at full load. Worst input is 20 V at 1.5 A (tests/test_power_stage.py, open loop): the
 # primary's current is 3.76 A RMS on 2.63 A mean, so its ripple is sqrt(3.76² - 2.63²) = 2.68 A RMS.
+# Less leakage raises it, and 3.76 A is at the lowest modelled, 0.36 µH (3.73 A at 0.43 µH).
+FLYBACK_IPRI_RMS = 3.76
 FLYBACK_RIPPLE_RMS = 2.68
+SNUBBER_W = 0.94        # R405, the rectifier's snubber, at full load from 29.4 V: 0.930 W at 0.36 µH, 0.913 W at 0.43 µH
+# The primary clamp's two SMCJ20A, D402 and D403, are in series, so they share its heat as their voltages. Breakdown at
+# 1 mA and 25 °C, V: Littelfuse SMCJ series, revised 11/20/15, p. 2. It gives no tighter bound for two parts together.
+# CLAMP_SHARE is the most one part can take of what the two take: 24.5 / (24.5 + 22.2) = 0.525
+SMCJ20A_VBR = (22.2, 24.5)
+CLAMP_SHARE = SMCJ20A_VBR[1] / sum(SMCJ20A_VBR)
 
 
 def tol(part) -> float:

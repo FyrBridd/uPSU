@@ -7,7 +7,8 @@ import re
 import pytest
 
 import sim
-from known_open import KnownOpen
+from hw_common import CLAMP_SHARE, FLYBACK_IPRI_RMS, SNUBBER_W
+from known_open import KnownOpen, keep
 from test_hw_input import FET_HOT, FET_RDS_ON, FUSE_R, VAK_REG_MAX
 
 INPUT_SHEET_W = 0.35    # W, the input sheet's loss at full load: design section 5.1's estimate at its most
@@ -20,6 +21,10 @@ WORST = (453.7e-9, 305.8e-9)
 LIMITS = {20: .90, 28: .915}                    # the flyback stage's efficiency, design section 5.1
 FLOORS = {NOMINAL: {20: .8921, 28: .9097}, WORST: {20: .8891, 28: .909}}     # what it reads now, less a little
 FULL_DUTY = {20: .5138, 28: .4235}
+# µH: the ends of T1's modelled leakage (the 2026-12-24 study; module design, section 8), still to be measured. The low
+# end is ideal turns; the study puts the drawn copper above it. The high end, t1.inc's own, is the worst for the clamp
+# and the efficiency at full power, and the kind end for the primary's peaks, so those are run at both.
+LEAKAGES = (0.36, 0.43)
 
 
 def test_t1_current_and_saturation():
@@ -29,9 +34,19 @@ def test_t1_current_and_saturation():
     assert m["i_12us"] > 20  # saturated
 
 
-def open_loop(vin, duty, iload, dead=NOMINAL):
+def t1_model(leakage: float, inductance: float = 20) -> str:
+    """t1.inc's text with its leakage and inductance, both in µH; power.inc gives T1 no parameters."""
+    text = (sim.MODELS / "t1.inc").read_text()
+    for default, value in ((" Lm=20 ", f" Lm={inductance:.6g} "), (" Llk=0.43u ", f" Llk={leakage:.6g}u ")):
+        assert text.count(default) == 1
+        text = text.replace(default, value)
+    return text
+
+
+def open_loop(vin, duty, iload, dead=NOMINAL, leakage=LEAKAGES[1]):
     return sim.run("flyback_open", "fixed_duty_shim",
-                   dict(vin=vin, duty=duty, iload=iload, after=repr(dead[0]), before=repr(dead[1]))).meas
+                   dict(vin=vin, duty=duty, iload=iload, t1=t1_model(leakage), after=repr(dead[0]),
+                        before=repr(dead[1]))).meas
 
 
 @pytest.mark.parametrize("vin,duty,vmid,iload", [
@@ -116,6 +131,16 @@ def test_stress_on_parts(vin, duty, iload):
     assert m["isn_rms"] ** 2 * 68 <= 1.0  # half the snubber resistor's 2 W rating
 
 
+@pytest.mark.parametrize("vin,duty", [(20, .5138), (29.4, .4110)])
+def test_stress_that_rises_as_the_leakage_falls(vin, duty):
+    """At T1's lowest modelled leakage and full load: the primary's RMS current and the snubber's heat, no more than the
+    figures the sheets' tests take, and the rectifier's peak voltage."""
+    m = open_loop(vin, duty, 1.5, leakage=LEAKAGES[0])
+    assert m["ipri_rms"] <= FLYBACK_IPRI_RMS
+    assert m["isn_rms"] ** 2 * 68 <= SNUBBER_W
+    assert m["vds_sec_pk"] <= 120
+
+
 # ---------------------------------------------- C1: nothing limits how often the gate may pulse (Ruling BG, known open)
 # A gate train into an empty, unloaded MID (its capacitors at 0 V), VIN 29.4 V, with the trips as modelled and the
 # blanking at the drawn sheet's least and most (157 and 302 ns, design section 4.4). Firmware's 200 kHz keeps the
@@ -124,37 +149,60 @@ def test_stress_on_parts(vin, duty, iload):
 # test_hw_trips_input.py::test_no_gate_train_passes_more_than_the_200_khz_case.
 WINDOW = 10.3           # A: the 9 A trip at its latest (trips_input sheet; Rulings AM and AR)
 T1_POINT = 11.4         # A: T1's 0.32 T point (design section 4.3)
-CLAMP_PART_W = 1.5      # W: each of the clamp's two SMCJ20A (parts.csv; design section 4.3), which share its power
+CLAMP_PART_W = 1.5      # W: each of the clamp's two SMCJ20A (parts.csv; design section 4.3); the worse takes CLAMP_SHARE
 BLANKINGS = ["157n", "302n"]
 RATE_RUN, RATE_FROM = 200e-6, 150e-6    # s: the run, and where its powers are averaged from
-# 1 MHz, recorded 2026-12-26 at T1's 0.43 µH: (primary peak, A; the clamp's power, W) at each blanking. Simulated, so
-# +-5%. T1's highest leakage is the kind side for the peaks: less leakage raises them, at 200 kHz as
-# well: 10.39 A at 0.36 µH and 302 ns, over WINDOW, in a trial run that no test holds.
-FAST_RECORDED = {"157n": (12.03, 18.17), "302n": (20.79, 66.37)}
+# 1 MHz, recorded 2026-12-26: (primary peak, A; the clamp's power, W) at each leakage and blanking. Simulated, so +-5%
+FAST_RECORDED = {(0.36, "157n"): (14.06, 19.29), (0.36, "302n"): (23.94, 71.72),
+                 (0.43, "157n"): (12.03, 18.17), (0.43, "302n"): (20.79, 66.37)}
+# 200 kHz: the primary's peak, A, where it passes WINDOW. Simulated
+TRAIN_RECORDED = {(0.36, "302n"): 10.39}
+TRAIN_OPEN = ("known open: at T1's lowest modelled leakage, 0.36 µH, and the longest blanking, 302 ns, a 200 kHz train "
+              "into an empty MID rings the primary's current to 10.39 A, over the window's 10.3 A and under T1's 11.4 A "
+              "point. At 0.43 µH, and at 157 ns, it stays inside. As VIN returning (tests/test_hw_supplies.py)")
 
 
-def gate_rate(on: float, period: float, blanking: str) -> dict:
+def gate_rate(on: float, period: float, blanking: str, leakage: float) -> dict:
     return sim.run("gate_rate", None, dict(vin=29.4, width=repr(on - 5e-9), period=repr(period), mid0=0, rload=1e6,
-                                           tblank=blanking, stop=repr(RATE_RUN), **{"from": repr(RATE_FROM)})).meas
+                                           t1=t1_model(leakage), tblank=blanking, stop=repr(RATE_RUN),
+                                           **{"from": repr(RATE_FROM)})).meas
 
 
-@pytest.mark.parametrize("blanking", BLANKINGS)
-def test_at_200_khz_the_primary_stays_inside_the_trip_window(blanking):
+def train_cases() -> list:
+    """Every leakage and blanking; those in TRAIN_RECORDED are known open."""
+    known = pytest.mark.xfail(strict=True, raises=KnownOpen, reason=TRAIN_OPEN)
+    return [pytest.param(leakage, blanking, marks=[known] if (leakage, blanking) in TRAIN_RECORDED else [])
+            for leakage in LEAKAGES for blanking in BLANKINGS]
+
+
+@pytest.mark.parametrize("leakage,blanking", train_cases())
+def test_at_200_khz_the_primary_stays_inside_the_trip_window(leakage, blanking):
     """Firmware's longest pulse, 4.25 µs in 5 µs, from an empty MID."""
-    m = gate_rate(4.25e-6, 5e-6, blanking)
-    assert m["i_pk"] <= WINDOW and m["p_clamp"] / 2 <= CLAMP_PART_W, m
+    m = gate_rate(4.25e-6, 5e-6, blanking, leakage)
+    part = m["p_clamp"] * CLAMP_SHARE
+    sim.note("clamp_part_w", part)
+    figures = f"primary peak {m['i_pk']:.3f} A against {WINDOW} A; the clamp {m['p_clamp']:.3f} W, at most " \
+              f"{part:.3f} W in one SMCJ20A against {CLAMP_PART_W} W"
+    assert part <= CLAMP_PART_W, figures
+    if (leakage, blanking) in TRAIN_RECORDED:
+        keep(m["i_pk"], TRAIN_RECORDED[leakage, blanking], 0.05, figures)
+        if m["i_pk"] > WINDOW:
+            raise KnownOpen(figures)
+    assert m["i_pk"] <= WINDOW, figures
 
 
 @pytest.mark.xfail(strict=True, raises=KnownOpen, reason="C1 (Ruling BG): a 1 MHz gate train passes the 9 A trip's "
                                                          "window, T1's 0.32 T point and the clamp's rating")
 @pytest.mark.parametrize("blanking", BLANKINGS)
-def test_a_1_mhz_gate_train_keeps_the_power_stage_inside_its_ratings(blanking):
+@pytest.mark.parametrize("leakage", LEAKAGES)
+def test_a_1_mhz_gate_train_keeps_the_power_stage_inside_its_ratings(leakage, blanking):
     """The recorded figures must hold within 5%, so the test fails if the item is cured or gets worse."""
-    m = gate_rate(500e-9, 1e-6, blanking)
-    peak, clamp = FAST_RECORDED[blanking]
+    m = gate_rate(500e-9, 1e-6, blanking, leakage)
+    peak, clamp = FAST_RECORDED[leakage, blanking]
+    part = m["p_clamp"] * CLAMP_SHARE
     figures = f"primary peak {m['i_pk']:.2f} A against {WINDOW} A and T1's {T1_POINT} A; clamp {m['p_clamp']:.1f} W, " \
-              f"{m['p_clamp'] / 2:.1f} W in each SMCJ20A against {CLAMP_PART_W} W; no trip latched " \
+              f"at most {part:.1f} W in one SMCJ20A against {CLAMP_PART_W} W; no trip latched " \
               f"({m['tripped_max']:.2f})"
     assert m["i_pk"] == pytest.approx(peak, rel=0.05) and m["p_clamp"] == pytest.approx(clamp, rel=0.05), figures
-    if m["i_pk"] > WINDOW or m["p_clamp"] / 2 > CLAMP_PART_W:
+    if m["i_pk"] > WINDOW or part > CLAMP_PART_W:
         raise KnownOpen(figures)

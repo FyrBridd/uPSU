@@ -3,10 +3,11 @@ The power stage and its trips driven by a fixed gate train, which may be faster 
 * SPDX-License-Identifier: GPL-3.0-or-later
 * The gate request is a pulse train from a source, not the controller: @width@ s high (plus its 5 ns edges) in every
 * @period@ s. MID starts at @mid0@ V into @rload@ Ohm. The trips act as modelled (trips.inc), with the blanking at
-* @tblank@. Used by tests/test_power_stage.py for C1 (Ruling BG): nothing limits how often the gate may pulse.
+* @tblank@. T1 is t1.inc's text with the test's leakage, filled in below. Used by tests/test_power_stage.py for C1
+* (Ruling BG): nothing limits how often the gate may pulse.
 .include @models@/options.inc
 .include @models@/source.inc
-.include @models@/t1.inc
+@t1@
 .include @models@/power.inc
 .include @models@/trips.inc
 Xsrc in 0 source v=@vin@ ilim=20
