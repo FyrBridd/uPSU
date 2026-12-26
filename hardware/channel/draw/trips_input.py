@@ -144,16 +144,16 @@ RUN latch
     p. 5); its start-up time, 200 µs typical and 600 µs at most (p. 5), has no least, so with 10V up (a restart
     after its thermal shutdown or a short on 3V3P) the rise is set by 500 mA into 3V3P's capacitance. C319 and
     C320 (10 µF 50 V X5R 1210, beside U314) are there for that. The least capacitance, each part less 10%, its DC
-    bias and 15% for temperature: C319, C320 2 x 10 µF x 0.9 x 0.428 (Samsung's curve at 29.4 V; more is left at
-    3.3 V) x 0.85 = 6.55 µF; C114 4.7 µF x 0.9 x 0.32 x 0.85 = 1.15 µF; 20 x 100 nF X7R (inlet sheet 1, this sheet
-    16, link 3) x 0.9 x 0.95 x 0.85 = 1.45 µF; 9.15 µF in all: 18.3 µs/V, a 60 µs rise at the fastest
+    bias at 3.4 V and 15% for temperature (hw_common.ceramic; the bias is a typical curve less 5 points, or less 10
+    where the curve is an equivalent part's): C319, C320 2 x 7.23 µF; C114 (4.7 µF) 3.23 µF; 20 x 100 nF X7R (inlet
+    sheet 1, this sheet 16, link 3) 1.38 µF; 19.07 µF in all: 38.1 µs/V, a 126 µs rise at the fastest
     (test_3v3p_rises_no_faster_than_the_supervisor_is_given_for).
     The TPS70933 is stable with 1.5-47 µF effective and 0-0.2 Ohm ESR (SBVS186H p. 14, section 8.1.1); the most
-    on 3V3P, every part 10% high and nothing lost, is 29.4 µF. Start-up with 10V up: charging 29.4 µF to 3.3 V
-    takes 0.19 ms at 500 mA and 0.48 ms at the least current limit, 200 mA, so the current limit may set the
-    start-up rather than tSTR (600 µs most, given with a 47 Ohm load: p. 5, note 2). The charge, 97 µC, comes
-    from 10V's output capacitors (47 µF + 10 µF): a dip of about 1.7 V before its converter answers. From 10V's
-    own start 3V3P follows 10V's soft start, 29.4 µF x 2.1 V/ms, about 62 mA.
+    on 3V3P, every part 10% high, 15% more for temperature and nothing lost to bias, is 33.8 µF. Start-up with 10V
+    up: charging 33.8 µF to 3.3 V takes 0.22 ms at 500 mA and 0.56 ms at the least current limit, 200 mA, so the
+    current limit may set the start-up rather than tSTR (600 µs most, given with a 47 Ohm load: p. 5, note 2). The
+    charge, 111 µC, comes from 10V's output capacitors (47 µF + 10 µF): a dip of about 2.0 V before its converter answers. From 10V's
+    own start 3V3P follows 10V's soft start, 33.8 µF x 2.1 V/ms, about 71 mA.
     td (120-280 ms) is given for VDD at VIT- + 0.2 V or above (p. 6), and 3V3P (3.234 V at least) is above 3.19
     V, so RESET clears the latch for 120 ms from the end of the rise. The SN74LVC1G74 gives no limit on its
     supply's rise (SCES794G p. 6 limits only input edges).

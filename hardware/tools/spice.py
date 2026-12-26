@@ -33,7 +33,7 @@ MODELS = ROOT / "hardware" / "lib" / "models.inc"
 # KiCad's one-pin test points, which have no electrical behaviour
 TEST_POINTS = {f"Connector:{name}" for name in (
     "TestPoint", "TestPoint_Small", "TestPoint_Alt", "TestPoint_Flag", "TestPoint_Probe", "TestPoint_Square")}
-OPEN = "1e9"    # from a net with one pin to ground
+OPEN = "1e9"    # from a net with one pin, or that only capacitors meet, to ground
 
 
 @functools.cache
@@ -150,9 +150,11 @@ def subckt(nl: Netlist, name: str, ports: list[str], params: dict[str, str] | No
         raise ValueError("only one pin on " + "; ".join(sorted(f"{net} ({ref} pin {number})" for (ref, number), net in drawn.items()
                                                                if net in lone))
                          + "; a label may be misspelt, or the pin needs a no-connect flag")
+    dc = {net for name, nets, _ in elements if not name.startswith("C_") for net in nets}      # all but capacitors
     nodes = _nodes(outer + inner)
     lines = [f".subckt {name} {' '.join(nodes[net] for net in outer)}"]
     lines += [f"* {nodes[net]} is {net}" for net in outer + inner]
     lines += [f"{element} {' '.join(nodes[net] for net in nets)} {value}" for element, nets, value in elements]
-    lines += [f"Ropen{i} {nodes[net]} 0 {OPEN}" for i, net in enumerate((n for n in inner if used[n] == 1), start=1)]
+    lines += [f"Ropen{i} {nodes[net]} 0 {OPEN}" for i, net in enumerate(
+        (n for n in inner if used[n] == 1 or n not in dc), start=1)]
     return "\n".join(lines + [f".ends {name}", ""])

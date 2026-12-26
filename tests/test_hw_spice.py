@@ -291,6 +291,15 @@ def test_value_refuses_a_unit_of_another_kind():
         nl.value("A", "B")
 
 
+def test_a_net_that_only_capacitors_meet_has_a_path_to_ground(models):
+    """ngspice cannot solve the DC voltage between capacitors in series without one."""
+    parts = [("C1", "100p", "Device:C", "", TWO, False), ("C2", "100p", "Device:C", "", TWO, False),
+             ("R1", "1k", "Device:R", "", TWO, False)]
+    nets = {"A": [("C1", "1"), ("R1", "1")], "M": [("C1", "2"), ("C2", "1")], "B": [("C2", "2"), ("R1", "2")]}
+    found = elements(spice.subckt(netlist.Netlist(xml(parts, nets)), "x", ["B"]))
+    assert [pins for name, pins in found.items() if name.startswith("Ropen")] == [[found["C_C1"][1], "0", "1e9"]]
+
+
 def test_a_named_net_with_one_pin_raises(models):
     """That is what a misspelt label looks like."""
     nl = netlist.Netlist(xml([("R1", "1k", "Device:R", "", TWO, False)], {"A": [("R1", "1")], "TYPO": [("R1", "2")]}))

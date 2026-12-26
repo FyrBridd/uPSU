@@ -17,15 +17,17 @@ Connector: J101, wired from connectors.csv, a 2 x 13 pin header, HCTL PZ254-2-13
     EN must stay below 6.5 V (p. 4): R112 = R113 = 100k gives 10.3 * 1.13 * 101/(99 + 101) = 5.9 V at most and
     9.7 * 99/(99 + 101) = 4.8 V at least, above 0.9 V (p. 6). So 10V may reach 6.5 * 200/101 = 12.9 V, and EN's
     absolute maximum, 7 V (p. 4), is met at 13.9 V: the limit for whatever protects 10V on the base or carrier.
-    Output 4.7 µF X5R, 25 V: 1.5 to 47 µF effective is needed (section 8.1.1, p. 15), so DC bias at 3.3 V may take up
-    to 68% (assumed, not checked). C319 and C320 (trips_input sheet) are on the same rail.
+    Output C114 = 4.7 µF X7R, 50 V, 1206, linear.py's: 1.5 to 47 µF effective is needed (section 8.1.1, p. 15), and it
+    alone leaves 3.23 µF at least. FH publishes no DC-bias curve: an equivalent Samsung part's typical one, less 10
+    points, with 10% tolerance and 15% for temperature (hw_common.ceramic). C319 and C320 (trips_input sheet) are on
+    the same rail.
     No power-good output. Load: at most 47 mA, from 212.1 °C/W (DBV, p. 5) and TJ 125 °C, with 55 °C around it:
     (125 - 55) / 212.1 / (10.3 - 3.3 V) = 47 mA.
 
-10 V reservoir: C118 = 47 µF hybrid (Panasonic EEHZC1H470P, ±20%) and C119 = 10 µF ceramic, the types of the 10 V
-    converter's output, which keeps its own. 3V3P's start draws on them, whatever the base's 10 V does: the capacitors
-    on 3V3P, 29.4 µF at most, take 100 µC at 3.4 V, a dip of 2.6 V in 37.6 µF (47 µF at -20%), so 10V holds 7.0 V
-    against the 3.64 V that VCLK's supervisor needs.
+10 V reservoir: C118 = 47 µF hybrid (Panasonic EEHZC1H470P, ±20%) and C119 = 10 µF 50 V 1210 ceramic, the flyback
+    sheet's; the 10 V converter's output keeps its own. 3V3P's start draws on them, whatever the base's 10 V does: the
+    capacitors on 3V3P, 33.8 µF at most, take 115 µC at 3.4 V, a dip of 3.1 V in 37.6 µF (47 µF at -20%), so 10V holds
+    6.6 V against the 3.64 V that VCLK's supervisor needs.
 
 Button: the switch, its 1k and its 100 nF are on the carrier or the base, and BUTTON is the debounced line. R114 = 100k
     pulls it to 3V3P. U105 (SN74LVC3G17, Schmitt buffer, on 3V3P with C120) makes BUTTON_SH from it, and R115 +
@@ -164,7 +166,7 @@ Y10 = 60.96
 c = s.part("Device:C_Polarized", "C118", "47u", (309.88, Y10 + 3.81), part="eehzc1h470p")
 assert c["1"] == (309.88, Y10), c["1"]
 stub(c["2"], "GNDP", "d")
-to_ground("C119", "10u", "c10u_1206", (325.12, Y10))
+to_ground("C119", "10u", "c10u_1210", (325.12, Y10))
 path((294.64, Y10), (340.36, Y10), dots=[(302.26, Y10), (309.88, Y10), (325.12, Y10)])
 label("10V", (294.64, Y10), "l")
 flag((302.26, Y10))
@@ -187,7 +189,7 @@ path(r_en["2"], r_low["1"])
 path(r_en["2"], (193.04, r_en["2"][1]), (193.04, ldo["EN"][1]), ldo["EN"], dots=[r_en["2"]])
 path(ldo["OUT"], (238.76, Y_OUT), dots=[(228.6, Y_OUT)])
 label("3V3P", (238.76, Y_OUT), "r")
-c_out = two("C114", "4u7", "c4u7_0805", (228.6, Y_OUT))
+c_out = two("C114", "4u7", "c4u7_1206", (228.6, Y_OUT))
 for p in (c_in["2"], r_low["2"], ldo["GND"], c_out["2"]):
     s.wire(p, (p[0], Y_G))
 path((165.1, Y_G), (228.6, Y_G), dots=[(172.72, Y_G), (182.88, Y_G), (ldo["GND"][0], Y_G)])

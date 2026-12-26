@@ -31,7 +31,7 @@ import netlist
 import sim
 import spice
 from netlist import kind, si
-from hw_common import PARTS, ROOT, Network, spread
+from hw_common import PARTS, ROOT, Network, ceramic, spread
 from test_hw_link import SHEET as LINK_SHEET
 from known_open import KnownOpen
 from test_hw_board import keep
@@ -383,25 +383,22 @@ ISO_UVLO = 1.7          # V: ISO7762F, SLLSER1H p. 7: VCC's UVLO, falling, 1.7 V
                         # side an output is undetermined (p. 29), and R501 holds GATE_P
 RISE_SLOWEST = 15e-6    # s/V: the TPS3809's power-up reset is given for rises this slow or slower (SLVS228D p. 6)
 C_STABLE = 47e-6        # F: the TPS70933 is stable with 1.5-47 µF effective (SBVS186H p. 14)
-# Each capacitor on 3V3P at its least: less its tolerance, its DC bias at 3.3 V and its temperature
-C_LEAST = {
-    "CC0603KRX7R9BB104": 0.9 * 0.95 * 0.85,     # 100 nF 50 V X7R: 5% for DC bias at 3.3 V (assumed), 15% X7R
-    "CL21A475KAQNNNE": 0.9 * 0.32 * 0.85,       # 4.7 µF 25 V X5R: the inlet sheet's 68% for DC bias (assumed)
-    "CL32A106KBJNNNE": 0.9 * 0.4281 * 0.85,     # 10 µF 50 V X5R: Samsung leaves 42.81% at 29.4 V, so more at 3.3 V
-}
+LDO_MAX = 3.4               # V: the TPS70933's output at most, rounded up, for the capacitors' DC bias and charge
 
 
 def test_3v3p_rises_no_faster_than_the_supervisor_is_given_for(nl):
     """Ruling AP: the TPS70933's largest current limit into the least capacitance on 3V3P (the inlet, trips_input
-    and link sheets) gives a rise of 15 µs/V or slower, inside the TPS3809's power-up reset. The most capacitance,
-    each part 10% high and nothing lost, stays within what the TPS70933 is stable with."""
+    and link sheets) gives a rise of 15 µs/V or slower, inside the TPS3809's power-up reset. The most capacitance
+    stays within what the TPS70933 is stable with. Each part at its own least and most (hw_common.ceramic)."""
     least = most = 0.0
     for sheet in (nl, netlist.read(LINK_SHEET), netlist.read(INLET_SHEET)):
         for p in sheet.parts.values():
             if kind(p) == "C" and not p.dnp and sheet.name("3V3P") in p.pins.values():
                 assert sorted(p.pins.values()) == sorted([sheet.name("3V3P"), sheet.name("GNDP")]), p.ref
-                least += val(p) * C_LEAST[p.mpn]
-                most += val(p) * 1.1
+                lo, hi = ceramic(p, LDO_MAX)
+                least, most = least + val(p) * lo, most + val(p) * hi
+    sim.note("3v3p_least", least)
+    sim.note("3v3p_most", most)
     assert least / I_LIMIT >= RISE_SLOWEST, f"{least * 1e6:.2f} µF: {least / I_LIMIT * 1e6:.1f} µs/V"
     assert most <= C_STABLE, f"{most * 1e6:.1f} µF"
 
@@ -612,7 +609,7 @@ def test_run_latch_is_cleared_after_3v3p_rises(nl, rise, held):
     undetermined or wrongly driven output may. GATE_DRV stays low from the start of the rise
     to the end.
     Inside the datasheets (the TPS3809's 15 µs/V or slower, SLVS228D p. 6 note 1): 49.5 µs, the fastest that
-    test_3v3p_rises_no_faster_than_the_supervisor_is_given_for allows (the netlists give 60 µs at the least), 10 ms
+    test_3v3p_rises_no_faster_than_the_supervisor_is_given_for allows (the netlists give 126 µs at the least), 10 ms
     and 1 s. Margin cases beyond the TPS3809's datasheet, where its reset is not given: 17 µs (the least
     capacitance before C319 and C320) and 1 µs."""
     end = 10e-6 + rise

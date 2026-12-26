@@ -5535,7 +5535,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
 			(at 228.6 62.23 0)
 			(hide yes)
 			(show_name no)
@@ -5568,7 +5568,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL21A475KAQNNNE"
+		(property "MPN" "1206B475K500NT"
 			(at 228.6 62.23 0)
 			(hide yes)
 			(show_name no)
@@ -5579,7 +5579,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C1779"
+		(property "LCSC" "C29823"
 			(at 228.6 62.23 0)
 			(hide yes)
 			(show_name no)
@@ -6224,7 +6224,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
+		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric"
 			(at 325.12 64.77 0)
 			(hide yes)
 			(show_name no)
@@ -6257,7 +6257,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL31A106KBHNNNE"
+		(property "MPN" "CL32A106KBJNNNE"
 			(at 325.12 64.77 0)
 			(hide yes)
 			(show_name no)
@@ -6268,7 +6268,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C13585"
+		(property "LCSC" "C380537"
 			(at 325.12 64.77 0)
 			(hide yes)
 			(show_name no)

@@ -56,29 +56,56 @@ def refs(nl, net: str) -> set[str]:
     return {ref for ref, _ in nl.net(net)}
 
 
-# -------------------------------------------------------------------------------- a value made of several resistors
+# --------------------------------------------------------------- a value made of several resistors or capacitors
 
 # Temperature coefficient by order code, in ppm/K, the first that fits. RT0603 (Yageo, 0.1%): the letter after BR.
 # UNI-ROYAL's 0603WAF (series sheet V.3 of 12 February 2019, p. 6): 100 above 10 Ohm; its 10 Ohm part is taken at the
-# 400 of its JLCPCB listing (200 in the series sheet). The rest by their listings.
+# 400 of its JLCPCB listing (200 in the series sheet). The rest by their listings. C0G capacitors: Yageo's CC0603 NP0.
 PPM_PER_K = (("RT0603BRB", 10), ("RT0603BRD", 25), ("RT0603BRE", 50), ("0603WAF100J", 400), ("0603WAF", 100),
-             ("RC0603FR-0710ML", 100), ("1206W4F2102", 100), ("1206W4F1652", 100))
+             ("RC0603FR-0710ML", 100), ("1206W4F2102", 100), ("1206W4F1652", 100),
+             ("CC0603FRNPO", 30), ("CC0603JRNPO", 30))
 DT = 65.0                       # K: the board from 25 °C to 90 °C, its hottest
 
 
 def spread(part) -> float:
-    """How far a resistor may be from its value: the tolerance and the drift over DT of the part fitted."""
+    """How far a resistor or a C0G capacitor may be from its value: the fitted part's tolerance and drift over DT."""
     ppm = next((v for k, v in PPM_PER_K if part.mpn.startswith(k)), None)
     assert ppm is not None, f"{part.ref} ({part.mpn}): give its temperature coefficient in PPM_PER_K"
     return tol(part) + ppm * 1e-6 * DT
 
 
-class Network:
-    """The fitted resistors that make one value between two nets: one part, or several in series or parallel through
-    nets that meet nothing else (a test point apart)."""
+# X5R and X7R lose capacitance under DC. No maker here gives a limit for it, only a typical curve at 25 °C: Samsung's
+# product pages (product.samsungsem.com/mlcc, "typical data for design reference only", read 2026-12-26), as (V, the
+# part of the 0 V value left). To that is added an allowance of our own: 5 points of the value where the curve is the
+# fitted part's, 10 where it is an equivalent part's, because the fitted part's maker (FH, Yageo) publishes none.
+BIAS = {
+    "CL32A106KBJNNNE": (0.05, ((0, 1.0), (2.5, 1.0), (5, 0.987), (5.5, 0.977), (10.3, 0.868), (20, 0.619), (30, 0.418),
+                               (35.5, 0.335))),
+    "CL10A105KB8NNNC": (0.05, ((0, 1.0), (1.25, 0.981), (2.5, 0.893), (3.3, 0.816), (5, 0.655), (5.5, 0.613),
+                               (10.3, 0.341), (20, 0.153), (30, 0.093))),
+    "1206B475K500NT": (0.10, ((0, 1.0), (3.3, 0.999), (5, 0.967), (5.5, 0.956), (10.3, 0.838), (20, 0.585),
+                              (30, 0.392), (35.5, 0.316))),                     # Samsung CL31B475KBHNNN's
+    "CC0603KRX7R9BB104": (0.10, ((0, 1.0), (5, 1.0), (5.5, 0.999), (10.3, 0.951), (20, 0.811), (30, 0.646),
+                                 (35.5, 0.556))),                               # Samsung CL10B104KB8NNN's
+}
+CLASS_2_DRIFT = 0.15            # X5R and X7R: at most ±15% over their temperature range
 
-    def __init__(self, nl, a: str, b: str):
-        self.a, self.b = nl.name(a), nl.name(b)
+
+def ceramic(part, volts: float) -> tuple[float, float]:
+    """The least and the most of an X5R or X7R capacitor's value left with volts across it, as factors. Least: its
+    tolerance, its curve in BIAS less the allowance, and 15% for temperature. Most: its tolerance and 15%, no bias."""
+    allowance, curve = BIAS[part.mpn]
+    assert 0 <= volts <= curve[-1][0], f"{part.ref}: {volts} V is outside its curve"
+    left = float(np.interp(volts, *zip(*curve))) - allowance
+    return (1 - tol(part)) * left * (1 - CLASS_2_DRIFT), (1 + tol(part)) * (1 + CLASS_2_DRIFT)
+
+
+class Network:
+    """The fitted resistors (or with letter "C" the capacitors) that make one value between two nets: one part, or
+    several in series or parallel through nets that meet nothing else (a test point apart)."""
+
+    def __init__(self, nl, a: str, b: str, letter: str = "R"):
+        self.a, self.b, self.letter = nl.name(a), nl.name(b), letter
         fitted = {r: p for r, p in nl.parts.items() if not p.dnp and p.symbol != "Connector:TestPoint"}
         joined = {}
         for p in fitted.values():
@@ -86,11 +113,11 @@ class Network:
                 joined.setdefault(net, set()).add(p.ref)
 
         def inner(net):
-            return net not in (self.a, self.b) and all(kind(fitted[r]) == "R" and len(set(fitted[r].pins.values())) == 2
+            return net not in (self.a, self.b) and all(kind(fitted[r]) == letter and len(set(fitted[r].pins.values())) == 2
                                                        for r in joined[net])
         self.parts, seen = [], set()
         for ref in sorted(joined.get(self.a, ())):
-            if ref in seen or kind(fitted[ref]) != "R":
+            if ref in seen or kind(fitted[ref]) != letter:
                 continue
             group, ends, todo = set(), set(), [ref]
             while todo:
@@ -111,14 +138,14 @@ class Network:
     def refs(self) -> list[str]:
         return [p.ref for p in self.parts]
 
-    def ohms(self, factor=lambda part: 1.0) -> float:
-        """The value with each part at its own value times factor(part)."""
-        assert self.parts, f"no resistor makes {self.a} to {self.b}"
+    def _impedance(self, siemens) -> float:
+        """The impedance from a to b, siemens(part) giving each part's admittance."""
+        assert self.parts, f"no {'resistor' if self.letter == 'R' else 'capacitor'} makes {self.a} to {self.b}"
         nets = sorted({n for p in self.parts for n in p.pins.values()} - {self.b})
         g = np.zeros((len(nets), len(nets)))
         for p in self.parts:
             x, y = p.pins.values()
-            s = 1 / (si(p.value, "Ω") * factor(p))
+            s = siemens(p)
             for m, n in ((x, y), (y, x)):
                 if m in nets:
                     g[nets.index(m), nets.index(m)] += s
@@ -126,15 +153,26 @@ class Network:
                         g[nets.index(m), nets.index(n)] -= s
         amps = np.zeros(len(nets))
         amps[nets.index(self.a)] = 1.0
-        return round(float(np.linalg.solve(g, amps)[nets.index(self.a)]), 9)
+        return float(np.linalg.solve(g, amps)[nets.index(self.a)])
+
+    def ohms(self, factor=lambda part: 1.0) -> float:
+        """The resistance with each part at its own value times factor(part)."""
+        return round(self._impedance(lambda p: 1 / (si(p.value, "Ω") * factor(p))), 9)
+
+    def farads(self, factor=lambda part: 1.0) -> float:
+        """The capacitance with each part at its own value times factor(part)."""
+        return 1 / self._impedance(lambda p: si(p.value, "F") * factor(p))
+
+    def value(self, factor=lambda part: 1.0) -> float:
+        return self.ohms(factor) if self.letter == "R" else self.farads(factor)
 
     @property
     def least(self) -> float:
-        return self.ohms(lambda p: 1 - spread(p))
+        return self.value(lambda p: 1 - spread(p))
 
     @property
     def most(self) -> float:
-        return self.ohms(lambda p: 1 + spread(p))
+        return self.value(lambda p: 1 + spread(p))
 
 
 # ------------------------------------------------------------------------------------------------- the isolated rails

@@ -14,7 +14,7 @@ import kicad
 import netdiff
 import netlist
 import sheet
-from hw_common import Network, spread
+from hw_common import Network, ceramic, spread
 from netlist import si
 
 # one worker draws the shared hierarchy once
@@ -520,14 +520,14 @@ def test_two_unnamed_nets_join_under_the_modules_name(parts, tmp_path):
     assert nl.net(net) == {("R1", "1"), ("R11", "1")} and len(nl.between(net, "GND")) == 2
 
 
-# ------------------------------------------------------------- a value made of several resistors (tests/hw_common.py)
+# ------------------------------------------------------------- a value made of several parts (tests/hw_common.py)
 
 BRD, WAF, TEN = "RT0603BRD071KL", "0603WAF1002T5E", "0603WAF100JT5E"      # 0.1% 25 ppm/K, 1% 100, 1% 400
 
 
 def ladder(*resistors, dnp=()):
-    """A netlist of resistors only: (ref, value, mpn, net, net) each."""
-    symbol = {"R": "Device:R", "U": "x:Comparator", "T": "Connector:TestPoint"}
+    """A netlist of two-pin parts only: (ref, value, mpn, net, net) each."""
+    symbol = {"R": "Device:R", "C": "Device:C", "U": "x:Comparator", "T": "Connector:TestPoint"}
     found = {ref: netlist.Part(ref, value, mpn, "", "", ref in dnp, {"1": a, "2": b}, symbol[ref[0]])
              for ref, value, mpn, a, b in resistors}
     return types.SimpleNamespace(parts=found, name=lambda net: net)
@@ -558,6 +558,33 @@ def test_network_takes_each_part_at_its_own_spread():
     n = Network(nl, "A", "B")
     assert n.most == pytest.approx(10165 + 1002.625) and n.least == pytest.approx(9835 + 997.375)
     assert n.ohms(lambda p: 2.0 if p.ref == "R2" else 1.0) == pytest.approx(12e3)
+
+
+def test_network_of_capacitors_adds_in_parallel_and_not_in_series():
+    """R1, beside them, is no part of the value; a net that a resistor meets joins no capacitors."""
+    f, j = "CC0603FRNPO9BN101", "CC0603JRNPO9BN103"          # C0G, 30 ppm/K: 1% and 5%
+    nl = ladder(("C1", "100p", f, "A", "x"), ("C2", "100p", f, "x", "y"), ("C3", "100p", f, "y", "B"),
+                ("C4", "10n", j, "B", "D"), ("C5", "10n", j, "D", "B"), ("R1", "1k", WAF, "A", "B"),
+                ("C6", "10n", j, "D", "z"), ("C7", "10n", j, "z", "E"), ("R2", "1k", WAF, "z", "E"))
+    three, two = Network(nl, "A", "B", "C"), Network(nl, "D", "B", "C")
+    assert three.refs == ["C1", "C2", "C3"] and three.farads() == pytest.approx(100e-12 / 3)
+    assert (three.least, three.most) == pytest.approx((100e-12 / 3 * (1 - 0.01195), 100e-12 / 3 * (1 + 0.01195)))
+    assert two.refs == ["C4", "C5"] and two.most == pytest.approx(20e-9 * 1.05195)
+    assert Network(nl, "A", "B").refs == ["R1"]
+    with pytest.raises(AssertionError, match="no capacitor"):
+        Network(nl, "D", "E", "C").farads()
+
+
+def test_a_class_2_ceramic_takes_its_bias_curve_the_allowance_and_15_percent():
+    parts = ladder(("C1", "1u", "CL10A105KB8NNNC", "A", "B"), ("C2", "4u7", "1206B475K500NT", "A", "B"),
+                   ("C3", "33p", "CC0603JRNPO9BN330", "A", "B")).parts
+    assert ceramic(parts["C1"], 2.5) == pytest.approx((0.9 * (0.893 - 0.05) * 0.85, 1.1 * 1.15))
+    assert ceramic(parts["C1"], 0)[0] == pytest.approx(0.9 * 0.95 * 0.85)
+    assert ceramic(parts["C2"], 3.3)[0] == pytest.approx(0.9 * (0.999 - 0.10) * 0.85)      # an equivalent part's curve
+    with pytest.raises(AssertionError, match="outside"):
+        ceramic(parts["C1"], 40)
+    with pytest.raises(KeyError):
+        ceramic(parts["C3"], 1)
 
 
 def test_spread_refuses_a_part_whose_coefficient_is_not_given():

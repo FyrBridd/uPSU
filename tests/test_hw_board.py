@@ -28,7 +28,7 @@ import fit
 import kicad
 import netlist
 import test_hw_housekeeping_rails as rails
-from hw_common import Network, check_rail, spread
+from hw_common import Network, ceramic, check_rail, spread
 from known_open import KnownOpen
 from netlist import kind, si
 
@@ -998,10 +998,10 @@ def capacitance(nl, rail: str, ground: str) -> float:
 
 
 def test_3v3p_charging_does_not_reset_housekeeping(nl):
-    """When the 3V3P regulator starts, its capacitors (+10%, at most 3.4 V) take their charge from 10V's. Counting
-    only the hybrid capacitor at -20%, 10V still stays far above what keeps VCLK over its supervisor's threshold:
+    """When the 3V3P regulator starts, its capacitors (each at its most, charged to 3.4 V) take their charge from
+    10V's. Counting only the hybrid capacitor at -20%, 10V still stays far above what keeps VCLK over its supervisor's threshold:
     TPS3809 2.99 V at most plus the TPS70933's 0.65 V dropout (tests/test_hw_housekeeping.py)."""
-    charge = capacitance(nl, "3V3P", "GNDP") * 1.1 * 3.4
+    charge = 3.4 * sum(si(p.value, "F") * ceramic(p, 0)[1] for p in nl.between("3V3P", "GNDP") if kind(p) == "C")
     hybrid = [p for p in nl.between("10V", "GNDP") if p.mpn.startswith("EEHZ")]
     assert len(hybrid) == 1
     dip = charge / (si(hybrid[0].value, "F") * 0.8)
@@ -1667,9 +1667,9 @@ def test_a_lost_3v3_leaves_the_rectifier_off(nl):
 
 TALLEST_ON_TOP, TALLEST_BELOW = 15.0, 2.5      # mm (module design section 6)
 # mm: the module's length by each way of counting copper, sums, within 0.01 mm; and whether the first meets the goal
-LENGTH_RECORDED = {"inner": 127.94, "outer": 167.61}
+LENGTH_RECORDED = {"inner": 128.08, "outer": 167.97}
 GOAL_MET = False
-LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 167.61 mm long against the 150 mm "
+LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 167.97 mm long against the 150 mm "
                "accepted. It keeps to 150 mm only if inner layers carry the heat copper of Q401, Q402 and Q803 "
                "(600 mm² each) and the LT3081's 2,500 mm² of backside copper; the layout must provide that (task 9)")
 

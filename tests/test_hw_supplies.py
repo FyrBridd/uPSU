@@ -33,7 +33,7 @@ from test_hw_flyback import UCC_VOH_DROP
 from test_hw_housekeeping import LDO_DROP, LDO_EN_ON, SUP_VIT, V10
 from test_hw_inlet import RF, one, val
 from test_hw_join import MODULE, series
-from test_hw_trips_input import (C_LEAST, I_LIMIT, L_SHUNT, ON_TIME, RISE_SLOWEST, SHEET as TRIPS, SLOWEST, TERMINAL,
+from test_hw_trips_input import (I_LIMIT, L_SHUNT, ON_TIME, RISE_SLOWEST, SHEET as TRIPS, SLOWEST, TERMINAL,
                                  TRIP_9A, peak_sum)
 from test_mid_loop import CARRIER_BULK, CARRIER_DAMPING, CARRIER_DAMPING_TOL, carrier_input
 from test_power_stage import BLANKINGS
@@ -55,6 +55,7 @@ LIFT_OPEN = ("known open: with 10V at 0 V and VIN rising at 5.5 V/µs, the MOSFE
              "its gate to 1.57 V against 1.10 V, half the lowest threshold. The unpowered driver's output diode to 10V "
              "probably clamps the gate, but its datasheet does not say so. A fix must meet the charge sum over VIN's "
              "whole rise, where the capacitance is larger, and not only this static sum (task 8 report)")
+C_LEAST = {"CC0603KRX7R9BB104": 0.9 * 0.95 * 0.85, "CL21A475KAQNNNE": 0.9 * 0.32 * 0.85}   # bias assumed
 VCLK_RECORDED = 3.172e-6    # s/V
 VCLK_OPEN = ("known open: when 10V steps, U606's 500 mA into VCLK's least capacitance, 1.59 µF, raises VCLK at 3.2 "
              "µs/V. The TPS3809 (U609) gives RESET low during power-up only for 15 µs/V or slower. About 6 µF more on "
