@@ -9106,7 +9106,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
 			(at 434.34 233.68 0)
 			(hide yes)
 			(show_name no)
@@ -9139,7 +9139,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL21B104KCFNNNE"
+		(property "MPN" "GRM31C5C1H104JA01L"
 			(at 434.34 233.68 0)
 			(hide yes)
 			(show_name no)
@@ -9150,7 +9150,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C28233"
+		(property "LCSC" "C97946"
 			(at 434.34 233.68 0)
 			(hide yes)
 			(show_name no)
@@ -9516,7 +9516,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
 			(at 78.74 105.41 0)
 			(hide yes)
 			(show_name no)
@@ -9549,7 +9549,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL21B104KCFNNNE"
+		(property "MPN" "GRM31C5C1H104JA01L"
 			(at 78.74 105.41 0)
 			(hide yes)
 			(show_name no)
@@ -9560,7 +9560,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C28233"
+		(property "LCSC" "C97946"
 			(at 78.74 105.41 0)
 			(hide yes)
 			(show_name no)
@@ -11093,7 +11093,7 @@
 				)
 			)
 		)
-		(property "MPN" "0603B103K500NT"
+		(property "MPN" "CC0603JRNPO9BN103"
 			(at 401.32 264.16 0)
 			(hide yes)
 			(show_name no)
@@ -11104,7 +11104,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C57112"
+		(property "LCSC" "C389113"
 			(at 401.32 264.16 0)
 			(hide yes)
 			(show_name no)
@@ -12402,7 +12402,7 @@
 				)
 			)
 		)
-		(property "MPN" "0603B103K500NT"
+		(property "MPN" "CC0603JRNPO9BN103"
 			(at 147.32 264.16 0)
 			(hide yes)
 			(show_name no)
@@ -12413,7 +12413,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C57112"
+		(property "LCSC" "C389113"
 			(at 147.32 264.16 0)
 			(hide yes)
 			(show_name no)
@@ -14376,7 +14376,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
 			(at 93.98 254 0)
 			(hide yes)
 			(show_name no)
@@ -14409,7 +14409,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL21B104KCFNNNE"
+		(property "MPN" "GRM31C5C1H104JA01L"
 			(at 93.98 254 0)
 			(hide yes)
 			(show_name no)
@@ -14420,7 +14420,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C28233"
+		(property "LCSC" "C97946"
 			(at 93.98 254 0)
 			(hide yes)
 			(show_name no)
@@ -15025,7 +15025,7 @@
 				)
 			)
 		)
-		(property "MPN" "0603B103K500NT"
+		(property "MPN" "CC0603JRNPO9BN103"
 			(at 299.72 287.02 0)
 			(hide yes)
 			(show_name no)
@@ -15036,7 +15036,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C57112"
+		(property "LCSC" "C389113"
 			(at 299.72 287.02 0)
 			(hide yes)
 			(show_name no)
@@ -15865,7 +15865,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
 			(at 180.34 233.68 0)
 			(hide yes)
 			(show_name no)
@@ -15898,7 +15898,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL21B104KCFNNNE"
+		(property "MPN" "GRM31C5C1H104JA01L"
 			(at 180.34 233.68 0)
 			(hide yes)
 			(show_name no)
@@ -15909,7 +15909,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C28233"
+		(property "LCSC" "C97946"
 			(at 180.34 233.68 0)
 			(hide yes)
 			(show_name no)
@@ -18768,7 +18768,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
 			(at 332.74 256.54 0)
 			(hide yes)
 			(show_name no)
@@ -18801,7 +18801,7 @@
 				)
 			)
 		)
-		(property "MPN" "CL21B104KCFNNNE"
+		(property "MPN" "GRM31C5C1H104JA01L"
 			(at 332.74 256.54 0)
 			(hide yes)
 			(show_name no)
@@ -18812,7 +18812,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C28233"
+		(property "LCSC" "C97946"
 			(at 332.74 256.54 0)
 			(hide yes)
 			(show_name no)

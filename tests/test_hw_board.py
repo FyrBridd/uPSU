@@ -1668,9 +1668,9 @@ def test_a_lost_3v3_leaves_the_rectifier_off(nl):
 
 TALLEST_ON_TOP, TALLEST_BELOW = 15.0, 2.5      # mm (module design section 6)
 # mm: the module's length by each way of counting copper, sums, within 0.01 mm; and whether the first meets the goal
-LENGTH_RECORDED = {"inner": 128.81, "outer": 168.56}
+LENGTH_RECORDED = {"inner": 129.04, "outer": 168.81}
 GOAL_MET = False
-LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 168.56 mm long against the 150 mm "
+LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 168.81 mm long against the 150 mm "
                "accepted. It keeps to 150 mm only if inner layers carry the heat copper of Q401, Q402 and Q803 "
                "(600 mm² each) and the LT3081's 2,500 mm² of backside copper; the layout must provide that (task 9)")
 

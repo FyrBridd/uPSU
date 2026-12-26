@@ -63,6 +63,8 @@ BAT46WJ (Nexperia), MA50V JIERR Rev 2.0)
     (R908, into C918 and the BAS116 clamps) and 10 kΩ (R932), and to the AD7124's AIN1 through 100 kΩ (R924).
     ILIM open, the internal limit active; NC free (p. 10). SD and SDCOM of each LTC2057 float with 10 nF between
     them (2057f p. 22).
+    VAMP's and MID_F's 100 nF (C809, C811-C814) are the bleed timer's 50 V C0G 1206 part (C428), at 35.5 V of the
+    40 V that 80% of its rating allows; it loses nothing to the bias. The 10 nF from SD to SDCOM (C818-C820) are C0G too.
     Output: C801 4.7 µF 50 V X7R (1.97 µF at 29.4 V, parts.csv); C802 22 µF ±20%, 40 mΩ at most at 100 kHz, 50 V
     (MA50V p. 4). R801: RLP25FEGR050, 50 mΩ 3 W on 3 cm² of pad copper; pads 2 and 3 sense. D806: PMEG6020ER, 2 A,
     60 V. R804, R805: 0 Ω 1206, 2 A rated (UNI-ROYAL p. 5); L801 DLW5BTM102TQ2L (2.5 A, 34 mΩ) if fitted.
@@ -192,7 +194,7 @@ def amp(ref, at, sd, sdcom, c_plus, c_minus, c_sd):
     path(u["V+"], (x, y - 33.02), dots=[j])
     label("VAMP", (x, y - 33.02), "u")
     path(j, (x + 7.62, y - 30.48))
-    to_ground(c_plus, "100n", "c100n_100v_0805", (x + 7.62, y - 30.48))
+    to_ground(c_plus, "100n", "c100n_c0g_1206", (x + 7.62, y - 30.48))
     j = (x, y + 17.78)
     path(u["V-"], (x, y + 20.32), dots=[j])
     label("-5V", (x, y + 20.32), "d")
@@ -200,7 +202,7 @@ def amp(ref, at, sd, sdcom, c_plus, c_minus, c_sd):
     to_ground(c_minus, "100n", "c100n_0603", (x + 7.62, y + 17.78))
     path(u["~{SD}"], (x - 20.32, y), (x - 25.4, y))
     s.local(sd, (x - 20.32, y))
-    c = two(c_sd, "10n", "c10n_0603", (x - 25.4, y))
+    c = two(c_sd, "10n", "c10n_np0_0603", (x - 25.4, y))
     path(u["SDCOM"], (x - 12.7, y + 10.16), (x - 22.86, y + 10.16), (x - 25.4, y + 10.16), c["2"])
     s.local(sdcom, (x - 22.86, y + 10.16))
     return u
@@ -249,7 +251,7 @@ u = s.part("upsu:LT3081", "U801", "LT3081", (101.6, 106.68), part="lt3081")
 path((27.94, YM), u["IN"], dots=[(33.02, YM), (78.74, YM)])
 label("MID_F", (27.94, YM), "l")
 flag((33.02, YM))
-to_ground("C809", "100n", "c100n_100v_0805", (78.74, YM))
+to_ground("C809", "100n", "c100n_c0g_1206", (78.74, YM))
 p = u["SET"]
 path(p, mv(p, -2.54), mv(p, -2.54, 7.62))
 s.local("SET_PIN", mv(p, -2.54, 7.62), rot=ROT["d"])
@@ -423,7 +425,7 @@ path(vdd, (XS, YS - 33.02), dots=[(XS, YS - 15.24), (XS, YS - 30.48)])
 label("VAMP", (XS, YS - 33.02), "u")
 path(u["EN"], (XS - 12.7, YS - 5.08), (XS - 12.7, YS - 15.24), (XS, YS - 15.24))
 path((XS, YS - 30.48), (XS + 7.62, YS - 30.48))
-to_ground("C814", "100n", "c100n_100v_0805", (XS + 7.62, YS - 30.48))
+to_ground("C814", "100n", "c100n_c0g_1206", (XS + 7.62, YS - 30.48))
 j = (XS, YS + 12.7)
 path(u["VSS"], mv(u["VSS"], 0, 2.54), mv(u["GND"], 0, 2.54), u["GND"], dots=[j])
 stub(j, "COM", "d")
