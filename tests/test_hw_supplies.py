@@ -52,22 +52,27 @@ UCC27517A_VOFF_MIN = 3.45
 LDO_DROP_150 = (1.4, 150e-3)     # V, A: the TPS70933's dropout at most at 150 mA (SBVS186H p. 5); LDO_DROP: 50 mA
 VGS_SPECIFIED = 6.0     # V: BSC070N10NS5 Rev 2.3 p. 4: RDS(on) is given at VGS 10 V and 6 V (10.2 mOhm at most, 20 A)
 
-# Known open (task 8 rulings). Each figure is a sum, so its test fails if a part change makes it worse, or cures it.
+# Known open (channel design, section 12). Each figure is a sum, so its test fails if a part change makes it worse, or
+# cures it.
 LIFT_RECORDED = 1.5654      # V on the gate
 LIFT_OPEN = ("known open: with 10V at 0 V and VIN rising at 5.5 V/µs, the MOSFET's reverse-transfer capacitance lifts "
              "its gate to 1.57 V against 1.10 V, half the lowest threshold. The unpowered driver's output diode to 10V "
-             "probably clamps the gate, but its datasheet does not say so. A fix must meet the charge sum over VIN's "
-             "whole rise, where the capacitance is larger, and not only this static sum (task 8 report)")
+             "probably clamps the gate, but its datasheet does not say so. A fix must meet the charge over VIN's whole "
+             "rise, where the capacitance is larger, and not only this static sum: an estimate from the typical curve, "
+             "that no test holds, peaks at 1.64 V, and at 2.83 V with the curve scaled by 1.75; scaled, 1 kOhm at the "
+             "gate still gives 1.17 V and 470 Ohm 0.74 V (channel design, section 12)")
 VCLK_RECORDED = 7.277e-6    # s/V
 VCLK_OPEN = ("known open: when 10V steps, U606's 500 mA into VCLK's least capacitance, 3.64 µF, raises VCLK at 7.3 "
              "µs/V. The TPS3809 (U609) gives RESET low during power-up only for 15 µs/V or slower. 3.9 µF more on VCLK "
-             "at its least would close it, such as a 10 µF 50 V 1210 part in C625's place. Its consequence is bounded: "
-             "released at once, the bridge starts inside its flux and current limits "
-             "(test_an_unheld_power_up_stays_inside_the_limits)")
+             "at its least would close it. A 10 µF 50 V 1210 part in C625's place would give about 15.3 µs/V, 2% of "
+             "margin: that is on the capacitor's typical bias curve less an allowance, not a datasheet bound, and no "
+             "test holds it. If RESET is released at once, the bridge starts inside its flux and current limits "
+             "(test_an_unheld_power_up_stays_inside_the_limits); a RESET that toggles during the rise is not covered "
+             "(channel design, section 12)")
 SAG_RECORDED = 3.45         # V on 10V
 SAG_OPEN = ("known open: as 10V sags, nothing stops the gate until the driver's lockout, 3.45 V at the least, but the "
             "MOSFET's on-resistance is given down to a 6 V gate only, 6.13 V on 10V with the driver's drop. A "
-            "supervisor on 10V that stops the gate between 6.13 and 9.7 V would close it (task 8 report)")
+            "supervisor on 10V that stops the gate between 6.13 and 9.7 V would close it (channel design, section 12)")
 
 
 @pytest.fixture(scope="module")
@@ -292,7 +297,7 @@ RING_OPEN = ("known open: VIN returning with the gate commanded, {parts}, T1's l
              "point; the current as the drive ends stays inside the window. A threshold lower by the {over:.2f} A that "
              "the highest is over would put the low corner, 7.68 A at the least, under 7.5 A, so that alone does not "
              "close it. {closes}. Related to C1 (Ruling BG), "
-             "pulses the blanking lets through, but not the same: this is at 200 kHz (task 8 report)")
+             "pulses the blanking lets through, but not the same: this is at 200 kHz (channel design, section 12)")
 CIRCUIT = """
 {t1}
 .include {models}/power.inc

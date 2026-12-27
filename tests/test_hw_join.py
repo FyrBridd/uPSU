@@ -4,10 +4,10 @@
 J101-J1101 and J1001-J1201.
 
 Checked here: the Nucleo, powered alone, cannot power the module's 3V3P through any of its pins; every signal between
-supplies ends at a part that blocks; each Nucleo pin meets what pins.csv says it does; the isolated rails carry the
-carrier's loads too; and the load step stays off without its signal or its supply, and with the outlet's one COM pin
-open, with a debug probe plugged in or not. Datasheets: TI SN74AHCT125 SCLS264R; the others as in the two boards' own
-tests.
+supplies ends at a part that blocks; each Nucleo pin meets what pins.csv says it does, and which of them meet a module
+output with no resistor between (known open); the isolated rails carry the carrier's loads too; and the load step
+stays off without its signal or its supply, and with the outlet's one COM pin open, with a debug probe plugged in or
+not. Datasheets: TI SN74AHCT125 SCLS264R; the others as in the two boards' own tests.
 """
 import copy
 import heapq
@@ -21,6 +21,7 @@ import join
 import netlist
 import test_hw_board as board
 from hw_common import PARTS, ROOT, check_rail
+from known_open import KnownOpen
 from netlist import kind
 from test_hw_carrier import (CLAMP_VTH, DRV_II, DRV_VIL, LEAK, P5V, Q_IGSS, SHEET as CARRIER, THROUGH, TMUX_SEL, V3V3,
                              load_step, primary_rows)
@@ -191,6 +192,45 @@ def test_each_controller_pin_meets_what_pins_csv_says(nl):
             at = "TEST_FITTED" if line == "TEST_FITTED_IN" else line
             assert val(one(nl, at, level)) <= (PULL_OPPOSED if opposed else PULL_MAX), row
     assert crossing == {s for s, d in way.items() if d in ("in", "out")}
+
+
+# KiCad's types of a pin that can drive a net
+DRIVES = {"output", "tri_state", "bidirectional", "open_collector", "open_emitter", "power_out"}
+DIRECT_RECORDED = {"RUN": {"U311"}, "TX_P": {"U503"}}   # the signal, and what drives it
+DIRECT_OPEN = ("known open: RUN and TX_P leave the module straight from a logic output, U311's Q and U503. If firmware "
+               "sets the primary controller's pin there as an output by mistake, the two outputs oppose each other "
+               "with nothing in between to limit the current. RUN is also U310's input, the gate's AND, and no sum "
+               "here shows that the level between the two stays under U310's threshold with the latch cleared. A "
+               "resistor in series on the module's side of each connector pin, about 1 kOhm, with U310 staying on "
+               "U311's side of RUN's, would close it (channel design, section 12)")
+
+
+def direct_outputs(nl, module_parts) -> dict[str, set[str]]:
+    """The primary rows of pins.csv whose pin meets an output of a module's part with no resistor on the way, and those
+    parts. The paths are series()'s: a 0 Ohm link counts as no resistor, and so does any other two-pin part that it
+    follows."""
+    nucleo, found = nl.one("NUCLEO-G431KB"), {}
+    rails = {nl.name(n) for n in ("GNDP", "3V3P", "10V", "VIN", "VCLK", "NUC_VIN", "NUC_3V3")}
+    for row in primary_rows():
+        for net, ohms in series(nl, nl.on(nucleo, row["pin"]), rails).items():
+            if ohms == 0 and net not in rails:
+                drivers = {r for r, pin in nl.net(net) if r in module_parts and not nl.parts[r].dnp
+                           and nl.types[r, pin].split("+")[0] in DRIVES}
+                if drivers:
+                    found.setdefault(row["signal"], set()).update(drivers)
+    return found
+
+
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=DIRECT_OPEN)
+def test_no_module_output_meets_a_controller_pin_directly(nl, carrier):
+    """Firmware may set any pin of the primary controller as an output, by mistake. An output of the module that the
+    pin meets must then be behind a resistor. Only that there is a resistor is checked, not its value or its place. The
+    set of pins without one is held exactly, so one more fails, and so does a cure of either."""
+    found = direct_outputs(nl, nl.parts.keys() - carrier.parts.keys())
+    figures = ", ".join(f"{signal} from {' and '.join(sorted(refs))}" for signal, refs in sorted(found.items()))
+    assert found == DIRECT_RECORDED, f"no resistor: {figures or 'none'}; not the recorded set"
+    if found:
+        raise KnownOpen(f"no resistor: {figures}")
 
 
 # ------------------------------------------------------------------------------------------------- supply budgets

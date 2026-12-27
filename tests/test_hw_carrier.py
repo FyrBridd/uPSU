@@ -48,8 +48,9 @@ FUSE_PULSE_SHARE = 0.2                      # of the melting I²t, so that switc
 TVS_VWM, TVS_VBR, TVS_VC, TVS_IPP, TVS_TC = 30.8, (34.2, 37.8), 49.9, 30.1, 0.99e-3
 TVS_RS = (TVS_VC - TVS_VBR[1]) / TVS_IPP
 # The suppressor's two corners in the surge case, (breakdown V, slope Ohm). For VIN's peak: the largest breakdown and
-# the slope to the clamp figure. For the suppressor's own current: the lowest breakdown, at 0 °C, and the least slope,
-# from the 1.5KE33's curve in Fig. 7 (p. 4, 8/20 µs, typical), about 1.0 V over the breakdown at 24 A.
+# the slope to the clamp figure. For the suppressor's own current: the lowest breakdown, at 0 °C, and a low slope, from
+# the 1.5KE33's curve in Fig. 7 (p. 4, 8/20 µs), about 1.0 V over the breakdown at 24 A. The curve is typical, so what
+# this corner gives is an estimate, not a bound.
 TVS_HIGH, TVS_LOW = (TVS_VBR[1], TVS_RS), (TVS_VBR[0] * (1 - 25 * TVS_TC), 1.0 / 24)
 TVS_JOULES = TVS_VC * TVS_IPP * 1e-3        # its 10/1000 µs pulse (p. 1), counted for the first 1 ms and no more
 TVS_IFSM = 200.0
@@ -277,8 +278,9 @@ def bulk(nl):
 def test_bulk_capacitor_and_its_damping_resistor(nl, module):
     """50 V at least. The resistor takes the flyback's whole ripple, an upper bound, inside 60% of its rating (ported
     from tests/test_hw_input.py). The capacitor's real share is the current divider between the module's ceramics, at
-    their DC-biased value, and this branch: inside its rating once its own resistance is a tenth of its largest
-    impedance, and it has far more than that."""
+    their DC-biased value, and this branch. The capacitor's own resistance is ASSUMED to be a tenth of its largest
+    impedance, 0.02 Ohm: the datasheet gives no least. The pass rests on it: 0.57 A of its 0.595 A, but 0.63 A with no
+    resistance at all."""
     c, r = bulk(nl)
     assert float(PARTS[c.mpn]["max_v"]) >= 50.0
     assert FLYBACK_RIPPLE_RMS ** 2 * span(r)[1] <= 0.6 * float(PARTS[r.mpn]["max_w"])
@@ -339,10 +341,11 @@ def test_bench_leads_do_not_overstress_vin(nl, module, lead_l, lead_r):
     resistance of its own and with its largest impedance; the ceramics at half their value and at all of it.
 
     The suppressor at two corners. Its largest breakdown gives VIN's peak, 37.6 V, against that file's limits: 50 V on the
-    ceramics and I_SURGE. Its lowest breakdown, at 0 °C, with the least slope gives its own largest current, 28.6 A in
-    pulses of microseconds, against its own rating, 30.1 A for a 10/1000 µs pulse, and that pulse's energy. (I_SURGE is the
-    current at which test_input_suppressor works out the largest clamp level. VIN is simulated here, so it is not needed
-    for this corner, where VIN stays under 35 V.)
+    ceramics and I_SURGE. Its lowest breakdown, at 0 °C, with a slope from a typical curve gives an estimate of
+    its own largest current, 28.6 A, not a bound. It is held to the part's rating, 30.1 A for a 10/1000 µs pulse, and to
+    that pulse's energy; the real margin is that these pulses last microseconds. (I_SURGE is the current at which
+    test_input_suppressor works out the largest clamp level. VIN is simulated here, so it is not needed for this corner,
+    where VIN stays under 35 V.)
 
     The fuse sees at most a fifth of its melting I²t. VIN's fastest rise, the current into the module's ceramics over their
     capacitance, is Task 8's figure."""
