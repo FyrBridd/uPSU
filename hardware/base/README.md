@@ -28,6 +28,7 @@ The parts, values and references are the ones they had on the channel board's `i
 
 - **Check the converter's loop again.** Each module adds 57 µF to `10V` (47 µF hybrid and 10 µF ceramic), through a connector. The tests here see only the converter's own output capacitors, 47 µF and 10 µF. The soft start and the current limit must charge the modules' capacitors too.
 - **Check the converter's size.** It is designed for 0.3 A. The figures recorded below put one module at about 0.14 A, so three modules like it need about 0.43 A before the controller and the fan.
+- **Check the whole input path again at the base board's total current and input capacitance**: the 5 A fuse, the monitor's sense resistor (R102), the reverse-protection MOSFET (Q101), the filter inductor (L101), the damping resistor (R101) and the surge simulation. The tests here use one channel's 2.6 A and one channel's input ceramics. Three modules draw more, and each adds its own ceramics to `VIN`.
 - **Renumber the parts.** The references 1xx clash with the module's `inlet` sheet. The 2xx ones are kept from the old `primary` sheet.
 - **Design `3V3B`**, and add its regulator's checks.
 - **Pull `SDA` and `SCL` up** to the controller's own 3.3 V, not to `3V3B`, so that a controller on its USB cannot feed an unpowered `3V3B`. The old sheet used 4.7 kΩ (R201, R202).

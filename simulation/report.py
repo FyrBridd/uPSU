@@ -27,7 +27,7 @@ OPEN = {"test_channel.test_full_voltage_from_every_source[5-3-0.319-60]":
         "with one of three ADC noise seeds; handed to the firmware plan",
         **{f"test_power_stage.test_efficiency_meets_the_design_limits[{v}]":
            "the interlock on the channel board makes the dead times, 272 ns after the gate and 211 ns before it at "
-           "nominal (455 and 306 ns at worst), and Q402's body diode carries for them; at the worst pair the stage "
+           "nominal (454 and 306 ns at worst), and Q402's body diode carries for them; at the worst pair the stage "
            f"reads {worst}; no timer can reach the limit, so the choice is the owner's (Ruling AS)"
            for v, worst in ((20, "89.19%"), (28, "90.93%"))},
         "test_power_stage.test_at_200_khz_the_primary_stays_inside_the_trip_window[0.325-302n]":

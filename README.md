@@ -7,11 +7,11 @@ An open source, micro-sized triple bench power supply with three isolated output
 - Full voltage from any USB source. A weaker source gives less current, never less voltage.
 - Isolated channels that software can place in series, in parallel, or as a split supply
 
-**Status: schematic of the single-channel prototype board.** One 30 V channel has been simulated, and its prototype board's schematic is drawn and checked against the simulation and the datasheets. It does not yet fit its area, and several choices wait for the owner. No board has been laid out or built. Do not build from these files.
+**Status: schematics of the channel module and its test carrier.** One 30 V channel has been simulated. Its schematic is drawn as a plug-in module, two of which are meant to become channels 1 and 2 of the finished instrument, and is checked against the simulation and the datasheets. A hand-soldered carrier for testing one module is drawn too. The checks leave a list of known-open items, several of which wait for the owner, and the module's length is not settled. No board has been laid out or built. Do not build from these files.
 
 ## How it works
 
-Each channel is a flyback converter followed by a low-noise linear regulator (LT3081). The flyback output stays 2 V above the channel's output, so the linear regulator runs cool at any voltage. A microcontroller on the isolated side runs the flyback loop. Separate comparators protect the load if that firmware fails. On the primary side they limit each pulse at up to the firmware's 200 kHz; how often the gate pulses is still firmware's (channel board design, section 12, Ruling BG).
+Each channel is a flyback converter followed by a low-noise linear regulator (LT3081). The flyback output stays 2 V above the channel's output, so the linear regulator runs cool at any voltage. A microcontroller on the isolated side runs the flyback loop. Separate comparators protect the load if that firmware fails. On the primary side they limit each pulse at up to the firmware's 200 kHz; how often the gate pulses is still firmware's ([channel board design](docs/superpowers/specs/2026-12-16-channel-board-design.md), section 12, Ruling BG).
 
 The idea started from Analog Devices' [CN0508](https://www.analog.com/cn0508).
 
@@ -19,8 +19,10 @@ The idea started from Analog Devices' [CN0508](https://www.analog.com/cn0508).
 |---|---|
 | [Specification](docs/superpowers/specs/2026-12-15-upsu-design.md) | What it should do, the design, and the reasons |
 | [Simulation results](docs/results/stage1-simulation.md) | What the simulation shows, and part values for the hardware |
-| [Channel board design](docs/superpowers/specs/2026-12-16-channel-board-design.md) | The prototype board, its cost, and every change made while drawing it (section 12) |
-| [Channel board schematic](docs/results/channel-board-schematic.pdf) | All twelve sheets, as a PDF |
+| [Channel board design](docs/superpowers/specs/2026-12-16-channel-board-design.md) | What the channel's circuits do, and every change and known-open item since (section 12) |
+| [Channel module design](docs/superpowers/specs/2026-12-24-channel-module-design.md) | How the channel became a plug-in module: its outline, connectors, carrier and cost |
+| [Channel module schematic](docs/results/channel-module-schematic.pdf) | All eleven sheets, as a PDF |
+| [Test carrier schematic](docs/results/test-carrier-schematic.pdf) | The board a module is tested on, one sheet, as a PDF |
 
 ## Running the simulations
 
@@ -30,8 +32,8 @@ You need Linux, Python 3.11 or later, GCC, and ngspice 45.2 or later.
 sudo apt install ngspice gcc make python3-venv
 make setup
 make test-unit      # control code only, a few seconds
-make test           # control code and simulations, about two hours
-make test-hardware  # the schematic's checks, which need KiCad, about two hours with JOBS=2
+make test           # control code and simulations, two hours or more
+make test-hardware  # the schematic's checks, which need KiCad, two to four hours with JOBS=2
 ```
 
 The control code in `firmware/ctrl` is plain C. The tests compile the same files into ngspice, so the simulated converter runs the code that the hardware will run.
@@ -45,11 +47,13 @@ The control code in `firmware/ctrl` is plain C. The tests compile the same files
 | `firmware/ctrl` | Control code: regulator, sequencing, power budget, trip threshold, current sharing |
 | `simulation` | ngspice models and circuits, and the runner that checks their results |
 | `simulation/ltspice` | Reference circuit for the linear stage, which needs LTspice |
-| `hardware/channel` | The channel board: `board.kicad_pro`, its schematic sheets (`*.kicad_sch`, top sheet `board.kicad_sch`), the parts list `bom.csv`, and the controllers' pin assignment (`pins.csv`, `pins.md`) |
-| `hardware/channel/draw` | The Python that drew each sheet, and the source of the sheets for now. It stays until the owner has opened the project in the KiCad GUI and the decisions from the hand-over are drawn; after that the KiCad files are the source |
+| `hardware/channel` | The channel module: `board.kicad_pro`, its schematic sheets (`*.kicad_sch`, top sheet `board.kicad_sch`), the parts list `bom.csv`, its two connectors' pins (`connectors.csv`, `connectors.md`), and the controllers' pin assignment (`pins.csv`, `pins.md`) |
+| `hardware/carrier` | The test carrier: `carrier.kicad_pro`, its one sheet `carrier.kicad_sch`, and the parts list `bom.csv`. It is soldered by hand |
+| `hardware/base` | Circuits parked for the later base board: input protection and measurement, the 10 V converter, the fan and its thermostat. Drawn and tested, not ordered ([README](hardware/base/README.md)) |
+| `hardware/channel/draw`, and `draw` in the two folders above | The Python that drew each sheet, and the source of the sheets for now. It stays until the owner has opened the project in the KiCad GUI and the decisions from the hand-over are drawn; after that the KiCad files are the source |
 | `hardware/lib` | Parts with their order codes (`parts.csv`), pin maps read from datasheets, symbols and footprints KiCad lacks (T1's included), and ngspice models of the parts |
-| `hardware/tools` | Python that draws KiCad sheets, reads their netlists for the tests, turns sheets into ngspice circuits, writes the parts list and checks the fit |
-| `docs` | The specification, the channel board design, the plans, and the results |
+| `hardware/tools` | Python that draws KiCad sheets, reads their netlists for the tests, turns sheets into ngspice circuits, joins the module to the carrier, writes the parts lists and adds up the module's length |
+| `docs` | The specification, the board and module designs, the plans, and the results |
 | `tests` | Tests for the control code, the simulated circuits and the schematic |
 
 ## Licences

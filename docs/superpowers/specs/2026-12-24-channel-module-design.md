@@ -1,6 +1,6 @@
 # μPSU channel module: design
 
-Date: 2026-12-24. Status: approved by the owner on 2026-12-24, with the button's debounce kept beside the button (section 4) and the case's figures read from Hammond's drawings (section 6).
+Date: 2026-12-24. Status: approved by the owner on 2026-12-24, with the button's debounce kept beside the button (section 4) and the case's figures read from Hammond's drawings (section 6). The schematics were drawn by 2026-12-26: sections 6 and 12 give the length and the cost that came of them.
 
 This turns the single-channel test board into a plug-in module that the finished instrument reuses. It revises [the channel board design](2026-12-16-channel-board-design.md) ("the channel design" below) and takes in [the cost-down revision](2026-12-23-channel-board-cost-down-design.md) ("the cost-down"). The channel design stays the authority for what the channel's circuits do. This document changes which board each circuit is on, the board's shape, and how it is tested.
 
@@ -149,7 +149,7 @@ Rules for both:
 
 **Width: 56 mm.** Three modules sit side by side between the ribs' tips, with 2 mm between them and 3 mm to each rib: 178 mm. That leaves 3.5 mm at the drawing's nominal width and 2.3 mm at its narrowest. At 56 mm, T1 (36.4 mm), T2 (9.5 mm) and the isolator (5.4 mm) fit across the barrier strip with 4.7 mm spare, which closes that known-open item.
 
-**Length: 125 mm is the goal.** With the 10 V converter gone, the connectors added, and the heat copper of the MOSFETs and the LT3081 carried on inner layers, the fit tool's figures come to about 120–135 mm at this width. That is at the edge of the goal, and the layout decides. Up to 150 mm is accepted, and then the case is the 1455U2201BK.
+**Length: 125 mm is the goal.** With the 10 V converter gone, the connectors added, and the heat copper of the MOSFETs and the LT3081 carried on inner layers, the fit tool's figures come to about 120–135 mm at this width. That is at the edge of the goal, and the layout decides. Up to 150 mm is accepted, and then the case is the 1455U2201BK. **As drawn, the fit tool gives 129.20 mm: 4.20 mm over the goal, inside the limit.** That is with the heat copper on inner layers; with it on the outer layers the sum is 168.97 mm, over the limit, and stays known open.
 
 **Stack:**
 
@@ -267,22 +267,28 @@ The channel design's test order stands. Its step 3, "every rail from 4.5 to 29.4
 
 ## 12. Cost
 
-One order: five bare modules, two assembled. My count from the 2026-12-23 prices, not a quote.
+One order: five bare modules, two assembled. **A count from JLCPCB's prices and stock pages of 2026-12-26, not a quote.** The module has **110 part types** fitted by JLCPCB: 41 resistors, 17 capacitors, 28 integrated circuits, 9 transistors and 15 others. All 110 pages could be read.
 
-| Item | Drawn board | Module |
-|---|---|---|
-| Five bare boards | £99 | About £60: 56 × 125 mm against 120 × 150 mm, same stack-up |
-| Assembly, fixed part | £83 | £83 |
-| Feeder loading | £186 for 162 types | About £125 for 107–110 types |
-| LT3081, LTC2057, DAC, ADC, for two | £116 | £116 |
-| All other parts, for two | £198 | About £135 |
-| Delivery | £24 | £24 |
-| VAT | £141 | About £109 |
-| **Total** | **About £850** | **About £650** |
+| Item | Drawn board, 2026-12-23 | Module, estimated 2026-12-24 | Module, counted 2026-12-26 | How it is counted |
+|---|---|---|---|---|
+| Five bare boards | £99 | About £60 | About £60 ($80) | Not read again: the quote of 2026-12-16, scaled by area to 56 × 125 mm |
+| Assembly, fixed part | £83 | £83 | £83 ($110.56) | Setup $51.12, stencils $16.42, fixtures $16.42, 2,956 SMT joints at $0.0016, 88 through-hole joints at $0.0164 and $3.58 of labour, X-ray of 10 leadless parts at $1.64 (which parts is my estimate), placement check $0.45 |
+| Feeder loading | £186 for 162 types | About £125 | £127 ($168.30) | 110 types at $1.53 |
+| LT3081, LTC2057, DAC, ADC, for two | £116 | £116 | £117 ($155.00) | JLCPCB's prices |
+| All other parts, for two | £198 | About £135 | £151 ($200.70) | Each code bought as JLCPCB sells it: two modules' quantity plus their attrition, and at least their minimum |
+| Delivery | £24 | £24 | £24 ($32) | Estimate |
+| VAT, 20% | £141 | About £109 | £112 ($149.31) | Estimate |
+| **Total** | **About £850** | **About £650** | **About £675 ($896)** | |
+
+The pounds are at $1.33 to £1, as in the earlier counts. At the European Central Bank's reference rates of 2026-12-24 ($1.2775 to £1) the $896 is **about £700**, and the drawn board's $1,125 about £880.
+
+The count is about £20 over the estimate, most of it ordinary parts.
+
+Two parts have fewer than 50 in stock: the LTC6900IS5 (10) and the LT3081ER (33, and 12 on a reel). The order needs two of each. The alternatives, and every other part with thin stock, are in the channel design, sections 8.1 and 8.2. They are not drawn.
 
 Beside the order: five bare carriers, about £10 with delivery. Through-hole parts for two carriers, about £30–40. The parts fitted by hand (cores, T2, sockets, two Nucleo boards) are about £90, as before.
 
-What the money buys has changed more than the total: £650 was the price of an interim board, and is now the price of two of the finished instrument's three channels, if they pass without a board change. A first board often needs one. A second issue would then be of the module alone, and the carrier and the base are not touched.
+What the money buys has changed more than the total: it was to be the price of an interim board, and is now the price of two of the finished instrument's three channels, if they pass without a board change. A first board often needs one. A second issue would then be of the module alone, and the carrier and the base are not touched.
 
 ## 13. Changes to earlier documents
 

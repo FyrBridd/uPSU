@@ -1,6 +1,6 @@
 # μPSU: technical specification and stage 1 design
 
-Status: approved 2026-12-15. Changes for the [channel board design](2026-12-16-channel-board-design.md) approved 2026-12-17
+Status: approved 2026-12-15. Changes for the [channel board design](2026-12-16-channel-board-design.md) approved 2026-12-17, and for the [channel module design](2026-12-24-channel-module-design.md) on 2026-12-24
 Date: 2026-12-15
 
 ## 1. What this is and why
@@ -43,12 +43,12 @@ The whole product is several projects. Each later stage gets its own design docu
 
 | Stage | Result |
 |---|---|
-| **1. Single-channel prototype (this document)** | One 0–30 V, 1.5 A isolated channel, proven in simulation and on the bench. Two boards are built, so series and parallel use are tested too |
-| 2. Complete instrument | Three-channel board, enclosure, cooling and panels, designed together. USB-C inputs, shared power budget, series/parallel switching |
+| **1. Channel module (this document)** | One 0–30 V, 1.5 A isolated channel as a plug-in module, proven in simulation and on the bench. Two modules are built, each tested on a hand-soldered carrier, so series and parallel use are tested too. If they need no board change they become CH1 and CH2 ([channel module design](2026-12-24-channel-module-design.md)) |
+| 2. Complete instrument | Base board, third module (CH3), enclosure, cooling and panels, designed together. USB-C inputs, shared power budget, series/parallel switching |
 | 3. Software | Python library, desktop application, then sequences stored in the instrument |
 | 4. Release | Build, calibration and test documentation |
 
-The enclosure is chosen at the start of stage 2, before the board outline, because it fixes the board size, component height, connector positions and airflow. Stage 1 already works within the space and cooling limits of the candidate enclosures (section 3.5).
+The enclosure is already chosen (section 3.5), because it fixes the module's width, component height and airflow. The base board is designed for it in stage 2.
 
 Section 3 specifies the finished product, so that stage 1 makes choices that still hold later. Sections 4 to 8 specify stage 1.
 
@@ -198,15 +198,19 @@ The 70 V limit is tied to the housekeeping transformer, a Würth 760301105 rated
 | Fan control | On when any sensor is hot, off again below a lower threshold. Speed control only if on/off is too intrusive | D |
 | Fan fail-safe | Runs if a sensor fails or a channel stops reporting. If a channel still overheats, it turns off | P |
 
+**The case (D, 2026-12-24) is the Hammond 1455U1601BK**, 191 × 66 × 160 mm outside, or the 1455U2201BK, 191 × 66 × 220 mm, if the module needs the length. Both take a board 186 mm wide in slots. It is 26 mm taller than the size target, which leaves room for modules stacked above a base board ([channel module design](2026-12-24-channel-module-design.md), section 6).
+
+The enclosures first considered:
+
 | Candidate enclosure | Outside, W × D × H | Fit |
 |---|---|---|
-| **Hammond 1455T1601** (suggested) | 165 × 160 × 51.5 mm | Smaller footprint than the target but 11.5 mm taller. Takes a 160 mm wide board in its slots. About 43 mm of internal height allows a 40 mm fan |
+| Hammond 1455T1601 (first suggested) | 165 × 160 × 51.5 mm | Smaller footprint than the target but 11.5 mm taller. Takes a 160 mm wide board in its slots. About 43 mm of internal height allows a 40 mm fan |
 | Takachi EXH19-4-18 | 186.5 × 177 × 43.5 mm | Closest to the target, and its lid is a heat sink. Only 26.8 mm inside, too low for a 40 mm fan. At 1.56°C/W, 30 W would heat it about 47°C without one |
 | Takachi EXH19-6-18 | 186.5 × 177 × 61.5 mm | Same heat sink, 44.8 mm inside, but tall |
 
 Both ranges have flat, replaceable end panels, which can be made as PCBs with the holes, vents and lettering included. The aluminium case must be insulated from every output to the section 3.3 test voltage; anodising does not count as insulation.
 
-**Limits this puts on stage 1 (P).** Three channels side by side in a 160 mm board leave each about **50 × 110 mm**, with the shared circuits behind them, and parts no more than 30 mm above the board. The prototype's channel circuit must fit that area. Test fixtures, input sockets and the controller header sit outside it.
+**Limits this puts on stage 1.** Three modules side by side leave each **56 mm of width**. The length goal is 125 mm for the 160 mm case, and 150 mm is the limit. Parts are no more than 15 mm above the module. The shared circuits go on the base board under the modules. Test fittings and sockets are on the carrier ([channel module design](2026-12-24-channel-module-design.md), sections 2 and 6).
 
 ### 3.6 Protection
 
@@ -263,11 +267,13 @@ If the fallback is ever used, it should be the ADP1071-**1**. The -2 in the orig
              primary controller ◄── isolated serial link ──► channel controller
 ```
 
-Stage 1 is powered through 4 mm sockets from a bench supply. The USB-C ports, PD controller and FTDI chip come in stage 2.
+Stage 1 is powered through 4 mm sockets from a bench supply, with 10 V from a second bench output. The USB-C ports, PD controller and FTDI chip come in stage 2.
 
 **MID** is the flyback output that feeds the LT3081. It is regulated to the output voltage plus a fixed headroom.
 
 ### 5.1 Units
+
+The input unit and the primary controller are on the test carrier now and on the base board later. The carrier's input unit is only sockets, fuses, suppressors and a damped capacitor: it does no measurement, has no reverse protection but the suppressor and the fuse, and takes 10 V from the bench. The base board's has everything in the table. Every other unit is on the module ([channel module design](2026-12-24-channel-module-design.md), section 4).
 
 | Unit | Does | Depends on |
 |---|---|---|
@@ -328,7 +334,7 @@ T1's windings are printed in the channel board (D). Changing them means a new ch
 | Primary current trip | 9 A |
 | Saturation | ≥ 10 A at 100°C |
 | Interwinding capacitance | ≤ 100 pF target |
-| Leakage inductance, referred to primary | ≤ 2% of primary inductance target |
+| Leakage inductance, referred to primary | ≤ 2% of primary inductance target (0.4 µH). **Missed at the modelled worst case**: 0.43 µH, 2.15%. The bench limit is 0.43 µH, and the clamp is checked there |
 | Isolation | 70 V DC working, 500 V DC test, ≥ 1.5 mm creepage at the surface and ≥ 0.4 mm through the board |
 | Height | ≤ 12 mm |
 
@@ -392,7 +398,7 @@ Measurement uses an ADC with at least 16 noise-free bits for voltage and current
 | Item | Choice | |
 |---|---|---|
 | Channel controller | STM32G474 family, for its 184 ps timer resolution and on-chip comparators. The channel board uses the STM32G474CBT6 (LQFP-48) | P |
-| Primary controller, stage 1 | A plug-in development board on a header, to reduce prototype risk. Its own USB port gives the serial link. The channel board uses a NUCLEO-G431KB, with four changes by hand before it is fitted (channel board design, section 4.7) | P |
+| Primary controller, stage 1 | A plug-in development board on a header, to reduce prototype risk. Its own USB port gives the serial link. The channel board uses a NUCLEO-G431KB, on the test carrier, with one jumper pulled off before it is fitted (`hardware/channel/pins.md`). The base board carries its own later ([channel module design](2026-12-24-channel-module-design.md), section 4) | P |
 | USB data, stage 2 | FTDI FT230X or similar, with the same serial commands as stage 1 | D for FTDI |
 | PD sink controller, stage 2 | HUSB238A (6,000 in stock at JLCPCB) or AP33772S (under 30). Both use I²C and support 28 V | P |
 | Gate signal | Digital isolator, low by default, then trip logic and an ordinary gate driver on the input side. The primary current trip can then act without crossing the barrier | P |
@@ -442,9 +448,9 @@ BetterSPICE was considered. It is convenient for exploring circuits, but it does
 |---|---|---|
 | 1. Simulate | Linear stage in LTspice; flyback, control core and whole channel in ngspice | All section 8 cases marked S pass |
 | 2. Design the channel board, with T1 in it | Schematic, layout, quote | Owner approves the order |
-| 3. Build | Five boards, two assembled by JLCPCB. T1 is measured on the bare spares first | Section 5.3 values met, then rails and every hardware trip verified with the flyback disabled |
+| 3. Build | Five modules, two assembled by JLCPCB, and carriers soldered by hand. T1 is measured on the bare spares first | Section 5.3 values met, then rails and every hardware trip verified with the flyback disabled |
 | 4. Bring up | Open loop at low power from a current-limited supply, then closed loop | Stable over the corner points |
-| 5. Characterise | Measured results against section 8, including both boards in series and parallel, and one board in the candidate enclosure | Published with the design files |
+| 5. Characterise | Measured results against section 8, including both boards in series and parallel, and one module on its carrier in the chosen enclosure | Published with the design files |
 
 Stage 1 needs a minimal serial command set to set, read and log. It does not need a Python library or a GUI. JLCPCB's minimum assembly order is two boards, so the second channel costs little extra.
 
@@ -531,7 +537,7 @@ Boards are assembled by JLCPCB where possible (D). How parts are chosen (P):
 | FT230X | 835 | About $10 each. CH340E at about $0.70 is an alternative |
 | 760301105 | Not listed | Fit by hand |
 
-The channel board's stock and prices, read on 2026-12-23, are in its design's sections 8, 8.1 and 8.2. The LT3081 then had 33 and the LTC6900 10.
+The module's stock, read on 2026-12-26, is in the channel board design's sections 8.1 and 8.2, and its cost in the [channel module design](2026-12-24-channel-module-design.md), section 12. The LT3081 then had 33 and the LTC6900 10.
 
 T1's cores and the output sockets are also fitted by hand.
 
@@ -553,7 +559,7 @@ Part choices not named here, modulation method, loop tuning, command names, and 
 | A firmware fault raises the current limit | Accepted: limited by the LT3081 to about 2 A. The adjustable voltage trip still applies |
 | ngspice becomes too slow or unstable with the whole channel | A trial converter worked. QSPICE is the fallback |
 | A main IC goes out of stock at JLCPCB | Stock checked before ordering, with a named alternative |
-| Three channels do not fit the enclosure | Stage 1 proves the 50 × 110 mm area and its temperature. The 220 mm long Hammond 1455T2201 is the next size up. The channel board's schematic, as drawn, does not fit the 50 × 110 mm area (channel board design, section 6); the owner chooses among its options before layout |
+| Three channels do not fit the enclosure | The module is 56 mm wide, so three fit side by side. Its length is not settled: the fit tool's sum is 129.20 mm against the 125 mm goal (channel board design, section 6). The 220 mm long Hammond 1455U2201BK is the agreed fallback |
 | Relay and wiring resistance upsets current sharing | Measured in stage 1 with two boards; the trim corrects the steady error |
 | Full load leaves less than 5% margin at 140 W | Firmware trims available current by about 2% |
 
@@ -563,7 +569,7 @@ Part choices not named here, modulation method, loop tuning, command names, and 
 - Analog Devices: CN-0508 circuit note Rev. 0; ADP1071-1/-2 datasheet Rev. C; LT3081 datasheet Rev. C; LTC2057 datasheet Rev. F.
 - Würth: [750318962](https://www.we-online.com/components/products/datasheet/750318962.pdf) and [760301105](https://www.we-online.com/components/products/datasheet/760301105.pdf) datasheets.
 - Keysight [E36300 series data sheet](https://www.farnell.com/datasheets/2803359.pdf), for comparison figures.
-- Hammond [1455T1601 drawing](https://www.hammfg.com/files/parts/pdf/1455T1601.pdf); Takachi [EXH catalogue](https://www.takachi-enclosure.com/assets/attachments/images/exh_catalog.pdf).
+- Hammond drawings of the 1455U1601 and 1455U2201, supplied by the owner, and the [1455T1601 drawing](https://www.hammfg.com/files/parts/pdf/1455T1601.pdf); Takachi [EXH catalogue](https://www.takachi-enclosure.com/assets/attachments/images/exh_catalog.pdf).
 - FTDI [FT233HP datasheet](https://mouser.com/datasheet/2/163/DS_FT233HP-3555364.pdf) and [USB ID guidelines, TN_100](https://www.ftdichip.com/old2020/support/Documents/TechnicalNotes/TN_100_USB_VID-PID_Guidelines.pdf).
 - TI [DAC80502 datasheet](https://ti.com/lit/pdf/SBAS793).
 - JLCPCB [assembly prices](https://jlcpcb.com/help/article/pcb-assembly-price). Stock figures came from [jlcsearch](https://jlcsearch.tscircuit.com), an unofficial index of JLCPCB's catalogue.

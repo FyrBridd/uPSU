@@ -1,6 +1,6 @@
 # μPSU channel board: cost-down revision of the schematic
 
-Date: 2026-12-23. Status: for the owner's approval. Nothing is built until it is approved.
+Date: 2026-12-23. Status: approved with the [channel module design](2026-12-24-channel-module-design.md) on 2026-12-24, which takes it in (its section 9), and carried out on the module's schematic by 2026-12-26. The [channel board design](2026-12-16-channel-board-design.md), section 12, records what was made and what was dropped. Sections 7 and 8 here give the module's caps and result; the rest is as it was approved.
 
 This revises the schematic drawn from [the channel board design](2026-12-16-channel-board-design.md) ("the design" below). That document stays the authority for what the board does. This one changes which parts do it.
 
@@ -134,7 +134,7 @@ Tried last and dropped first:
 | Now | Becomes | Why it is safe | Saves in the order | If it fails |
 |---|---|---|---|---|
 | TLV76701DRVR, the DAC's 5.28 V regulator: $4.29 each, sold in fives ($21.47) | **TLV76701DGNR**, the same regulator in an 8-lead package: $0.85, no minimum (C3752401, 1,763 in stock) | Same silicon and figures; only the footprint changes | $19.80 | — |
-| TMUX1102 ×3 and TMUX1101 ×2 that empty a timing capacitor each cycle (U305, U720, U726, U709, U716): $1.79 and $2.73 each | **SN74LVC1G3157DCKR**, a one-pole changeover switch: $0.07 (C38663, 60,036 in stock). One throw replaces a TMUX1102, the other a TMUX1101, so no inverter is added | These five work against 0.75–3 kΩ and 100 pF–2.2 nF, where its ±1 µA of leakage is under 0.2%. To COM it is 9 Ω at most at 3 V (the TMUX: 9.8 Ω) and turns on in 2.5–7.6 ns (the TMUX: 22 ns at most), specified to 125 °C in this package; its 17.3 pF when on is three times the TMUX's and counts against the 100 pF timers (TI SCES424O pp. 6–9). Each timer is recalculated with these figures, and the part gets a model in `hardware/lib/models.inc`. Its select input has no Ioff figure, so it is used only where the select comes from the same 3.3 V rail | $21 | That timer keeps its TMUX |
+| TMUX1102 ×3 and TMUX1101 ×2 that empty a timing capacitor each cycle (U305, U720, U726, U709, U716): $1.79 and $2.73 each | **Dropped (2026-12-26).** The 9 Ω figure holds only with 0 V at the switch's input; over the signal range it is 25 Ω at most in this package at 3 V (SCES424O pp. 7–8), and the least dead time after the gate then misses its limit. U709, U716 and U726 are TMUX1102 instead, U305 and U720 stay TMUX1102, and the TMUX1101 is gone (channel board design, section 12). The proposal was: **SN74LVC1G3157DCKR**, a one-pole changeover switch: $0.07 (C38663, 60,036 in stock). One throw replaces a TMUX1102, the other a TMUX1101, so no inverter is added | These five work against 0.75–3 kΩ and 100 pF–2.2 nF, where its ±1 µA of leakage is under 0.2%. To COM it is 9 Ω at most at 3 V (the TMUX: 9.8 Ω) and turns on in 2.5–7.6 ns (the TMUX: 22 ns at most), specified to 125 °C in this package; its 17.3 pF when on is three times the TMUX's and counts against the 100 pF timers (TI SCES424O pp. 6–9). Each timer is recalculated with these figures, and the part gets a model in `hardware/lib/models.inc`. Its select input has no Ioff figure, so it is used only where the select comes from the same 3.3 V rail | $21 | That timer keeps its TMUX |
 | TMUX1101 on the bleed timer (U405): $2.73, 61 in stock | **TMUX1102** driven from an inverter on `BLEED_DRV` | The bleed timer charges through 432 kΩ and 30 MΩ, so it needs nanoamp leakage: a TMUX stays. One type instead of two, and the thin-stock one goes | $2 and one type | Keep the TMUX1101 |
 | TMUX1102 on the 9 A threshold and the on-time divider (U306, U307) | Stay | A microamp into the threshold's divider (about 3.7 kΩ) would move the 85 mV trip by about 4% | — | — |
 | SN74LVC1G02 (U315), used once | **SN74LVC1G11 and an SN74LVC1G04**: `OUTPUT_ENABLE_P` = RUN and not `TEST_FITTED` | Both signals are steady levels; no timing rests on this gate | One type | Keep U315 |
@@ -167,6 +167,7 @@ After these: 33 IC types from 35, and 9 transistor types from 10. The diodes (12
 
 ## 7. How it is checked
 
+- **The caps are the module's now:** 110 part types in all: 41 resistors, 17 capacitors, 29 integrated circuits, 9 transistors and 15 others (channel module design, section 9). The transistors' cap was 8 and became 9 by the rule in the next point but one: the single BSS138 does not pass. The module stands at 110, with 28 integrated circuits. This document's caps, 126 in all, were for the single-channel board.
 - **A cap on part types.** A new test in `tests/test_hw_parts.py` counts the fitted order codes in `bom.csv` and fails above the cap, in total and for resistors and capacitors separately. It is written first, at this document's caps, and fails at 162.
 - **When a change fails.** The limit wins over the cap (my call): the change is dropped and the old part stays (rule 4). The builder then looks once for another merge that makes up the count, starting with the cuts not yet taken. If there is none, the cap in the test is set to the count reached, and the miss is reported to the owner with its cost: about £1.40 a part type. The cap never rises for any other reason.
 - **Existing tests, limits unchanged.** A test that names a part or a value follows the drawing. A test that states a limit is not edited. The review of each task checks this in the diff.
@@ -184,6 +185,10 @@ Carried in from the last review, as the first edits (wording only, no verdict ch
 - The inputs that read `TEST_FITTED` leak into R314 and R216; their leakage is counted, and R314 falls to about 22 kΩ if the sum needs it.
 
 ## 8. Expected result
+
+**What came of it, on the module:** 110 part types fitted, and about £675 for five bare modules with two assembled at this document's $1.33 to £1, or about £700 at the rate of 2026-12-24. This is a count from JLCPCB's prices of 2026-12-26, not a quote (channel module design, section 12). Part of the fall is circuits that moved to the base board, not cost-down.
+
+The estimate below was for the single-channel board, before the module.
 
 | | Now | After |
 |---|---|---|
