@@ -59,9 +59,9 @@ Where a test has several cases, the table shows the worst one. `simulation/repor
 | LT3081 model | Dropout, ratio to the datasheet | 0.9 to 1.1 | 1 | 0.0997 | Pass |
 | LT3081 model | Short-circuit current at 30 V, ratio to the datasheet | 0.9 to 1.1 | 0.993 | 0.0927 | Pass |
 
-**Open**, Full voltage, 5 V, 3 A source: output at 0.29 A: with R102 in the model, the firmware's input hold acts on the load step's 7.4% fall of VIN and MID sags to 31.5 V, so the output setting, kept 1.7 V below MID, falls with it for about 20 ms; handed to the firmware plan.
+**Open**, Full voltage, 5 V, 3 A source: output at 0.29 A: with R102 in the model, the firmware's input hold acts on the load step's 7.4% fall of VIN and MID sags to 31.5 V, so the output setting, kept 1.7 V below MID, falls with it for about 20 ms (the 7.4%, 31.5 V and 20 ms are read from runs; no test holds them); handed to the firmware plan.
 
-**Open**, Full voltage, From 5 V, 1.5 A through 0.25 Ω of cable: output at 0.12 A: at 0.43 µH, the highest leakage modelled for T1, the firmware's low-input shutdown at 4.3 V acts as the load arrives: it reads the input from T1's winding, about 0.2 V low, while the input itself stays above 4.47 V; marginal, as it passed with one of three ADC noise seeds; handed to the firmware plan.
+**Open**, Full voltage, From 5 V, 1.5 A through 0.25 Ω of cable: output at 0.12 A: at 0.43 µH, the highest leakage modelled for T1, the firmware's low-input shutdown at 4.3 V acts as the load arrives: it reads the input from T1's winding, about 0.2 V low, while the input itself stays above 4.47 V (both read from a run; the test holds only 4.3 V for the input); marginal: in trial runs that no test holds, it passed with one of three ADC noise seeds; handed to the firmware plan.
 
 **Open**, Efficiency, 30 V at 1.5 A, From 20 V, flyback VIN to MID: the interlock on the channel board makes the dead times, 272 ns after the gate and 211 ns before it at nominal (454 and 306 ns at worst), and Q402's body diode carries for them; at the worst pair the stage reads 89.19%; no timer can reach the limit, so the choice is the owner's (Ruling AS).
 
@@ -80,11 +80,13 @@ The plan was to check our LT3081 model against Analog Devices' own in LTspice. T
 | 0.5 to 1.5 A step, 2.2 µF | 170 mV dip, 220 mV rise | 208 mV | 40 mV |
 | Same, no output capacitor | 280 mV dip, 350 mV rise | 229 mV | 40 mV |
 
-- LTspice gives 38 mV for our own load step, against 77 mV for the linear stage in ngspice. The higher figure is the one to design with. It carries about 25% of uncertainty, because our model is symmetrical and the real part is not.
+- LTspice gives 38 mV for our own load step, against 77 mV for the linear stage in ngspice, read with the first 27 µF output capacitor (82 mV with the 22 µF one as drawn). The test holds only the 100 mV limit. The higher figure is the one to design with. It carries about 25% of uncertainty, because our model is symmetrical and the real part is not.
 - LTspice is too optimistic to confirm that the voltage and current loops are stable. The prototype must do that, so leave room to change the loop parts.
 - LTspice gives 9.8 µV RMS of output noise, 10 Hz to 100 kHz, at 5 V and 1.5 A. The LT3081's own 27 µV may be missing from that. The DAC, its reference and the switching ripple are not included.
 
 ## Values for the hardware
+
+The currents, voltages and heat given below as stress are read from the runs. The tests hold their limits, not these figures. Two are recorded figures that a test does hold: the clamp's 1.776 W and its worse part's 0.932 W.
 
 ### Transformer T1
 
@@ -126,7 +128,7 @@ The clamp is the hottest small part. At 0.43 µH the two suppressors lose 1.776 
 | Voltage loop | 56 kΩ and 10 kΩ divider; 560 pF and 36 kΩ feedback; Schottky diode to SET |
 | Current loop | IMON into 1 kΩ, amplified by 12.5; 10 nF and 500 Ω feedback from 10 kΩ; signal diode to SET |
 | Amplifiers | Three LTC2057HV. The voltage loop has two clamps and the current loop has one |
-| Fail-safe load | A depletion MOSFET with 91 Ω in its source, held off by the −5 V rail. It loads the output only when that rail is lost, and then takes 7.7 to 16.1 mA over the MOSFET's threshold range in the model, and up to 31 mA at the part's worst (channel design, section 12) |
+| Fail-safe load | A depletion MOSFET with 91 Ω in its source, held off by the −5 V rail. It loads the output only when that rail is lost, and then takes 7.7 to 16.1 mA over the MOSFET's threshold range in the model (worked out from the model; no test holds it), and up to 31 mA at the part's worst (a hand sum; channel design, section 12) |
 
 The full circuit is in [`linear.inc`](../../simulation/models/linear.inc) and, for LTspice, `linear_ref.asc`.
 
@@ -143,11 +145,11 @@ The full circuit is in [`linear.inc`](../../simulation/models/linear.inc) and, f
 
 The primary's trips end each pulse but do not limit how often the gate pulses. At the firmware's 200 kHz they hold the current inside the trip's own 10.3 A window, but for one case: with leakage at its modelled floor of 0.325 µH and the longest blanking, a gate train into an empty MID reaches 10.50 A (known open). The rate is the firmware's: a faster gate train is not limited (known open, Ruling BG; both in the [channel design](../superpowers/specs/2026-12-16-channel-board-design.md), section 12).
 
-The latching trips must act within 5 µs, including comparator, filter and latch. Reset is a rising edge that acts for about 7 µs, and a fault that is present overrides it. The simulation uses a 0.3 µs filter and a 0.5 µs latch, and acts in 0.8 µs. The adjustable threshold needs a 1 ms filter, so that it decays and trips if its signal stops.
+The latching trips must act within 5 µs, including comparator, filter and latch. Reset is a rising edge that acts for about 7 µs, and a fault that is present overrides it. The simulation uses a 0.3 µs filter and a 0.5 µs latch, and acts in 0.8 µs. The circuit as drawn acts in 1.7 to 2.2 µs. Both are read from runs; the tests hold the 5 µs. The adjustable threshold needs a 1 ms filter, so that it decays and trips if its signal stops.
 
 ## What fell compared with the first results
 
-These margins fell by more than a third.
+These margins fell by more than a third. The older figures are from earlier runs, and no test holds them.
 
 - Primary MOSFET voltage with a drive stuck on: from 16.5 V to 10.6 V of margin, because the clamp rose from 42 V to 49 V.
 - Phase margin over the MID capacitor's tolerance: from 27.5° to 17.5°. The tested range also changed, from −30% to +20% to −23% to +32%.
@@ -159,7 +161,7 @@ The fall time improved, from 126 ms to 104 ms. The output capacitor is smaller (
 
 ## What the simulation changed
 
-The first ten changes are corrected in the specification. The last two come from the channel's circuit as drawn.
+The figures under Reason are from the runs that led to each change. No test holds them now. The first ten changes are corrected in the specification. The last two come from the channel's circuit as drawn.
 
 | Change | Reason |
 |---|---|
@@ -174,21 +176,21 @@ The first ten changes are corrected in the specification. The last two come from
 | The trip threshold starts again from the present setting at turn-on | After a higher setting, it could let the output turn on into a battery it should refuse |
 | The power budget includes the linear stage's own 8 mA | The smallest sources were slightly overdrawn. Available currents fall by 8 mA |
 | Firmware: the controller now allows for the secondary winding's 231 mΩ, and can correct for more | With that resistance, the flyback stayed below its target voltage at low output voltage and full current, for example into a short. The direct test is `test_full_current_into_a_low_mid_reaches_its_target`. The 1.5 A short-circuit case is the kind of event that would have shown it |
-| A fail-safe load on the output when the isolated supplies are lost | Without it, MID holds an open output at 9.5 V. With it, the output stays at 0.50 V (0.32 V with the first 56 Ω source resistor) |
+| A fail-safe load on the output when the isolated supplies are lost | Without it, MID holds an open output at 9.5 V. With it, the output reads 0.49 to 0.53 V in the runs with every rail lost (0.32 V with the first 56 Ω source resistor). The tests hold only the 1 V limit |
 
 ## For the owner to know
 
 - From the weakest source (5 V, 1.5 A) the output takes about 105 ms to reach 30 V, because MID's capacitors charge first. From 60 W it takes about 15 ms.
-- A channel that is turned off draws about 15 mA from a 12 V battery left on its output, and 27 mA from 30 V.
-- If the isolated supplies are lost with MID at 32 V, the output stays below 0.51 V over the MOSFET's threshold range (limit 1 V). The fail-safe load then takes 7.7 to 16.1 mA in the model, and up to 31 mA at the part's worst, which a battery on the output must supply. With the supplies present it takes under 100 µA.
+- A channel that is turned off draws about 15 mA from a 12 V battery left on its output, and 20 to 25 mA from 30 V. These are read from runs; the tests hold 20 mA and 30 mA.
+- If the isolated supplies are lost with MID at 32 V, the output reads 0.49 to 0.53 V in the runs, over the MOSFET's threshold range: 0.49 to 0.51 V with the stage 1 model, and 0.49 to 0.53 V with the circuit as drawn. The tests hold only the 1 V limit. By hand, the worst case is 0.72 V (channel design, section 12). The fail-safe load then takes 7.7 to 16.1 mA in the model, and up to 31 mA at the part's worst by hand, which a battery on the output must supply. With the supplies present it takes under 100 µA.
 - Two channels in parallel take up to 100 ms to share evenly after a load change, because the trim moves only 5 mV every 10 ms. Meanwhile one channel can sit at its current limit. The output voltage stays within its limits throughout. A faster trim is a firmware change.
 
 ## Not covered
 
 - The primary controller's own input measurement, and its control of the gate driver, are not simulated.
-- The phase margins were measured through a finer MID reading (a 4 V range) than the real one (40 V), and with the input and power limits off. With the real range, the test signal at light load is too small to read. On the prototype, use a larger test signal in discontinuous conduction: too small a signal gave wrong figures here at first, and repeated runs now agree within about 2°.
-- At 4.5 V in, 24 V out and 8 mA, the MID loop crosses over at about 140 Hz, where nearby outputs cross at 600 to 900 Hz. It is stable, but slower. The cause is not known, so check it on the prototype.
+- The phase margins were measured through a finer MID reading (a 4 V range) than the real one (40 V), and with the input and power limits off. With the real range, the test signal at light load is too small to read. On the prototype, use a larger test signal in discontinuous conduction: too small a signal gave wrong figures here at first, and repeated trial runs, which no test holds, agree within about 2°.
+- At 4.5 V in, 24 V out and 8 mA, the MID loop crosses over at about 150 Hz, where nearby outputs cross at 640 to 920 Hz (read from the runs; the test holds only the phase margin). It is stable, but slower. The cause is not known, so check it on the prototype.
 - Only a step from 0.75 to 1.5 A and back was simulated, not smaller or larger steps.
-- The efficiency rows are the flyback stage alone, from its drawn VIN to MID. The input sheet's loss is a row of its own: L101 and R102 as modelled, with the fuse and reverse protection from their worst-case resistances, 0.31 W at 20 V. From the source, through the modelled L101 and R102, the model gave 89.9% at 20 V with the firmware's 50 ns dead times, before the interlock was drawn. Gate drive, core loss and part of the switching loss (0.3–0.8 W by hand estimate) are still outside the model.
+- The efficiency rows are the flyback stage alone, from its drawn VIN to MID. The input sheet's loss is a row of its own: L101 and R102 as modelled, with the fuse and reverse protection from their worst-case resistances, 0.31 W at 20 V. From the source, through the modelled L101 and R102, the model gave 89.9% at 20 V with the firmware's 50 ns dead times, in an earlier run, before the interlock was drawn; no test holds it. Gate drive, core loss and part of the switching loss (0.3–0.8 W by hand estimate) are still outside the model.
 
 Noise, accuracy, temperature, efficiency including core loss, and the housekeeping supply are measured on the prototype.

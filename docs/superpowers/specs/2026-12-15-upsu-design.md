@@ -239,7 +239,7 @@ The LT3081's own current, safe-area and thermal limits add a further layer.
 
 When the set voltage is lowered, the threshold follows only after the output has fallen, to avoid false trips. When the output is turned on, the threshold starts at the value for the present setting, whatever is already on the output.
 
-**External voltage on the output.** A battery may be connected before the output is turned on. If it is above the trip threshold, the channel refuses to start. A channel that is off draws about 15 mA from a 12 V battery and 27 mA from 30 V. With no power at all it draws up to about 45 mA from 30 V, because a fail-safe load is then connected.
+**External voltage on the output.** A battery may be connected before the output is turned on. If it is above the trip threshold, the channel refuses to start. A channel that is off draws about 15 mA from a 12 V battery and 20 to 25 mA from 30 V (read from simulations, which hold 20 and 30 mA). With no power at all it draws up to about 45 mA from 30 V, because a fail-safe load is then connected.
 
 The current limit has no equivalent. A firmware fault could raise it, up to the LT3081's own limit of about 2 A. Section 11 records this.
 
