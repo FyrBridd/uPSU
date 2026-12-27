@@ -1,0 +1,261 @@
+# μPSU channel module: protection gaps, design
+
+Date: 2026-12-27. Status: draft, for the owner's approval.
+
+This is step 2 of [the module design](2026-12-24-channel-module-design.md)'s order of work (its section 11). It decides what the module does about each item that [the channel design](2026-12-16-channel-board-design.md) lists as known open (its section 12), and describes the circuit changes that close them. The changes are made on the module's schematic, before layout. The channel design stays the authority for what the channel's circuits do; this document changes the parts of it named in section 12 below.
+
+Decisions marked **D** were made by the owner. Everything else is proposed. Figures called "first sums" are mine, worked by hand from the drawn values; the plan's tests replace each with a figure held to datasheet limits.
+
+## 1. What this is and why
+
+The module's schematic was drawn with a list of gaps left open on purpose, each held by a test that records its figure. They fall in four groups:
+
+1. **The input side cannot protect itself from the isolated side.** A wrong gate rate from firmware; MID pumped up while the isolated 3.3 V falls; KILL not rising with 3.3 V lost; the rectifier possibly held on with 3.3 V lost; a repeated test pulse. The worst outcome is MID past 40 V, where the LT3081 may pass it to the output sockets.
+2. **Two supplies starting and stopping.** VIN alone lifting the primary MOSFET's gate; 10 V arriving as a step; 10 V sagging.
+3. **The connectors.** `RUN` and `TX_P` meet the primary controller with no resistor, and the isolated side has one COM pin.
+4. **Sums slightly over their limits.** The switches' discharge peaks, the bleed's turn-off, the lost-`TRIP_PWM` time, housekeeping's start and power, the efficiency limits, one clamp part's heat and the ring over the 9 A trip's window.
+
+The design's own rule is that no state of the firmware can harm the board or what is connected to it. Groups 1 to 3 break that rule today. The pin table also freezes at layout, so the connector items cannot wait.
+
+### Goals
+
+- **Hardware closes groups 1 to 3, whatever the firmware does (D).** No fix is a firmware rule or a bench rule.
+- MID stays under 40 V with the isolated side unable to stop the primary, from any cause, listed or not.
+- Each fix is held by a test on datasheet limits, as the rest of the board is. Each known-open test it closes becomes an ordinary passing test.
+- In group 4, what a small change closes cleanly is closed. What only a measurement can close is left open, with the measurement named.
+
+### Non-goals
+
+- The two items that depend on T1's leakage, the clamp part's heat and the ring over the trip window, stay open until the leakage is measured on bare boards (D).
+- Layout, the base board and firmware. This document sets what each must meet where a fix reaches it.
+- Protection against a second fault on top of the first. Each fix covers its hazard with the rest of the board working as drawn.
+
+### What would make this a failure
+
+- A fix that stops a healthy channel: a normal 200 kHz pulse cut, or RUN cleared in normal use.
+- A fix that works only while the firmware behaves.
+- A limit loosened to make a fix pass, or a new sum that rests on a typical figure without saying so.
+- A new path across the barrier that does not meet the barrier's distances.
+
+## 2. Constraints
+
+| Constraint | Value |
+|---|---|
+| Bar | Hardware closes groups 1 to 3 (D) |
+| Part types | The cap of 110 may rise as the fixes need (D). This design raises it to 112: `U` from 29 to 30 |
+| Module length | May rise as needed (D). 129.20 mm today; the goal is 125 mm and the limit stays 150 mm |
+| Barrier | As the channel design: 70 V DC working, 500 V DC test, 1.5 mm along a surface, 0.4 mm through the board |
+| Existing limits | None moves. A test that states a limit is not edited; a test that names a part or a sheet follows the drawing |
+| Supplies on the isolated side | A fix that must work with the isolated 3.3 V lost may not depend on it |
+| Connectors | Spare pins: inlet 9, 10 and 13; outlet 8 and 9. The table freezes at layout |
+| Spending | Nothing is ordered until the owner approves the finished layout and a live quote |
+
+## 3. Approaches considered
+
+The choice that shaped the design was how MID is bounded when the isolated side cannot stop the primary.
+
+| Approach | Trade-off | Outcome |
+|---|---|---|
+| **A. One watcher across the barrier.** A shunt reference on MID drives an optocoupler, which clears RUN on the input side | Bounds MID directly, from any cause. Needs no isolated supply. Its sums rest on datasheet limits. Two new part types and a second part across the barrier | **Chosen by the owner (D)** |
+| B. Cure each cause. The supervisor pulls the isolator's supply through its undetermined window; one test pulse for each press of the button | No new part type. Covers only the causes on today's list | Dropped |
+| C. Read MID through T1, as the reflected voltage on the primary MOSFET's drain | No new type and no barrier part. The window is 21.3–24 V on a ringing waveform that exists only in the model, and a false trip stops the channel | Dropped |
+
+Smaller choices, each mine:
+
+| Gap | Chosen | Dropped, and why |
+|---|---|---|
+| Gate rate | The on-time ramp also times a least period (section 5.1) | A second timer of its own: more parts for the same limit. A least off-time: at 200 kHz the off-time is as short as 0.75 µs, so it cannot limit the rate. A monostable (SN74LVC1G123): its width spreads by about ±20%, and the window is ±10% |
+| KILL and the rectifier with 3.3 V lost | A comparator on +5V that says when 3V3 is bad (section 7.1) | Clamps that cannot feed 3V3: the rail still passes through the unguaranteed band on its way down. A load on 3V3: 85 mA, more than housekeeping can carry. The supervisor's own output: it is not defined below 1.1 V |
+| VIN alone lifting the gate | A Schottky diode from the gate to the 10 V rail (section 5.3) | A lower gate resistor: 470 Ω costs about 0.1 W from 10 V. More gate capacitance: the same loss. A transistor clamp: it conducts on every gate edge |
+| 10 V sagging | A supervisor on 10 V that clears RUN (section 5.2) | Stopping the gate without clearing RUN: the gate would chatter at the threshold and restart by itself |
+| One COM pin | A second COM pin (section 8) | A resistor on every base board: a rule the base must then keep, and the resistor carries the output's return if the three return pins open |
+
+## 4. The gaps and what closes each
+
+| Item (channel design, section 12) | What closes it | Section |
+|---|---|---|
+| Nothing limits the gate rate (Ruling BG) | Least gate period on the input side | 5.1 |
+| MID while 3V3 falls (Ruling BD) | MID watcher; least gate period | 6, 5.1 |
+| A repeated test pulse | MID watcher; least gate period | 6, 5.1 |
+| KILL with only 3V3 lost (Ruling BC) | "3V3 bad" comparator turns KILL's hold-down off | 7.1 |
+| The rectifier with 3V3 lost | "3V3 bad" holds the rectifier's driver off | 7.1 |
+| VIN alone may lift the gate | Diode from the gate to the 10 V rail | 5.3 |
+| A step on 10 V outruns U609 | One more 10 µF on VCLK | 5.4 |
+| A sagging 10 V leaves the gate half driven | Supervisor on 10 V clears RUN | 5.2 |
+| `RUN` and `TX_P` with no resistor | 470 Ω in series with each | 5.5 |
+| One COM pin | Outlet pin 9 becomes COM | 8 |
+| U305's discharge peak | Series resistance, in the ramp's rework | 5.1 |
+| U720's discharge peak | Two 10 Ω in series | 7.2 |
+| The bleed turns off slowly | A gate driver for the bleed | 7.2 |
+| A lost `TRIP_PWM` trips late at the slow end | A faster first filter stage | 7.2 |
+| U709 and U716's discharge peaks; the efficiency limits; housekeeping's rail, start and power; the clamp part; the ring over the window | Stay open, each with what closes it | 9 |
+
+What the board then does when the isolated 3.3 V is lost, in one place: the output is killed from MID and the rectifier is held off, both without 3V3. The isolator may still give the input side gate pulses through its undetermined window; they come no faster than the least period, and if MID reaches about 37.4 V the watcher clears RUN.
+
+## 5. Input side
+
+### 5.1 Least gate period
+
+Today the on-time ramp (C304) starts at each rise of `GATE_SRC` and is emptied at its fall. So each pulse is limited, but the next may start at once, and a train of pulses shorter than the blanking passes the 9 A trip whole.
+
+**Change.** The ramp is started by a gate rise that is accepted, and then runs its full time whatever `GATE_SRC` does. A rise is accepted only if the ramp has finished and been emptied. The ramp's end, where the on-time limit is today, is also where the next rise may be accepted, so no second timer is needed.
+
+**What it must do:**
+
+- Accepted rises are at least 4.05 µs apart without the test jumper, the 247 kHz to which R405 stays inside 60% of its rating. First sum: 4.2 µs at the least, 238 kHz. With the jumper they are at least 9.2 µs apart.
+- A normal 200 kHz train is never cut: the ramp is ready again at most 4.9 µs after an accepted rise, with every tolerance at its worst. First sum: 4.75 µs for the ramp and up to 0.13 µs to empty it, which leaves little room; the on-time limit's divider may be trimmed inside its 4.3–4.9 µs to make more.
+- A rise that comes early is dropped whole. It is not delayed and not shortened, and it does not restart or shorten the timer. The gate then waits for the next rise that finds the timer ready.
+- One gate pulse for each accepted rise. Once the gate has fallen, for any cause, it stays low until the next accepted rise. This holds for a fall inside the blanking too.
+- A rise may be accepted only with the ramp under the blanking level, so that a short cycle cannot follow a cycle.
+- A rise at the edge of readiness may go either way. Both outcomes must be safe: accepted with the ramp empty, or dropped.
+- `GATE_SRC` held high gives one pulse, ended at the on-time limit as today, and no other until it has fallen and risen again.
+- Unchanged: the blanking (150 ns at least, 157–302 ns as drawn), the on-time limit (4.3–4.9 µs; 9.2–10.8 µs with the jumper), the 9 A trip's window, and RUN stopping the gate at once.
+- U305's peak current stays under 285 mA from the highest level the ramp can reach, by resistance in series with it. The blanking's divider changes with it to keep the 150 ns. This closes U305's own known-open item.
+
+**How.** Flip-flops and gates of types the module has (SN74LVC1G74, SN74LVC1G0832, SN74LVC1G11, SN74LVC1G04), around the ramp, its two comparators and the stop latch that are there. My count is about five more logic packages. The exact logic is the builder's, proved in the sheet's simulation against the list above before it is drawn in full.
+
+**What it costs.** The gate's path gains one or two logic delays, about 8–16 ns on the rise and about 8 ns on the fall (first sums). The fall's share is added to the interlock's sum A, which today needs 228.1 ns against 263.7 ns at the least; the interlock's 100 ns limit does not move. A dropped pulse leaves the rectifier commanded with no current; the zero-current stop that is there ends it, and a test shows it.
+
+**What it does not close.** At the worst rate now possible, 238 kHz, into an empty MID, the power stage's model is expected to give about what it gives at 200 kHz, scaled: the primary at 10.1–10.5 A, one case over the window, and the worse clamp part near 1.75 W against 1.5 W at T1's modelled worst leakage. Both figures follow T1's leakage and stay open with the two leakage items (section 9). The plan's simulation replaces these estimates.
+
+**Firmware.** The channel controller's period must not be shorter than 5.0 µs, or pulses are dropped. That is a loss of power, not a hazard.
+
+### 5.2 RUN gets two more causes to clear
+
+Today U313 clears the RUN latch for the button, `RUN_OFF` and a low 3V3P. Its three inputs are used. One more SN74LVC1G11 after it adds two causes:
+
+- **MID over its limit**, from the watcher's optocoupler (section 6). The optocoupler's output is slow for a logic input, so it passes through one of the two spare Schmitt buffers of U105.
+- **10 V low.** A TPS3809K33, a type the module has, on a divider from the 10 V rail. It must act between 6.13 V, under which the MOSFET's gate is no longer fully driven, and 9.7 V, the lowest 10 V in normal use, with every tolerance. First sum: 7.1–8.0 V. It releases 120 ms or more after 10 V returns, as U314 does for 3V3P. Below about 3 V on the rail the supervisor's own output is not defined; the gate driver's own lockout, 3.45 V at the least, already holds the gate there.
+
+Clearing RUN turns the gate off, sets the isolated side's trip latch through `OUTPUT_ENABLE`, and shows on `RUN`, which the primary controller reads. Only a new rising edge of `RUN_SET` sets it again, and not while a cause holds it clear.
+
+### 5.3 VIN alone cannot lift the gate
+
+With the 10 V rail at 0 V the gate driver has no supply, and only R404 (10 kΩ) holds Q401's gate while VIN rises. A Schottky diode of a type the module has (BAT46WJ) goes from the gate to the 10 V rail. With the rail at 0 V it holds the gate one diode drop above it. The charge goes into the rail's own capacitors on the module, 57 µF, which it cannot lift. With the rail up, the gate never exceeds it and the diode does nothing.
+
+It must hold the gate under 1.10 V, the limit that is there, with VIN rising at 5.5 V/µs. First sum: the current through the MOSFET's reverse-transfer capacitance is about 5 mA at most, where the diode drops under 0.5 V.
+
+### 5.4 A step on 10 V
+
+One more 10 µF 50 V 1210 capacitor, the kit's, on VCLK beside C625. VCLK's least capacitance goes from 3.64 µF to about 10.9 µF, so the fastest rise goes from 7.28 µs/V to about 21.7 µs/V, against the 15 µs/V the supervisor needs (first sum, on the same capacitance figures as 3V3P's). The regulator's output range, 1.5–47 µF, and the dip that both regulators' start makes on the 10 V rail are checked with it.
+
+### 5.5 `RUN` and `TX_P`
+
+A 470 Ω resistor, a value of the kit, in series with each, on the module between the logic and the connector's pin. U310 stays on U311's side of `RUN`'s resistor, so a controller pin driven high by mistake cannot enable the gate. With two outputs opposed, at most 7.7 mA flows. Against the 5.1 kΩ pull-down that the controller may have on `RUN`'s pin, the pin still reads 2.96 V, above the 2.52 V it needs (first sum).
+
+## 6. Across the barrier: the MID watcher
+
+**What it does.** When MID passes its limit, RUN is cleared on the input side. It takes its power from MID itself, so it works with every isolated rail lost.
+
+**Circuit.** A divider from MID to COM feeds the reference pin of a shunt reference of the TL431 kind. Its cathode draws current from MID through series resistors, the optocoupler's LED and a 10 V Zener diode of the type the module has. The Zener keeps the reference's cathode inside its 36 V rating. A resistor across the LED carries the reference's own current, so the LED stays dark below the limit. The optocoupler's transistor, on the input side, feeds section 5.2.
+
+**What it must do:**
+
+- It never trips at or below 35.6 V: the isolated MID trip's highest level, 35.27 V, what one more pulse adds, 0.05 V, and a margin.
+- RUN is cleared before MID passes 40 V, at the fastest rise the input side can give once the least period is in, without and with the test jumper. First sums: about 10 V/ms without the jumper and about 15 V/ms with it, into MID's least 316 µF; a trip level of 37.4 V nominal, 35.6–38.2 V with a 0.5% reference, 0.1% divider resistors and the reference's shift with its cathode voltage; so about 100 µs from the level to the gate's last pulse.
+- At rest it takes at most 1 mA from MID, about 30 mW. The flyback's efficiency is already under its limit by more than that (section 9).
+- Its parts stay inside 60% of their ratings with MID held at the trip level, and inside their absolute ratings at 50 V.
+- The optocoupler meets the barrier: rated for 500 V DC or more, 1.5 mm or more between its two sides along the surface. An ordinary four-pin part has 5 mm or more.
+- The LED's current is at least four times what the input side needs at the part's least transfer ratio, so ageing and heat leave it working.
+
+**The two new part types** are the shunt reference and the optocoupler. The builder picks each by JLCPCB's stock.
+
+**What rests on typical figures.** An optocoupler's and a shunt reference's speeds are given as typical values. The delay sum therefore carries a labelled allowance, and the trip level and its delay are measured on the first board (section 9).
+
+**The test jumper.** With the jumper fitted the watcher stops repeated pulses as it stops any other cause. "Single pulses only, with MID watched" stays in the bench notes as good practice; it is no longer what keeps MID safe.
+
+## 7. Isolated side
+
+### 7.1 When 3V3 is bad
+
+Today KILL rises with 3V3 lost only once 3V3 is under about 0.15 V. With MID and OUT up, the ADC's clamps hold a lost 3V3 at 1.43 V. There the trip latch is under its retention voltage and may release KILL, and the rectifier's driver may read `RECT_DRV` as high.
+
+**Change.** One more TLV3201, on +5V, compares 3V3 with a level between 1.7 V, under which the logic's outputs are no longer guaranteed, and 2.87 V, above which the supervisor has not yet set the trip latch. First choice: the trips' 2.5 V reference. Its output, "3V3 bad", does two things:
+
+- It turns off Q703, one of the two transistors that hold KILL low, through one more BSS138 on Q703's gate. KILL then rises from MID, as it does today when +5V is lost.
+- It drives the spare inverting input of U402, the rectifier's driver, which is tied to COM today. The rectifier's gate is then low whatever `RECT_DRV` does.
+
+**What it must do:**
+
+- With 3V3 anywhere from 0 V to the comparator's level, and +5V up, KILL rises with MID from 3 V up, and the rectifier's gate stays low.
+- With +5V lost, nothing changes from today: Q703 is off and KILL rises; the rectifier's driver follows `RECT_DRV`, and with +9V3 lost too it has no supply.
+- In normal use it changes nothing: the comparator's level is under the supervisor's, so "3V3 bad" can only change while the trip latch is already held set.
+- +5V and the comparator's inputs cannot power 3V3, and 3V3 cannot power +5V, by the same count as the sheet's other parts.
+
+### 7.2 Three smaller fixes
+
+- **U720's discharge peak.** Two 10 Ω resistors in series with the switch that empties the rectifier's on-time ramp, with R725 moved to the switch's side of them, as the channel design's row gives it. The on-time limit's most goes from 4.826 to 4.858 µs, of 4.9 µs.
+- **The bleed's turn-off.** One more UCC27517A between U404 and the bleed MOSFET's gate, as the row gives it. The bleed then conducts at most 2 µs longer at each turn-off, the figure its sums allow.
+- **A lost `TRIP_PWM`.** The first stage of the threshold's filter gets a smaller resistor of the kit, so that with every part at its slow end the trip comes inside 1.2 ms (1.332 ms today). The threshold stays within ±(2% + 100 mV) with the larger ripple. First sum: 3.4 kΩ in place of 4.7 kΩ.
+
+## 8. The connectors
+
+Outlet pin 9, a spare beside the COM pin, becomes a second COM pin. An open COM pin is then harmless without any part on the base. R1204, the 220 Ω resistor that covered it on the carrier, leaves the carrier, and with it the case where the output's return could go through it. One spare pin remains on the isolated side and three on the input side.
+
+The resistors of section 5.5 are on the module and change no pin.
+
+## 9. What stays open, and what closes each
+
+| Item | Figure today | What closes it |
+|---|---|---|
+| One clamp part's heat | 0.932 W of 0.9 W | T1's leakage, measured on bare boards (D). 0.41 µH or less brings it inside |
+| The ring over the 9 A trip's window | Up to 11.01 A of 10.3 A | The same measurement (D). The cases with T1 and the trip both at their worst are over at any leakage; they come back to the owner with the measured figure |
+| The gate train at the least period | Section 5.1's two estimates | The same measurement |
+| U709 and U716's discharge peaks | 913 mA of 285 mA, for about 1 ns | The cure spends dead time, and dead time A rests on assumed delays. A is measured on the first board; then the resistors are fitted or the item is accepted |
+| The efficiency limits | 89.4% of 90%, 91.2% of 91.5% | Measured on the first board. This design adds a few nanoseconds of dead time and about 30 mW |
+| +9V3 at the board's loads | 7.44 V of 7.5 V | Measured on the first board at its real loads |
+| Housekeeping's start | 0.455 ms of 0.42 ms | The same |
+| Housekeeping's input power | 1.13 W of 1.0 W | The same; then the owner accepts the figure or the loads are cut |
+| The watcher's trip level and delay | New | Measured on the first board: the level inside 35.6–38.2 V, the delay inside its allowance |
+
+Each keeps its strict known-open test, so a figure that moves either way fails.
+
+## 10. How it is checked
+
+- **Each known-open test that a fix closes** is turned into an ordinary test first and seen to fail on the drawn sheets; the fix then makes it pass. The tests are the ones the channel design's rows name.
+- **The least period**, on the sheet's simulation: trains at 1 MHz and above, the trains of today's test (150 ns on and off, 180 ns on and 140 ns off), a 200 kHz train at both tolerance corners with none of its pulses cut, a rise swept across the edge of readiness, `GATE_SRC` held high, pulses shorter than the blanking, and the same with the test jumper.
+- **The watcher**, by sums on datasheet limits for its level, its parts' stress and the barrier; and in simulation with the reference and the optocoupler modelled at their limits: MID driven up at the fastest rise stays under 40 V, without and with the jumper.
+- **3V3 bad**: 3V3 stepped and swept from 0 V to its normal level with +5V up and with +5V lost.
+- **The supplies**: the tests for VIN alone, a 10 V step and a sagging 10 V, as written.
+- **The joined netlist**: no module output meets a controller pin directly; an open COM pin with the second one in place.
+- **The caps**: the cap test at `U` 30 and 112 in all, changed first.
+- **The fit**: the fit tool's length with the new parts, against the 150 mm limit.
+- **Limits unchanged**, checked in each task's diff, as in the module design.
+- **Full runs at the end**: `make JOBS=2 test-hardware`, `make test-unit`, and the simulation tests that read the changed sheets. At most four simulations at once on this machine, two if it is loaded.
+- **Documents**: the parts lists, the schematic PDFs, and the changes in section 12.
+
+## 11. Size and cost
+
+- **Part types**: 112, two more. About £1.40 for each at every assembly order.
+- **Parts**: about a dozen small integrated circuits and transistors and about 25 resistors, capacitors and diodes, nearly all of types the module has. A few pounds a module (my estimate); the live quote decides.
+- **Length**: my estimate is 3–6 mm more, to about 133–135 mm. The fit tool gives the figure once the parts are drawn. Over 150 mm the design comes back to the owner.
+- **Power**: about 30 mW from MID for the watcher, and the logic's microamps.
+
+## 12. Changes to earlier documents
+
+- **Channel design, section 4.4**: the gate's rate, the test jumper, KILL and "While 3V3 falls" are rewritten to what this design does. Section 4.3's bleed and section 4.5's VCLK follow.
+- **Channel design, section 12**: each row named in section 4 above gets its outcome and its tests; the rows of section 9 above say what closes them.
+- **Module design**: section 5's connector counts (one spare on the isolated side), section 6's length, section 12's cost, and section 15's risk rows. The row that calls the two leakage items "settled before layout" becomes "open until the leakage is measured on bare boards" (D).
+- **`hardware/channel/connectors.csv`, `pins.md` and the carrier**: outlet pin 9, and R1204 removed.
+- **Bench notes**: the watcher's level and delay, dead time A, and the housekeeping figures are added to what the first board measures.
+
+## 13. Left to the builder
+
+- The exact logic of the least period, inside section 5.1's list.
+- The part numbers of the shunt reference and the optocoupler, and every value this document gives as a first sum.
+- Whether the comparator of section 7.1 takes its level from the trips' reference or from a divider on +5V.
+- The models of the two new parts for the simulation.
+- References, sheet placement, and how the work is split into tasks.
+
+## 14. Risks
+
+| Risk | What is done about it |
+|---|---|
+| The least period's logic takes more parts than counted, or its timing leaves too little room before the next 200 kHz pulse | It is proved in simulation first. If it cannot meet section 5.1's list with the ramp that is there, the builder says so before drawing more, and a second timer is the fallback |
+| The watcher clears RUN in normal use | 0.3 V between the isolated trip's highest level and the watcher's lowest, a small filter at the reference, and the level measured on the first board |
+| The optocoupler is slower than its typical figures | The delay's allowance, the LED driven at four times what is needed, and the delay measured on the first board |
+| The optocoupler's transfer ratio falls with age | The same factor of four |
+| The added gate delay costs efficiency or dead-time margin | Counted in the interlock's sums; the efficiency is measured on the first board |
+| The module grows past what the 160 mm case takes | The limit stays 150 mm; the 220 mm case is the agreed fallback |
+| A second part across the barrier weakens it | The barrier's distances are checked by rule in layout, the optocoupler included |
+| A fix interacts with a start or stop that was never simulated | The supply tests of the module design are run again with the fixes in |
