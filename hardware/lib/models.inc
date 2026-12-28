@@ -173,7 +173,7 @@ R1 a1 m {r}
 L1 m b2 {l}
 .ends
 
-* Solder jumper: open unless closed=1.
+* Solder jumper: open unless closed=1. A bridged one (sj_bridged) is the same model: it must be given closed=1.
 .subckt SolderJumper a b closed=0
 R1 a b {1e9-closed*(1e9-1m)}
 .ends
@@ -717,4 +717,74 @@ Ra a2 a1 1u
 Rb b1 b2 1u
 R1 a1 m {r}
 L1 m b2 {l}
+.ends
+
+* ------------------------------------------------------------------ the MID watcher
+* ATL431LIB shunt reference, 0.5% grade. TI SLVSDU6D (November 2019). Page 3, SOT-23 (DBZ): pins 1 CATHODE, 2 REF,
+* 3 ANODE. Page 4: cathode 2.5 to 36 V, 37 V at most; 0.08 to 15 mA, 18 mA at most.
+* Page 5, every limit at 25 C and 1 mA unless it says otherwise:
+* vref: 2.487 to 2.512 V, cathode tied to REF. Over -40 to 125 C it spans 27 mV at most (10 mV typical): 2.460 and
+* 2.539 V are the ends that follow.
+* iref: current into REF, 0.4 uA at most; it spans 0.3 uA at most over -40 to 125 C, so 0.7 uA at most.
+* dv10, dv36: how far the reference falls for each volt on the cathode, from vref to 10 V and from 10 to 36 V: 2.7 and
+* 2 mV/V at most. No least value is given: 0 is the other end. Page 6 plots it over temperature, typical only.
+* imin: the least cathode current that regulates, 80 uA at most. zka: 0.65 Ohm at most, 1 to 15 mA.
+* fu is TYPICAL, read off a plot (page 7, Figure 7: 10 mA into 232 Ohm, 25 C): the frequency at which the voltage gain
+* is 1. The datasheet gives no limit for any speed. The cathode current changes at 2 pi fu / 232 Ohm for each volt
+* between REF and the reference. The part is slower at small currents: page 15, Figure 24, takes about 60 us to pull a
+* 10 kOhm load from 5 to 2 V with REF at 2.5 V, a few us with 1 kOhm. This model does not show that: a test that
+* rests on the speed adds its own labelled allowance.
+* Below the reference the cathode draws up to imin, as page 6, Figure 4 has it with REF tied to the cathode (typical);
+* that it does so at any cathode voltage is an assumption. So are the 40 mA where the current stops rising, and the
+* fade from 2.2 to 2.0 V on the cathode (page 15: about 2 V when driven hard).
+* Not modelled: the off-state current, 1 uA at most at 36 V; temperature; breakdown above 37 V.
+.subckt ATL431LIB k ref a vref=2.5 iref=0.2u dv10=1.4m dv36=1m imin=65u zka=0.3 fu=2.9meg
+Biref ref a I={iref}*min(max(V(ref,a),0),1)
+* the reference at this cathode voltage
+Bv v 0 V={vref}-{dv10}*min(max(V(k,a)-{vref},0),10-{vref})-{dv36}*max(V(k,a)-10,0)
+* the current it settles at, in mA: 1 mA at the reference, 1/zka for each volt above
+Bt t 0 V=min(max(1+1e3*(V(ref,a)-V(v))/{zka},{imin*1e3}*(min(max((V(ref,a)-1.2)/1.3,0),1))^2),40)
+Rt t x 1k
+Ct x 0 {232/(2*3.14159265*fu*zka)/1k}
+Bk k a I=1e-3*V(x)*min(max((V(k,a)-2.0)/0.2,0),1)
+Roff k a 1e9
+Dk a k atl431_sub
+.model atl431_sub D(IS=1e-14 N=1 RS=5)
+.ends
+* TLP2361 optocoupler, push-pull logic output, low while the LED is lit. Toshiba TLP2361 Rev 5.0 (2015-11-02). Page 2:
+* pins 1 anode, 3 cathode, 4 GND, 5 VO, 6 VCC; there is no pin 2. Page 3: LED 10 mA at most, 5 V at most in reverse;
+* supply 2.7 to 5.5 V, 6 V at most. Pages 4 and 5, over -40 to 125 C and 2.7 to 5.5 V unless they say otherwise:
+* ith: the LED current that turns the output low, 0.5 mA typical, 1.6 mA at most (1.3 mA to 105 C). No least value is
+* given; the output is high with 0.8 V across the LED, at most. The hysteresis is not given: none here.
+* vf: 1.35 to 1.65 V at 2 mA and 25 C, less 2.0 mV/K (typical). The slope and its 3 Ohm are fitted to page 7,
+* Figure 12.2.1 (typical).
+* tphl, tplh: 80 ns at most, each, with 0 to 2 mA and 2 to 0 mA in the LED, edges of 5 ns, 15 pF; no least value. The
+* limits are for those edges: page 3 asks for LED edges under 0.5 us. The LED's 20 pF (typical) adds up to 15 ns to tphl
+* here when 2 mA lights it from 0 V.
+* vol: at 3.2 mA out of a load, 0.4 V at most. dvoh: how far below VCC the output is at 3.2 mA into a load: 1.0 V at
+* most at 3.3 V (VOH 2.3 V at least). icc: 1.0 mA at most.
+* From VCC under 2.7 V its drive fades out over 0.5 V, as the logic at the top of this file (an assumption).
+* Cio, 0.8 pF typical, joins the two sides, half from each LED pin. Not modelled: what a common-mode step does to the
+* output (20 kV/us at least at 25 C, page 5); the LED's breakdown.
+.subckt TLP2361 an ca gnd vo vcc ith=0.5m vf=1.5 tphl=49n tplh=39n vol=0.12 dvoh=0.15 icc=0.65m vmin=2.7
+Dled an s tlp2361_led
+Vs s ca 0
+Cled an ca 20p
+Rled an ca 1e9
+.model tlp2361_led D(IS={2m*exp(-(vf-6m)/(1.3*0.025865))} N=1.3 RS=3)
+* the decision, 1 while the LED is lit
+Bd d 0 V=0.5+0.5*tanh(1e6*(I(Vs)-{ith}))
+Ad [d] [dd] tlp2361_in
+Ao [dd] [st] tlp2361_out
+* the delays, less the 1 ns the output stage takes
+.model tlp2361_in adc_bridge(in_low=0.45 in_high=0.55 rise_delay={tphl-1n} fall_delay={tplh-1n})
+.model tlp2361_out dac_bridge(out_low=1 out_high=0 t_rise=1n t_fall=1n)
+Bp p 0 V=min(max((V(vcc,gnd)-{vmin}+0.5)/0.5,0),1)
+Bsrc vcc vo I=max(V(p)*(V(st)*V(vcc,gnd)-V(vo,gnd))*3.2m/{dvoh},0)
+Bsnk vo gnd I=max(V(p)*(V(vo,gnd)-V(st)*V(vcc,gnd))*3.2m/{vol},0)
+Bq vcc gnd I={icc}*V(p)
+Cout vo gnd 5p
+Roff vo gnd 1meg
+Cio1 an gnd 0.4p
+Cio2 ca gnd 0.4p
 .ends

@@ -93,6 +93,7 @@ c680p_630v_1206,CC1206JKNPOZBN681,C527271,Device:C,Capacitor_SMD:C_1206_3216Metr
 c100n_c0g_1206,GRM31C5C1H104JA01L,C97946,Device:C,Capacitor_SMD:C_1206_3216Metric,100 nF 5% 50 V C0G 1206,50,,,1.8
 c10u_1210,CL32A106KBJNNNE,C380537,Device:C,Capacitor_SMD:C_1210_3225Metric,"10 uF 10% 50 V X5R 1210; DC bias leaves 42.8% at 29.4 V and 38.8% at 32 V (Samsung, typical)",50,,,2.7
 sj_open,SolderJumper-2_Open,by hand,Jumper:SolderJumper_2_Open,Jumper:SolderJumper-2_P1.3mm_Open_Pad1.0x1.5mm,"Open solder jumper, two copper pads; closed with solder",,,,
+sj_bridged,SolderJumper-2_Bridged,by hand,Jumper:SolderJumper_2_Bridged,Jumper:SolderJumper-2_P1.3mm_Bridged_Pad1.0x1.5mm,"Bridged solder jumper, two pads joined by a thin copper track; opened by cutting it: no part to buy",,,,
 tmux1102,TMUX1102DBVR,C1852056,Analog_Switch:TMUX1102DBV,Package_TO_SOT_SMD:SOT-23-5,"Low-leakage SPST switch, on while SEL is low; 1.08-5.5 V; 9.5 Ohm at most at 3.3 V",6,,,1.45
 sn74lvc1g0832,SN74LVC1G0832DBVR,C206101,74xGxx:74LVC1G0832,Package_TO_SOT_SMD:SOT-23-6,"AND-OR gate, Y = A.B + C, 1.65-5.5 V",6.5,,,1.45
 sn74lvc1g11,SN74LVC1G11DBVR,C22046,74xGxx:74LVC1G11,Package_TO_SOT_SMD:SOT-23-6,"Three-input AND gate, 1.65-5.5 V",6.5,,,1.45
@@ -200,3 +201,5 @@ led_yellow_tht,WP710A10YD,by hand,Device:LED,LED_THT:LED_D3.0mm,"Yellow LED, 3 m
 led_green_tht,WP710A10SGD,by hand,Device:LED,LED_THT:LED_D3.0mm,"Green LED, 3 mm, 2.5 V at most at 20 mA, 25 mA (Kingbright)",,,,
 nettie_tht,NetTie-THT,by hand,Device:NetTie_2,NetTie:NetTie-2_THT_Pad1.0mm,Copper join of two nets between two plated holes: no part to buy,,,,
 testpoint_tht,TestPoint-THT,by hand,Connector:TestPoint,TestPoint:TestPoint_THTPad_D2.0mm_Drill1.0mm,"Test point: a plated 1 mm hole, no part to buy",,,,
+atl431li,ATL431LIBQDBZR,C701720,Reference_Voltage:TL431DBZ,Package_TO_SOT_SMD:SOT-23,"Shunt reference, TL431 kind: 2.487-2.512 V at 25 °C, 27 mV at most over -40 to 125 °C; cathode to 36 V, 0.08-15 mA; reference pin 0.4 µA at most at 25 °C (TI SLVSDU6D pp. 4-5)",37,,"C2867954 ATL431LIBQDBZRQ1, the automotive grade with the same limits; C2156661 TL431LIBQDBZR, 2.483-2.507 V, but needs 1 mA of cathode current",1.12
+tlp2361,"TLP2361(TPL,E",C107626,Isolator:TLP2361,Package_SO:SO-5-6_4.55x3.7mm_P1.27mm,"Optocoupler, push-pull logic output, low while the LED is lit; supply 2.7-5.5 V, LED threshold 1.6 mA at most, delays 80 ns at most, 20 kV/µs at least at 25 °C, 3750 V RMS, 5 mm creepage (Toshiba TLP2361 Rev 5.0 pp. 2-5)",6,,"C44908 ACPL-M61L-500E, the same pins and logic, to 105 °C; its body is 2.5 ±0.1 mm high and its own land pattern has longer pads",2.3

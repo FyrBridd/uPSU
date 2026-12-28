@@ -22,16 +22,18 @@ PITCH = 0.5  # mm, the finest lead pitch we assemble
 
 # Part types fitted by JLCPCB on the module, by the first letters of their references: the module design's caps
 # (section 9, its table of part types). A cap rises only for a change that was dropped with no other merge found
-# (cost-down section 7). Q was 8: one BSS138 type in place of two does not pass (channel design, section 12).
+# (cost-down section 7). U was 29: the MID watcher adds a shunt reference and an optocoupler (protection gaps, section 2).
+# Q was 8: one BSS138 type in place of two does not pass (channel design, section 12).
 MODULE_BOM = ROOT / "hardware" / "channel" / "bom.csv"
-CAPS = {"R": 41, "C": 17, "U": 29, "Q": 9, "other": 15, "total": 110}
+CAPS = {"R": 41, "C": 17, "U": 30, "Q": 9, "other": 15, "total": 112}
 
 # Every part has its footprint file now; T1's is drawn by hardware/tools/t1_footprint.py (Task 16).
 NO_FOOTPRINT_YET: set[str] = set()
 
 # Parts that need no pin table: two-terminal parts that may be fitted either way round, and one-pin sockets.
 NON_POLAR = {"Device:L", "Device:R", "Device:C", "Device:Fuse", "Device:D_TVS", "Connector_Generic:Conn_01x01",
-             "Jumper:SolderJumper_2_Open", "Device:NetTie_2", "Device:FerriteBead", "Connector:TestPoint"}
+             "Jumper:SolderJumper_2_Open", "Jumper:SolderJumper_2_Bridged", "Device:NetTie_2", "Device:FerriteBead",
+             "Connector:TestPoint"}
 
 # The datasheet names these pins NC but lets them connect: LT3032-5 pins 2 and 8 take the adjustable part's divider.
 NC_MAY_CONNECT = {("upsu:LT3032-5", "2"), ("upsu:LT3032-5", "8")}
@@ -208,6 +210,11 @@ KICAD_NAMES = {
     ("74xx:74AHCT125", "11"): ("4Y", ""),
     ("74xx:74AHCT125", "12"): ("4A", ""),
     ("74xx:74AHCT125", "13"): ("4~{OE}", ""),
+    ("Reference_Voltage:TL431DBZ", "1"): ("CATHODE", "K"),
+    ("Reference_Voltage:TL431DBZ", "3"): ("ANODE", "A"),
+    ("Isolator:TLP2361", "1"): ("Anode", "A"),
+    ("Isolator:TLP2361", "3"): ("Cathode", "K"),
+    ("Isolator:TLP2361", "6"): ("VCC", "VDD"),
     # a two-terminal current resistor on a four-pad land: 1 and 2 are one end, 3 and 4 the other
     ("Device:R_Shunt", "1"): ("A", ""),
     ("Device:R_Shunt", "2"): ("A", ""),
