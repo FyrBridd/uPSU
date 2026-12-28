@@ -1,6 +1,6 @@
 # μPSU channel module: protection gaps, design
 
-Date: 2026-12-27, revised 2026-12-28 with the owner's answers on section 5.1's two limits. Status: draft, for the owner's approval.
+Date: 2026-12-27, revised 2026-12-28 with the owner's answers on section 5.1's two limits. Status: approved by the owner 2026-12-28.
 
 This is step 2 of [the module design](2026-12-24-channel-module-design.md)'s order of work (its section 11). It decides what the module does about each item that [the channel design](2026-12-16-channel-board-design.md) lists as known open (its section 12), and describes the circuit changes that close them. The changes are made on the module's schematic, before layout. The channel design stays the authority for what the channel's circuits do; this document changes the parts of it named in section 12 below.
 
