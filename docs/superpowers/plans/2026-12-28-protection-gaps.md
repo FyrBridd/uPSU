@@ -84,7 +84,7 @@ Design sections 2, 6 and 11. No sheet changes.
 - Modify: `tests/test_hw_parts.py`, `hardware/lib/parts.csv`, `hardware/lib/pinouts.csv`, `hardware/lib/models.inc`, `hardware/lib/upsu.kicad_sym`, `hardware/lib/upsu.pretty/` (only if KiCad's own libraries lack the symbol or footprint)
 
 **Interfaces:**
-- Produces: `CAPS = {"R": 41, "C": 17, "U": 30, "Q": 9, "other": 15, "total": 112}` in `tests/test_hw_parts.py`. Two keys in `parts.csv`, named in the ledger: the shunt reference and the optocoupler, each with a subcircuit of the same name in `models.inc` that takes a `corner` of -1, 0 or 1 as the library's other models do. A key `sj_bridged` for KiCad's `Jumper:SolderJumper_2_Bridged`, not fitted and not counted as a type.
+- Produces: `CAPS = {"R": 41, "C": 17, "U": 30, "Q": 9, "other": 15, "total": 112}` in `tests/test_hw_parts.py`. Two keys in `parts.csv`, named in the ledger: the shunt reference and the optocoupler, each with a subcircuit in `models.inc` whose limits are named parameters with the nominal as default, as the library's other models are. A key `sj_bridged` for KiCad's `Jumper:SolderJumper_2_Bridged`, not fitted and not counted as a type.
 
 - [ ] **Step 1: Change `CAPS`** to the values above. Run `.venv/bin/pytest -q tests/test_hw_parts.py -k cap`. Expected: PASS at 110 of 112.
 - [ ] **Step 2: Choose the two parts** from JLCPCB's public catalogue, 50 or more in stock, with an alternative named for each in `parts.csv`.
@@ -92,7 +92,7 @@ Design sections 2, 6 and 11. No sheet changes.
   - Optocoupler: logic output; a supply range that takes 3.0–3.6 V; common-mode immunity 20 kV/µs or more as a datasheet minimum; datasheet maxima for the LED's threshold current and for both delays; isolation rated 500 V DC or more; 1.5 mm or more between its two sides' pads along the surface; lead pitch 0.5 mm or more.
   - If no stocked part meets a line, record what is missing as a `Ruling:` with the nearest part and what the gap costs; do not relax the line silently.
 - [ ] **Step 3: Write the failing tests** by adding both parts to `parts.csv` and `pinouts.csv` with the datasheet's document, revision and page. The library's own tests then run on them: pin table, symbol pins, footprint pads, pitch, pad one. Run `.venv/bin/pytest -q -n 2 --dist loadgroup -m kicad tests/test_hw_parts.py`. Expected: FAIL for the new rows until the symbols and footprints exist.
-- [ ] **Step 4: Add** the symbols, the footprints and the two models. Each model holds the datasheet's limits at its corners: the reference's voltage, reference-pin current and cathode-voltage shift; the optocoupler's LED threshold and forward voltage, its delays and its output levels. The reference's speed is a typical figure and is labelled so in the model.
+- [ ] **Step 4: Add** the symbols, the footprints and the two models. Each model takes the datasheet's limits as parameters: the reference's voltage, reference-pin current and cathode-voltage shift; the optocoupler's LED threshold and forward voltage, its delays and its output levels. The reference's speed is a typical figure and is labelled so in the model.
 - [ ] **Step 5: Run** the same command. Expected: PASS.
 - [ ] **Step 6: Commit** `feat(lib): a shunt reference and a logic-output optocoupler; the cap is 112`
 
@@ -101,10 +101,10 @@ Design sections 2, 6 and 11. No sheet changes.
 Design section 5.1. This is the plan's hardest task and it goes first: if its floor and ceiling cannot both be met, the plan stops here.
 
 **Files:**
-- Modify: `hardware/channel/draw/trips_input.py`, `tests/test_hw_trips_input.py`, `tests/test_hw_trips_output.py` (the interlock's delay table), `tests/test_power_stage.py` (`test_shim_dead_times_are_the_drawn_interlocks`, if the drawn delays move), the channel design's sections 4.4 and 12
+- Modify: `hardware/channel/draw/trips_input.py`, `tests/test_hw_trips_input.py`, `tests/hw_common.py`, `hardware/channel/pins.md`, `tests/test_hw_trips_output.py` (the interlock's delay table), `tests/test_power_stage.py` (`test_shim_dead_times_are_the_drawn_interlocks`, if the drawn delays move), the channel design's sections 4.4 and 12
 
 **Interfaces:**
-- Produces, in `tests/test_hw_trips_input.py`: `FLOOR = {False: 4.05e-6, True: 9.2e-6}` (s between accepted rises, without and with the test jumper), `CEILING = 4.90e-6`, `READY_BY = 4.85e-6`, `RATE_ALLOWANCE = 5 / 4.05`. In `tests/hw_common.py`: `LEAST_PERIOD = (least, most)`, the time between accepted rises at the sheet's corners, without the jumper, and `LEAST_PERIOD_TEST` with it; `GATE_PATH_ADDED = (rise, fall)`, the most delay the new logic adds to the gate. Task 3 reads these.
+- Produces, in `tests/test_hw_trips_input.py`: `FLOOR = {False: 4.05e-6, True: 9.2e-6}` (s between accepted rises, without and with the test jumper), `CEILING = 4.90e-6`, `READY_BY = 4.85e-6`, `RATE_ALLOWANCE = 5 / 4.05`. In `tests/hw_common.py`: `LEAST_PERIOD = (least, most)`, the time between accepted rises at the sheet's corners, without the jumper, and `LEAST_PERIOD_TEST` with it; `GATE_PATH_ADDED = (rise, fall)`, the most delay the new logic adds to the gate. A test in `tests/test_hw_trips_input.py` keeps the three equal to the drawn sheet's figures. Task 3 reads them.
 
 - [ ] **Step 1: The oscillator.** Read ST's datasheet for the STM32G474 (untrusted file) for the internal 16 MHz oscillator's accuracy over the module's temperature range. Put the figure in the test file with document and page. `CEILING` must be at most 5.0 µs divided by one plus that figure. If the datasheet gives more than 2% fast, stop and report to the owner.
 - [ ] **Step 2: Write the failing tests**, all on the sheet's simulation at every tolerance corner (`corner`, `run` and `train_duty` are there):
@@ -160,11 +160,11 @@ Design sections 5.2 (first cause) and 6.
 
 **Files:**
 - Create: `tests/test_hw_watcher.py`
-- Modify: `hardware/channel/draw/link.py`, `inlet.py`, `trips_input.py`, `channel.py`, `board.py`, `tests/test_hw_link.py`, `test_hw_inlet.py`, `test_hw_trips_input.py`, `test_hw_board.py`, `test_power_stage.py`, the channel design's sections 4.4 and 12
+- Modify: `hardware/channel/draw/link.py`, `inlet.py`, `trips_input.py`, `channel.py`, `board.py`, `tests/hw_common.py`, the model file that holds MID's load and the test that holds `FLOORS`, `tests/test_hw_link.py`, `test_hw_inlet.py`, `test_hw_trips_input.py`, `test_hw_board.py`, `test_power_stage.py`, the channel design's sections 4.4 and 12
 
 **Interfaces:**
 - Consumes: the two library parts (Task 1); `hw_common.MID_RISE_MAX`, `LEAST_PERIOD`, `LEAST_PERIOD_TEST` (Tasks 2 and 3); `gate_rate(..., mid_trip=False, watch=, watch_delay=)` (Task 3).
-- Produces: nets `MID_OVER_N`, `MID_OK`, `RUN_CLR_N`. One more SN74LVC1G11 on trips_input whose output `RUN_CLR_N` drives U311's clear: its inputs are U313's output, `MID_OK`, and a third tied to 3V3P until Task 6. In `tests/test_hw_watcher.py`: `WATCH_NEVER = 35.6` (V), `MID_MAX = 40.0` (V), `REST_A = 1e-3`; `level(nl, s) -> float` (the trip level at corner `s`); `delay(nl) -> float` (s, from MID at the level to the gate's last fall, at the most).
+- Produces: nets `MID_OVER_N`, `MID_OK`, `RUN_CLR_N`. One more SN74LVC1G11 on trips_input whose output `RUN_CLR_N` drives U311's clear: its inputs are U313's output, `MID_OK`, and a third tied to 3V3P until Task 6. In `tests/test_hw_watcher.py`: `WATCH_NEVER = 35.6` (V), `MID_MAX = 40.0` (V), `REST_A = 1e-3`; `level(nl, s) -> float` (the trip level at corner `s`); `delay(nl) -> float` (s, from MID at the level to the gate's last fall, at the most). In `tests/hw_common.py`: `WATCH_LEVEL = (least, most)` (V) and `WATCH_DELAY` (s), kept equal to `level` and `delay` by a test in `tests/test_hw_watcher.py`, so that `tests/test_power_stage.py` needs no netlist.
 
 - [ ] **Step 1: Write the failing tests** in `tests/test_hw_watcher.py` (sums on the joined netlist of `board.kicad_sch`, at datasheet limits):
   - `test_the_watcher_never_trips_at_or_below_35_6_v`: `level(nl, -1) >= WATCH_NEVER`, with the reference's tolerance, its reference-pin current through the divider, its shift with cathode voltage and the divider's tolerance and drift all against it. `WATCH_NEVER` is itself checked against the isolated MID trip's highest level in `tests/test_hw_trips_output.py` plus what one more pulse adds.
@@ -182,7 +182,7 @@ Design sections 5.2 (first cause) and 6.
   - `tests/test_hw_inlet.py`: `MID_OVER_N` rests high through a pull-up of at most 100 kΩ if the optocoupler's output is open; U105's second gate is no longer spare.
   - `tests/test_hw_link.py` and `tests/test_hw_board.py` (`test_only_the_barrier_parts_join_the_two_sides`, `CROSSINGS`): the optocoupler is a barrier part; nothing else new joins the sides.
   - `tests/test_hw_board.py`: `test_a_falling_3v3_keeps_mid_inside_its_ratings` and `test_a_repeated_test_pulse_keeps_mid_inside_its_ratings` lose their known-open marks and state the limit: MID at most 40 V.
-  - `tests/test_power_stage.py`: `test_mid_driven_up_stays_under_40_v`, without and with the jumper: the hardest train the least period allows, `mid_trip=False`, `watch=level(nl, 1)`, `watch_delay=delay(nl)`: MID's peak is under 40 V. The placeholders of Task 3's burst test are replaced by these two figures.
+  - `tests/test_power_stage.py`: `test_mid_driven_up_stays_under_40_v`, without and with the jumper: the hardest train the least period allows, `mid_trip=False`, `watch=WATCH_LEVEL[1]`, `watch_delay=WATCH_DELAY`: MID's peak is under 40 V. The placeholders of Task 3's burst test are replaced by these two figures.
   - The efficiency tests: the watcher's rest current is added to MID's load in the models they read. A reading that moves is recorded again; a floor in `FLOORS` that the new reading falls under is set to the reading less the margin the old floor had, and listed for the hand-over. `LIMITS` is not edited.
 - [ ] **Step 3: Run** `.venv/bin/pytest -q -n 2 --dist loadgroup -m kicad tests/test_hw_watcher.py tests/test_hw_trips_input.py tests/test_hw_inlet.py tests/test_hw_link.py tests/test_hw_board.py -k "watcher or run or mid or barrier or cross or rest"`. Expected: FAIL, no watcher drawn.
 - [ ] **Step 4: Draw it**, as the design's section 6 gives the circuit: the divider from MID to COM, the shunt reference, the series resistors, the LED and the 10 V Zeners (BZT52C10), the resistor across the LED, the optocoupler on 3V3P; then the pull-up, the filter of about 1 µs and U105's spare buffer on the inlet; then the new AND on trips_input. C504 is not assumed fitted. Values are yours, from the tests.
@@ -259,7 +259,7 @@ Design sections 5.5 and 8.
 Design sections 7.2 and 9.
 
 **Files:**
-- Modify: `hardware/channel/draw/trips_output.py`, `flyback.py`, `tests/test_hw_trips_input.py` (`SWITCHED_CAPACITORS`), `tests/test_hw_trips_output.py`, `tests/test_hw_flyback_bleed.py`, `tests/test_hw_flyback.py`, `tests/test_hw_board.py`, `tests/test_trips.py` if it names the filter's value, `simulation/models/trips.inc` if it holds the filter's value, the channel design's sections 4.3 and 12
+- Modify: `hardware/channel/draw/trips_output.py`, `flyback.py`, `hardware/tools/netlist.py`, `tests/test_hw_trips_input.py` (`SWITCHED_CAPACITORS`), `tests/test_hw_trips_output.py`, `tests/test_hw_flyback_bleed.py`, `tests/test_hw_flyback.py`, `tests/test_hw_board.py`, `tests/test_trips.py` if it names the filter's value, `simulation/models/trips.inc` if it holds the filter's value, the channel design's sections 4.3 and 12
 
 - [ ] **Step 1: Write the failing tests.**
   - U720: in `SWITCHED_CAPACITORS` its case loses its known-open mark. The rectifier's on-time limit keeps its test and its 4.9 µs.
