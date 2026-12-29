@@ -14,7 +14,7 @@ import sim
 from hw_common import (CLAMP_SHARE, CLAMP_W, FLYBACK_IIN_MEAN, FLYBACK_IPRI_RMS, GATE_PATH_ADDED, LEAKAGE_FLOOR,
                        LEAKAGES, LEAST_PERIOD, LEAST_PERIOD_TEST, MID_LEAST, MID_RISE_LEVEL, MID_RISE_MAX,
                        SNUBBER_W, WATCH_DELAY,
-                       WATCH_LEVEL, WATCH_RELEASE, WATCH_REST)
+                       WATCH_LEVEL, WATCH_MARKS, WATCH_REFERENCE, WATCH_RELEASE, WATCH_REST)
 from known_open import KnownOpen, keep
 from test_hw_input import FET_HOT, FET_RDS_ON, FUSE_R, VAK_REG_MAX
 from test_hw_trips_input import L_SHUNT
@@ -702,8 +702,8 @@ MID_TOP_RECORDED = {(False, 0.325, "high-0nH-22uH"): 40.016, (False, 0.43, "high
 MID_TOP_OPEN = ("known open, for the owner: with T1 at 22 µH, the 9 A trip at its highest and no inductance in R401, MID is "
                 "at 40.02 V (0.325 µH) and 40.01 V (0.43 µH) when the gate stops. 192 of the watcher's 205 µs are its "
                 "shunt reference's response, an estimate from a typical plot (tests/test_hw_watcher.py). MID stays under "
-                "40 V here if the reference responds within 190 µs, and with the jumper within 204 µs (trial runs): to "
-                "be measured on the first board")
+                "40 V at every corner if the reference responds within 180 µs, and with the jumper within 190 µs "
+                "(test_mid_stays_under_40_v_at_the_references_pass_mark): to be measured on the first board")
 
 
 def mid_top_cases() -> list:
@@ -713,25 +713,44 @@ def mid_top_cases() -> list:
             for jumper in (False, True) for leakage in LEAKAGES for corner in MID_CORNERS]
 
 
+def watched_peak(jumper: bool, leakage: float, high: float | None, inductance: float, delay: float) -> float:
+    """MID's highest, V, when the longest pulses at the least period are stopped this long, s, after MID passes the
+    watcher's highest level."""
+    period, on = longest_pulses(jumper)
+    mid0, stop = (0.0, 4.5e-3) if high is None else (30.0, 1.5e-3)
+    m = gate_rate(on, period, BLANKINGS[0], leakage, tperiod=period, mid_trip=False, watch=WATCH_LEVEL[1],
+                  watch_delay=delay, stop=stop, mid0=mid0, jumper=jumper, high=high, inductance=inductance)
+    ends(m, "stops")
+    assert m["t_stop"] < stop - 100e-6, "the watcher ends the train"
+    sim.note("mid_pk", m["mid_pk"])
+    return m["mid_pk"]
+
+
 @pytest.mark.parametrize("jumper,leakage,corner,high,inductance", mid_top_cases())
 def test_mid_driven_up_stays_under_40_v(jumper, leakage, corner, high, inductance):
     """The longest pulses at the least period with the MID trip failed and nothing on MID: the watcher, at its highest
     level and its longest delay, ends them before MID is 40 V. With nominal parts from an empty MID; at the corners from
     30 V, where the train settles long before the level. At the shortest blanking: over a few volts on MID the trip comes
     later than either."""
-    period, on = longest_pulses(jumper)
-    mid0, stop = (0.0, 4.5e-3) if high is None else (30.0, 1.5e-3)
-    m = gate_rate(on, period, BLANKINGS[0], leakage, tperiod=period, mid_trip=False, watch=WATCH_LEVEL[1],
-                  watch_delay=WATCH_DELAY, stop=stop, mid0=mid0, jumper=jumper, high=high, inductance=inductance)
-    ends(m, "stops")
-    assert m["t_stop"] < stop - 100e-6, "the watcher ends the train"
-    sim.note("mid_pk", m["mid_pk"])
-    figures = f"MID up to {m['mid_pk']:.3f} V"
+    top = watched_peak(jumper, leakage, high, inductance, WATCH_DELAY)
+    figures = f"MID up to {top:.3f} V"
     if (recorded := MID_TOP_RECORDED.get((jumper, leakage, corner))):
-        keep(m["mid_pk"], recorded, 0.05, figures)
-        if m["mid_pk"] >= MID_MAX:
+        keep(top, recorded, 0.05, figures)
+        if top >= MID_MAX:
             raise KnownOpen(figures)
-    assert m["mid_pk"] < MID_MAX, figures
+    assert top < MID_MAX, figures
+
+
+@pytest.mark.parametrize("corner,high,inductance", MID_CORNERS, ids=[c[0] for c in MID_CORNERS])
+@pytest.mark.parametrize("leakage", LEAKAGES)
+@pytest.mark.parametrize("jumper", [False, True], ids=["no_jumper", "jumper"])
+def test_mid_stays_under_40_v_at_the_references_pass_mark(jumper, leakage, corner, high, inductance):
+    """The same cases with the shunt reference as slow as its pass mark for the first board, and the rest of the delay as
+    summed. The peak moves in steps of a pulse, about 0.04 V, and 0.085 V with the jumper, so each mark was taken from
+    runs at every corner, 5 µs apart, with 0.08 V to spare: 39.92 V at the most, with and without the jumper. At 190 µs
+    without it and 200 µs with it the most is 39.995 and 39.992 V (trial runs)."""
+    top = watched_peak(jumper, leakage, high, inductance, WATCH_DELAY - WATCH_REFERENCE + WATCH_MARKS[jumper])
+    assert top < MID_MAX, f"MID up to {top:.3f} V"
 
 
 @pytest.mark.parametrize("corner,high,inductance", MID_CORNERS, ids=[c[0] for c in MID_CORNERS])

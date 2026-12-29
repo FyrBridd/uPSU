@@ -62,7 +62,8 @@ the isolated side is fed from MID, so it works with every isolated rail lost.
     cathode carries 0.07-1.9 mA and falls 8.3 V at the most, and REF is over the reference by only what MID's rise
     brings, 0.6 mV each µs: 0.11 V, 4.5%, by the end, where p. 14 advises over 10% for speed. Scaled from the plot's slow
     curve that takes 192 µs, an estimate and no bound. With it the sum passes 40 V: known open. The first board
-    must show 83 µs (78 with the test jumper) for the sum to hold; simulated, 190 (204) µs are enough.
+    must show 83 µs (78 with the test jumper) for the sum to hold; simulated, 180 (190) µs are enough at
+    every corner.
     R512 (5.76k) across the LED carries the reference's own 0.105 mA at 0.61 V, so the LED is dark below the level (0.8 V,
     U504 p. 4). It takes 0.29 mA from the LED when lit.
     LED: 3.38 mA at the least at the highest level, twice its 1.6 mA threshold (p. 4), and 5.9 mA at the most; 9.6 mA at

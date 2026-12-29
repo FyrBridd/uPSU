@@ -265,7 +265,8 @@ TOP_OPEN = ("known open, for the owner: the sum takes MID to 41.92 V, and to 42.
             "192 of its 205 µs are the reference's response, an estimate from a typical plot at a small cathode current "
             "(TI SLVSDU6D p. 15, Figure 24), scaled to this circuit's swing. The sum holds if the reference responds within "
             "83 µs, 78 µs with the jumper: to be measured on the first board. The sum takes MID's fastest rise from "
-            "empty; simulated at the rise it has there, 190 and 204 µs are enough (tests/test_power_stage.py)")
+            "empty; simulated at the rise it has there, 180 and 190 µs are enough at every corner "
+            "(tests/test_power_stage.py: test_mid_stays_under_40_v_at_the_references_pass_mark)")
 
 
 @pytest.mark.xfail(strict=True, raises=KnownOpen, reason=TOP_OPEN)
@@ -294,6 +295,7 @@ def test_hw_common_holds_the_drawn_watcher(nl):
     assert hw_common.WATCH_LEVEL == pytest.approx(drawn, abs=0.005), drawn
     assert hw_common.WATCH_RELEASE == hw_common.WATCH_LEVEL[0]
     assert hw_common.WATCH_DELAY == pytest.approx(delay(nl), abs=0.1e-6), delay(nl)
+    assert hw_common.WATCH_REFERENCE == pytest.approx(response(nl), abs=0.1e-6), response(nl)
     assert hw_common.WATCH_REST == pytest.approx(rest(nl, 32.0), abs=5e-6), rest(nl, 32.0)
 
 

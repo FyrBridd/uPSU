@@ -79,6 +79,11 @@ WATCH_LEVEL = (35.70, 38.29)
 WATCH_DELAY = 205.0e-6
 WATCH_RELEASE = 35.70
 WATCH_REST = 0.740e-3
+# s: the shunt reference's part of WATCH_DELAY, and the pass marks for it on the first board, without and with the test
+# jumper: with a response that long MID stays under 40 V at every corner simulated, with 0.08 V to spare
+# (tests/test_power_stage.py::test_mid_stays_under_40_v_at_the_references_pass_mark)
+WATCH_REFERENCE = 192.0e-6
+WATCH_MARKS = {False: 180e-6, True: 190e-6}
 # MID's and MID_F's capacitance at its least, F: tests/test_hw_board.py's mid_least(), which keeps it
 MID_LEAST = 316e-6
 
