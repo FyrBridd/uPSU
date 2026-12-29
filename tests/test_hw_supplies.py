@@ -9,11 +9,14 @@ removal (module design, section 5). What each check proves, and no more:
 - VIN alone, 10V stepping and 10V sagging each miss a worst-case sum: three strict known-open items.
 - VIN returning is simulated, with the 9 A trip's threshold, its delay and T1's inductance nominal and at the project's
   own worst corners, each at 0.325 and 0.43 µH of leakage, both modelled: the floor (ideal turns at the least board
-  tolerance) and the drawn copper at the worst (tests/hw_common.py). The current as the drive ends stays inside
-  7.5-10.3 A in every case. The highest instant, a ring, passes 10.3 A at the high corner at either leakage (11.01 A at
-  most), and in four of the eight nominal cases at the floor (10.56 A at most): known open. The other nominal cases are
-  inside, the nearest by 0.05 A at the floor and by 0.09 A at 0.43 µH. The ring's timing, 165-235 ns into the pulse, was
-  read from waveforms; no test holds it.
+  tolerance) and the drawn copper at the worst (tests/hw_common.py). The highest instant, a ring, passes 10.3 A at the
+  high corner at either leakage (11.09 A at most), and in five of the eight nominal cases at the floor (10.67 A at
+  most): known open, but for the two below. The other nominal cases are inside, the nearest by 0.08 A at the floor and
+  by 0.04 A at 0.43 µH. The ring's timing, 165-235 ns into the pulse, was read from waveforms; no test holds it.
+  Two cases FAIL since the blanking follows the drawn sheet (317 ns at its longest; it was taken as 302 ns), both at
+  the floor and that blanking, on a limit that is the owner's: the current as the drive ends, inside 7.5-10.3 A in
+  every other case, is 10.42 A at the high corner on the base board's network, VIN returning at a pulse; and the ring
+  reaches 10.33 A with nominal parts on the carrier's network, at a pulse, where it was inside.
 
 The other checks are sums from the module's netlist with every figure at its worst. 10V's rise is in
 tests/test_hw_housekeeping_events.py.
@@ -279,17 +282,18 @@ MODEL_FILTER, MODEL_STEP = 30e-9, 21e-9     # s: trips.inc's filter on ipri: its
 # The highest instant, A, in the cases that pass the window, simulated: at each leakage (µH), corner, network and phase,
 # with the blanking at its least and its most; None is inside
 RING_RECORDED = {
-    (LEAKAGE_FLOOR, "nominal", "base", 0.0): (10.33, 10.56), (LEAKAGE_FLOOR, "nominal", "base", 0.5): (None, 10.46),
-    (LEAKAGE_FLOOR, "nominal", "carrier", 0.5): (None, 10.31),
-    (LEAKAGE_FLOOR, "high", "base", 0.0): (10.92, 11.01), (LEAKAGE_FLOOR, "high", "base", 0.5): (10.78, 10.87),
-    (LEAKAGE_FLOOR, "high", "carrier", 0.0): (10.60, 10.61), (LEAKAGE_FLOOR, "high", "carrier", 0.5): (10.75, 10.75),
-    (0.43, "high", "base", 0.0): (10.77, 10.77), (0.43, "high", "base", 0.5): (10.64, 10.64),
-    (0.43, "high", "carrier", 0.0): (10.46, 10.47), (0.43, "high", "carrier", 0.5): (10.62, 10.62)}
+    (LEAKAGE_FLOOR, "nominal", "base", 0.0): (10.33, 10.67), (LEAKAGE_FLOOR, "nominal", "base", 0.5): (None, 10.56),
+    (LEAKAGE_FLOOR, "nominal", "carrier", 0.5): (None, 10.39),
+    (LEAKAGE_FLOOR, "high", "base", 0.0): (10.93, 11.09), (LEAKAGE_FLOOR, "high", "base", 0.5): (10.80, 10.97),
+    (LEAKAGE_FLOOR, "high", "carrier", 0.0): (10.61, 10.67), (LEAKAGE_FLOOR, "high", "carrier", 0.5): (10.76, 10.81),
+    (0.43, "high", "base", 0.0): (10.78, 10.79), (0.43, "high", "base", 0.5): (10.65, 10.65),
+    (0.43, "high", "carrier", 0.0): (10.47, 10.47), (0.43, "high", "carrier", 0.5): (10.63, 10.63)}
 RING_PARTS = {"nominal": "nominal parts", "high": "T1 at 18.3 µH and the 9 A trip at its highest"}
 RING_LEAKAGES = {LEAKAGE_FLOOR: "its modelled floor (ideal turns at the least board tolerance)",
                  0.43: "the drawn copper's modelled worst"}
-RING_CLOSES = {"nominal": "A measured leakage of 0.40 µH or more would close all of these: in trial runs in steps of "
-                          "0.01 µH, that no test holds, the last came inside at 0.40 µH (10.28 A)",
+RING_CLOSES = {"nominal": "A measured leakage of 0.43 µH, the drawn copper's modelled worst, would close all of these: the "
+                          "last comes inside there (10.26 A); at 0.42 µH it read 10.31 A, in a trial run that no "
+                          "test holds",
                "high": "It is over at both leakages, so measuring T1's leakage does not close it"}
 RING_OPEN = ("known open: VIN returning with the gate commanded, {parts}, T1's leakage at {leakage} µH, {which}: once "
              "the trip has begun to end pulses, the primary's current rings to {rings} A 165-235 ns after turn-on (read "

@@ -28,16 +28,16 @@ OPEN = {"test_channel.test_full_voltage_from_every_source[5-3-0.319-60]":
         "the test holds only 4.3 V for the input); marginal: in trial runs that no test holds, it passed with one of three "
         "ADC noise seeds; handed to the firmware plan",
         **{f"test_power_stage.test_efficiency_meets_the_design_limits[{v}]":
-           "the interlock on the channel board makes the dead times, 272 ns after the gate and 211 ns before it at "
-           "nominal (454 and 306 ns at worst), and Q402's body diode carries for them; at the worst pair the stage "
+           "the interlock on the channel board makes the dead times, 267 ns after the gate and 226 ns before it at "
+           "nominal (454 and 328 ns at worst), and Q402's body diode carries for them; at the worst pair the stage "
            f"reads {worst}; no timer can reach the limit, so the choice is the owner's (Ruling AS)"
-           for v, worst in ((20, "89.19%"), (28, "90.93%"))},
-        "test_power_stage.test_at_200_khz_the_primary_stays_inside_the_trip_window[0.325-302n]":
+           for v, worst in ((20, "89.18%"), (28, "90.91%"))},
+        "test_power_stage.test_at_200_khz_the_primary_stays_inside_the_trip_window[0.325-317n]":
         "at 0.325 µH, the modelled floor of T1's leakage (ideal turns at the least board tolerance), a 200 kHz gate "
-        "train into an empty MID rings the primary's current to 10.50 A, over the 9 A trip's 10.3 A window",
+        "train into an empty MID rings the primary's current to 10.62 A, over the 9 A trip's 10.3 A window",
         **{f"test_power_stage.test_a_1_mhz_gate_train_keeps_the_power_stage_inside_its_ratings[{case}]":
            "nothing limits how often the gate may pulse (Ruling BG)"
-           for case in ("0.325-157n", "0.325-302n", "0.43-157n", "0.43-302n")}}
+           for case in ("0.325-158n", "0.325-317n", "0.43-158n", "0.43-317n")}}
 
 
 class Row(NamedTuple):

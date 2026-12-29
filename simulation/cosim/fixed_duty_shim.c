@@ -10,11 +10,11 @@
 
 #define PERIOD 5e-6
 /* The dead times the drawn interlock (hardware/channel/trips_output.kicad_sch) makes at GATE_DRV and RECT_DRV with
- * the models' own delays and the link at 70 ns, from commands 50 ns apart: measured on the drawn chain (task 13,
- * fix round 1). Both drivers are the same model, so these are the dead times at the MOSFETs too.
- * tests/test_power_stage.py checks them against the drawn circuit's hand sums. */
-#define AFTER 271.7e-9
-#define BEFORE 210.7e-9
+ * the models' own delays and the link at 70 ns, from commands 50 ns apart: measured on the drawn chain, the input
+ * side's least gate period included. Both drivers are the same model, so these are the dead times at the MOSFETs too.
+ * tests/test_power_stage.py measures the chain again and checks them against the drawn circuit's hand sums. */
+#define AFTER 266.8e-9
+#define BEFORE 225.8e-9
 
 enum { GATE, SR, N_OUT };
 typedef struct { int phase; double next, start, duty, after, before; } shim_t;

@@ -63,9 +63,9 @@ Where a test has several cases, the table shows the worst one. `simulation/repor
 
 **Open**, Full voltage, From 5 V, 1.5 A through 0.25 Ω of cable: output at 0.12 A: at 0.43 µH, the highest leakage modelled for T1, the firmware's low-input shutdown at 4.3 V acts as the load arrives: it reads the input from T1's winding, about 0.2 V low, while the input itself stays above 4.47 V (both read from a run; the test holds only 4.3 V for the input); marginal: in trial runs that no test holds, it passed with one of three ADC noise seeds; handed to the firmware plan.
 
-**Open**, Efficiency, 30 V at 1.5 A, From 20 V, flyback VIN to MID: the interlock on the channel board makes the dead times, 272 ns after the gate and 211 ns before it at nominal (454 and 306 ns at worst), and Q402's body diode carries for them; at the worst pair the stage reads 89.19%; no timer can reach the limit, so the choice is the owner's (Ruling AS).
+**Open**, Efficiency, 30 V at 1.5 A, From 20 V, flyback VIN to MID: the interlock on the channel board makes the dead times, 267 ns after the gate and 226 ns before it at nominal (454 and 328 ns at worst), and Q402's body diode carries for them; at the worst pair the stage reads 89.18%; no timer can reach the limit, so the choice is the owner's (Ruling AS).
 
-**Open**, Efficiency, 30 V at 1.5 A, From 28 V, flyback VIN to MID: the interlock on the channel board makes the dead times, 272 ns after the gate and 211 ns before it at nominal (454 and 306 ns at worst), and Q402's body diode carries for them; at the worst pair the stage reads 90.93%; no timer can reach the limit, so the choice is the owner's (Ruling AS).
+**Open**, Efficiency, 30 V at 1.5 A, From 28 V, flyback VIN to MID: the interlock on the channel board makes the dead times, 267 ns after the gate and 226 ns before it at nominal (454 and 328 ns at worst), and Q402's body diode carries for them; at the worst pair the stage reads 90.91%; no timer can reach the limit, so the choice is the owner's (Ruling AS).
 
 <!-- table ends -->
 
@@ -143,7 +143,7 @@ The full circuit is in [`linear.inc`](../../simulation/models/linear.inc) and, f
 | Primary switch on too long | 4.6 µs | Each pulse |
 | Rectifier on too long, or its current at zero | 4.9 µs | Each pulse |
 
-The primary's trips end each pulse but do not limit how often the gate pulses. At the firmware's 200 kHz they hold the current inside the trip's own 10.3 A window, but for one case: with leakage at its modelled floor of 0.325 µH and the longest blanking, a gate train into an empty MID reaches 10.50 A (known open). The rate is the firmware's: a faster gate train is not limited (known open, Ruling BG; both in the [channel design](../superpowers/specs/2026-12-16-channel-board-design.md), section 12).
+The primary's trips end each pulse but do not limit how often the gate pulses. At the firmware's 200 kHz they hold the current inside the trip's own 10.3 A window, but for one case: with leakage at its modelled floor of 0.325 µH and the longest blanking, a gate train into an empty MID reaches 10.62 A (known open). The rate is the firmware's: a faster gate train is not limited (known open, Ruling BG; both in the [channel design](../superpowers/specs/2026-12-16-channel-board-design.md), section 12).
 
 The latching trips must act within 5 µs, including comparator, filter and latch. Reset is a rising edge that acts for about 7 µs, and a fault that is present overrides it. The simulation uses a 0.3 µs filter and a 0.5 µs latch, and acts in 0.8 µs. The circuit as drawn acts in 1.7 to 2.2 µs. Both are read from runs; the tests hold the 5 µs. The adjustable threshold needs a 1 ms filter, so that it decays and trips if its signal stops.
 

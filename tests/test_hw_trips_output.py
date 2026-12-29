@@ -1405,7 +1405,7 @@ class Drawn:
                           sr="0", reset="0"))
         return m["t_on"] - 1.005e-6
 
-    def run(self, measures: str, stop: str, inputs: dict) -> dict:
+    def run(self, measures: str, stop: str, inputs: dict, most_step: str = "20n") -> dict:
         lines = [f"V{name} {name} 0 {inputs[key]}" for name, key in
                  (("mid", "mid"), ("out", "out"), ("thr", "thr"), ("ipri", "ipri"), ("vsw", "vsw"),
                   ("gate_in", "gate"), ("sr_in", "sr"), ("reset", "reset"))]
@@ -1413,7 +1413,7 @@ class Drawn:
                   "Rl_g gate_out 0 1e9", "Rl_s sr_out 0 1e9", "Rl_k kill 0 1e9", "Rl_t tripped 0 1e9",
                   thr_ic(read(SHEET), first(inputs["thr"]), "xt.x1", "xt.thrn")]
         return sim.run("drawn", None, {"lib": spice.MODELS, "subckt": drawn_trips(), "circuit": "\n".join(lines),
-                                       "step": "10n", "stop": f"{stop} 0 20n", "measures": measures}).meas
+                                       "step": "10n", "stop": f"{stop} 0 {most_step}", "measures": measures}).meas
 
 
 def drawn_circuit() -> Drawn:

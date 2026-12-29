@@ -6,9 +6,10 @@
 * Latched until reset rises: MID above 35 V, OUT above 33 V, OUT above thr. These stop
 *   both drives and raise kill, which pulls the regulator's SET pin to com.
 * Each cycle: the gate stops at 9 A, or after 4.6 us. The 9 A is ignored for the first tblank
-*   of the gate, because the current resistor's inductance adds a spike at turn-on. The rectifier stops when its
+*   of the gate, because the current resistor's inductance adds a spike at turn-on. tblank's default is the drawn
+*   sheet's least, the one a spike passes most easily; tests/test_power_stage.py keeps it. The rectifier stops when its
 *   current reaches zero, or after 4.9 us, and never overlaps the gate.
-.subckt trips mid out com ipri gndp vsw thr gate_in sr_in reset gate_out sr_out kill tripped tblank=150n
+.subckt trips mid out com ipri gndp vsw thr gate_in sr_in reset gate_out sr_out kill tripped tblank=158n
 * the threshold arrives as PWM and is filtered, so it decays if the signal stops
 Rth thr thf 10k
 Cth thf com 100n

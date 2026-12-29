@@ -15,9 +15,9 @@ from test_hw_input import FET_HOT, FET_RDS_ON, FUSE_R, VAK_REG_MAX
 INPUT_SHEET_W = 0.35    # W, the input sheet's loss at full load: design section 5.1's estimate at its most
 SHIM = pathlib.Path(sim.__file__).parent / "cosim" / "fixed_duty_shim.c"
 # s, (after, before): gate off to rectifier on, and rectifier off to gate on, at the MOSFETs. NOMINAL is the drawn
-# interlock's pair with the models' own delays (the shim's default); WORST the longest of each by its hand sums
-# (test_shim_dead_times_are_the_drawn_interlocks checks both)
-NOMINAL = (271.7e-9, 210.7e-9)
+# interlock's pair with the models' own delays (the shim's default), which test_the_nominal_dead_times_are_the_drawn_chains
+# measures; WORST the longest of each by its hand sums (test_shim_dead_times_are_the_drawn_interlocks checks both)
+NOMINAL = (266.8e-9, 225.8e-9)
 WORST = (453.7e-9, 327.8e-9)
 LIMITS = {20: .90, 28: .915}                    # the flyback stage's efficiency, design section 5.1
 FLOORS = {NOMINAL: {20: .8921, 28: .9097}, WORST: {20: .8891, 28: .909}}     # what it reads now, less a little
@@ -119,6 +119,35 @@ def test_shim_dead_times_are_the_drawn_interlocks():
     assert WORST == pytest.approx((after[1], before[1]), abs=0.5e-9)
 
 
+@pytest.mark.kicad
+def test_the_nominal_dead_times_are_the_drawn_chains():
+    """NOMINAL, measured again on the two drawn trips sheets with the models' own delays and the link at 70 ns: commands
+    50 ns apart, a 2.5 µs gate at 200 kHz, the fourth cycle, from half of one drive to half of the other."""
+    import test_hw_trips_output as trips
+    on, gap, period = 2.5e-6, 50e-9, 5e-6
+    m = trips.drawn_circuit().run("""
+meas tran gate_on when v(gate_out)=0.5 rise=5
+meas tran gate_off when v(gate_out)=0.5 fall=4
+meas tran sr_on when v(sr_out)=0.5 rise=4
+meas tran sr_off when v(sr_out)=0.5 fall=4""", "25u", dict(
+        mid="32", out="3.3", thr="4.13", ipri="0", vsw="-32.05", reset="0",
+        gate=f"PULSE(0 1 1u 10n 10n {on - 10e-9!r} 5u)",
+        sr=f"PULSE(0 1 {1e-6 + on + gap!r} 10n 10n {period - on - 2 * gap - 10e-9!r} 5u)"), most_step="1n")
+    drawn = (m["sr_on"] - m["gate_off"], m["gate_on"] - m["sr_off"])
+    assert NOMINAL == pytest.approx(drawn, abs=1e-9), [f"{x * 1e9:.1f} ns" for x in drawn]
+
+
+@pytest.mark.kicad
+def test_the_blankings_are_the_drawn_sheets():
+    """BLANKINGS are the drawn trips_input sheet's least and most, by its sums, and trips.inc's default is the least."""
+    import test_hw_trips_input as trips
+    nl = trips.netlist.read(trips.SHEET)
+    drawn = [trips.ramp_time(nl, s, "bl_top", "bl_bot", None) for s in (-1, 1)]
+    figures = [f"{x * 1e9:.1f} ns" for x in drawn]
+    assert [float(b.removesuffix("n")) * 1e-9 for b in BLANKINGS] == pytest.approx(drawn, abs=0.5e-9), figures
+    assert re.search(r"^\.subckt trips .*\btblank=(\S+)", (sim.MODELS / "trips.inc").read_text(), re.M)[1] == BLANKINGS[0]
+
+
 @pytest.mark.parametrize("vin,duty,iload", [(9, .7108, .72), (20, .5138, 1.5), (29.4, .4110, 1.5)])
 def test_stress_on_parts(vin, duty, iload):
     """RMS currents for the windings and capacitors, and heat in the clamp, at full power."""
@@ -147,26 +176,27 @@ def test_stress_that_rises_as_the_leakage_falls(vin, duty):
 
 # ---------------------------------------------- C1: nothing limits how often the gate may pulse (Ruling BG, known open)
 # A gate train into an empty, unloaded MID (its capacitors at 0 V), VIN 29.4 V, with the trips as modelled and the
-# blanking at the drawn sheet's least and most (157 and 302 ns, design section 4.4). Firmware's 200 kHz keeps the
+# blanking at the drawn sheet's least and most (158 and 317 ns, design section 4.4;
+# test_the_blankings_are_the_drawn_sheets). Firmware's 200 kHz keeps the
 # primary inside the 9 A trip's 10.3 A window; a wrong period of 1 MHz (500 ns on, 500 off), which nothing on the
 # board stops, does not. The trips_input sheet's own test of the same item is
 # test_hw_trips_input.py::test_no_gate_train_passes_more_than_the_200_khz_case.
 WINDOW = 10.3           # A: the 9 A trip at its latest (trips_input sheet; Rulings AM and AR)
 T1_POINT = 11.4         # A: T1's 0.32 T point (design section 4.3)
 CLAMP_PART_W = 1.5      # W: each of the clamp's two SMCJ20A (parts.csv; design section 4.3); the worse takes CLAMP_SHARE
-BLANKINGS = ["157n", "302n"]
+BLANKINGS = ["158n", "317n"]
 RATE_RUN, RATE_FROM = 200e-6, 150e-6    # s: the run, and where its powers are averaged from
-# 1 MHz, recorded 2026-12-26: (primary peak, A; the clamp's power, W) at each leakage and blanking. Simulated, so +-5%
-FAST_RECORDED = {(LEAKAGE_FLOOR, "157n"): (15.18, 19.56), (LEAKAGE_FLOOR, "302n"): (25.80, 75.05),
-                 (0.43, "157n"): (12.03, 18.17), (0.43, "302n"): (20.79, 66.37)}
+# 1 MHz, recorded 2026-12-29: (primary peak, A; the clamp's power, W) at each leakage and blanking. Simulated, so +-5%
+FAST_RECORDED = {(LEAKAGE_FLOOR, "158n"): (15.18, 19.56), (LEAKAGE_FLOOR, "317n"): (26.83, 83.13),
+                 (0.43, "158n"): (12.03, 18.17), (0.43, "317n"): (21.65, 73.60)}
 # 200 kHz: the primary's peak, A, where it passes WINDOW. Simulated
-TRAIN_RECORDED = {(LEAKAGE_FLOOR, "302n"): 10.50}
+TRAIN_RECORDED = {(LEAKAGE_FLOOR, "317n"): 10.62}
 TRAIN_OPEN = (f"known open: at {LEAKAGE_FLOOR} µH, the modelled floor of T1's leakage (ideal turns at the least board "
-              "tolerance), and the longest blanking, 302 ns, a 200 kHz train into an empty MID rings the primary's "
-              "current to 10.50 A about 170 ns after turn-on (read from a waveform; no test holds the timing), over the "
-              "window's 10.3 A and under T1's 11.4 A point. At 157 ns, and at 0.43 µH, it stays inside. A measured "
-              "leakage of 0.39 µH or more would close it: in trial runs in steps of 0.01 µH, that no test holds, it "
-              "read 10.31 A at 0.38 µH and 10.27 A at 0.39 µH")
+              "tolerance), and the longest blanking, 317 ns, a 200 kHz train into an empty MID rings the primary's "
+              "current to 10.62 A about 170 ns after turn-on (read from a waveform; no test holds the timing), over the "
+              "window's 10.3 A and under T1's 11.4 A point. At 158 ns, and at 0.43 µH, it stays inside. A measured "
+              "leakage of 0.41 µH or more would close it: in trial runs in steps of 0.01 µH, that no test holds, it "
+              "read 10.31 A at 0.40 µH and 10.29 A at 0.41 µH")
 
 
 def gate_rate(on: float, period: float, blanking: str, leakage: float) -> dict:
