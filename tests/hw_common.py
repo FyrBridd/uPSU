@@ -66,16 +66,19 @@ GATE_PATH_ADDED = (22.0e-9, 6.2e-9)
 # MID's 312 µF in the model (less than MID_LEAST). tests/test_power_stage.py::test_mid_rises_no_faster_than_recorded
 # keeps it within 5%. MID rises fastest while it is low; over 33 V it is about half as fast (8.8e3, in a trial run)
 MID_RISE_MAX = {False: 17.7e3, True: 18.7e3}
+# V/s: the same over 35.6 V, where the MID watcher acts, at the corner that charges MID fastest
+# (test_mid_rises_slower_over_35_6_v_than_from_empty holds it)
+MID_RISE_LEVEL = {False: 9.18e3, True: 8.81e3}
 # The MID watcher (protection gaps design, section 6), from the drawn board's sums, which
 # tests/test_hw_watcher.py::test_hw_common_holds_the_drawn_watcher keeps equal to them.
 # WATCH_LEVEL: (least, most) V on MID at which it acts. WATCH_DELAY: s, the most from MID at that level to the last
-# instant the gate is on. Most of it is an allowance for the shunt reference's speed, of which the datasheet gives only a
-# typical plot. WATCH_RELEASE: V, the lowest MID at which the watcher lets go: the least level, which has no hysteresis
-# taken off it, because the circuit has none by design. WATCH_REST: A from MID at 32 V, at the most.
-WATCH_LEVEL = (35.61, 37.99)
-WATCH_DELAY = 92.9e-6
-WATCH_RELEASE = 35.61
-WATCH_REST = 0.721e-3
+# instant the gate is on. Most of it is an estimate of the shunt reference's speed from a typical
+# plot, and no bound. WATCH_RELEASE: V, the lowest MID at which the watcher lets go: the least level, which has no
+# hysteresis taken off it, because the circuit has none by design. WATCH_REST: A from MID at 32 V, at the most.
+WATCH_LEVEL = (35.70, 38.29)
+WATCH_DELAY = 205.0e-6
+WATCH_RELEASE = 35.70
+WATCH_REST = 0.740e-3
 # MID's and MID_F's capacitance at its least, F: tests/test_hw_board.py's mid_least(), which keeps it
 MID_LEAST = 316e-6
 

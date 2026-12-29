@@ -31,7 +31,7 @@ OPEN = {"test_channel.test_full_voltage_from_every_source[5-3-0.319-60]":
            "the interlock on the channel board makes the dead times, 267 ns after the gate and 226 ns before it at "
            "nominal (454 and 328 ns at worst), and Q402's body diode carries for them; at the worst pair the stage "
            f"reads {worst}; no timer can reach the limit, so the choice is the owner's (Ruling AS)"
-           for v, worst in ((20, "89.13%"), (28, "90.87%"))},
+           for v, worst in ((20, "89.13%"), (28, "90.86%"))},
         "test_power_stage.test_at_200_khz_the_primary_stays_inside_the_trip_window[0.325-317n]":
         "at 0.325 µH, the modelled floor of T1's leakage (ideal turns at the least board tolerance), a 200 kHz gate "
         "train into an empty MID rings the primary's current to 10.62 A, over the 9 A trip's 10.3 A window",
@@ -65,10 +65,14 @@ OPEN = {"test_channel.test_full_voltage_from_every_source[5-3-0.319-60]":
            for amps, watts in ((1.8, 2.63), (2.2, 2.39))},
         "test_power_stage.test_bursts_restarted_at_once_keep_the_clamp_inside_its_continuous_rating[long-1.0]":
         "with MID loaded by 1.0 A and the bleed, the train started again each time the MID watcher lets go takes one clamp "
-        "part to 1.86 W on average, over its 1.5 W",
+        "part to 1.88 W on average, over its 1.5 W",
         "test_power_stage.test_bursts_restarted_at_once_keep_the_clamp_inside_its_continuous_rating[long-1.8]":
-        "with MID at 35.6 V and loaded by 1.8 A and the bleed, the train never reaches the MID watcher's level and takes "
+        "with MID at 35.7 V and loaded by 1.8 A and the bleed, the train never reaches the MID watcher's level and takes "
         "one clamp part to 2.64 W without end, over its 1.5 W",
+        **{f"test_power_stage.test_mid_driven_up_stays_under_40_v[no_jumper-{leakage}-high-0nH-22uH]":
+           f"with the MID trip failed and the parts at the corner that charges MID fastest, MID reaches {volts} V before the "
+           "MID watcher stops the gate, over its 40 V; most of the watcher's delay is an estimate from a typical plot"
+           for leakage, volts in ((0.325, "40.02"), (0.43, "40.01"))},
         **{f"test_power_stage.test_the_primarys_drain_in_a_burst_at_the_least_period[{case}]":
            f"gate pulses at the least period take the primary MOSFET's drain to {volts} V, over the 80 V the "
            "tests hold it to; the MOSFET is a 100 V part"

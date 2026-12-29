@@ -48,21 +48,28 @@ spacing the board needs; 2 kV against the 500 V test.
 
 MID watcher: it clears RUN when MID passes its level, whatever the isolated side's trips and firmware do. Everything on
 the isolated side is fed from MID, so it works with every isolated rail lost.
-    U505 (ATL431LI shunt reference, TI SLVSDU6D) has MID's divider on its REF: R513 + R514 (41.2k + 5.76k) over R515
-    (3.4k), 0.1%. While REF is under 2.5 V it takes 80 µA at most (p. 5). Over it, it pulls current from MID through
+    U505 (ATL431LI shunt reference, TI SLVSDU6D) has MID's divider on its REF: R513 + R514 (44.2k + 3.16k) over R515
+    (3.4k), 0.1%. While REF is under 2.5 V it takes 80 µA at most at 25 °C (p. 5). Over it, it pulls current from MID through
     R508-R511 (four 3.16k, two strings of two: 3.16k), U504's LED and D501, D502 (two BZT52C10).
     U504 (TLP2361, Toshiba Rev 5.0) pulls MID_OVER_N low while its LED is lit. Its supply is 3V3P, with 0.1 µF (C506,
     p. 3: within 1 cm of pins 6 and 4). The inlet sheet has MID_OVER_N's pull-up, the filter and the buffer.
-    Level: 37.0 V nominal, 35.61-37.99 V with every limit against it (sums in tests/test_hw_watcher.py): the
-    reference 2.460-2.539 V over temperature (p. 5), up to 4 µA into REF (p. 15), which is why the divider is only
-    50k, and up to 2.7 and 2 mV less for each volt on the cathode (p. 5).
-    R512 (5.76k) across the LED carries the reference's own 81 µA at 0.47 V, so the LED is dark below the level (0.8 V, U504
-    p. 4). It takes 0.29 mA from the LED when lit.
-    LED: 3.28 mA at the least at the highest level, twice its 1.6 mA threshold (p. 4), and 5.8 mA at the most; 9.6 mA at
+    Level: 37.3 V nominal, 35.70-38.29 V (sums in tests/test_hw_watcher.py). It rests on datasheet limits for the
+    reference, 2.460-2.539 V over temperature (p. 5), the resistors, and up to 4 µA into REF (p. 15), which is why the
+    divider is only 50k. What the low end takes for the cathode's voltage, 2.7 and 2 mV less on REF for each volt (p. 5),
+    for the dynamic impedance and for the 80 µA are limits at 25 °C only: each is taken 1.3 times as large, an allowance
+    from a typical plot (Figure 6, p. 6).
+    Speed: the reference's datasheet gives no limit, only a typical plot (Figure 24, p. 15). Up to the LED's threshold the
+    cathode carries 0.07-1.9 mA and falls 8.3 V at the most, and REF is over the reference by only what MID's rise
+    brings, 0.6 mV each µs: 0.11 V, 4.5%, by the end, where p. 14 advises over 10% for speed. Scaled from the plot's slow
+    curve that takes 192 µs, an estimate and no bound. With it the sum passes 40 V: known open. The first board
+    must show 83 µs (78 with the test jumper) for the sum to hold; simulated, 190 (204) µs are enough.
+    R512 (5.76k) across the LED carries the reference's own 0.105 mA at 0.61 V, so the LED is dark below the level (0.8 V,
+    U504 p. 4). It takes 0.29 mA from the LED when lit.
+    LED: 3.38 mA at the least at the highest level, twice its 1.6 mA threshold (p. 4), and 5.9 mA at the most; 9.6 mA at
     the most with MID at 50 V (10 mA absolute, p. 3).
     D501 and D502 take 20 V of MID: without them the reference's cathode would stand over its 36 V (37 V absolute, p. 4)
     before it acts.
-    From MID: 0.79 mA at most at 35.3 V, 0.72 mA at 32 V.
+    From MID: 0.81 mA at most at 35.3 V, 0.74 mA at 32 V.
     U504's barrier: 5 mm of creepage (p. 2), 3750 V RMS for 60 s (p. 3), 20 kV/µs at the least at 25 °C (p. 5).
 
 Loads: 3V3P 9.4 mA (U501) + 1.0 mA (U504, p. 4) + 2 x 10 µA (U502, U503) + 33 µA (R505, while RX_P is low) = 10.5 mA at
@@ -241,7 +248,7 @@ path(shunt["3"], (X, 129.54))
 s.port("COM", (X, 129.54), rot=270, shape="passive")
 YR = shunt["2"][1]
 top, low, foot = (s.part("Device:R", ref_, value, (XR, YR + dy), part=key) for ref_, value, dy, key in (
-    ("R513", "41.2k", -19.05, "r41k2_01_0603"), ("R514", "5.76k", -8.89, "r5k76_01_0603"),
+    ("R513", "44.2k", -19.05, "r44k2_01_0603"), ("R514", "3.16k", -8.89, "r3k16_01_0603"),
     ("R515", "3.4k", 6.35, "r3k4_01_0603")))
 s.port("MID", (XR, YR - 27.94), rot=90, shape="input")
 path((XR, YR - 27.94), top["1"])

@@ -37,8 +37,8 @@ Where a test has several cases, the table shows the worst one. `simulation/repor
 | 30 V to 0.5 V, no load | Highest input, from 20 V | ≤ 20.5 V | 19.95 V | 0.549 V | Pass |
 | Source overload at 5 V | Lowest input | ≥ 4.5 V | 4.93 V | 0.427 V | Pass |
 | Source overload at 5 V | Input current | ≤ 1.5 A | 0.471 A | 1.03 A | Pass |
-| Efficiency, 30 V at 1.5 A | From 20 V, flyback VIN to MID | ≥ 90 % | 89.40 % | -0.605 % | **Open** |
-| Efficiency, 30 V at 1.5 A | From 28 V, flyback VIN to MID | ≥ 91.5 % | 91.09 % | -0.405 % | **Open** |
+| Efficiency, 30 V at 1.5 A | From 20 V, flyback VIN to MID | ≥ 90 % | 89.39 % | -0.606 % | **Open** |
+| Efficiency, 30 V at 1.5 A | From 28 V, flyback VIN to MID | ≥ 91.5 % | 91.10 % | -0.405 % | **Open** |
 | Input sheet loss, 30 V at 1.5 A | From 20 V: L101, R102, fuse and reverse protection | ≤ 0.35 W | 0.309 W | 0.041 W | Pass |
 | Input sheet loss, 30 V at 1.5 A | From 28 V: L101, R102, fuse and reverse protection | ≤ 0.35 W | 0.17 W | 0.18 W | Pass |
 | Primary clamp | Heat at full power, worst of 9 V, 20 V and 29.4 V in | ≤ 1.8 W | 1.78 W | 0.0228 W | Pass |
@@ -137,14 +137,14 @@ The full circuit is in [`linear.inc`](../../simulation/models/linear.inc) and, f
 | Trip | Level | Acts |
 |---|---|---|
 | MID too high | 35 V | Latches |
-| MID too high, seen from the input side (the MID watcher) | 35.6–38.0 V | Clears RUN, within 93 µs |
+| MID too high, seen from the input side (the MID watcher) | 35.7–38.3 V | Clears RUN, within 205 µs by an estimate (channel board design, section 4.4) |
 | Output too high, fixed | 33 V | Latches |
 | Output too high, adjustable | 1.1 × setting + 0.5 V, or fixed by the user | Latches |
 | Primary current | 9 A, ignored for the first 150 ns of each pulse (158–317 ns at worst as drawn) | Each pulse |
 | Primary switch on too long | 4.6 µs | Each pulse |
 | Rectifier on too long, or its current at zero | 4.9 µs | Each pulse |
 
-The primary's trips end each pulse, and a least gate period limits how often the gate may pulse. At the firmware's 200 kHz they hold the current inside the trip's own 10.3 A window, but for one case: with leakage at its modelled floor of 0.325 µH and the longest blanking, a gate train into an empty MID reaches 10.62 A (known open). A faster gate train is held to one pulse each 4.10 µs. The longest pulses at that rate pass T1's 11.4 A point. How far depends also on the own inductance of R401, the primary's current-sense resistor, which is between none and 1 nH; nominal parts here means 1 nH. They reach 12.49 A with nominal parts (R401 at 1 nH) and leakage at 0.325 µH. With T1 and the trip at their worst they reach 13.07 A at 0.325 µH (R401 with no inductance) and 11.89 A at 0.43 µH, the highest leakage modelled (R401 at 1 nH). Into a load near the LT3081's current limit they take one clamp part to 2.63 W of its 1.5 W. A train started again each time the MID watcher stops it takes 1.86 W there at 1 A (known open; all in the [channel design](../superpowers/specs/2026-12-16-channel-board-design.md), section 12).
+The primary's trips end each pulse, and a least gate period limits how often the gate may pulse. At the firmware's 200 kHz they hold the current inside the trip's own 10.3 A window, but for one case: with leakage at its modelled floor of 0.325 µH and the longest blanking, a gate train into an empty MID reaches 10.62 A (known open). A faster gate train is held to one pulse each 4.10 µs. The longest pulses at that rate pass T1's 11.4 A point. How far depends also on the own inductance of R401, the primary's current-sense resistor, which is between none and 1 nH; nominal parts here means 1 nH. They reach 12.49 A with nominal parts (R401 at 1 nH) and leakage at 0.325 µH. With T1 and the trip at their worst they reach 13.07 A at 0.325 µH (R401 with no inductance) and 11.89 A at 0.43 µH, the highest leakage modelled (R401 at 1 nH). Into a load near the LT3081's current limit they take one clamp part to 2.63 W of its 1.5 W. A train started again each time the MID watcher stops it takes 1.88 W there at 1 A. With the MID trip failed, the watcher stops the longest pulses with MID at 40.02 V at the most, against 40 V, at the corner that charges MID fastest; its delay is mostly an estimate (known open; all in the [channel design](../superpowers/specs/2026-12-16-channel-board-design.md), section 12).
 
 The latching trips must act within 5 µs, including comparator, filter and latch. Reset is a rising edge that acts for about 7 µs, and a fault that is present overrides it. The simulation uses a 0.3 µs filter and a 0.5 µs latch, and acts in 0.8 µs. The circuit as drawn acts in 1.7 to 2.2 µs. Both are read from runs; the tests hold the 5 µs. The adjustable threshold needs a 1 ms filter, so that it decays and trips if its signal stops.
 
@@ -192,6 +192,6 @@ The figures under Reason are from the runs that led to each change. No test hold
 - The phase margins were measured through a finer MID reading (a 4 V range) than the real one (40 V), and with the input and power limits off. With the real range, the test signal at light load is too small to read. On the prototype, use a larger test signal in discontinuous conduction: too small a signal gave wrong figures here at first, and repeated trial runs, which no test holds, agree within about 2°.
 - At 4.5 V in, 24 V out and 8 mA, the MID loop crosses over at about 150 Hz, where nearby outputs cross at 640 to 920 Hz (read from the runs; the test holds only the phase margin). It is stable, but slower. The cause is not known, so check it on the prototype.
 - Only a step from 0.75 to 1.5 A and back was simulated, not smaller or larger steps.
-- The efficiency rows are the flyback stage alone, from its drawn VIN to MID. The MID watcher's rest current, 0.72 mA at the most, is on MID and counts as a loss: 0.04 to 0.06 points. The input sheet's loss is a row of its own: L101 and R102 as modelled, with the fuse and reverse protection from their worst-case resistances, 0.31 W at 20 V. From the source, through the modelled L101 and R102, the model gave 89.9% at 20 V with the firmware's 50 ns dead times, in an earlier run, before the interlock was drawn; no test holds it. Gate drive, core loss and part of the switching loss (0.3–0.8 W by hand estimate) are still outside the model.
+- The efficiency rows are the flyback stage alone, from its drawn VIN to MID. The MID watcher's rest current, 0.74 mA at the most, is on MID and counts as a loss: 0.04 to 0.06 points. The input sheet's loss is a row of its own: L101 and R102 as modelled, with the fuse and reverse protection from their worst-case resistances, 0.31 W at 20 V. From the source, through the modelled L101 and R102, the model gave 89.9% at 20 V with the firmware's 50 ns dead times, in an earlier run, before the interlock was drawn; no test holds it. Gate drive, core loss and part of the switching loss (0.3–0.8 W by hand estimate) are still outside the model.
 
 Noise, accuracy, temperature, efficiency including core loss, and the housekeeping supply are measured on the prototype.

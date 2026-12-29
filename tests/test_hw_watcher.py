@@ -23,7 +23,7 @@ import test_hw_board as board
 import test_hw_inlet as inlet
 import test_hw_trips_input as trips
 import test_hw_trips_output as trips_output
-from hw_common import DT, LEAST_PERIOD_TEST, MID_LEAST, MID_RISE_MAX, PARTS, Network, mid_filter, spread
+from hw_common import DT, LEAST_PERIOD_TEST, MID_LEAST, MID_RISE_LEVEL, MID_RISE_MAX, PARTS, Network, mid_filter, spread
 from known_open import KnownOpen, keep
 from netlist import kind, si
 from test_power_stage import BLANKINGS, HIGH_SHUNT, LEAKAGES, gate_rate, longest_pulses
@@ -41,21 +41,26 @@ VREF = (2.487 - 27e-3, 2.512 + 27e-3)
 # A into REF: p. 5's table gives 0.4 µA at most at 25 °C and 0.3 µA more over temperature; p. 15 says "IREF can be as high
 # as 4 µA". It raises the level, so the most is p. 15's and the least is none (no least is given)
 IREF = (0.0, 4e-6)
-# V/V, p. 5: how far the reference falls as its cathode rises, from the reference to 10 V and from 10 to 36 V, at the most.
-# No least is given: none at the high end
-DV = (2.7e-3, 2e-3)
-ZKA = 0.65                  # Ohm, p. 5: at most, 1-15 mA. ASSUMED to hold under 1 mA too (it moves the level by 9 mV)
-IMIN = 80e-6                # A, p. 5: the most cathode current it needs to regulate; ASSUMED to be the most it takes below
-IOFF = 1e-6                 # A, p. 5: off-state cathode current at 36 V, at most
+# p. 5 gives the next three at 25 °C only. HOT is an ALLOWANCE for the board's hottest, 90 °C, and no bound: Figure 6 (p. 6,
+# TYPICAL) has the first grow from 0.531 mV/V at 25 °C to 0.633 at 90 °C, 1.19 times, and half as much growth again is
+# taken. No plot shows the other two over temperature: they are ASSUMED to grow by no more
+HOT = 1.3
+# V/V: how far the reference falls as its cathode rises, from the reference to 10 V and from 10 to 36 V, at the most. No
+# least is given: none at the high end
+DV = (2.7e-3 * HOT, 2e-3 * HOT)
+ZKA = 0.65 * HOT            # Ohm: at most, 1-15 mA. ASSUMED to hold under 1 mA too (it moves the level by 11 mV)
+IMIN = 80e-6 * HOT          # A: the most cathode current it needs to regulate; ASSUMED to be the most it takes below
+IOFF = 1e-6                 # A, p. 5: off-state cathode current at 36 V, at most, at 25 °C; Figure 5 (typical) is far under it
 KA_MAX, KA_ABS = 36.0, 37.0     # V, p. 4: recommended, absolute
 IK_MAX, IK_ABS = 15e-3, 18e-3   # A, p. 4
 REF_W = (150 - 90) / 371.7  # W, p. 4: TJ 150 °C, 371.7 K/W, at the board's hottest, 90 °C (hw_common.DT)
-# Its speed. The datasheet gives no limit, only Figure 24 (p. 15, 25 °C, TYPICAL), a cathode pulled down as REF steps to 2.5 V.
-# Read from the plot's own points, 4 µs apart: with 1 kOhm (5 mA by p. 14; this circuit has 4 to 6 mA) it is down after two of
-# them, 8 µs; with 10 kOhm (0.5 mA) after about 62 µs. RESPONSE is an ALLOWANCE and no bound: ten times the first, which
-# covers the second as well. To be measured on the first board
-PLOT_5MA, PLOT_500UA = 8e-6, 62e-6
-RESPONSE = 10 * PLOT_5MA
+# Its speed. The datasheet gives no limit, only Figure 24 (p. 15, TYPICAL): a cathode pulled down as the input steps up. Read
+# from the plot's own points, 4 µs apart: from a 10 kOhm supply (0.5 mA fully on, p. 14) the cathode falls 2.96 V in 64 µs;
+# from 1 kOhm (5 mA) in 4 to 8 µs. This circuit's 3.16 kOhm lies between, but up to the LED's threshold the cathode carries
+# only 0.07-1.9 mA, and p. 14 says small currents are slow: response() takes the slow curve. The input stands at 2.491 V, the
+# mean of its points, so against the least reference p. 5 gives for any grade, 2.475 V, REF was at most 16 mV over it
+PLOT_T, PLOT_SWING, PLOT_OVER = 64e-6, 2.96, 16e-3
+ISTART = 65e-6              # A: its own current just before it acts, TYPICAL (p. 5, and Figure 4, p. 6)
 
 # TLP2361, Toshiba Rev 5.0
 ITH = 1.6e-3                # A, p. 4: the LED current that turns the output low, at most, -40 to 125 °C
@@ -159,6 +164,33 @@ def level(nl, s: int) -> float:
     return mid
 
 
+def swing(nl) -> float:
+    """How far the reference's cathode falls, V, at the most, from the reference's own current alone to the LED's highest
+    threshold: across the series resistors, the LED with the resistor across it, and the Zeners. Theirs is an ASSUMPTION:
+    150 Ohm at 1 mA (DS18004 p. 2, at most), and in inverse proportion to the current."""
+    w = watcher(nl)
+    lit = ITH + forward(ITH, 1) / w["shunt"].least
+    return (w["series"].most * (lit - ISTART) + forward(ITH, 1) - ISTART * w["shunt"].least
+            + len(w["zeners"]) * ZZ * 1e-3 * math.log(lit / ISTART))
+
+
+def response(nl) -> float:
+    """The reference's response, s, from MID at the level to the LED at its threshold. An ESTIMATE from a typical plot and
+    no bound: to be measured on the first board (break_points()).
+
+    The slow curve's time, scaled by the cathode's swing here against the plot's. That curve had up to PLOT_OVER on REF
+    from its start; here MID's rise brings it slowly, by the divider's ratio. The speed is taken to grow in proportion to
+    it up to PLOT_OVER, which costs half the time that MID takes to bring it, and not to grow beyond, though p. 14 says
+    it does (REF is about 0.1 V over by the end). MID's rise is the one simulated over the level, not the sum's faster
+    one: the slower rise makes the longer time.
+
+    Not used: the part as an integrator of REF's excess, as Figure 7's slope suggests (p. 7). It gives a shorter time, but
+    one that goes with the root of the plot's overdrive, which cannot be read well enough: 0.1 ms at 16 mV, 0.15 at 40."""
+    w = watcher(nl)
+    ratio = 1 + w["top"].most / w["bottom"].least
+    return PLOT_T * swing(nl) / PLOT_SWING + PLOT_OVER * ratio / min(MID_RISE_LEVEL.values()) / 2
+
+
 def filter_ohms(nl) -> float:
     """What discharges the filter at the most: its resistor, and the optocoupler's output, 0.4 V at 3.2 mA."""
     return mid_filter(nl)[0].most + VOL / 3.2e-3
@@ -170,7 +202,7 @@ def delay_parts(nl) -> dict[str, float]:
     rail = inlet.V3V3P[1]
     tpd = trips.TPD
     return {
-        "the reference (allowance)": RESPONSE,
+        "the reference (estimate)": response(nl),
         "the optocoupler": TPHL,
         # from 3V3P at its highest towards 0.4 V, to the buffer's falling threshold at its least
         "the filter": filter_ohms(nl) * c * math.log((rail - VOL) / (inlet.VT_MINUS_MIN - VOL)),
@@ -193,6 +225,13 @@ def delay(nl) -> float:
     assert nl.name("RUN") in trips.ins_of(trips.driver(nl, "GATE_OK", "SN74LVC1G11", "4"))
     assert nl.name("GATE_OK") in trips.ins_of(trips.driver(nl, "GATE_DRV", "SN74LVC1G11", "4"))
     return sum(delay_parts(nl).values())
+
+
+def break_points(nl) -> dict[bool, float]:
+    """The longest response of the reference, s, at which the 40 V sum still holds, without and with the jumper: the pass
+    marks for the measurement on the first board."""
+    rest_of = delay(nl) - response(nl)
+    return {test: (MID_MAX - level(nl, 1)) / rise - rest_of for test, rise in MID_RISE_MAX.items()}
 
 
 def rest(nl, mid: float) -> float:
@@ -219,19 +258,34 @@ def test_35_6_v_is_over_the_isolated_trip_and_one_more_pulse(nl):
     assert after < WATCH_NEVER, f"{top:.3f} V, {after:.3f} V after one more pulse"
 
 
+# V, by test jumper: sums, so exact. PASS_MARKS: s, break_points()
+TOP_RECORDED = {False: 41.922, True: 42.127}
+PASS_MARKS = {False: 83.5e-6, True: 78.3e-6}
+TOP_OPEN = ("known open, for the owner: the sum takes MID to 41.92 V, and to 42.13 V with the jumper, before RUN is cleared. "
+            "192 of its 205 µs are the reference's response, an estimate from a typical plot at a small cathode current "
+            "(TI SLVSDU6D p. 15, Figure 24), scaled to this circuit's swing. The sum holds if the reference responds within "
+            "83 µs, 78 µs with the jumper: to be measured on the first board. The sum takes MID's fastest rise from "
+            "empty; simulated at the rise it has there, 190 and 204 µs are enough (tests/test_power_stage.py)")
+
+
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=TOP_OPEN)
 @pytest.mark.parametrize("test", [False, True], ids=["no_jumper", "jumper"])
 def test_run_is_cleared_before_mid_passes_40_v(nl, test):
     """The level at its most, and MID's fastest rise for the whole delay. That rise is simulated at nominal parts and
     no bound, but it is MID's from empty: over 33 V it is about half (hw_common.MID_RISE_MAX). The other corner is
     simulated in tests/test_power_stage.py::test_mid_driven_up_stays_under_40_v."""
-    assert RESPONSE >= PLOT_500UA
     top = level(nl, 1) + MID_RISE_MAX[test] * delay(nl)
     sim.note("watch_level_most", level(nl, 1))
     sim.note("watch_delay", delay(nl))
     sim.note("watch_mid_top", top)
     figures = f"{level(nl, 1):.3f} V, then {delay(nl) * 1e6:.1f} µs: {top:.2f} V; " \
         + ", ".join(f"{k} {v * 1e6:.3f} µs" for k, v in delay_parts(nl).items())
-    assert top <= MID_MAX, figures
+    marks = break_points(nl)
+    figures += f"; it holds with a response of {marks[test] * 1e6:.1f} µs"
+    keep(top, TOP_RECORDED[test], 0.005, figures)
+    keep(marks[test], PASS_MARKS[test], 0.1e-6, figures)
+    if top > MID_MAX:
+        raise KnownOpen(figures)
 
 
 def test_hw_common_holds_the_drawn_watcher(nl):

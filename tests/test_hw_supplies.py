@@ -155,7 +155,7 @@ def test_ten_volts_alone_switches_nothing(nl):
     assert nl.on(q, "D") in reached and not {nl.on(q, "G"), nl.on(q, "S")} & reached
 
 
-MID_FED = 3.295             # V, MID at the most with 10V alone: backfeed()'s solution, within 5 mV. The MID watcher's
+MID_FED = 3.299             # V, MID at the most with 10V alone: backfeed()'s solution, within 5 mV. The MID watcher's
                             # divider loads it: 3.942 V without
 SINK_5V, SINK_VBE = 4.85, 0.75      # V: -5V at its least and Q804's VBE at its most (linear sheet; test_hw_linear.py)
 

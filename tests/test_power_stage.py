@@ -12,7 +12,8 @@ import pytest
 
 import sim
 from hw_common import (CLAMP_SHARE, CLAMP_W, FLYBACK_IIN_MEAN, FLYBACK_IPRI_RMS, GATE_PATH_ADDED, LEAKAGE_FLOOR,
-                       LEAKAGES, LEAST_PERIOD, LEAST_PERIOD_TEST, MID_LEAST, MID_RISE_MAX, SNUBBER_W, WATCH_DELAY,
+                       LEAKAGES, LEAST_PERIOD, LEAST_PERIOD_TEST, MID_LEAST, MID_RISE_LEVEL, MID_RISE_MAX,
+                       SNUBBER_W, WATCH_DELAY,
                        WATCH_LEVEL, WATCH_RELEASE, WATCH_REST)
 from known_open import KnownOpen, keep
 from test_hw_input import FET_HOT, FET_RDS_ON, FUSE_R, VAK_REG_MAX
@@ -600,16 +601,16 @@ def test_repeated_bursts_keep_the_clamp_inside_its_continuous_rating(train, iloa
 
 # RUN can be set again at once, so the train can start again as soon as the watcher lets go. The worse part's mean, W,
 # where it passes CLAMP_PART_W. Simulated
-# (train, A): as REPEAT_LOADS. The short-pulse train lets MID fall from 35.6 V, to where it holds it from empty too. At 0 A
+# (train, A): as REPEAT_LOADS. The short-pulse train lets MID fall from 35.7 V, to where it holds it from empty too. At 0 A
 # that takes about 50 ms, so it was a trial run only
 RESTART_LOADS = {**{("long", i): ("stops", 5.5e-3) for i in (0.0, 0.5, 1.0)}, ("long", 1.8): ("sustained", SUSTAINED_RUN),
                  **{("short", i): ("sustained", 25e-3) for i in (0.5, 1.0, 1.8)}}
-RESTART_RECORDED = {("long", 1.0): 1.856, ("long", 1.8): 2.642}
+RESTART_RECORDED = {("long", 1.0): 1.883, ("long", 1.8): 2.642}
 RESTART_OPEN = ("known open, for the owner, as the clamp part's heat already is until T1's leakage is measured: with the "
                 "gate commanded wrongly, the MID trip failed and the train started again as soon as the watcher lets go "
-                "at 35.6 V, the clamp's worse part takes 1.86 W on average at 1.0 A and the bleed, and at 1.8 A, where MID "
+                "at 35.7 V, the clamp's worse part takes 1.88 W on average at 1.0 A and the bleed, and at 1.8 A, where MID "
                 "stays under the watcher's level and the train never stops, 2.64 W, against its 1.5 W. Inside at 0 and "
-                "0.5 A (0.76 and 1.31 W)")
+                "0.5 A (0.78 and 1.33 W)")
 
 
 @pytest.mark.parametrize("train,iload,kind,stop", part_cases(RESTART_LOADS, RESTART_RECORDED, RESTART_OPEN))
@@ -696,9 +697,23 @@ MID_CORNERS = [("nominal", None, HIGH_L)] + [(f"{name}-{l:g}uH", lsh, l) for nam
                                              for l in (HIGH_L, L_T1_MOST)]
 
 
-@pytest.mark.parametrize("corner,high,inductance", MID_CORNERS, ids=[c[0] for c in MID_CORNERS])
-@pytest.mark.parametrize("leakage", LEAKAGES)
-@pytest.mark.parametrize("jumper", [False, True], ids=["no_jumper", "jumper"])
+# V, MID's highest, by (jumper, leakage, corner), where it passes 40 V. Simulated
+MID_TOP_RECORDED = {(False, 0.325, "high-0nH-22uH"): 40.016, (False, 0.43, "high-0nH-22uH"): 40.010}
+MID_TOP_OPEN = ("known open, for the owner: with T1 at 22 µH, the 9 A trip at its highest and no inductance in R401, MID is "
+                "at 40.02 V (0.325 µH) and 40.01 V (0.43 µH) when the gate stops. 192 of the watcher's 205 µs are its "
+                "shunt reference's response, an estimate from a typical plot (tests/test_hw_watcher.py). MID stays under "
+                "40 V here if the reference responds within 190 µs, and with the jumper within 204 µs (trial runs): to "
+                "be measured on the first board")
+
+
+def mid_top_cases() -> list:
+    known = pytest.mark.xfail(strict=True, raises=KnownOpen, reason=MID_TOP_OPEN)
+    return [pytest.param(jumper, leakage, *corner, id=f"{'jumper' if jumper else 'no_jumper'}-{leakage}-{corner[0]}",
+                         marks=[known] if (jumper, leakage, corner[0]) in MID_TOP_RECORDED else [])
+            for jumper in (False, True) for leakage in LEAKAGES for corner in MID_CORNERS]
+
+
+@pytest.mark.parametrize("jumper,leakage,corner,high,inductance", mid_top_cases())
 def test_mid_driven_up_stays_under_40_v(jumper, leakage, corner, high, inductance):
     """The longest pulses at the least period with the MID trip failed and nothing on MID: the watcher, at its highest
     level and its longest delay, ends them before MID is 40 V. With nominal parts from an empty MID; at the corners from
@@ -711,7 +726,12 @@ def test_mid_driven_up_stays_under_40_v(jumper, leakage, corner, high, inductanc
     ends(m, "stops")
     assert m["t_stop"] < stop - 100e-6, "the watcher ends the train"
     sim.note("mid_pk", m["mid_pk"])
-    assert m["mid_pk"] < MID_MAX, f"MID up to {m['mid_pk']:.2f} V"
+    figures = f"MID up to {m['mid_pk']:.3f} V"
+    if (recorded := MID_TOP_RECORDED.get((jumper, leakage, corner))):
+        keep(m["mid_pk"], recorded, 0.05, figures)
+        if m["mid_pk"] >= MID_MAX:
+            raise KnownOpen(figures)
+    assert m["mid_pk"] < MID_MAX, figures
 
 
 @pytest.mark.parametrize("corner,high,inductance", MID_CORNERS, ids=[c[0] for c in MID_CORNERS])
@@ -724,6 +744,8 @@ def test_mid_rises_slower_over_35_6_v_than_from_empty(jumper, corner, high, indu
                         jumper=jumper, high=high, inductance=inductance)["mid_slope"] for leakage in LEAKAGES]
     sim.note("mid_slope", max(slopes))
     assert max(slopes) <= MID_RISE_MAX[jumper], [f"{x:.0f} V/s" for x in slopes]
+    if corner == "high-0nH-22uH":       # the fastest: what tests/test_hw_watcher.py's response() takes
+        assert max(slopes) == pytest.approx(MID_RISE_LEVEL[jumper], rel=0.01)
 
 
 @pytest.mark.parametrize("mid", [5.0, 32.0])
