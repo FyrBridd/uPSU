@@ -149,7 +149,7 @@ Rules for both:
 
 **Width: 56 mm.** Three modules sit side by side between the ribs' tips, with 2 mm between them and 3 mm to each rib: 178 mm. That leaves 3.5 mm at the drawing's nominal width and 2.3 mm at its narrowest. At 56 mm, T1 (36.4 mm), T2 (9.5 mm) and the isolator (5.4 mm) fit across the barrier strip with 4.7 mm spare, which closes that known-open item.
 
-**Length: 125 mm is the goal.** With the 10 V converter gone, the connectors added, and the heat copper of the MOSFETs and the LT3081 carried on inner layers, the fit tool's figures come to about 120–135 mm at this width. That is at the edge of the goal, and the layout decides. Up to 150 mm is accepted, and then the case is the 1455U2201BK. **As drawn, the fit tool gives 132.00 mm: 7.00 mm over the goal, inside the limit.** That is with the heat copper on inner layers; with it on the outer layers the sum is 168.97 mm, over the limit, and stays known open.
+**Length: 125 mm is the goal.** With the 10 V converter gone, the connectors added, and the heat copper of the MOSFETs and the LT3081 carried on inner layers, the fit tool's figures come to about 120–135 mm at this width. That is at the edge of the goal, and the layout decides. Up to 150 mm is accepted, and then the case is the 1455U2201BK. **As drawn, the fit tool gives 132.35 mm: 7.35 mm over the goal, inside the limit.** That is with the heat copper on inner layers; with it on the outer layers the sum is 169.03 mm, over the limit, and stays known open.
 
 **Stack:**
 

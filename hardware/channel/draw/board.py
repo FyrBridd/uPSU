@@ -24,7 +24,7 @@ HERE = ROOT / "hardware" / "channel"
 TOP = 50.8
 # The channel's ports, in the order channel.py lists them
 INLET = ["RUN_SET", "RUN_OFF", "BUTTON_N", "TEST_PULSE", "TEST_FITTED", "RUN", "HK_OFF", "BOOT0_P", "RX_P", "TX_P",
-         "TRIP_PWM_P"]
+         "TRIP_PWM_P", "MID_OVER_N", "MID_OK"]
 OUTLET = ["+5V", "3V3", "COM", "OUT", "OUT_SENSE", "OUT_RTN", "LOAD_STEP", "NRST", "SWCLK", "SWDIO"]
 
 # (file, x, width, left ports, right ports)
@@ -47,8 +47,8 @@ middle = 116.84 + 50.8 / 2
 s.line((middle, 30.48), (middle, 101.6))
 s.note("INPUT SIDE: GNDP", (50.8, 33.02), size=2.54)
 s.note("ISOLATED SIDE: COM", (middle + 5.08, 33.02), size=2.54)
-s.note("Barrier (dashed): it runs through the channel sheet, where T1, T2, the isolator and C504 (not fitted) "
-       "cross it.\n"
+s.note("Barrier (dashed): it runs through the channel sheet, where T1, T2, the isolator, the optocoupler and C504 "
+       "(not fitted) cross it.\n"
        "The module plugs into the test carrier, and later the base board, by J101 (inlet) and J1001 (outlet) only.",
        (25.4, 104.14))
 

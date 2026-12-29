@@ -726,6 +726,7 @@ L1 m b2 {l}
 * vref: 2.487 to 2.512 V, cathode tied to REF. Over -40 to 125 C it spans 27 mV at most (10 mV typical): 2.460 and
 * 2.539 V are the ends that follow.
 * iref: current into REF, 0.4 uA at most; it spans 0.3 uA at most over -40 to 125 C, so 0.7 uA at most.
+* Page 15 says it can be as high as 4 uA: a level that must hold takes that.
 * dv10, dv36: how far the reference falls for each volt on the cathode, from vref to 10 V and from 10 to 36 V: 2.7 and
 * 2 mV/V at most. No least value is given: 0 is the other end. Page 6 plots it over temperature, typical only.
 * imin: the least cathode current that regulates, 80 uA at most. zka: 0.65 Ohm at most, 1 to 15 mA.
@@ -759,8 +760,8 @@ Dk a k atl431_sub
 * vf: 1.35 to 1.65 V at 2 mA and 25 C, less 2.0 mV/K (typical). The slope and its 3 Ohm are fitted to page 7,
 * Figure 12.2.1 (typical).
 * tphl, tplh: 80 ns at most, each, with 0 to 2 mA and 2 to 0 mA in the LED, edges of 5 ns, 15 pF; no least value. The
-* limits are for those edges: page 3 asks for LED edges under 0.5 us. The LED's 20 pF (typical) adds up to 15 ns to tphl
-* here when 2 mA lights it from 0 V.
+* limits are for those edges: page 3 asks for LED edges under 0.5 us. The LED's 20 pF (typical) adds about 18 ns to tphl
+* here when 2 mA lights it from 0 V (tests/test_hw_watcher.py holds it).
 * vol: at 3.2 mA out of a load, 0.4 V at most. dvoh: how far below VCC the output is at 3.2 mA into a load: 1.0 V at
 * most at 3.3 V (VOH 2.3 V at least). icc: 1.0 mA at most.
 * From VCC under 2.7 V its drive fades out over 0.5 V, as the logic at the top of this file (an assumption).

@@ -4,7 +4,7 @@
 removal (module design, section 5). What each check proves, and no more:
 
 - 10V alone: nothing made from 10V reaches T1, so T1 carries nothing over. MID is not at 0 V, though: the isolated rails
-  feed it to at most 3.94 V through the linear stage. OUT stays under 1 V because the 8 mA sink takes far more than all
+  feed it to at most 3.30 V through the linear stage. OUT stays under 1 V because the 8 mA sink takes far more than all
   that can be pushed into it (test_ten_volts_alone_leaves_the_output_under_1_v).
 - VIN alone, 10V stepping and 10V sagging each miss a worst-case sum: three strict known-open items.
 - VIN returning is simulated, with the 9 A trip's threshold, its delay and T1's inductance nominal and at the project's
@@ -123,16 +123,20 @@ def test_vin_alone_cannot_lift_the_gate(nl):
 def test_ten_volts_alone_switches_nothing(nl):
     """That T1 carries nothing over, and no more: MID is still fed from the isolated rails (the next test). VIN is at
     0 V. Only the barrier's parts have pins on both sides; of the fitted ones the isolator passes signals, its
-    isolated side fed from 3V3, so power crosses in T1 and T2 alone. MID is on T1's side of that. T1's primary, and all
+    isolated side fed from 3V3, and the MID watcher's optocoupler light from its LED, which is on the isolated side, to
+    its output, fed from 3V3P: so power crosses to the isolated side in T1 and T2 alone. MID is on T1's side of that. T1's primary, and all
     it reaches through two-pin parts, meets only VIN's capacitors, the clamp and the MOSFET's drain: nothing made from
     10V. So GATE_DRV may run, but T1 has nothing to carry over; all that feeds the isolated side comes through T2."""
     sides = side(nl)
     across = {p.ref for p in nl.parts.values() if {sides.get(n) for n in p.pins.values()} >= {"input", "isolated"}}
     assert across == set(BARRIER)
-    assert {r for r in across if not nl.parts[r].dnp} == {"T401", "T601", "U501"}
+    assert {r for r in across if not nl.parts[r].dnp} == {"T401", "T601", "U501", "U504"}
     iso = nl.parts["U501"]
     powered = {net for pin, net in iso.pins.items() if nl.types[iso.ref, pin].startswith("power")}
     assert powered == {nl.name(n) for n in ("3V3P", "GNDP", "3V3", "COM")}
+    opto = nl.parts["U504"]
+    assert opto.mpn.startswith("TLP2361")
+    assert {pin for pin, net in opto.pins.items() if sides.get(net) == "isolated"} == {"1", "3"}, "the LED"
     t1, t2 = nl.parts["T401"], nl.parts["T601"]
     isolated = {t.ref: {n for n in t.pins.values() if sides.get(n) == "isolated"} for t in (t1, t2)}
     assert isolated["T401"] == {nl.name("VSW"), nl.name("MID")}
@@ -151,7 +155,8 @@ def test_ten_volts_alone_switches_nothing(nl):
     assert nl.on(q, "D") in reached and not {nl.on(q, "G"), nl.on(q, "S")} & reached
 
 
-MID_FED = 3.942             # V, MID at the most with 10V alone: backfeed()'s solution, within 5 mV
+MID_FED = 3.295             # V, MID at the most with 10V alone: backfeed()'s solution, within 5 mV. The MID watcher's
+                            # divider loads it: 3.942 V without
 SINK_5V, SINK_VBE = 4.85, 0.75      # V: -5V at its least and Q804's VBE at its most (linear sheet; test_hw_linear.py)
 
 
@@ -160,7 +165,7 @@ def test_ten_volts_alone_leaves_the_output_under_1_v(nl, monkeypatch):
     tests/test_hw_board.py's backfeed() finds what the live rails push into them, each amplifier's output at VAMP and
     each controller pin high, whatever the firmware does. VAMP is then +9V3's, not MID's.
 
-    MID is lifted, to 3.94 V at the most, by the amplifiers' outputs through the clamp transistors, R824 and R838, and
+    MID is lifted, to 3.30 V at the most, by the amplifiers' outputs through the clamp transistors, R824 and R838, and
     the LT3081's SET pin. OUT: all that can be pushed into MID, VSW and OUT, with the three held at 0 V, where most
     flows, is taken as reaching OUT, for the LT3081 may pass on what its IN and SET get. Q804's sink, at its least,
     takes more than ten times that, so OUT is not lifted above 0 V. The sink counts because its supply, -5V, comes from

@@ -19,7 +19,7 @@ from hw_common import PARTS, ROOT
 
 SHEET = ROOT / "hardware" / "channel" / "link.kicad_sch"
 PORTS = ["3V3P", "GNDP", "RX_P", "TRIP_PWM_P", "BOOT0_P", "OUTPUT_ENABLE_P", "GATE_P", "TX_P",
-         "3V3", "COM", "RX", "TRIP_PWM", "BOOT0", "OUTPUT_ENABLE", "GATE_OUT", "TX"]
+         "MID_OVER_N", "3V3", "COM", "MID", "RX", "TRIP_PWM", "BOOT0", "OUTPUT_ENABLE", "GATE_OUT", "TX"]
 HIER = [p for p in PORTS if p not in ("3V3P", "GNDP")]
 # Section 4.2's table: (input-side net, isolated-side net, from the input side)
 SIGNALS = [("GATE_P", "GATE_OUT", False), ("TX_P", "TX", False), ("RX_P", "RX", True),
@@ -80,7 +80,7 @@ def test_erc_reports_only_the_ports(nl):
                        ("pin_not_driven", "/: Symbol U501 Pin 11 [INE, Input, Line]"),
                        ("ground_pin_not_ground", "/: Symbol U501 Pin 9 [GND2, Power input, Line]")]
                       + [("isolated_pin_label", f"/: Hierarchical Label '{n}'")
-                         for n in ("OUTPUT_ENABLE_P", "TX_P", "RX", "GATE_OUT", "TX")])
+                         for n in ("OUTPUT_ENABLE_P", "TX_P", "RX", "GATE_OUT", "TX", "MID_OVER_N")])
     assert known == expected
 
 
@@ -113,20 +113,20 @@ def test_supplies_are_the_two_sides_and_decoupled(nl):
     tx = nl.one("SN74LVC1G11")         # SCES487J p. 3: 2 GND, 5 VCC
     assert (tx.pins["5"], tx.pins["2"]) == (nl.name("3V3P"), nl.name("GNDP"))
     caps = [p for p in nl.between("3V3P", "GNDP") if kind(p) == "C" and si(p.value, "F") >= DECOUPLING]
-    assert len(caps) >= 3, [p.ref for p in caps]       # one at each of U501's VCC1, U502 and U503
+    assert len(caps) >= 4, [p.ref for p in caps]       # one at each of U501's VCC1, U502, U503 and the optocoupler
 
 
 def test_barrier_capacitor_is_drawn_and_not_fitted(nl):
-    """Across the barrier only the isolator and the barrier capacitor, which is not fitted, and rated for the
-    500 V test with margin."""
+    """Across the barrier only the isolator, the MID watcher's optocoupler and the barrier capacitor, which is not
+    fitted, and rated for the 500 V test with margin."""
     found = [p for p in nl.parts.values() if sorted(p.pins.values()) == sorted([nl.name("GNDP"), nl.name("COM")])]
     assert len(found) == 1 and found[0].dnp and kind(found[0]) == "C", [p.ref for p in found]
     assert float(PARTS[found[0].mpn]["max_v"]) >= 1000
     side1 = {nl.name(n) for n in ("3V3P", "GNDP", "RX_P", "TRIP_PWM_P", "BOOT0_P", "OUTPUT_ENABLE_P", "GATE_P",
-                                  "TX_P")} | {buffered(nl, n) for n in FROM_NUCLEO} \
+                                  "TX_P", "MID_OVER_N")} | {buffered(nl, n) for n in FROM_NUCLEO} \
         | {nl.on(iso(nl), f"OUT{x}") for x in REVERSE}
     for p in nl.parts.values():
-        if p is not iso(nl) and p is not found[0]:
+        if p not in (iso(nl), nl.one("TLP2361"), found[0]):
             nets = set(p.pins.values())
             assert nets <= side1 or not nets & side1, f"{p.ref} joins the two sides"
 

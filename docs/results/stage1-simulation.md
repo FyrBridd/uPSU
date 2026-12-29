@@ -37,11 +37,11 @@ Where a test has several cases, the table shows the worst one. `simulation/repor
 | 30 V to 0.5 V, no load | Highest input, from 20 V | ≤ 20.5 V | 19.95 V | 0.549 V | Pass |
 | Source overload at 5 V | Lowest input | ≥ 4.5 V | 4.93 V | 0.427 V | Pass |
 | Source overload at 5 V | Input current | ≤ 1.5 A | 0.471 A | 1.03 A | Pass |
-| Efficiency, 30 V at 1.5 A | From 20 V, flyback VIN to MID | ≥ 90 % | 89.44 % | -0.557 % | **Open** |
-| Efficiency, 30 V at 1.5 A | From 28 V, flyback VIN to MID | ≥ 91.5 % | 91.15 % | -0.346 % | **Open** |
+| Efficiency, 30 V at 1.5 A | From 20 V, flyback VIN to MID | ≥ 90 % | 89.40 % | -0.605 % | **Open** |
+| Efficiency, 30 V at 1.5 A | From 28 V, flyback VIN to MID | ≥ 91.5 % | 91.09 % | -0.405 % | **Open** |
 | Input sheet loss, 30 V at 1.5 A | From 20 V: L101, R102, fuse and reverse protection | ≤ 0.35 W | 0.309 W | 0.041 W | Pass |
 | Input sheet loss, 30 V at 1.5 A | From 28 V: L101, R102, fuse and reverse protection | ≤ 0.35 W | 0.17 W | 0.18 W | Pass |
-| Primary clamp | Heat at full power, worst of 9 V, 20 V and 29.4 V in | ≤ 1.8 W | 1.78 W | 0.0242 W | Pass |
+| Primary clamp | Heat at full power, worst of 9 V, 20 V and 29.4 V in | ≤ 1.8 W | 1.78 W | 0.0228 W | Pass |
 | Isolated rails lost | Highest output, MID at 32 V and nothing connected | ≤ 1 V | 0.498 V | 0.502 V | Pass |
 | Wrong voltage | Highest output, 3.3 V set and 4.13 V trip | ≤ 4.63 V | 4.15 V | 0.485 V | Pass |
 | Wrong voltage | Output afterwards | ≤ 0.5 V | -0.0265 V | 0.527 V | Pass |
@@ -63,9 +63,9 @@ Where a test has several cases, the table shows the worst one. `simulation/repor
 
 **Open**, Full voltage, From 5 V, 1.5 A through 0.25 Ω of cable: output at 0.12 A: at 0.43 µH, the highest leakage modelled for T1, the firmware's low-input shutdown at 4.3 V acts as the load arrives: it reads the input from T1's winding, about 0.2 V low, while the input itself stays above 4.47 V (both read from a run; the test holds only 4.3 V for the input); marginal: in trial runs that no test holds, it passed with one of three ADC noise seeds; handed to the firmware plan.
 
-**Open**, Efficiency, 30 V at 1.5 A, From 20 V, flyback VIN to MID: the interlock on the channel board makes the dead times, 267 ns after the gate and 226 ns before it at nominal (454 and 328 ns at worst), and Q402's body diode carries for them; at the worst pair the stage reads 89.18%; no timer can reach the limit, so the choice is the owner's (Ruling AS).
+**Open**, Efficiency, 30 V at 1.5 A, From 20 V, flyback VIN to MID: the interlock on the channel board makes the dead times, 267 ns after the gate and 226 ns before it at nominal (454 and 328 ns at worst), and Q402's body diode carries for them; at the worst pair the stage reads 89.13%; no timer can reach the limit, so the choice is the owner's (Ruling AS).
 
-**Open**, Efficiency, 30 V at 1.5 A, From 28 V, flyback VIN to MID: the interlock on the channel board makes the dead times, 267 ns after the gate and 226 ns before it at nominal (454 and 328 ns at worst), and Q402's body diode carries for them; at the worst pair the stage reads 90.91%; no timer can reach the limit, so the choice is the owner's (Ruling AS).
+**Open**, Efficiency, 30 V at 1.5 A, From 28 V, flyback VIN to MID: the interlock on the channel board makes the dead times, 267 ns after the gate and 226 ns before it at nominal (454 and 328 ns at worst), and Q402's body diode carries for them; at the worst pair the stage reads 90.87%; no timer can reach the limit, so the choice is the owner's (Ruling AS).
 
 <!-- table ends -->
 
@@ -137,6 +137,7 @@ The full circuit is in [`linear.inc`](../../simulation/models/linear.inc) and, f
 | Trip | Level | Acts |
 |---|---|---|
 | MID too high | 35 V | Latches |
+| MID too high, seen from the input side (the MID watcher) | 35.6–38.0 V | Clears RUN, within 93 µs |
 | Output too high, fixed | 33 V | Latches |
 | Output too high, adjustable | 1.1 × setting + 0.5 V, or fixed by the user | Latches |
 | Primary current | 9 A, ignored for the first 150 ns of each pulse (158–317 ns at worst as drawn) | Each pulse |
@@ -191,6 +192,6 @@ The figures under Reason are from the runs that led to each change. No test hold
 - The phase margins were measured through a finer MID reading (a 4 V range) than the real one (40 V), and with the input and power limits off. With the real range, the test signal at light load is too small to read. On the prototype, use a larger test signal in discontinuous conduction: too small a signal gave wrong figures here at first, and repeated trial runs, which no test holds, agree within about 2°.
 - At 4.5 V in, 24 V out and 8 mA, the MID loop crosses over at about 150 Hz, where nearby outputs cross at 640 to 920 Hz (read from the runs; the test holds only the phase margin). It is stable, but slower. The cause is not known, so check it on the prototype.
 - Only a step from 0.75 to 1.5 A and back was simulated, not smaller or larger steps.
-- The efficiency rows are the flyback stage alone, from its drawn VIN to MID. The input sheet's loss is a row of its own: L101 and R102 as modelled, with the fuse and reverse protection from their worst-case resistances, 0.31 W at 20 V. From the source, through the modelled L101 and R102, the model gave 89.9% at 20 V with the firmware's 50 ns dead times, in an earlier run, before the interlock was drawn; no test holds it. Gate drive, core loss and part of the switching loss (0.3–0.8 W by hand estimate) are still outside the model.
+- The efficiency rows are the flyback stage alone, from its drawn VIN to MID. The MID watcher's rest current, 0.72 mA at the most, is on MID and counts as a loss: 0.04 to 0.06 points. The input sheet's loss is a row of its own: L101 and R102 as modelled, with the fuse and reverse protection from their worst-case resistances, 0.31 W at 20 V. From the source, through the modelled L101 and R102, the model gave 89.9% at 20 V with the firmware's 50 ns dead times, in an earlier run, before the interlock was drawn; no test holds it. Gate drive, core loss and part of the switching loss (0.3–0.8 W by hand estimate) are still outside the model.
 
 Noise, accuracy, temperature, efficiency including core loss, and the housekeeping supply are measured on the prototype.

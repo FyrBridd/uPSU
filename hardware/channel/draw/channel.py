@@ -5,10 +5,11 @@
     .venv/bin/python hardware/channel/draw/channel.py
 
 Signals run left to right. On the left, the input side: trips_input, whose ground is GNDP. In the middle, the three
-sheets that hold the barrier's parts: flyback (T401, T1), link (the isolator U501, and C504, the barrier capacitor,
-not fitted) and housekeeping (T601, T2); their input-side ports are on their left edge and their isolated ports
-on the right. On the right, the isolated side, whose ground is COM: trips_output, linear and control. Ports on the left
-go to the inlet sheet, those on the right to the outlet sheet. VIN, 10V, 3V3P and GNDP are global and need no wire here.
+sheets that hold the barrier's parts: flyback (T401, T1), link (the isolator U501, the MID watcher's optocoupler
+U504, and C504, the barrier capacitor, not fitted) and housekeeping (T601, T2); their input-side ports are on their left
+edge and their isolated ports on the right. On the right, the isolated side, whose ground is COM: trips_output, linear
+and control. Ports on the left go to the inlet sheet, those on the right to the outlet sheet. VIN, 10V, 3V3P and
+GNDP are global and need no wire here.
 
 Every wire runs in a lane of its own in the gap between two columns; a net that also reaches the next gap crosses
 above the sheets on a row of its own (sheet.Sheet.route). The rows of pins in the middle column sit 1.27 mm off
@@ -27,7 +28,7 @@ HERE = ROOT / "hardware" / "channel"
 
 # To the inlet sheet (left) and to the outlet sheet (right), in the order of the channel's pins on board.kicad_sch
 INLET = ["RUN_SET", "RUN_OFF", "BUTTON_N", "TEST_PULSE", "TEST_FITTED", "RUN", "HK_OFF", "BOOT0_P", "RX_P", "TX_P",
-         "TRIP_PWM_P"]
+         "TRIP_PWM_P", "MID_OVER_N", "MID_OK"]
 OUTLET = ["+5V", "3V3", "COM", "OUT", "OUT_SENSE", "OUT_RTN", "LOAD_STEP", "NRST", "SWCLK", "SWDIO"]
 
 # x of each column's left edge and its width; the gaps between them are where the wires run
@@ -38,14 +39,14 @@ TOP = 60.96             # the lowest of the rows above the sheets; the others ar
 # (file, left edge, right edge, top), each edge's ports from the top, "" an empty row
 SHEETS = [
     ("trips_input.kicad_sch", A, WIDE_A, 72.39,
-     ["RUN_SET", "RUN_OFF", "BUTTON_N", "TEST_PULSE", "TEST_FITTED", "RUN"],
+     ["RUN_SET", "RUN_OFF", "BUTTON_N", "TEST_PULSE", "TEST_FITTED", "RUN", "MID_OK"],
      ["GATE_DRV", "ISENSE", "ISENSE_RTN", "", "GATE_P", "OUTPUT_ENABLE_P"]),
     ("flyback.kicad_sch", B, WIDE, 71.12,
      ["GATE_DRV", "ISENSE", "ISENSE_RTN"],
      ["VSW", "MID", "MID_F", "RECT_DRV", "BLEED_CMD", "", "+9V3", "+5V", "3V3", "COM"]),
     ("link.kicad_sch", B, WIDE, 111.76,
-     ["GATE_P", "OUTPUT_ENABLE_P", "", "TRIP_PWM_P", "TX_P", "RX_P", "BOOT0_P"],
-     ["GATE_OUT", "OUTPUT_ENABLE", "TRIP_PWM", "TX", "RX", "BOOT0", "", "3V3", "COM"]),
+     ["GATE_P", "OUTPUT_ENABLE_P", "", "TRIP_PWM_P", "TX_P", "RX_P", "BOOT0_P", "MID_OVER_N"],
+     ["GATE_OUT", "OUTPUT_ENABLE", "TRIP_PWM", "TX", "RX", "BOOT0", "MID", "3V3", "COM"]),
     ("housekeeping.kicad_sch", B, WIDE, 149.86,
      ["HK_OFF"],
      ["+9V3", "-9V3", "+5V", "-5V", "3V3", "COM"]),
@@ -62,7 +63,7 @@ SHEETS = [
 ]
 REGIONS = [(LABELS_L, A), (A + WIDE_A, B), (B + WIDE, C), (C + WIDE, LABELS_R)]
 # Nets that cross above a column take the rows from TOP upwards in this order; their ports sit on those rows
-ABOVE = ["HK_OFF", "BOOT0_P", "RX_P", "TX_P", "TRIP_PWM_P", "COM", "3V3", "+5V"]
+ABOVE = ["HK_OFF", "BOOT0_P", "RX_P", "TX_P", "TRIP_PWM_P", "MID_OVER_N", "COM", "3V3", "+5V"]
 # The outlet's other ports, beside the pins they join
 OUTLET_ROWS = {"OUT": 139.7, "OUT_SENSE": 142.24, "OUT_RTN": 144.78, "LOAD_STEP": 193.04, "NRST": 195.58,
                "SWCLK": 198.12, "SWDIO": 200.66}
@@ -108,8 +109,9 @@ middle = B + WIDE / 2
 s.line((middle, 30.48), (middle, 215.9))
 s.note("INPUT SIDE: ground GNDP", (A, 30.48), size=2.54)
 s.note("ISOLATED SIDE: ground COM", (middle + 5.08, 30.48), size=2.54)
-s.note("Barrier (dashed). Only T401 (T1, flyback), T601 (T2, housekeeping), the isolator U501 and C504, not fitted\n"
-       "(link), join the two sides. VIN, 10V, 3V3P and GNDP are global and stay on the input side.", (B - 25.4, 218.44))
+s.note("Barrier (dashed). Only T401 (T1, flyback), T601 (T2, housekeeping), the isolator U501, the optocoupler U504\n"
+       "and C504, not fitted (link), join the two sides. VIN, 10V, 3V3P and GNDP are global and stay on the input side.",
+       (B - 25.4, 218.44))
 
 
 s.save(HERE / "channel.kicad_sch")

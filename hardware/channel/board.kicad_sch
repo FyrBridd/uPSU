@@ -10,17 +10,6 @@
 		(rev "0.1")
 	)
 	(lib_symbols)
-	(text "Barrier (dashed): it runs through the channel sheet, where T1, T2, the isolator and C504 (not fitted) cross it.\nThe module plugs into the test carrier, and later the base board, by J101 (inlet) and J1001 (outlet) only."
-		(exclude_from_sim no)
-		(at 25.4 104.14 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "5633f87b-8d16-5e9b-a117-73a5b11a7e71")
-	)
 	(text "INPUT SIDE: GNDP"
 		(exclude_from_sim no)
 		(at 50.8 33.02 0)
@@ -31,6 +20,17 @@
 			(justify left)
 		)
 		(uuid "7768b89e-6d3f-5aaa-902a-913b10a7691e")
+	)
+	(text "Barrier (dashed): it runs through the channel sheet, where T1, T2, the isolator, the optocoupler and C504 (not fitted) cross it.\nThe module plugs into the test carrier, and later the base board, by J101 (inlet) and J1001 (outlet) only."
+		(exclude_from_sim no)
+		(at 25.4 104.14 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "7a9211d6-f116-554d-9004-1cae1c845f9f")
 	)
 	(text "ISOLATED SIDE: COM"
 		(exclude_from_sim no)
@@ -132,6 +132,26 @@
 			(type default)
 		)
 		(uuid "419ea64b-9eaf-55db-9986-2ea48c6b564b")
+	)
+	(wire
+		(pts
+			(xy 88.9 81.28) (xy 116.84 81.28)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "434cd400-e26e-5f5a-93e5-35a4fc0363eb")
+	)
+	(wire
+		(pts
+			(xy 88.9 83.82) (xy 116.84 83.82)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "46e9718d-bebe-5257-aecf-4b5c5c420d13")
 	)
 	(wire
 		(pts
@@ -410,7 +430,7 @@
 	)
 	(sheet
 		(at 116.84 50.8)
-		(size 50.8 33.02)
+		(size 50.8 38.1)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
@@ -435,7 +455,7 @@
 			)
 		)
 		(property "Sheetfile" "channel.kicad_sch"
-			(at 116.84 84.4046 0)
+			(at 116.84 89.4846 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -555,6 +575,26 @@
 				(justify left)
 			)
 		)
+		(pin "MID_OVER_N" output
+			(at 116.84 81.28 180)
+			(uuid "c7e72087-5feb-5b1c-b6ae-291fd178c65a")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "MID_OK" input
+			(at 116.84 83.82 180)
+			(uuid "c1ed37f1-eaaf-51ae-911c-4d08258e2290")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
 		(pin "+5V" output
 			(at 167.64 53.34 0)
 			(uuid "6edb3af4-a484-538e-a300-4991f8322e97")
@@ -665,7 +705,7 @@
 	)
 	(sheet
 		(at 50.8 50.8)
-		(size 38.1 33.02)
+		(size 38.1 38.1)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
@@ -690,7 +730,7 @@
 			)
 		)
 		(property "Sheetfile" "inlet.kicad_sch"
-			(at 50.8 84.4046 0)
+			(at 50.8 89.4846 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -803,6 +843,26 @@
 		(pin "TRIP_PWM_P" output
 			(at 88.9 78.74 0)
 			(uuid "84908441-589a-52d8-910d-8bdb9b596e03")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(pin "MID_OVER_N" input
+			(at 88.9 81.28 0)
+			(uuid "b41f51a8-cd74-52a3-a128-92c225ed65e0")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(pin "MID_OK" output
+			(at 88.9 83.82 0)
+			(uuid "2a19ee95-5321-5d59-8dcb-3afabc8dddb0")
 			(effects
 				(font
 					(size 1.27 1.27)

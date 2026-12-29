@@ -32,7 +32,7 @@ import sim
 import spice
 from netlist import kind, si
 import hw_common
-from hw_common import PARTS, ROOT, Network, ceramic, spread
+from hw_common import PARTS, ROOT, Network, ceramic, mid_filter, spread
 from test_hw_link import SHEET as LINK_SHEET
 from known_open import KnownOpen
 from test_hw_board import keep
@@ -40,12 +40,12 @@ from test_hw_pins import PINS
 
 SHEET = ROOT / "hardware" / "channel" / "trips_input.kicad_sch"
 INLET_SHEET = ROOT / "hardware" / "channel" / "inlet.kicad_sch"
-PORTS = ["3V3P", "GNDP", "ISENSE", "ISENSE_RTN", "GATE_P", "GATE_DRV", "RUN_SET", "RUN_OFF", "BUTTON_N",
+PORTS = ["3V3P", "GNDP", "ISENSE", "ISENSE_RTN", "GATE_P", "GATE_DRV", "RUN_SET", "RUN_OFF", "BUTTON_N", "MID_OK",
          "TEST_PULSE", "TEST_FITTED", "RUN", "OUTPUT_ENABLE_P"]
 HIER = [p for p in PORTS if p not in ("3V3P", "GNDP")]
 # the signals inside the trips, each with a test point
 TRIP_NETS = ["VREF_P", "V_PEAK", "ISENSE_F", "PEAK_OK", "RAMP", "TIMEOUT", "BLANK_DONE", "PULSE_OK", "GATE_SRC",
-             "GATE_DRV", "RUN", "CLR_N", "PERIOD_DONE_N", "CYCLE", "EMPTYING_N", "GATE_ON", "GATE_OK",
+             "GATE_DRV", "RUN", "CLR_N", "RUN_CLR_N", "PERIOD_DONE_N", "CYCLE", "EMPTYING_N", "GATE_ON", "GATE_OK",
              "ARMED", "RUN_I"]
 PULL_MAX = 100e3        # pins.md: at most 100 kΩ to the safe level
 PULLS = {"RUN_SET": "GNDP", "TEST_PULSE": "GNDP", "TEST_FITTED": "GNDP", "RUN_OFF": "3V3P", "BUTTON_N": "3V3P"}
@@ -404,8 +404,8 @@ def test_references_are_3xx_and_parts_are_listed(nl):
 
 def test_erc_reports_only_the_ports(nl):
     """Alone, the sheet has no parent for its ports. Besides those, KiCad reports only what follows from that: U308's
-    input fed from GATE_P alone is not driven (the isolator drives it, on the link sheet), and a port that meets a
-    single pin here is isolated. As on the link sheet, KiCad leaves some unconnected ports out (ISENSE's), so the
+    input fed from GATE_P alone is not driven (the isolator drives it, on the link sheet), nor U327's fed from MID_OK
+    (U105 does, on the inlet sheet), and a port that meets a single pin here is isolated. As on the link sheet, KiCad leaves some unconnected ports out (ISENSE's), so the
     ports it names are checked to be ports, not to be all of them.
     Power pins on a supply that another sheet drives are not driven here (tests/erc.py)."""
     found = erc.alone(kicad.erc(SHEET), nl)
@@ -413,9 +413,9 @@ def test_erc_reports_only_the_ports(nl):
                           v.description) for v in found]
     assert {m[1] for m in ports if m} <= set(HIER)
     known = sorted((v.type, re.sub(r" at \(.*\)$", "", v.where)) for v, m in zip(found, ports) if not m)
-    assert known == sorted([("pin_not_driven", "/: Symbol U308 Pin 6 [Input, Line]")]
+    assert known == sorted([("pin_not_driven", f"/: Symbol {pin} [Input, Line]") for pin in ("U308 Pin 6", "U327 Pin 1")]
                            + [("isolated_pin_label", f"/: Hierarchical Label '{n}'")
-                              for n in ("ISENSE", "GATE_P", "OUTPUT_ENABLE_P")])
+                              for n in ("ISENSE", "GATE_P", "OUTPUT_ENABLE_P", "MID_OK")])
 
 
 def test_every_trip_signal_has_a_test_point(nl):
@@ -515,9 +515,14 @@ def test_gate_drv_needs_run_the_gate_signal_and_both_pulse_latches(nl):
 
 
 def test_run_latch_is_set_by_an_edge_and_cleared_by_button_run_off_and_supervisor(nl):
+    """RUN_CLR_N = CLR_N and MID_OK, and CLR_N = BUTTON_N and not RUN_OFF and the supervisor. The third input of the
+    second gate is on 3V3P until the 10 V supervisor takes it (protection gaps design, section 5.2)."""
     run = driver(nl, "RUN", "SN74LVC1G74", "5")
     assert [run.pins[n] for n in ("1", "2", "7")] == [nl.name(n) for n in ("RUN_SET", "3V3P", "3V3P")]
-    clr = driver(nl, run.pins["6"], "SN74LVC1G11", "4")
+    assert run.pins["6"] == nl.name("RUN_CLR_N")
+    last = driver(nl, "RUN_CLR_N", "SN74LVC1G11", "4")
+    assert ins_of(last) == {nl.name(n) for n in ("CLR_N", "MID_OK", "3V3P")}
+    clr = driver(nl, "CLR_N", "SN74LVC1G11", "4")
     inv = driver(nl, "RUN_OFF", "SN74LVC1G04", "2")
     sup = nl.one("TPS3809")
     assert sup.pins["3"] == nl.name("3V3P")
@@ -668,11 +673,33 @@ def with_params(c: dict | None, more: dict) -> dict:
             "scale": c["scale"]}
 
 
+# SN74LVC3G17, SCES470F p. 5, VCC 3 V: (rising, falling) thresholds, V, that make a low on the filter reach MID_OK soonest
+# and last longest (-1), as the model has them (0), and latest (+1)
+SCHMITT = {-1: (1.87, 1.14), 0: None, 1: (1.5, 0.84)}
+
+
+def inlet_path(sheet, s: int) -> list[str]:
+    """The inlet's drawn way from MID_OVER_N to MID_OK, its supply v3p: the pull-up, the filter and the Schmitt buffer.
+    s: the filter's time constant at its shortest and the buffer's falling threshold at its highest (-1), nominal, or
+    the longest and the lowest (+1)."""
+    r, c, buf, a, y = mid_filter(sheet)
+    pull = resistor(sheet, "3V3P", "MID_OVER_N")
+    ohms, farads = (r.value(), c.value()) if s == 0 else (end(r, s), end(c, s))
+    text = "" if s == 0 else " vtp={:.4f} vtn={:.4f}".format(*(v / 3.3 for v in SCHMITT[s]))
+    pins = {"4": "0", "8": "v3p", a: "mid_f", y: "mid_ok"}
+    nodes = [pins.get(n, "0" if n in hw_common.SCHMITT_GATES else f"buf_{n}") for n in "12345678"]
+    return [f"Rin_pull v3p mid_over_n {pull.value()}", f"Rin_f mid_over_n mid_f {ohms!r}", f"Cin_f mid_f 0 {farads!r}",
+            f"Xin_buf {' '.join(nodes)} SN74LVC3G17{text}"]
+
+
 def simulate(nl, measures: str, stop: str, supply="3.3", drives=None, isense="0", shunt=0.01, extra="", c=None,
-             params=None, tmax="1n", ground="0", rtn_track=TRACK, inductive="0") -> sim.Result:
+             params=None, tmax="1n", ground="0", rtn_track=TRACK, inductive="0", through_inlet=None,
+             filter_end: int = 0) -> sim.Result:
     """drives: a port to a source's wave, through DRIVE_OHMS; isense: the primary current, A, as an expression of
     time. c: a corner from corner(). ground: GNDP at R401's pad 4 against this sheet's GNDP, a source's wave;
-    rtn_track: the ISENSE_RTN track's resistance. inductive: R401's L di/dt, V, as an expression of time."""
+    rtn_track: the ISENSE_RTN track's resistance. inductive: R401's L di/dt, V, as an expression of time.
+    MID_OK follows 3V3P, as the inlet's buffer does while MID is under the watcher's level, unless drives has it; or,
+    with through_inlet (the inlet's netlist or the module's), it comes from MID_OVER_N through inlet_path()."""
     c = c or {"params": {}, "scale": {}}
     text = spice.subckt(nl, "trips_input", PORTS, {**c["params"], **(params or {})})
 
@@ -686,6 +713,10 @@ def simulate(nl, measures: str, stop: str, supply="3.3", drives=None, isense="0"
              f"Rtrack_s r401_2 isense {TRACK}", f"Rtrack_r r401_3 isense_rtn {rtn_track}"]
     for net, wave in (drives or {}).items():
         lines += [f"Vd_{net} d_{net.lower()} 0 {wave}", f"Rd_{net} d_{net.lower()} {net.lower()} {DRIVE_OHMS}"]
+    if through_inlet:
+        lines += inlet_path(through_inlet, filter_end)
+    elif "MID_OK" not in (drives or {}):
+        lines.append(f"Rmid_ok v3p mid_ok {DRIVE_OHMS}")
     lines += [f"Rl_{n} {n.lower()} 0 1e9" for n in ("GATE_DRV", "RUN", "OUTPUT_ENABLE_P")]
     return sim.run("drawn", None, {"lib": spice.MODELS, "subckt": text, "circuit": "\n".join(lines + [extra]),
                                    "step": "1n", "stop": f"{stop} 0 {tmax}", "measures": measures})
@@ -916,6 +947,54 @@ def test_button_clears_run_with_run_set_held_high(nl):
     m = run(nl, "meas tran set_ min v(run) from=2u to=4.9u\nmeas tran run max v(run) from=6u to=30u", "30u",
             drives={"RUN_SET": "PWL(0 0 1u 0 1.002u 3.3)", "RUN_OFF": "0", "TEST_FITTED": "0"}, extra=extra)
     assert m["set_"] > 3.0 and m["run"] < LOW
+
+
+# ------------------------------------------------------ RUN cleared by the MID watcher (protection gaps design, 5.2 and 6)
+# The inlet's filter and buffer are in these runs, as drawn
+
+
+@pytest.fixture(scope="module")
+def inlet():
+    return netlist.read(INLET_SHEET)
+
+
+def low(start: float, seconds: float) -> str:
+    """MID_OVER_N: low for this long from start, s, high otherwise."""
+    return f"PWL(0 3.3 {start!r} 3.3 {start + 5e-9!r} 0 {start + seconds!r} 0 {start + seconds + 5e-9!r} 3.3)"
+
+
+def test_mid_over_clears_run_until_a_new_edge(nl, inlet):
+    """RUN_SET rises at 0.2 µs and stays high. MID_OVER_N is low from 5 to 15 µs: RUN falls and stays low after it, though
+    RUN_SET is still high. RUN_SET falls at 25 µs and rises at 30 µs: RUN is set."""
+    w = trace(nl, ["RUN", "MID_OK"], "35u", through_inlet=inlet, drives={
+        "RUN_SET": "PWL(0 0 0.2u 0 0.202u 3.3 25u 3.3 25.002u 0 30u 0 30.002u 3.3)", "RUN_OFF": "0", "TEST_FITTED": "0",
+        "MID_OVER_N": low(5e-6, 10e-6)})
+    up, down = edges(w, "RUN")
+    assert len(up) == 2 and len(down) == 1, (up, down)
+    assert 5e-6 < down[0] < 7.5e-6 and 30e-6 < up[1] < 30.1e-6, (up, down)
+    assert 15e-6 < edges(w, "MID_OK")[0][-1] < 17.5e-6
+
+
+@pytest.mark.parametrize("s", [-1, 1], ids=["quickest", "slowest"])
+def test_a_spike_shorter_than_the_filter_cannot_clear_run(nl, inlet, s):
+    """A low on MID_OVER_N of a third of the filter's shortest time constant leaves RUN set, and one of three times its
+    longest clears it, with the filter and the buffer's thresholds at either end."""
+    r, c, *_ = mid_filter(inlet)
+    short, long = end(r, -1) * end(c, -1) / 3, 3 * end(r, 1) * end(c, 1)
+    assert 0.8e-6 <= 3 * short and long / 3 <= 1.2e-6, "a filter of about 1 µs"
+    w = trace(nl, ["RUN"], "20u", through_inlet=inlet, filter_end=s, drives={
+        "RUN_SET": SET, "RUN_OFF": "0", "TEST_FITTED": "0",
+        "MID_OVER_N": f"PWL(0 3.3 3u 3.3 3.005u 0 {3e-6 + short!r} 0 {3.005e-6 + short!r} 3.3 10u 3.3 10.005u 0 "
+                      f"{10e-6 + long!r} 0 {10.005e-6 + long!r} 3.3)"})
+    up, down = edges(w, "RUN")
+    assert len(up) == 1 and len(down) == 1 and 10e-6 < down[0] < 10.1e-6 + long, (up, down)
+
+
+def test_mid_over_held_low_refuses_run_set(nl, inlet):
+    """MID_OVER_N low throughout: three rising edges of RUN_SET do nothing."""
+    m = run(nl, "meas tran run max v(run) from=6u to=30u", "30u", through_inlet=inlet, drives={
+        "RUN_SET": "PULSE(0 3.3 8u 2n 2n 3u 7u)", "RUN_OFF": "0", "TEST_FITTED": "0", "MID_OVER_N": "0"})
+    assert m["run"] < LOW
 
 
 def test_only_a_rising_edge_of_run_set_sets_run(nl):

@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 The μPSU contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Draws hardware/channel/link.kicad_sch: the ISO7762F that carries every signal across the barrier (design section
-4.2). Run with the project's Python; it needs KiCad 10 or Docker.
+4.2), and the MID watcher's isolated side and optocoupler (protection gaps design,
+section 6). Run with the project's Python; it needs KiCad 10 or Docker.
 
 Isolator: ISO7762F, TI SLLSER1H. Pins on p. 5: INA-IND go from side 1 (VCC1, GND1) to OUTA-OUTD on side 2, INE and
 INF from side 2 to OUTE and OUTF on side 1. Side 1 is the input side, 3V3P and GNDP; side 2 the channel, 3V3 and COM.
@@ -45,8 +46,27 @@ Barrier capacitor: C504, 1 nF 2 kV X7R 1206 (FH 1206B102K202NT), from GNDP to CO
 fitted only if the board's EMC asks for it). Its pads are 1.8 mm apart (C_1206_3216Metric), above the 1.5 mm surface
 spacing the board needs; 2 kV against the 500 V test.
 
-Loads: 3V3P 9.4 mA (U501) + 2 x 10 µA (U502, U503) + 33 µA (R505, while RX_P is low) = 9.5 mA at most. 3V3
-7.5 mA (U501) and up to 0.1 mA in R502-R504. Nothing from 10V.
+MID watcher: it clears RUN when MID passes its level, whatever the isolated side's trips and firmware do. Everything on
+the isolated side is fed from MID, so it works with every isolated rail lost.
+    U505 (ATL431LI shunt reference, TI SLVSDU6D) has MID's divider on its REF: R513 + R514 (41.2k + 5.76k) over R515
+    (3.4k), 0.1%. While REF is under 2.5 V it takes 80 µA at most (p. 5). Over it, it pulls current from MID through
+    R508-R511 (four 3.16k, two strings of two: 3.16k), U504's LED and D501, D502 (two BZT52C10).
+    U504 (TLP2361, Toshiba Rev 5.0) pulls MID_OVER_N low while its LED is lit. Its supply is 3V3P, with 0.1 µF (C506,
+    p. 3: within 1 cm of pins 6 and 4). The inlet sheet has MID_OVER_N's pull-up, the filter and the buffer.
+    Level: 37.0 V nominal, 35.61-37.99 V with every limit against it (sums in tests/test_hw_watcher.py): the
+    reference 2.460-2.539 V over temperature (p. 5), up to 4 µA into REF (p. 15), which is why the divider is only
+    50k, and up to 2.7 and 2 mV less for each volt on the cathode (p. 5).
+    R512 (5.76k) across the LED carries the reference's own 81 µA at 0.47 V, so the LED is dark below the level (0.8 V, U504
+    p. 4). It takes 0.29 mA from the LED when lit.
+    LED: 3.28 mA at the least at the highest level, twice its 1.6 mA threshold (p. 4), and 5.8 mA at the most; 9.6 mA at
+    the most with MID at 50 V (10 mA absolute, p. 3).
+    D501 and D502 take 20 V of MID: without them the reference's cathode would stand over its 36 V (37 V absolute, p. 4)
+    before it acts.
+    From MID: 0.79 mA at most at 35.3 V, 0.72 mA at 32 V.
+    U504's barrier: 5 mm of creepage (p. 2), 3750 V RMS for 60 s (p. 3), 20 kV/µs at the least at 25 °C (p. 5).
+
+Loads: 3V3P 9.4 mA (U501) + 1.0 mA (U504, p. 4) + 2 x 10 µA (U502, U503) + 33 µA (R505, while RX_P is low) = 10.5 mA at
+most. 3V3 7.5 mA (U501) and up to 0.1 mA in R502-R504. MID as above. Nothing from 10V.
 """
 import pathlib
 import sys
@@ -56,7 +76,7 @@ sys.path.insert(0, str(ROOT / "hardware" / "tools"))
 
 import sheet  # noqa: E402
 
-s = sheet.Sheet("Link: ISO7762F across the barrier")
+s = sheet.Sheet("Link: ISO7762F across the barrier, and the MID watcher", paper="A3")
 
 
 def gnd(at, rot=0):
@@ -191,5 +211,54 @@ gnd((BUF_X, 177.8), rot=270)
 s.note("U502: the Nucleo's pins reach the isolator only through it,\n"
        "so that they cannot power 3V3P through the isolator's inputs.\n"
        "U503: likewise TX_P, which the Nucleo's loader pulls up.", (96.52, 190.5))
+
+# ------------------------------------------------------------------------------------------- the MID watcher
+s.note("MID watcher (protection gaps design 6): over about 37 V on MID, U505 lights U504's LED and\n"
+       "MID_OVER_N falls, which clears RUN. It needs no isolated rail. Sums in link.py.", (271.78, 30.48))
+X, XR = 330.2, 350.52       # the LED's chain and the divider
+opto = s.part("Isolator:TLP2361", "U504", "TLP2361", (302.26, 83.82), mirror="y", part="tlp2361")
+s.port("MID", (X, 45.72), rot=90, shape="input")
+path((X, 45.72), (X, 50.8))
+path((X - 5.08, 50.8), (X + 5.08, 50.8), dots=[(X, 50.8)])
+for x, first, second in ((X - 5.08, "R508", "R509"), (X + 5.08, "R510", "R511")):
+    a = s.part("Device:R", first, "3.16k", (x, 57.15), part="r3k16_01_0603")
+    b = s.part("Device:R", second, "3.16k", (x, 67.31), part="r3k16_01_0603")
+    path((x, 50.8), a["1"])
+    path(a["2"], b["1"])
+    path(b["2"], (x, 73.66))
+path((X - 5.08, 73.66), (X + 5.08, 73.66), dots=[(X, 73.66)])
+r = s.part("Device:R", "R512", "5.76k", (320.04, 83.82), part="r5k76_01_0603")
+path((X, 73.66), (X, opto["1"][1]), opto["1"], dots=[(320.04, opto["1"][1])])
+path((320.04, opto["1"][1]), r["1"])
+z1 = s.part("Device:D_Zener", "D501", "BZT52C10", (X, 97.79), rot=270, part="bzt52c10")
+z2 = s.part("Device:D_Zener", "D502", "BZT52C10", (X, 107.95), rot=270, part="bzt52c10")
+path(opto["3"], (X, opto["3"][1]), z1["K"], dots=[(320.04, opto["3"][1])])
+path(r["2"], (320.04, opto["3"][1]))
+path(z1["A"], z2["K"])
+shunt = s.part("Reference_Voltage:TL431DBZ", "U505", "ATL431LI", (X, 121.92), rot=90, mirror="y", part="atl431li")
+path(z2["A"], shunt["1"])
+path(shunt["3"], (X, 129.54))
+s.port("COM", (X, 129.54), rot=270, shape="passive")
+YR = shunt["2"][1]
+top, low, foot = (s.part("Device:R", ref_, value, (XR, YR + dy), part=key) for ref_, value, dy, key in (
+    ("R513", "41.2k", -19.05, "r41k2_01_0603"), ("R514", "5.76k", -8.89, "r5k76_01_0603"),
+    ("R515", "3.4k", 6.35, "r3k4_01_0603")))
+s.port("MID", (XR, YR - 27.94), rot=90, shape="input")
+path((XR, YR - 27.94), top["1"])
+path(top["2"], low["1"])
+path(low["2"], (XR, YR), foot["1"], dots=[(XR, YR)])
+path(shunt["2"], (XR, YR))
+path(foot["2"], (XR, YR + 12.7))
+s.port("COM", (XR, YR + 12.7), rot=270, shape="passive")
+path(opto["5"], (276.86, opto["5"][1]))
+s.port("MID_OVER_N", (276.86, opto["5"][1]), rot=180, shape="output")
+v = opto["6"]
+path(v, (v[0], 66.04), dots=[(v[0], 68.58)])
+s.power("3V3P", (v[0], 66.04), rot=90)
+c = s.part("Device:C", "C506", "100n", (289.56, 72.39), part="c100n_0603")
+path((v[0], 68.58), c["1"])
+gnd(c["2"], rot=270)
+gnd(opto["4"], rot=270)
+s.note("U504: the LED's side is isolated (MID, COM),\nthe output's side is the input side (3V3P, GNDP).", (271.78, 106.68))
 
 s.save(ROOT / "hardware" / "channel" / "link.kicad_sch")

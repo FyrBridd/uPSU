@@ -27,9 +27,9 @@ FLYBACK_CERAMIC_V = 50.0        # the 10 µF ceramics on VIN on the flyback shee
 LEAKAGE_FLOOR = 0.325
 LEAKAGES = (LEAKAGE_FLOOR, 0.43)
 # The flyback's input ripple at full load. Its worst input is 20 V at 1.5 A, and it is highest at LEAKAGE_FLOOR: the
-# primary's current is 3.769 A RMS, and the source gives 2.645 A on average (tests/test_power_stage.py holds both). So
-# at most sqrt(3.77² - 2.64²) = 2.69 A RMS.
-FLYBACK_IPRI_RMS, FLYBACK_IIN_MEAN = 3.77, 2.64
+# primary's current is 3.7701 A RMS with the MID watcher's rest current, and the source gives 2.645 A on average
+# (tests/test_power_stage.py holds both). So at most sqrt(3.771² - 2.64²) = 2.69 A RMS.
+FLYBACK_IPRI_RMS, FLYBACK_IIN_MEAN = 3.771, 2.64
 FLYBACK_RIPPLE_RMS = (FLYBACK_IPRI_RMS ** 2 - FLYBACK_IIN_MEAN ** 2) ** 0.5
 # R405, the rectifier's snubber, at full load from 29.4 V: 0.938 W at LEAKAGE_FLOOR, 0.913 W at 0.43 µH
 SNUBBER_W = 0.94
@@ -66,6 +66,16 @@ GATE_PATH_ADDED = (22.0e-9, 6.2e-9)
 # MID's 312 µF in the model (less than MID_LEAST). tests/test_power_stage.py::test_mid_rises_no_faster_than_recorded
 # keeps it within 5%. MID rises fastest while it is low; over 33 V it is about half as fast (8.8e3, in a trial run)
 MID_RISE_MAX = {False: 17.7e3, True: 18.7e3}
+# The MID watcher (protection gaps design, section 6), from the drawn board's sums, which
+# tests/test_hw_watcher.py::test_hw_common_holds_the_drawn_watcher keeps equal to them.
+# WATCH_LEVEL: (least, most) V on MID at which it acts. WATCH_DELAY: s, the most from MID at that level to the last
+# instant the gate is on. Most of it is an allowance for the shunt reference's speed, of which the datasheet gives only a
+# typical plot. WATCH_RELEASE: V, the lowest MID at which the watcher lets go: the least level, which has no hysteresis
+# taken off it, because the circuit has none by design. WATCH_REST: A from MID at 32 V, at the most.
+WATCH_LEVEL = (35.61, 37.99)
+WATCH_DELAY = 92.9e-6
+WATCH_RELEASE = 35.61
+WATCH_REST = 0.721e-3
 # MID's and MID_F's capacitance at its least, F: tests/test_hw_board.py's mid_least(), which keeps it
 MID_LEAST = 316e-6
 
@@ -145,6 +155,19 @@ def ceramic(part, volts: float) -> tuple[float, float]:
     assert 0 <= volts <= curve[-1][0], f"{part.ref}: {volts} V is outside its curve"
     left = float(np.interp(volts, *zip(*curve))) - allowance
     return (1 - tol(part)) * left * (1 - CLASS_2_DRIFT), (1 + tol(part)) * (1 + CLASS_2_DRIFT)
+
+
+SCHMITT_GATES = {"1": "7", "3": "5", "6": "2"}      # SN74LVC3G17: 1A-1Y, 2A-2Y, 3A-3Y (SCES470F p. 3)
+
+
+def mid_filter(nl) -> tuple:
+    """The inlet's path from MID_OVER_N to MID_OK, read from the inlet's netlist or the module's: (the series resistor,
+    the capacitor to GNDP, the Schmitt buffer, its input pin, its output pin)."""
+    found = [(p, a, y) for p in nl.parts.values() if p.mpn.startswith("SN74LVC3G17")
+             for a, y in SCHMITT_GATES.items() if p.pins[y] == nl.name("MID_OK")]
+    assert len(found) == 1, "one Schmitt buffer drives MID_OK"
+    buf, a, y = found[0]
+    return Network(nl, "MID_OVER_N", buf.pins[a]), Network(nl, buf.pins[a], "GNDP", "C"), buf, a, y
 
 
 class Network:

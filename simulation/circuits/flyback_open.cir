@@ -12,6 +12,8 @@ Xpow vin 0 mid com gate sr zero ipri vsw power vin0=@vin@ mid0=32
 Vzero zero com 0
 Rload mid lo {32/@iload@}
 Vload lo com 0
+* the MID watcher at rest, on MID beside the load and not counted as output
+Iwatch mid com @watch@
 Vtie tie 0 0
 Atie [tie] [dtie] toline
 .model toline adc_bridge(in_low=0.4 in_high=0.6)

@@ -12,7 +12,8 @@ import pytest
 
 import sim
 from hw_common import (CLAMP_SHARE, CLAMP_W, FLYBACK_IIN_MEAN, FLYBACK_IPRI_RMS, GATE_PATH_ADDED, LEAKAGE_FLOOR,
-                       LEAKAGES, LEAST_PERIOD, LEAST_PERIOD_TEST, MID_LEAST, MID_RISE_MAX, SNUBBER_W)
+                       LEAKAGES, LEAST_PERIOD, LEAST_PERIOD_TEST, MID_LEAST, MID_RISE_MAX, SNUBBER_W, WATCH_DELAY,
+                       WATCH_LEVEL, WATCH_RELEASE, WATCH_REST)
 from known_open import KnownOpen, keep
 from test_hw_input import FET_HOT, FET_RDS_ON, FUSE_R, VAK_REG_MAX
 from test_hw_trips_input import L_SHUNT
@@ -25,7 +26,7 @@ SHIM = pathlib.Path(sim.__file__).parent / "cosim" / "fixed_duty_shim.c"
 NOMINAL = (266.8e-9, 225.8e-9)
 WORST = (453.7e-9, 327.8e-9)
 LIMITS = {20: .90, 28: .915}                    # the flyback stage's efficiency, design section 5.1
-FLOORS = {NOMINAL: {20: .8921, 28: .9097}, WORST: {20: .8891, 28: .909}}     # what it reads now, less a little
+FLOORS = {NOMINAL: {20: .8921, 28: .9097}, WORST: {20: .8891, 28: .90854}}   # what it reads now, less a little
 FULL_DUTY = {20: .5138, 28: .4235}
 
 
@@ -46,9 +47,10 @@ def t1_model(leakage: float, inductance: float = 20) -> str:
 
 
 def open_loop(vin, duty, iload, dead=NOMINAL, leakage=LEAKAGES[1]):
+    """At a fixed duty. The MID watcher's rest current, at its most, is on MID beside the load, and is no output."""
     return sim.run("flyback_open", "fixed_duty_shim",
                    dict(vin=vin, duty=duty, iload=iload, t1=t1_model(leakage), after=repr(dead[0]),
-                        before=repr(dead[1]))).meas
+                        before=repr(dead[1]), watch=repr(WATCH_REST))).meas
 
 
 @pytest.mark.parametrize("vin,duty,vmid,iload", [
@@ -93,7 +95,7 @@ def test_full_load_ripple_and_efficiency(vin, dead):
 @pytest.mark.parametrize("vin", [20, 28])
 def test_efficiency_meets_the_design_limits(vin):
     """The flyback stage's efficiency from VIN to MID against section 5.1's limits, at the drawn interlock's
-    nominal dead times: 0.894 at 20 V and 0.912 at 28 V against 0.90 and 0.915."""
+    nominal dead times: 0.894 at 20 V and 0.911 at 28 V against 0.90 and 0.915."""
     m = open_loop(vin, FULL_DUTY[vin], 1.5)
     sim.note("efficiency", m["efficiency"])
     assert m["efficiency"] >= LIMITS[vin], f"{m['efficiency']:.4f}"
@@ -193,6 +195,7 @@ CLAMP_PART_W = 1.5      # W: each of the clamp's two SMCJ20A (parts.csv; design 
 BLANKINGS = ["158n", "317n"]
 RATE_RUN = 200e-6       # s: a run, unless a test gives its own; the powers are averaged over its last RATE_MEAN
 RATE_MEAN = 50e-6       # s
+SLEW_OVER = 1e-9        # s: a drain edge's speed is its mean over this
 FIRMWARE_ON = 4.25e-6   # s: firmware's longest pulse
 # s: the least time the request must be low before a rise that the least period passes. By the sheet's sum the cycle's
 # end and the ramp's emptying take 63 ns at the least (4098.6 ns less the ramp's 4033.4 and a flip-flop's 2.2:
@@ -234,11 +237,10 @@ BURST_OPEN = ("known open, for the owner: gate pulses at the least period into a
               "under the point. With nominal parts it passes the point at 0.325 µH: under load, and in a trial run with "
               "no inductance in R401 without a load too (11.68 A; 12.63 A with it). The model's blanking is 62 ns "
               "longer than the sheet's, which makes these figures hard")
-# The MID watcher stops the gate at most this long after MID passes this level. PLACEHOLDERS until Task 4 gives the
-# watcher's own figures: the design's first sums (protection gaps design, section 9)
-WATCH_LEVEL = 38.2      # V
-WATCH_DELAY = 20e-6     # s
-WATCH_RELEASE = 35.6    # V: the watcher lets go here at the lowest: its least level, "never trips at or below"
+# The MID watcher stops the gate at most hw_common.WATCH_DELAY after MID passes WATCH_LEVEL's most, and lets go at
+# WATCH_RELEASE at the lowest: the drawn board's sums (tests/test_hw_watcher.py keeps them)
+MID_MAX = 40.0          # V: MID never passes this (the LT3081's 40 V, 3081fc pp. 2, 22)
+WATCH_NEVER = 35.6      # V: the watcher never acts at or below this (protection gaps design, section 6)
 
 
 # The high corner of tests/test_hw_supplies.py, what ends a pulse at the most current: T1 at its least inductance, µH; the
@@ -248,7 +250,9 @@ WATCH_RELEASE = 35.6    # V: the watcher lets go here at the lowest: its least l
 # H, by the corner's name; 1 pH stands for none. The nominal cases have power.inc's own 1 nH
 HIGH_SHUNT = {"high-0nH": 1e-12, f"high-{L_SHUNT * 1e9:.0f}nH": L_SHUNT}
 HIGH_L = 18.3
+L_T1_MOST = 22.0        # µH: T1 at its most (design section 4.3)
 HIGH_TRIP = (9.4156, 84.42e-9)
+HIGH_TRIP_TEST = (13.7296, 84.42e-9)     # the 13 A trip, with the jumper, by the same sums
 MODEL_FILTER = 30e-9    # s: trips.inc's filter on ipri
 
 
@@ -267,31 +271,40 @@ Aout [dsense] [isense] osense
 def gate_rate(on: float, period: float, blanking: str, leakage: float, *, tperiod: float = LEAST_PERIOD[0],
               iload: float = 0.0, mid_trip: bool = True, watch: float | None = None, watch_delay: float = 0.0,
               release: float | None = None, stop: float = RATE_RUN, bleed: bool = False,
-              jumper: bool = False, mid0: float = 0.0, sr: str = "0", high: float | None = None) -> dict:
+              jumper: bool = False, mid0: float = 0.0, sr: str = "0", high: float | None = None,
+              inductance: float = HIGH_L, drain: bool = False) -> dict:
     """The power stage with a gate request that is high for on in every period, s. tperiod: the least gate period.
     iload: a constant current from MID, A, and with bleed the 54 Ohm of the bleed too, on throughout. mid_trip: the
     isolated side's MID trip. watch: the gate stops watch_delay after MID first passes this many volts, for good or,
     with release, until MID has fallen to that many.
     jumper: the test jumper's trips, 13 A and 10 µs. sr: the rectifier's request, a source. high: T1 and the 9 A trip at
-    the high corner, with this inductance in R401, H; nominal without.
+    the high corner, with this inductance in R401, H; nominal without. With the jumper it is the 13 A trip. inductance:
+    T1's at that corner, µH. drain: give drain_slew too, the primary drain's fastest edge, V/s, either way, as its mean
+    over SLEW_OVER: a single step of the simulator's gives noise.
 
     Besides the circuit's measures: mid_slope, MID's fastest rise over any 100 µs, V/s; and i_reverse, the most
     current the wrong way in the rectifier's channel later than SR_EMPTIES after it turns on, A; gate_rises, s; and the
     clamp's power and MID over time, clamp, (s, W), and mid, (s, V)."""
     r = sim.run("gate_rate", None, dict(
         vin=29.4, width=repr(on - 5e-9), period=repr(period), mid0=mid0, rload=1e6, sr=sr,
-        t1=t1_model(leakage, HIGH_L) if high else t1_model(leakage), shunt=f" lsh={high!r}" if high else "",
-        sense=late_trip(*HIGH_TRIP) if high else "Vsense ipri isense 0", tblank=blanking, tperiod=repr(tperiod),
+        t1=t1_model(leakage, inductance) if high else t1_model(leakage), shunt=f" lsh={high!r}" if high else "",
+        sense=late_trip(*(HIGH_TRIP_TEST if jumper else HIGH_TRIP)) if high else "Vsense ipri isense 0",
+        tblank=blanking, tperiod=repr(tperiod),
         vmid=35 if mid_trip else 1e6, ipk=13 if jumper else 9,
         ton="10u" if jumper else "4.6u", iload=repr(iload), bleed=int(bleed), watch=watch or 1e6,
         watch_delay=repr(max(watch_delay, 10e-9)), release=-1 if release is None else release,
-        stop=repr(stop), **{"from": repr(stop - RATE_MEAN)}))
+        more_waves=" v(xpow.drain)" if drain else "", stop=repr(stop), **{"from": repr(stop - RATE_MEAN)}))
     t, mid = r.waves["time"], r.waves["v(mid)"]
     starts = np.arange(0, t[-1] - 100e-6, 1e-6)
     slope = float(((np.interp(starts + 100e-6, t, mid) - np.interp(starts, t, mid)) / 100e-6).max())
     turns_on = np.concatenate([[-1.0], rises(t, r.waves["v(sr)"])])
     settled = t - turns_on[np.searchsorted(turns_on, t, side="right") - 1] > SR_EMPTIES
-    return {**r.meas, "mid_slope": slope, "i_reverse": float(r.waves["i(v.xpow.vsr)"][settled].max()),
+    edge = {}
+    if drain:
+        even = np.arange(0, t[-1], SLEW_OVER / 10)
+        v = np.interp(even, t, r.waves["v(xpow.drain)"])
+        edge["drain_slew"] = float(np.abs(v[10:] - v[:-10]).max() / SLEW_OVER)
+    return {**r.meas, **edge, "mid_slope": slope, "i_reverse": float(r.waves["i(v.xpow.vsr)"][settled].max()),
             "gate_rises": rises(t, r.waves["v(gate)"]), "clamp": (t, r.waves["pcl"]), "mid": (t, mid)}
 
 
@@ -406,7 +419,7 @@ def burst(leakage: float, blanking: str, iload: float = 0.0, bleed: bool = False
     if train == "short":
         on, request = SHORT_ON, period / SHORT_REQUESTS
     m = gate_rate(on, request, blanking, leakage, tperiod=period, iload=iload, bleed=bleed, mid_trip=False,
-                  watch=WATCH_LEVEL, watch_delay=WATCH_DELAY, release=release, stop=stop, mid0=mid0, jumper=jumper,
+                  watch=WATCH_LEVEL[1], watch_delay=WATCH_DELAY, release=release, stop=stop, mid0=mid0, jumper=jumper,
                   high=high)
     # every pulse passed comes the least period after the last, but for the watcher's pause and the gap after it: the model
     # may let go inside a request and pass the rest of that pulse, which the drawn sheet drops
@@ -426,7 +439,7 @@ def part_mean(m: dict, start: float, end: float) -> float:
 
 def ends(m: dict, kind: str) -> None:
     """How the run is expected to go: "stops", the watcher ends the train; or "sustained", MID never reaches its level."""
-    assert (m["mid_pk"] > WATCH_LEVEL) == (kind == "stops"), f"not {kind}: MID up to {m['mid_pk']:.2f} V"
+    assert (m["mid_pk"] > WATCH_LEVEL[1]) == (kind == "stops"), f"not {kind}: MID up to {m['mid_pk']:.2f} V"
 
 
 def settled_mean(m: dict, stop: float) -> float:
@@ -515,8 +528,10 @@ def test_the_high_corner_is_the_drawn_boards():
     """HIGH_L and HIGH_TRIP are tests/test_hw_supplies.py's high corner, by the drawn trips_input sheet's sums."""
     import test_hw_supplies as supplies
     threshold, late = supplies.high_trip(supplies.netlist.read(supplies.TRIPS))
-    assert HIGH_L == supplies.TRIP_CORNERS["high"][0]
+    assert HIGH_L == supplies.TRIP_CORNERS["high"][0] and L_T1_MOST == pytest.approx(supplies.board.L_T1_MAX * 1e6)
     assert HIGH_TRIP == (pytest.approx(threshold, abs=5e-4), pytest.approx(late, abs=0.05e-9)), (threshold, late)
+    threshold = supplies.peak_sum(supplies.netlist.read(supplies.TRIPS), 0.0, 1, True)
+    assert HIGH_TRIP_TEST == (pytest.approx(threshold, abs=5e-4), HIGH_TRIP[1]), threshold     # the same path, so as late
 
 
 # A: the loads for the repeated bursts. 3081fc gives the LT3081's internal limit as 1.5 A at the least and 2 A typical
@@ -589,12 +604,12 @@ def test_repeated_bursts_keep_the_clamp_inside_its_continuous_rating(train, iloa
 # that takes about 50 ms, so it was a trial run only
 RESTART_LOADS = {**{("long", i): ("stops", 5.5e-3) for i in (0.0, 0.5, 1.0)}, ("long", 1.8): ("sustained", SUSTAINED_RUN),
                  **{("short", i): ("sustained", 25e-3) for i in (0.5, 1.0, 1.8)}}
-RESTART_RECORDED = {("long", 1.0): 1.857, ("long", 1.8): 2.642}
+RESTART_RECORDED = {("long", 1.0): 1.856, ("long", 1.8): 2.642}
 RESTART_OPEN = ("known open, for the owner, as the clamp part's heat already is until T1's leakage is measured: with the "
                 "gate commanded wrongly, the MID trip failed and the train started again as soon as the watcher lets go "
                 "at 35.6 V, the clamp's worse part takes 1.86 W on average at 1.0 A and the bleed, and at 1.8 A, where MID "
                 "stays under the watcher's level and the train never stops, 2.64 W, against its 1.5 W. Inside at 0 and "
-                "0.5 A (0.75 and 1.30 W)")
+                "0.5 A (0.76 and 1.31 W)")
 
 
 @pytest.mark.parametrize("train,iload,kind,stop", part_cases(RESTART_LOADS, RESTART_RECORDED, RESTART_OPEN))
@@ -671,6 +686,44 @@ def test_mid_rises_no_faster_than_recorded(jumper):
               for leakage in LEAKAGES for b in BLANKINGS]
     sim.note("mid_slope", max(slopes))
     assert max(slopes) == pytest.approx(MID_RISE_MAX[jumper], rel=0.05), [f"{x:.0f} V/s" for x in slopes]
+
+
+# What ends MID's rise when the isolated side's trip does not: the MID watcher. The corner is the one that charges MID
+# fastest. Its trip is at its highest and R401's inductance at both ends, as the high corner has them. T1 is taken at both
+# ends of its inductance too: at the least the trip acts later in current, but at the most each pulse's mean current is
+# nearer its peak. MID's capacitance is at its least in the model (power.inc's 312 µF against MID_LEAST)
+MID_CORNERS = [("nominal", None, HIGH_L)] + [(f"{name}-{l:g}uH", lsh, l) for name, lsh in HIGH_SHUNT.items()
+                                             for l in (HIGH_L, L_T1_MOST)]
+
+
+@pytest.mark.parametrize("corner,high,inductance", MID_CORNERS, ids=[c[0] for c in MID_CORNERS])
+@pytest.mark.parametrize("leakage", LEAKAGES)
+@pytest.mark.parametrize("jumper", [False, True], ids=["no_jumper", "jumper"])
+def test_mid_driven_up_stays_under_40_v(jumper, leakage, corner, high, inductance):
+    """The longest pulses at the least period with the MID trip failed and nothing on MID: the watcher, at its highest
+    level and its longest delay, ends them before MID is 40 V. With nominal parts from an empty MID; at the corners from
+    30 V, where the train settles long before the level. At the shortest blanking: over a few volts on MID the trip comes
+    later than either."""
+    period, on = longest_pulses(jumper)
+    mid0, stop = (0.0, 4.5e-3) if high is None else (30.0, 1.5e-3)
+    m = gate_rate(on, period, BLANKINGS[0], leakage, tperiod=period, mid_trip=False, watch=WATCH_LEVEL[1],
+                  watch_delay=WATCH_DELAY, stop=stop, mid0=mid0, jumper=jumper, high=high, inductance=inductance)
+    ends(m, "stops")
+    assert m["t_stop"] < stop - 100e-6, "the watcher ends the train"
+    sim.note("mid_pk", m["mid_pk"])
+    assert m["mid_pk"] < MID_MAX, f"MID up to {m['mid_pk']:.2f} V"
+
+
+@pytest.mark.parametrize("corner,high,inductance", MID_CORNERS, ids=[c[0] for c in MID_CORNERS])
+@pytest.mark.parametrize("jumper", [False, True], ids=["no_jumper", "jumper"])
+def test_mid_rises_slower_over_35_6_v_than_from_empty(jumper, corner, high, inductance):
+    """tests/test_hw_watcher.py's sum takes hw_common.MID_RISE_MAX, simulated with nominal parts, for the whole delay. MID
+    rises no faster than that from the watcher's least level up, at the corner that charges it fastest."""
+    period, on = longest_pulses(jumper)
+    slopes = [gate_rate(on, period, BLANKINGS[0], leakage, tperiod=period, mid_trip=False, mid0=WATCH_NEVER, stop=400e-6,
+                        jumper=jumper, high=high, inductance=inductance)["mid_slope"] for leakage in LEAKAGES]
+    sim.note("mid_slope", max(slopes))
+    assert max(slopes) <= MID_RISE_MAX[jumper], [f"{x:.0f} V/s" for x in slopes]
 
 
 @pytest.mark.parametrize("mid", [5.0, 32.0])

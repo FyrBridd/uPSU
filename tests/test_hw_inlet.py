@@ -16,7 +16,7 @@ import connectors
 import erc
 import kicad
 import netlist
-from hw_common import OVP, PARTS, ROOT, Network, ceramic, only, refs, span
+from hw_common import OVP, PARTS, ROOT, SCHMITT_GATES, Network, ceramic, mid_filter, only, refs, span
 from netlist import kind, si
 from test_hw_link import SHEET as LINK_SHEET
 from test_hw_pins import PINS
@@ -26,7 +26,7 @@ CHANNEL = ROOT / "hardware" / "channel"
 SHEET = CHANNEL / "inlet.kicad_sch"
 # The nets that go on to the channel sheet; BUTTON and TEST_FITTED_IN end at parts on this sheet
 PORTS = ["TX_P", "RX_P", "TRIP_PWM_P", "BOOT0_P", "RUN_SET", "RUN_OFF", "TEST_PULSE", "RUN", "HK_OFF", "BUTTON_N",
-         "TEST_FITTED"]
+         "TEST_FITTED", "MID_OVER_N", "MID_OK"]
 GLOBAL = {"VIN", "3V3P", "GNDP", "10V"}
 DT = 65.0                                   # K: 25 to 90 °C on the board
 RF = 0.01 + 100e-6 * DT                     # 0603WAF: 1%, 100 ppm/K
@@ -47,7 +47,6 @@ VT_PLUS = (1.5, 1.87 + (2.74 - 1.87) * (V3V3P[1] - 3.0) / 1.5)
 VT_MINUS_MIN = 0.84
 SCHMITT_ROUT = (3.0 - 2.3) / 24e-3
 SCHMITT_II = 5e-6
-SCHMITT_GATES = {"1": "7", "3": "5", "6": "2"}      # 1A-1Y, 2A-2Y, 3A-3Y (SCES470F p. 3)
 BUTTON_N_LOAD = 50e-12                      # F: U313's 5 pF, a controller's pin, a test point and the tracks
 # A pin set as an output against the buffer: at most 20 mA, the STM32G431's IIO (DS12589 Rev 6, Table 15, p. 69),
 # and inside the SN74LVC3G17's ±50 mA continuous output current (SCES470F p. 4)
@@ -273,8 +272,10 @@ def test_button_is_buffered_to_button_n(nl, sheets):
     assert nl.on(buf, "VCC") == nl.name("3V3P") and nl.on(buf, "GND") == nl.name("GNDP")
     assert DECOUPLING in caps(nl, "3V3P", "GNDP"), "the buffer's own; the regulator's 4.7 µF does not count"
     rs = Network(nl, buf.pins[out], "BUTTON_N")
+    watch = mid_filter(nl)[3]                   # the MID watcher's gate: test_mid_over_n_rests_high_and_is_buffered
+    assert watch != used
     for a in SCHMITT_GATES:
-        if a != used:
+        if a not in (used, watch):
             assert buf.pins[a] in (nl.name("GNDP"), nl.name("3V3P")), f"unused input {a} held"
     for sheet in on_the_sheets(sheets, "BUTTON_N").values():
         assert not [p for ref, _ in sheet.net("BUTTON_N") for p in [sheet.parts[ref]] if kind(p) == "C"]
@@ -301,6 +302,26 @@ def test_button_edge_needs_no_help_from_the_base(nl):
     rs = Network(nl, buf.pins[out], "BUTTON_N")
     assert 2.2 * (SCHMITT_ROUT + rs.most) * BUTTON_N_LOAD / (0.8 * V3V3P[0]) <= LVC_EDGE
     assert "J101" not in refs(nl, "BUTTON_N")
+
+
+# ------------------------------------------------------------------------------------------------ the MID watcher
+
+
+def test_mid_over_n_rests_high_and_is_buffered(nl):
+    """The watcher's optocoupler (link sheet) pulls MID_OVER_N low while MID is over its level. If its output is open, a
+    pull-up of at most 100 kOhm holds the buffer's input above its highest rising threshold through the filter, against
+    its largest input current, so MID_OK is high: an open output does not stop the module, and does not watch MID. The
+    path is a filter into one of U105's gates, which was spare, and its output, MID_OK, reaches nothing else here."""
+    r, c, buf, a, y = mid_filter(nl)
+    pull = one(nl, "MID_OVER_N", "3V3P")
+    assert val(pull) <= PULL_MAX
+    assert r.parts and c.parts and buf.ref == button_gate(nl)[0].ref and a != button_gate(nl)[1]
+    points = {p.ref for p in nl.parts.values() if p.symbol == "Connector:TestPoint"}
+    first = {p.ref for p in r.parts if nl.name("MID_OVER_N") in p.pins.values()}
+    assert refs(nl, "MID_OVER_N") - points == {pull.ref, *first}
+    assert refs(nl, "MID_OK") - points == {buf.ref}
+    level = V3V3P[0] - SCHMITT_II * (val(pull) * (1 + RF) + r.most)
+    assert level > VT_PLUS[1], f"rests at {level:.2f} V against VT+ {VT_PLUS[1]:.2f} V"
 
 
 # ----------------------------------------------------------------------------------------------- the test jumper
@@ -380,5 +401,5 @@ def test_warning_light_load(nl):
 def test_nets_that_stay_on_the_module_have_test_points(nl):
     """Module design, section 7: what the test order probes inside the module keeps a test pad. The connector's
     signals have theirs on the carrier."""
-    for net in ("3V3P", "BUTTON_N", "TEST_FITTED"):
+    for net in ("3V3P", "BUTTON_N", "TEST_FITTED", "MID_OVER_N", "MID_OK"):
         assert any(nl.parts[ref].symbol == "Connector:TestPoint" for ref, _ in nl.net(net)), net

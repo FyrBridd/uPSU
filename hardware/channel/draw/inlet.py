@@ -26,8 +26,8 @@ Connector: J101, wired from connectors.csv, a 2 x 13 pin header, HCTL PZ254-2-13
 
 10 V reservoir: C118 = 47 µF hybrid (Panasonic EEHZC1H470P, ±20%) and C119 = 10 µF 50 V 1210 ceramic, the flyback
     sheet's; the 10 V converter's output keeps its own. 3V3P's start draws on them, whatever the base's 10 V does: the
-    capacitors on 3V3P, 35.0 µF at most, take 119 µC at 3.4 V, a dip of 3.17 V in 37.6 µF (47 µF at -20%), so 10V holds
-    6.53 V against the 3.64 V that VCLK's supervisor needs.
+    capacitors on 3V3P, 35.3 µF at most, take 120 µC at 3.4 V, a dip of 3.19 V in 37.6 µF (47 µF at -20%), so 10V holds
+    6.51 V against the 3.64 V that VCLK's supervisor needs.
 
 Button: the switch, its 1k and its 100 nF are on the carrier or the base, and BUTTON is the debounced line. R114 = 100k
     pulls it to 3V3P. U105 (SN74LVC3G17, Schmitt buffer, on 3V3P with C120) makes BUTTON_SH from it, and R115 +
@@ -35,9 +35,16 @@ Button: the switch, its 1k and its 100 nF are on the carrier or the base, and BU
     BUTTON open: 3.234 V - 5 µA (II, SCES470F p. 5) x 101.7k = 2.73 V, above VT+, 2.08 V at most at 3.366 V.
     BUTTON_N's edge: U105's output is 29 Ohm at most (VOH 2.3 V at -24 mA, VCC 3 V), with the two at most 232 Ohm; into
     50 pF (U313, tracks, a test point) 10-90% takes 25.5 ns, 9.9 ns/V over 2.59 V, inside the SN74LVC1G11's 10 ns/V
-    (SCES487J p. 5). No capacitor on BUTTON_N. The spare gates' inputs (6, 3) are on GNDP.
+    (SCES487J p. 5). No capacitor on BUTTON_N. The spare gate's input (3) is on GNDP.
     A controller powered alone meets U105's input on BUTTON, which takes 6.5 V with VCC at 0 and passes 10 µA at most
     (Ioff, SCES470F pp. 4-5), and R114, 100k into 3V3P.
+
+MID watcher (protection gaps design, section 6): the optocoupler on the link sheet pulls MID_OVER_N low while MID is over
+    the watcher's level, and MID_OK, from here to the RUN latch's clear, follows it. R120 = 100k holds MID_OVER_N high if
+    the optocoupler's output is open. R121 = 10k and C121 = 100 pF (1% C0G) are the filter, 1 µs, so that a spike at a
+    switching edge cannot clear RUN. U105's second gate, a Schmitt input, takes out the slow or uneven edge that the slow
+    shunt reference gives. From 3V3P to its lowest falling threshold, 0.84 V (SCES470F p. 5), the filter takes 2.2 µs at
+    the most. A low on MID_OK lasts far longer than the latch's clearing needs. Sums in tests/test_hw_watcher.py.
 
 Test jumper (channel design 4.4): J103 joins 3V3P to TEST_J. R116 = 2.2k drives TEST_FITTED against R314 (22k to GNDP,
     trips_input sheet), whose five readers leak 10.15 µA at most into it: 3.234 x 21.64 / (21.64 + 2.24) = 2.93 V, less
@@ -53,8 +60,8 @@ Test jumper (channel design 4.4): J103 joins 3V3P to TEST_J. R116 = 2.2k drives 
 References: U103, C113, C114, R112 and R113 keep the numbers they had on the input sheet. The rest are new here; a part
     that comes from the primary sheet has its old reference beside it below.
 
-Loads: 3V3P: 3.4 mA and 0.33 mA while the test jumper is fitted, 34 µA in R114 while the button is pressed, U105 10 µA
-    at most. 10V: U103 and R112, R113 (50 µA).
+Loads: 3V3P: 3.4 mA and 0.33 mA while the test jumper is fitted, 34 µA in R114 while the button is pressed and in R120 while
+    MID is over the watcher's level, U105 10 µA at most. 10V: U103 and R112, R113 (50 µA).
 """
 import pathlib
 import sys
@@ -67,12 +74,12 @@ import sheet  # noqa: E402
 
 s = sheet.Sheet("Inlet: the module's input-side connector", paper="A3")
 flags = iter(range(1, 10))
-tps = iter(range(101, 110))
+tps = iter(range(101, 112))
 
 # Ports, as this sheet sees them: what J101 receives goes out to the channel
 SHAPES = {"TX_P": "input", "RX_P": "output", "TRIP_PWM_P": "output", "BOOT0_P": "output", "RUN_SET": "output",
           "RUN_OFF": "output", "TEST_PULSE": "output", "RUN": "input", "HK_OFF": "output", "BUTTON_N": "output",
-          "TEST_FITTED": "output"}
+          "TEST_FITTED": "output", "MID_OVER_N": "input", "MID_OK": "output"}
 GLOBAL = {"VIN", "3V3P", "GNDP", "10V"}
 ROT = {"r": 0, "u": 90, "l": 180, "d": 270}
 STEP = {"r": (1, 0), "u": (0, -1), "l": (-1, 0), "d": (0, 1)}
@@ -213,13 +220,10 @@ s.wire(r115["2"], r119["1"])
 s.wire(r119["2"], (256.54, YB))
 label("BUTTON_N", (256.54, YB), "r")
 
-s.note("U105's spare gates, inputs on GNDP; its supply.", (287.02, 109.22))
-g2 = s.part("74xGxx:74LVC3G17", "U105", "SN74LVC3G17", (314.96, 129.54), part="sn74lvc3g17", unit=2)
+s.note("U105's spare gate, its input on GNDP; its supply.", (287.02, 109.22))
 g3 = s.part("74xGxx:74LVC3G17", "U105", "SN74LVC3G17", (314.96, 147.32), part="sn74lvc3g17", unit=3)
-s.no_connect(g2["2"])
 s.no_connect(g3["5"])
-path(g2["6"], (294.64, g2["6"][1]), (294.64, 152.4), dots=[(294.64, g3["3"][1])])
-s.wire((294.64, g3["3"][1]), g3["3"])
+path(g3["3"], (294.64, g3["3"][1]), (294.64, 152.4))
 label("GNDP", (294.64, 152.4), "d")
 g4 = s.part("74xGxx:74LVC3G17", "U105", "SN74LVC3G17", (350.52, 139.7), part="sn74lvc3g17", unit=4)
 vcc, gnd = g4["8"], g4["4"]
@@ -254,9 +258,24 @@ path(r117["2"], mv((185.42, YT), 0, 10.16), led["2"])
 s.local("TEST_J_A", mv((185.42, YT), 0, 10.16))
 stub(led["1"], "GNDP", "d")
 
+# ------------------------------------------------------------------------------------------- the MID watcher's output
+s.note("MID watcher (protection gaps design 6): MID_OVER_N, from the optocoupler on the link sheet, through 1 µs and\n"
+       "a Schmitt buffer into the RUN latch's clear. R120: high if the optocoupler's output is open.", (274.32, 226.06))
+YM = 251.46
+path((309.88, YM), (326.39, YM), dots=[(317.5, YM)])
+label("MID_OVER_N", (309.88, YM), "l")
+r120 = two("R120", "100k", "r100k_0603", (317.5, YM), "u")
+stub(r120["2"], "3V3P", "u")
+r121 = two("R121", "10k", "r10k_0603", (326.39, YM), "r")
+g2 = s.part("74xGxx:74LVC3G17", "U105", "SN74LVC3G17", (363.22, YM), part="sn74lvc3g17", unit=2)
+path(r121["2"], g2["6"], dots=[(340.36, YM)])
+to_ground("C121", "100p", "c100p_np0_0603", (340.36, YM))
+path(g2["2"], (383.54, YM))
+label("MID_OK", (383.54, YM), "r")
+
 # ------------------------------------------------------------------------------------------- test points
 s.note("Test points for the nets that stay on the module.\nJ101's signals have theirs on the carrier.", (287.02, 182.88))
-for i, net in enumerate(("3V3P", "BUTTON_N", "TEST_FITTED")):                       # were TP201, TP212, TP213
+for i, net in enumerate(("3V3P", "BUTTON_N", "TEST_FITTED", "MID_OVER_N", "MID_OK")):       # first three: TP201, 212, 213
     tp(net, (294.64 + 12.7 * i, 203.2))
 
 s.save(ROOT / "hardware" / "channel" / "inlet.kicad_sch")

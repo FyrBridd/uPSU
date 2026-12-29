@@ -59,7 +59,7 @@ meas tran vds_pri_pk max v(xpow.drain) from=0 to=@stop@
 meas tran vds_sec_pk max v(xpow.s1) from=0 to=@stop@
 set wr_vecnames
 set wr_singlescale
-wrdata waves.txt v(mid) v(gate) v(sr) i(v.xpow.vsr) pcl
+wrdata waves.txt v(mid) v(gate) v(sr) i(v.xpow.vsr) pcl@more_waves@
 quit
 .endc
 .end

@@ -28,8 +28,8 @@ import fit
 import kicad
 import netlist
 import test_hw_housekeeping_rails as rails
-from hw_common import (BIAS, CLAMP_SHARE, CLAMP_W, LEAST_PERIOD, MID_LEAST, SNUBBER_W, Network, ceramic, check_rail,
-                       spread, tol)
+from hw_common import (BIAS, CLAMP_SHARE, CLAMP_W, LEAST_PERIOD, LEAST_PERIOD_TEST, MID_LEAST, SNUBBER_W, WATCH_DELAY,
+                       WATCH_LEVEL, Network, ceramic, check_rail, mid_filter, spread, tol)
 from known_open import KnownOpen, keep
 from netlist import kind, si
 
@@ -141,13 +141,15 @@ NET_TABLE = {
     "ISENSE_RTN": {"trips_input", "flyback"},
     "GATE_P": {"trips_input", "link"},
     "OUTPUT_ENABLE_P": {"trips_input", "link"},
+    "MID_OVER_N": {"inlet", "link"},
+    "MID_OK": {"inlet", "trips_input"},
     "COM": {"flyback", "link", "housekeeping", "trips_output", "linear", "control", "outlet"},
     "+9V3": {"flyback", "housekeeping", "trips_output", "linear", "control"},
     "-9V3": {"housekeeping", "control"},
     "+5V": {"flyback", "housekeeping", "trips_output", "linear", "control", "outlet"},
     "-5V": {"housekeeping", "trips_output", "linear", "control"},
     "3V3": {"flyback", "link", "housekeeping", "trips_output", "control", "outlet"},
-    "MID": {"flyback", "trips_output", "control"},
+    "MID": {"flyback", "link", "trips_output", "control"},
     "MID_F": {"flyback", "linear"},
     "VSW": {"flyback", "trips_output", "control"},
     "RECT_DRV": {"flyback", "trips_output"},
@@ -222,6 +224,7 @@ def test_only_the_barrier_parts_join_the_two_sides(nl):
     for ref in BARRIER:
         assert {sides.get(net) for net in nl.parts[ref].pins.values()} >= {"input", "isolated"}, ref
     assert nl.parts["C504"].dnp
+    assert set(BARRIER) == {"T401", "T601", "U501", "C504", nl.one("TLP2361").ref}, "nothing else new"
 
 
 # ---------------------------------------------------------------------------------------------------- order codes
@@ -489,6 +492,8 @@ CLAMPS = {
     "D402": "SMCJ20A in the primary clamp; design section 4.3",
     "D403": "SMCJ20A in the primary clamp; design section 4.3",
     "D702": "BZT52C10, KILL's 10 V clamp (trips_output); its current is limited by the 39.2k from MID",
+    "D501": "BZT52C10 in the MID watcher's chain (link), in series with R508-R511; tests/test_hw_watcher.py has its power",
+    "D502": "as D501",
 }
 # Parts with no voltage rating in parts.csv, and why none is needed
 NO_VOLTAGE_RATING = {
@@ -740,6 +745,8 @@ POWER_FIGURES = {
     "R410": (2e-3, None, "the bleed's gate: 3600 pF x 5.17² per cycle, a cycle every 86 µs at the fastest"),
     "R412": (2e-4, None, "across L401: its DCR drop at 2 A and MID's 50 mV ripple (tests/test_power_stage.py)"),
     "R413": (2e-3, None, "in series with C427 on MID_F: MID's ripple, 50 mV peak to peak, into 0.2 Ohm"),
+    **{f"R{n}": (0.0285, None, "the MID watcher's chain at its highest level, 37.99 V, the LED, the Zeners and the resistors "
+                              "at their least (tests/test_hw_watcher.py)") for n in range(508, 512)},
     "R617": (0.125, None, "T2's series resistor: at most half its rating (tests/test_hw_housekeeping_rails.py)"),
     "R801": (0.2, None, "ballast: 2 A² x 50 mOhm"),
     "R802": (0.443, None, "a battery holding 33.25 V on OUT with KILL on: ((33.25 - 0.6) / 1.9k)² x 1.5k "
@@ -934,7 +941,7 @@ LOADS = {
     "3V3P": {"inlet": (3.4e-3 + 0.33e-3 + 34e-6 + 10e-6, "the test jumper's LED and R116, R114 while the button is "
                                                          "pressed, U105"),
              "trips_input": (3.2e-3, "REF3425 and its load, comparators, switches, logic, R317"),
-             "link": (9.5e-3, "ISO7762F VCC1 9.4 mA, U502, U503, R505")},
+             "link": (10.5e-3, "ISO7762F VCC1 9.4 mA, the TLP2361 1.0 mA (p. 4), U502, U503, R505")},
     "3V3": {"control": (STM32 + 1.1e-3 + 15e-6 + 3.4e-3 + 4 * 0.34e-3 + 34e-6,
                         "STM32G474 76.4 mA (STM32 above), AD7124 1.1 mA, MCP9700A, R913 3.4 mA, four pull-ups "
                         "0.34 mA, R940"),
@@ -1418,8 +1425,8 @@ def test_a_lost_3v3_on_its_own(nl):
       below 1.60 V.
     - The primary gate is off (guaranteed): VCC2 of the ISO7762F is under its 1.7 V UVLO, so GATE_P takes the F
       default, low, and the primary's driver gets GATE_DRV only through AND gates on 3V3P. On the way down, while
-      3V3 is between 2.25 and 1.7 V, the isolator's outputs are undetermined, for up to 26 ms
-      (test_a_falling_3v3_keeps_mid_inside_its_ratings, known open).
+      3V3 is between 2.25 and 1.7 V, the isolator's outputs are undetermined, for up to 26 ms; the MID watcher keeps
+      MID under 40 V then (test_a_falling_3v3_keeps_mid_inside_its_ratings).
     - The trip latch sets while its logic still works (guaranteed): 3V3 falls from VIT- - 0.2 V, 2.67 V, to 1.65 V
       in 0.26 ms at least (its ceramics at their least, the board's 105 mA), and the TPS3809 pulls POR_N low within
       10 µs, so TRIP_SET_N presets U706 and TRIP_OK, GC_OK, RECT_REQ and RECT_DRV go low, and KILL rises, with 3V3
@@ -1520,13 +1527,12 @@ def test_hw_common_holds_mids_least_capacitance(nl):
 
 
 def mid_hazard_premises(nl) -> None:
-    """What the known-open MID items (the falling 3.3 V window, a repeated test pulse) rest on, read from the drawn
-    board, so that a drawn cure turns them into failures rather than leaving stale markers (review M3): GATE_OK is
-    still the AND of RUN, PULSE_OK and GATE_SRC alone, and GATE_DRV is GATE_OK with the least period's GATE_ON and
-    CYCLE and nothing else (the least period holds the rate to one pulse each 4.05 µs, tests/test_hw_trips_input.py,
-    which is far above the rates these items need, and limits no count); GATE_SRC is still U308's
-    choice of GATE_P or, with the jumper, TEST_PULSE; GATE_P still comes from the ISO7762F (determined only above
-    2.25 V); and nothing on the input side senses MID."""
+    """What the tests of MID driven up from the input side rest on, read from the drawn board: GATE_OK is the AND of
+    RUN, PULSE_OK and GATE_SRC alone, and GATE_DRV is GATE_OK with the least period's GATE_ON and CYCLE and nothing
+    else; GATE_SRC is U308's choice of GATE_P or, with the jumper, TEST_PULSE; GATE_P comes from the ISO7762F
+    (determined only above 2.25 V); and RUN is cleared by the MID watcher, whose optocoupler's LED is fed from MID and
+    whose output needs 3V3P alone: MID_OVER_N, the inlet's filter and buffer, MID_OK, RUN_CLR_N, the RUN latch.
+    tests/test_hw_watcher.py holds its level and its delay."""
     def driver_of(net):
         (ref,) = [r for r, pin in nl.net(net) if nl.types.get((r, pin), "").startswith("output")]
         return nl.parts[ref]
@@ -1543,58 +1549,51 @@ def mid_hazard_premises(nl) -> None:
     assert src.mpn.startswith("SN74LVC1G0832") and inputs(src) == {nl.name(n) for n in ("GATE_P", "TEST_PULSE",
                                                                                         "TEST_FITTED")}, src
     assert driver_of("GATE_P").mpn.startswith("ISO7762F")
-    # MID and the signals it reaches through resistors, up to three steps, not through a rail or ground; an IC on
-    # one of those nets and on GNDP senses it
-    rails = {nl.name(r) for r in [*RAILS, "COM", "QGND", "GNDP"] if r not in ("MID", "MID_F")}
-    nets, edge = {nl.name("MID")}, {nl.name("MID")}
-    for _ in range(3):
-        edge = {n for p in fitted(nl) if kind(p) == "R" and edge & set(p.pins.values())
-                for n in p.pins.values()} - nets - rails
-        nets |= edge
-    sensing = [p.ref for p in fitted(nl) if kind(p) not in ("R", "C") and nets & set(p.pins.values())
-               and nl.name("GNDP") in p.pins.values()]
-    assert sensing == [], f"the input side senses MID through {sensing}: revisit this known-open item"
+    latch, clear = driver_of("RUN"), driver_of("RUN_CLR_N")
+    assert latch.mpn.startswith("SN74LVC1G74") and nl.on(latch, "~{CLR}") == nl.name("RUN_CLR_N")
+    assert clear.mpn.startswith("SN74LVC1G11") and nl.name("MID_OK") in inputs(clear)
+    series, _, buffer, *_ = mid_filter(nl)
+    opto = driver_of("MID_OVER_N")
+    assert series.parts and driver_of("MID_OK") == buffer and opto.mpn.startswith("TLP2361")
+    assert opto.pins["6"] == buffer.pins["8"] == nl.name("3V3P")
+    assert Network(nl, "MID", opto.pins["1"]).parts, "the LED's current comes from MID through resistors"
 
 
-# Known open (task 16 review 2)
-WINDOW_OPEN = ("known open: while 3V3 falls from 2.25 to 1.7 V the ISO7762F's GATE_P is undetermined (SLLSER1H p. "
-               "29, note 1), for up to 26 ms with the regulator lost and 23 ms with housekeeping stopped by HK_OFF. "
-               "The input side then ends each pulse at 4.75 µs or 10.3 A, 0.53 mJ from zero current, but limits "
-               "their rate only to one each 4.05 µs and not their number, and the isolated trips cannot reach it: "
-               "101 pulses, 0.50 ms at "
-               "200 kHz or inside the window at any rate above 4.4 kHz, take MID (316 µF at least) from 35.5 V to the "
-               "LT3081's 40 V, 368 pulses to its capacitors' 50 V; only the primary's clamp bounds it, at about 80 V "
-               "nominal (48 V x 10/6), and with both SMCJ20A at their highest breakdown 83 V at 1 mA and about 89 V at "
-               "10 A, and only while the clamp survives (task 16 fix report; final fix report)")
+def watched_top(period: float, trip: float) -> tuple[float, float]:
+    """(MID's highest, V, the energy a period brings, J) when the gate pulses as hard as the input side lets it until the
+    watcher stops it. MID starts at the watcher's highest level and rises for its longest delay (hw_common, which
+    tests/test_hw_watcher.py keeps to the drawn board). No loss is taken anywhere. One pulse in each least period ends at
+    the trip's latest current; between pulses T1's current falls under MID through the 6:10 turns. When the two balance,
+    the pulse is T Vr / (VIN + Vr) long and brings VIN t I - (VIN t)² / 2L, most with L at its most; a longer pulse
+    would have the current climb past the trip. What T1 holds at the trip is added once, as it empties in the end."""
+    level = WATCH_LEVEL[1]
+    back = level * 6 / 10
+    on = period * back / (VIN_MAX + back)
+    joules = VIN_MAX * on * trip - (VIN_MAX * on) ** 2 / (2 * L_T1_MAX)
+    total = joules * math.ceil(WATCH_DELAY / period) + L_T1_MAX * trip ** 2 / 2
+    return math.sqrt(level ** 2 + 2 * total / MID_LEAST), joules
 
 
 # s: sums by backfeed(), within 10 µs. Near-nominal in the resistors, not a worst case, as KILL_RECORDED: every resistor
 # 1% low gives 1% more current and so 1% less time than nominal (26.25 and 23.44 ms). With each resistor at its own
 # spread() the way that raises 3V3, 28.3 and 25.0 ms (by hand, 26 December 2026)
 WINDOW_RECORDED = {"regulator": 25.98e-3, "HK_OFF": 23.21e-3}
-WINDOW_TO_40, WINDOW_TO_50 = 100.89, 368.15                          # pulses from 35.5 V: sums
+WINDOW_TO_40 = 100.89                                   # pulses from 35.5 V: a sum
 
 
-@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=WINDOW_OPEN)
 def test_a_falling_3v3_keeps_mid_inside_its_ratings(nl):
     """While 3V3 is between 2.25 and 1.7 V the isolator's outputs are undetermined (SLLSER1H p. 29, note 1): GATE_P
     may be high, low or toggling, and only the input side's own logic governs the primary. 3V3 then gets below
     1.7 V in either way it can be lost, as backfeed() holds it at 1.43 V (regulator) or 1.31 V (HK_OFF, every
     isolated rail lost but MID and OUT); in the HK_OFF case the buck holds 3V3 up until +9V3 falls to its UVLO,
     3.4 V at least (SLVSE22B p. 5), so the window starts as it stops (its drop then taken under 1.15 V, assumed);
-    the other lost rails are taken at their own steady levels, their capacitors left out.
-    What the input side does by itself (trips_input sheet): GATE_DRV is GATE_SRC (GATE_P, no jumper) and RUN and
-    PULSE_OK, for a rise that the least period passes. Each pulse ends at the on-time limit, 4.40-4.73 µs (taken as
-    4.75 µs, T_ON_MAX), or at the 9 A trip after 150 ns of blanking: GATE_P held high gives one pulse and no other
-    until it has fallen and risen again, whatever RUN does meanwhile (a rise of RUN under it starts none); held low
-    none; toggling a pulse at each rise that comes 4.05 µs or more after the last one passed. From zero current a pulse
-    stores at most (29.4 V x 4.75 µs)² / (2 x 18.3 µH) = 0.53 mJ, at 7.6 A, under the trip; in continuous conduction
-    up to 1/2 x 22 µH x (10.3 A)² = 1.17 mJ.
-    OUTPUT_ENABLE_P goes to the isolated side and does not gate the primary. MID, at its least capacitance (the
-    hybrids 20% low, the ceramics at 32 V), needs a pulse train only as long as asserted here to pass the LT3081's
-    40 V and its capacitors' 50 V. 200 kHz is the controller's rate, and the least period's bound is 247 kHz: any
-    rate above the figure given reaches 40 V inside the shorter window. It is a known open while that train fits
-    inside either window."""
+    the other lost rails are taken at their own steady levels, their capacitors left out. The window is long enough for
+    a train of pulses to take MID far past its limits: from zero current a pulse stores at most (29.4 V x 4.75 µs)² /
+    (2 x 18.3 µH) = 0.53 mJ, and about 101 of them, 0.50 ms at 200 kHz, take MID from 35.5 V to 40 V.
+
+    What ends such a train is the MID watcher, which needs no isolated rail (protection gaps design, section 6): it
+    clears RUN on the input side, and only a new edge of RUN_SET starts the gate again. The limit: MID at most 40 V, with
+    a pulse in every least period up to the 9 A trip's latest."""
     mid_hazard_premises(nl)
     windows = {way: undetermined_window(nl, lost) for way, lost in LOST_3V3.items()}
     for way, lost in LOST_3V3.items():
@@ -1602,31 +1601,21 @@ def test_a_falling_3v3_keeps_mid_inside_its_ratings(nl):
         assert held < ISO_UVLO_FALLING_MIN, f"{way}: 3V3 held at {held:.3f} V"
     pulse = (VIN_MAX * T_ON_MAX) ** 2 / (2 * L_T1_MIN)
     assert VIN_MAX * T_ON_MAX / L_T1_MIN <= TRIP_MAX
-    c = mid_least(nl)
-    top = RAILS["MID"][1]
-    to_40 = c * (MID_TOP ** 2 - top ** 2) / 2 / pulse
-    to_50 = c * (CAP_TOP ** 2 - top ** 2) / 2 / pulse
-    shortest = min(windows.values())
-    figures = (", ".join(f"{w} {t * 1e3:.1f} ms" for w, t in windows.items()) + f"; {pulse * 1e3:.3f} mJ a pulse, "
-               f"MID {c * 1e6:.0f} µF: {to_40:.0f} pulses to 40 V ({to_40 / F_SW * 1e3:.2f} ms at 200 kHz, or "
-               f"any rate above {math.ceil(to_40) / shortest / 1e3:.1f} kHz), {to_50:.0f} to 50 V")
+    to_40 = mid_least(nl) * (MID_TOP ** 2 - RAILS["MID"][1] ** 2) / 2 / pulse
+    top, joules = watched_top(LEAST_PERIOD[0], TRIP_MAX)
+    figures = (", ".join(f"{w} {t * 1e3:.1f} ms" for w, t in windows.items()) + f"; {pulse * 1e3:.3f} mJ a pulse from "
+               f"no current: {to_40:.0f} pulses to 40 V unwatched; watched, {joules * 1e3:.3f} mJ a period: {top:.2f} V")
     for way, recorded in WINDOW_RECORDED.items():
         keep(windows[way], recorded, 1e-5, figures)
     keep(to_40, WINDOW_TO_40, 0.05, figures)
-    keep(to_50, WINDOW_TO_50, 0.05, figures)
-    if math.ceil(to_40) / F_SW < shortest:
-        raise KnownOpen(figures)
+    assert top <= MID_TOP, figures
 
 
-# Known open (Ruling BH): with the saturation-test jumper fitted, a TEST_PULSE that repeats
+# With the saturation-test jumper fitted, a TEST_PULSE that repeats (Ruling BH)
 TEST_TRIP = (11.5, 14.5)        # A: the 13 A trip at its earliest and latest (trips_input sheet, TRIP_13A)
 TEST_ON = (9.2e-6, 10.8e-6)     # s: the test mode's on-time limit, 10 µs ± 8% (trips_input sheet, TEST_ON_TIME)
 # (least and most energy a pulse, J; fewest and most pulses from empty past 50 V): sums, so exact
 JUMPER_RECORDED = (1.2101e-3, 2.3020e-3, 171.70, 591.40)
-JUMPER_OPEN = ("known open (Ruling BH): with the test jumper fitted, each TEST_PULSE stores up to 2.3 mJ in T1 and "
-               "nothing on the input side stops a train of them: about 170 pulses take MID from empty past its "
-               "capacitors' 50 V. Bench rule: single pulses only, with MID watched; the cure, sensing MID from the "
-               "input side, is shared with Ruling BD")
 
 
 def jumper_pulse_energy(l: float, t_on: float, trip: float) -> float:
@@ -1635,15 +1624,14 @@ def jumper_pulse_energy(l: float, t_on: float, trip: float) -> float:
     return l * min(VIN_MAX * t_on / l, trip) ** 2 / 2
 
 
-@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=JUMPER_OPEN)
 def test_a_repeated_test_pulse_keeps_mid_inside_its_ratings(nl):
     """With the jumper fitted, TEST_FITTED selects TEST_PULSE for the gate (U308) and the 13 A trip and 10 µs limit
     for each pulse; OUTPUT_ENABLE_P trips the isolated side, whose trips cannot reach the input side. The primary
-    firmware may repeat TEST_PULSE, and the only limits are per pulse and the least period's 9.2 µs between pulses:
-    no count, and nothing on the input side
-    reads MID. The figures: the energy a pulse, least and most over T1's 18.3-22 µH, the trip's window and the
-    on-time's; the pulses that take MID from empty past 50 V, at its least capacitance with the most energy and at
-    its most with the least. A cure (input-side MID sensing) fails mid_hazard_premises() and so this test."""
+    firmware may repeat TEST_PULSE, as fast as the least period lets it, 9.66 µs at the least. The figures without the
+    watcher: the energy a pulse, least and most over T1's 18.3-22 µH, the trip's window and the on-time's; the pulses that
+    take MID from empty past 50 V, at its least capacitance with the most energy and at its most with the least.
+
+    The MID watcher ends such a train as it ends any other. The limit: MID at most 40 V."""
     mid_hazard_premises(nl)
     knee = VIN_MAX * TEST_ON[1] / TEST_TRIP[1]
     most = max(jumper_pulse_energy(l, TEST_ON[1], TEST_TRIP[1]) for l in (L_T1_MIN, L_T1_MAX, knee)
@@ -1651,13 +1639,13 @@ def test_a_repeated_test_pulse_keeps_mid_inside_its_ratings(nl):
     least = min(jumper_pulse_energy(l, TEST_ON[0], TEST_TRIP[0]) for l in (L_T1_MIN, L_T1_MAX))
     c_least, c_most = mid_least(nl), mid_energy(nl)[0]
     fewest, most_n = c_least * CAP_TOP ** 2 / 2 / most, c_most * CAP_TOP ** 2 / 2 / least
-    to_40 = c_least * MID_TOP ** 2 / 2 / most
+    top, joules = watched_top(LEAST_PERIOD_TEST[0], TEST_TRIP[1])
     figures = (f"{least * 1e3:.2f}-{most * 1e3:.2f} mJ a pulse; MID {c_least * 1e6:.0f}-{c_most * 1e6:.0f} µF from "
-               f"empty: {fewest:.0f}-{most_n:.0f} pulses past {CAP_TOP:.0f} V, {to_40:.0f} at the least past the "
-               f"LT3081's {MID_TOP:.0f} V")
+               f"empty: {fewest:.0f}-{most_n:.0f} pulses past {CAP_TOP:.0f} V unwatched; watched, {joules * 1e3:.2f} mJ "
+               f"a period: {top:.2f} V")
     for figure, recorded in zip((least, most, fewest, most_n), JUMPER_RECORDED):
         keep(figure, recorded, abs(recorded) * 1e-4, figures)
-    raise KnownOpen(figures)
+    assert top <= MID_TOP, figures
 
 
 # Known open (task 16 ruling 1): not guaranteed, and could do harm
@@ -1694,9 +1682,9 @@ def test_a_lost_3v3_leaves_the_rectifier_off(nl):
 
 TALLEST_ON_TOP, TALLEST_BELOW = 15.0, 2.5      # mm (module design section 6)
 # mm: the module's length by each way of counting copper, sums, within 0.01 mm; and whether the first meets the goal
-LENGTH_RECORDED = {"inner": 132.00, "outer": 168.97}
+LENGTH_RECORDED = {"inner": 132.35, "outer": 169.03}
 GOAL_MET = False
-LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 168.97 mm long against the 150 mm "
+LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 169.03 mm long against the 150 mm "
                "accepted. It keeps to 150 mm only if inner layers carry the heat copper of Q401, Q402 and Q803 "
                "(600 mm² each) and the LT3081's 2,500 mm² of backside copper; the layout must provide that (task 9)")
 
@@ -1758,11 +1746,11 @@ def test_module_fits_its_length_with_the_heat_copper_outside(nl):
 
 
 def test_strip_fits_the_width(nl):
-    """The barrier passes T1, T2 and the isolator in one straight line across the module (module design section 6),
-    between each one's input pads and its isolated pads: each takes its courtyard along that line, the axis read
-    from its pads (hardware/tools/fit.py along_barrier)."""
+    """The barrier passes T1, T2, the isolator and the MID watcher's optocoupler in one straight line across the module
+    (module design section 6), between each one's input pads and its isolated pads: each takes its courtyard along
+    that line, the axis read from its pads (hardware/tools/fit.py along_barrier)."""
     sides = side(nl)
-    lengths = {r: fit.along_barrier(nl.parts[r], sides) for r in ("T401", "T601", "U501")}
+    lengths = {r: fit.along_barrier(nl.parts[r], sides) for r in ("T401", "T601", "U501", nl.one("TLP2361").ref)}
     figures = " + ".join(f"{r} {v:.2f}" for r, v in lengths.items()) \
         + f" = {sum(lengths.values()):.2f} mm across the {fit.WIDTH:.0f} mm module"
     assert sum(lengths.values()) <= fit.WIDTH, figures

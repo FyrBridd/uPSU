@@ -224,8 +224,11 @@ The least period (protection gaps design, section 5.1; Ruling BG)
 
 RUN latch
     U311 (SN74LVC1G74): D and PRE-bar high, CLK = RUN_SET, so only a rising edge sets it and a controller stuck
-    high cannot hold it set. CLR-bar = U313 (SN74LVC1G11) of BUTTON_N, RESET of U314 (TPS3809K33 on 3V3P) and
-    RUN_OFF through U312 (SN74LVC1G04). Q is RUN; Q-bar with TEST_FITTED gives OUTPUT_ENABLE_P = RUN and no jumper:
+    high cannot hold it set. CLR_N = U313 (SN74LVC1G11) of BUTTON_N, RESET of U314 (TPS3809K33 on 3V3P) and
+    RUN_OFF through U312 (SN74LVC1G04). CLR-bar = RUN_CLR_N = U327 (SN74LVC1G11) of CLR_N and MID_OK, which the inlet
+    sheet makes from the MID watcher's optocoupler: low while MID is over the watcher's level (protection gaps design,
+    section 6). U327's third input is free, at 3V3P. It adds 1.3-6.2 ns to each clear.
+    Q is RUN; Q-bar with TEST_FITTED gives OUTPUT_ENABLE_P = RUN and no jumper:
     U315 (SN74LVC1G0832, its B at 3V3P, so A or C) is high for Q-bar or TEST_FITTED, and U316 (SN74LVC1G04) inverts
     it. It starts from Q-bar, which stays on this sheet, and not from RUN, which goes to a controller's pin: a pin
     wrongly driven high on RUN does not enable the output. Both inputs are steady levels; no timing rests on it.
@@ -242,15 +245,15 @@ RUN latch
     after its thermal shutdown or a short on 3V3P) the rise is set by 500 mA into 3V3P's capacitance. C319 and
     C320 (10 µF 50 V X5R 1210, beside U314) are there for that. The least capacitance, each part less 10%, its DC
     bias at 3.4 V and 15% for temperature (hw_common.ceramic; the bias is a typical curve less 5 points, or less 10
-    where the curve is an equivalent part's): C319, C320 2 x 7.23 µF; C114 (4.7 µF) 3.23 µF; 30 x 100 nF X7R (inlet
-    sheet 1, this sheet 26, link 3) 2.07 µF; 19.75 µF in all: 39.5 µs/V, a 130 µs rise at the fastest
+    where the curve is an equivalent part's): C319, C320 2 x 7.23 µF; C114 (4.7 µF) 3.23 µF; 32 x 100 nF X7R (inlet
+    sheet 1, this sheet 27, link 4) 2.21 µF; 19.89 µF in all: 39.8 µs/V, a 131 µs rise at the fastest
     (test_3v3p_rises_no_faster_than_the_supervisor_is_given_for).
     The TPS70933 is stable with 1.5-47 µF effective and 0-0.2 Ohm ESR (SBVS186H p. 14, section 8.1.1); the most
-    on 3V3P, every part 10% high, 15% more for temperature and nothing lost to bias, is 35.0 µF. Start-up with 10V
-    up: charging 35.0 µF to 3.3 V takes 0.23 ms at 500 mA and 0.58 ms at the least current limit, 200 mA, so the
+    on 3V3P, every part 10% high, 15% more for temperature and nothing lost to bias, is 35.3 µF. Start-up with 10V
+    up: charging 35.3 µF to 3.3 V takes 0.23 ms at 500 mA and 0.58 ms at the least current limit, 200 mA, so the
     current limit may set the start-up rather than tSTR (600 µs most, given with a 47 Ohm load: p. 5, note 2). The
-    charge, 116 µC, comes from 10V's output capacitors (47 µF + 10 µF): a dip of about 2.0 V before its converter
-    answers. From 10V's own start 3V3P follows 10V's soft start, 35.0 µF x 2.1 V/ms, about 74 mA.
+    charge, 116.5 µC, comes from 10V's output capacitors (47 µF + 10 µF): a dip of about 2.0 V before its converter
+    answers. From 10V's own start 3V3P follows 10V's soft start, 35.3 µF x 2.1 V/ms, about 74 mA.
     td (120-280 ms) is given for VDD at VIT- + 0.2 V or above (p. 6), and 3V3P (3.234 V at least) is above 3.19
     V, so RESET clears the latch for 120 ms from the end of the rise. The SN74LVC1G74 gives no limit on its
     supply's rise (SCES794G p. 6 limits only input edges).
@@ -281,8 +284,8 @@ Back-powering (3V3P at 0 V, the Nucleo on its own USB)
 
 Loads
     3V3P: REF3425 95 µA and its load (dividers 22.6 + 84 + 22.6 + 82 µA, ramp 0.83 mA while no cycle runs)
-    1.14 mA; TLV3201 4 x 65 µA; TMUX1102 4 x 1 µA; TPS3809 25 µA; sixteen LVC parts 16 x 10 µA; R315 or R316 33 µA
-    each while their pin is low; R317 1.5 mA. About 3.2 mA. With the link sheet's 9.5 mA, 12.7 mA of the TPS70933's
+    1.14 mA; TLV3201 4 x 65 µA; TMUX1102 4 x 1 µA; TPS3809 25 µA; seventeen LVC parts 17 x 10 µA; R315 or R316 33 µA
+    each while their pin is low; R317 1.5 mA. About 3.2 mA. With the link sheet's 10.5 mA, 13.7 mA of the TPS70933's
     47 mA.
     C319 and C320 add only their leakage.
     10V: nothing on this sheet.
@@ -296,7 +299,7 @@ sys.path.insert(0, str(ROOT / "hardware" / "tools"))
 import sheet  # noqa: E402
 
 s = sheet.Sheet("Trips, input side: 9 A, on-time, blanking and the RUN latch", paper="A2")
-tps = iter(range(301, 330))
+tps = iter(range(301, 340))
 
 
 def g(at, rot=270):
@@ -623,8 +626,9 @@ tp((355.6, qn[1]))
 s.local("PULSE_OK", (360.68, qn[1]))
 
 # ------------------------------------------------------------------------------------------- the RUN latch
-s.note("RUN latch: set only by a rising edge of RUN_SET; cleared by BUTTON_N low, RUN_OFF high, or 3V3P\n"
-       "below 2.93 V and for 120-280 ms after (U314). OUTPUT_ENABLE_P is RUN with no test jumper.", (25.4, 203.2))
+s.note("RUN latch: set only by a rising edge of RUN_SET; cleared by BUTTON_N low, RUN_OFF high, MID over the\n"
+       "watcher's level (MID_OK low), or 3V3P below 2.93 V and for 120-280 ms after (U314).\n"
+       "OUTPUT_ENABLE_P is RUN with no test jumper.", (25.4, 203.2))
 inv = s.part("74xGxx:74LVC1G04", "U312", "SN74LVC1G04", (190.5, 215.9), part="sn74lvc1g04")
 left(inv["2"], "RUN_OFF", "port")
 s.no_connect(inv["1"])
@@ -656,8 +660,17 @@ path(vcc, (vcc[0], 203.2), dots=[(vcc[0], 205.74)])
 p3((vcc[0], 203.2))
 down(run["GND"])
 o = clr["4"]
-path(o, (246.38, o[1]), (246.38, 238.76), (run["~{CLR}"][0], 238.76), run["~{CLR}"], dots=[(246.38, 236.22)])
-s.local("CLR_N", (259.08, 238.76))
+# RUN_CLR_N: CLR_N and MID_OK (the MID watcher, by way of the inlet sheet), and one input free, at 3V3P
+watch = s.part("74xGxx:74LVC1G11", "U327", "SN74LVC1G11", (254.0, 259.08), part="sn74lvc1g11")
+path(o, (246.38, o[1]), (246.38, 243.84), (233.68, 243.84), (233.68, watch["6"][1]), watch["6"], dots=[(246.38, 236.22)])
+s.local("CLR_N", (246.38, 241.3))
+left(watch["1"], "MID_OK", "port", length=7.62)
+left(watch["3"], "3V3P", "power")
+up(watch["5"])
+down(watch["2"])
+RCX = run["~{CLR}"][0]
+path(watch["4"], (RCX, watch["4"][1]), run["~{CLR}"], dots=[(RCX, 256.54)])
+s.local("RUN_CLR_N", (RCX, 251.46))
 path((246.38, 236.22), (243.84, 236.22))
 s.part("Connector:TestPoint", f"TP{next(tps)}", "", (243.84, 236.22))
 q = run["Q"]
@@ -837,7 +850,7 @@ s.note("U325, armed: set while GATE_SRC is low, cleared while RUN is low; its cl
        "U326: RUN_I is RUN again, from the RUN latch's Q-bar, so that RUN's own net has no more readers.",
        (AX - 25.4, EY + 25.4))
 # 3V3P at the least period's parts
-caps = [*(f"C{n}" for n in range(325, 333)), "C337", "C338"]
+caps = [*(f"C{n}" for n in range(325, 333)), "C337", "C338", "C339"]
 xs = [370.84 + 10.16 * i for i in range(len(caps))]
 Y1, Y2 = 292.1, 307.34
 path((363.22, Y1), (xs[-1], Y1), dots=[(x, Y1) for x in xs[:-1]])
@@ -848,6 +861,9 @@ for x, ref_ in zip(xs, caps):
     c = C(ref_, "100n", (x, 299.72), "c100n_0603")
     path((x, Y1), c["1"])
     path(c["2"], (x, Y2))
-s.note("C325 at U317, C326 at U318 and so on to C332 at U324; C337 at U325, C338 at U326", (363.22, 287.02))
+s.note("C325 at U317, C326 at U318 and so on to C332 at U324; C337 at U325, C338 at U326; C339 at U327", (363.22, 287.02))
+# RUN_CLR_N, beside U327: here so that the older test points keep their numbers
+path((RCX, 256.54), (294.64, 256.54))
+s.part("Connector:TestPoint", f"TP{next(tps)}", "", (294.64, 256.54))
 
 s.save(ROOT / "hardware" / "channel" / "trips_input.kicad_sch")

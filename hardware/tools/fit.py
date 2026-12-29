@@ -159,7 +159,8 @@ def courtyard(footprint: str) -> tuple[float, float]:
 
 # The only parts that may join the input side to the isolated side (channel design section 2)
 BARRIER = {"T401": "T1, the flyback transformer", "T601": "T2, the housekeeping transformer",
-           "U501": "ISO7762F, the isolator", "C504": "the barrier capacitor, not fitted"}
+           "U501": "ISO7762F, the isolator", "U504": "TLP2361, the MID watcher's optocoupler",
+           "C504": "the barrier capacitor, not fitted"}
 
 
 def groups(nl, leave_out=()) -> dict[str, str]:

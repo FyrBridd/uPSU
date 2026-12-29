@@ -31,7 +31,7 @@ OPEN = {"test_channel.test_full_voltage_from_every_source[5-3-0.319-60]":
            "the interlock on the channel board makes the dead times, 267 ns after the gate and 226 ns before it at "
            "nominal (454 and 328 ns at worst), and Q402's body diode carries for them; at the worst pair the stage "
            f"reads {worst}; no timer can reach the limit, so the choice is the owner's (Ruling AS)"
-           for v, worst in ((20, "89.18%"), (28, "90.91%"))},
+           for v, worst in ((20, "89.13%"), (28, "90.87%"))},
         "test_power_stage.test_at_200_khz_the_primary_stays_inside_the_trip_window[0.325-317n]":
         "at 0.325 µH, the modelled floor of T1's leakage (ideal turns at the least board tolerance), a 200 kHz gate "
         "train into an empty MID rings the primary's current to 10.62 A, over the 9 A trip's 10.3 A window",

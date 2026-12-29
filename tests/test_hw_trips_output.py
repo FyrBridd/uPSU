@@ -34,9 +34,9 @@ LINK_SHEET = ROOT / "hardware" / "channel" / "link.kicad_sch"
 PORTS = ["COM", "+9V3", "+5V", "-5V", "3V3", "MID", "OUT", "VSW", "GATE_CMD", "RECT_CMD", "TRIP_RESET", "TRIP_PWM",
          "OUTPUT_ENABLE", "GATE_OUT", "RECT_DRV", "TRIPPED", "KILL", "THR"]
 INPUT_PORTS = ["3V3P", "GNDP", "ISENSE", "ISENSE_RTN", "GATE_P", "GATE_DRV", "RUN_SET", "RUN_OFF", "BUTTON_N",
-               "TEST_PULSE", "TEST_FITTED", "RUN", "OUTPUT_ENABLE_P"]
+               "TEST_PULSE", "TEST_FITTED", "RUN", "OUTPUT_ENABLE_P", "MID_OK"]
 LINK_PORTS = ["3V3P", "GNDP", "RX_P", "TRIP_PWM_P", "BOOT0_P", "OUTPUT_ENABLE_P", "GATE_P", "TX_P",
-              "3V3", "COM", "RX", "TRIP_PWM", "BOOT0", "OUTPUT_ENABLE", "GATE_OUT", "TX"]
+              "3V3", "COM", "RX", "TRIP_PWM", "BOOT0", "OUTPUT_ENABLE", "GATE_OUT", "TX", "MID", "MID_OVER_N"]
 # the signals inside the trips, each with a test point
 TRIP_NETS = ["VREF_T", "MID_S", "OUT_S33", "OUT_S", "THR_F", "P9_S", "FAULT_N", "TRIP_SET_N", "POR_N", "TRIPPED",
              "TRIP_OK", "KILL", "HALF", "GATE_HOLD", "GATE_TMR", "GATE_CHG", "GC_OK", "RECT_HOLD", "RECT_TMR",
@@ -1017,7 +1017,8 @@ def chain(nl, link_delay: float, c=None, input_corner: bool | None = None) -> tu
                 "ISENSE_RTN": "0"}
     lines = [f"X1 {' '.join(nodes[p] for p in PORTS)} trips_output",
              f"X2 {' '.join(nodes_in.get(p, 'i_' + p.lower()) for p in INPUT_PORTS)} trips_input",
-             "V3p v3p 0 3.3", "Vrs d_run_set 0 PWL(0 0 0.2u 0 0.202u 3.3)", "Rrs d_run_set i_run_set 50",
+             "V3p v3p 0 3.3", "Rmok v3p i_mid_ok 1k",
+             "Vrs d_run_set 0 PWL(0 0 0.2u 0 0.202u 3.3)", "Rrs d_run_set i_run_set 50",
              "Vro i_run_off 0 0", "Vtf i_test_fitted 0 0", "Vtp i_test_pulse 0 0", "Vbn i_button_n 0 3.3",
              "Rl_run i_run 0 1e9", "Rl_oep i_output_enable_p 0 1e9", "Cl_drv gate_drv 0 50p",
              "Eg dl_a 0 gate_out 0 2", "Rdl dl_a dl_b 50", f"Tdl dl_b 0 dl_c 0 Z0=50 TD={link_delay!r}",
@@ -1249,18 +1250,18 @@ def test_gate_stays_off_after_3v3p_dips_until_reset(nl, dip):
             "OUTPUT_ENABLE_P": "oe_p"}
     n_link = {"3V3P": "v3p", "GNDP": "0", "3V3": "v3v3", "COM": "0", "GATE_P": "gate_p", "GATE_OUT": "gate_out",
               "OUTPUT_ENABLE_P": "oe_p", "OUTPUT_ENABLE": "output_enable", "TRIP_PWM": "trip_pwm",
-              "TRIP_PWM_P": "pwm_p"}
+              "TRIP_PWM_P": "pwm_p", "MID": "mid"}
     lines = [f"X1 {' '.join(nodes[p] for p in PORTS)} trips_output",
              f"X2 {' '.join(n_in.get(p, 'i_' + p.lower()) for p in INPUT_PORTS)} trips_input",
              f"X3 {' '.join(n_link.get(p, 'l_' + p.lower()) for p in LINK_PORTS)} link",
-             f"V3p v3p 0 {dip}",
+             f"V3p v3p 0 {dip}", "Rmok v3p i_mid_ok 1k",
              # the primary controller, on 3V3P: RUN set at 30 µs and again at 260 µs; TRIP_PWM for 4.13 V
              "Brs d_run_set 0 V=min(V(v3p),3.3)*((time>30u && time<32u) || (time>260u && time<262u) ? 1 : 0)",
              "Rrs d_run_set i_run_set 50", "Vro i_run_off 0 0", "Vtf i_test_fitted 0 0", "Vtp i_test_pulse 0 0",
              "Rbn i_button_n v3p 1k", "Rl_run i_run 0 1e9", "Cl_drv gate_drv 0 50p",
              f"Vpw d_pw 0 {pwm(4.13)}", "Bpw d_pwb 0 V=V(d_pw)*min(V(v3p),3.3)/3.3", "Rpw d_pwb pwm_p 50",
              "Vl_rx l_rx_p 0 3.3", "Vl_boot l_boot0_p 0 0", "Rl_tx l_tx_p 0 1e9", "Rl_rxi l_rx 0 1e9",
-             "Rl_boot l_boot0 0 1e9", "Vl_tx l_tx 0 3.3"]
+             "Rl_boot l_boot0 0 1e9", "Vl_tx l_tx 0 3.3", "Rl_over l_mid_over_n v3p 100k"]
     for rail, wave in SUPPLY_DEFAULT.items():
         lines.append(f"V_{nodes[rail]} {nodes[rail]} 0 {wave}")
     lines += ["V_mid mid 0 32", "V_out out 0 3.3", "V_vsw vsw 0 -0.05",
@@ -1307,12 +1308,14 @@ def test_thr_is_defined_while_3v3_is_off(nl, v3p):
     text = spice.subckt(nl, "trips_output", PORTS) + "\n" + spice.subckt(nl_link, "link", LINK_PORTS)
     nodes = {p: SUPPLY_NODES.get(p, p.lower().replace("-", "m").replace("+", "p")) for p in PORTS}
     n_link = {"3V3P": "v3p", "GNDP": "0", "3V3": "v3v3", "COM": "0", "GATE_OUT": "gate_out",
-              "OUTPUT_ENABLE": "output_enable", "TRIP_PWM": "trip_pwm", "TRIP_PWM_P": "pwm_p"}
+              "OUTPUT_ENABLE": "output_enable", "TRIP_PWM": "trip_pwm", "TRIP_PWM_P": "pwm_p",
+              "MID": "mid"}
     lines = [f"X1 {' '.join(nodes[p] for p in PORTS)} trips_output",
              f"X3 {' '.join(n_link.get(p, 'l_' + p.lower()) for p in LINK_PORTS)} link",
              f"V3p v3p 0 {v3p}", f"Vpw d_pw 0 {pwm(33) if v3p else 0}", "Rpw d_pw pwm_p 50",
              "Vl_rx l_rx_p 0 0", "Vl_boot l_boot0_p 0 0", "Rl_tx l_tx_p 0 1e9", "Rl_rxi l_rx 0 1e9",
-             "Rl_boot l_boot0 0 1e9", "Vl_tx l_tx 0 0", "Rl_gp l_gate_p 0 1e9", "Vl_oep l_output_enable_p 0 0",
+             "Rl_boot l_boot0 0 1e9", "Vl_tx l_tx 0 0", "Rl_over l_mid_over_n v3p 100k",
+             "Rl_gp l_gate_p 0 1e9", "Vl_oep l_output_enable_p 0 0",
              "I_leak 0 trip_pwm 5u"]
     for rail, wave in {**SUPPLY_DEFAULT, "3V3": "0"}.items():
         lines.append(f"V_{nodes[rail]} {nodes[rail]} 0 {wave}")
@@ -1360,7 +1363,7 @@ def drawn_trips(link_delay: float = LINK_NOMINAL) -> str:
         f"X1 {' '.join(nodes[p] for p in PORTS)} trips_output",
         f"X2 {' '.join(n_in.get(p, 'i_' + p.lower()) for p in INPUT_PORTS)} trips_input",
         "V9 p9v3 com 9.3", "V5 p5v com 5", "Vm5 m5v com -5", "V33 v3v3 com 3.3", "V3p v3p gndp 3.3",
-        "Bvsw vswd com V=V(vsw,com)+V(mid,com)",
+        "Rmok v3p i_mid_ok 1k", "Bvsw vswd com V=V(vsw,com)+V(mid,com)",
         "Bg d_g com V=3.3*V(gate_in,com)", "Rg d_g gcmd 50", "Bs d_s com V=3.3*V(sr_in,com)", "Rs d_s rcmd 50",
         "Br d_r com V=3.3*V(reset,com)", "Rr d_r rst 50", "Voe d_oe com 3.3", "Roe d_oe oe 50",
         f"Vsaw saw com PULSE(0 1 0 {period - 10e-9!r} 10n 0 {period!r})",
