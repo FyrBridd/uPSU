@@ -32,7 +32,7 @@ SHEET = ROOT / "hardware" / "channel" / "trips_output.kicad_sch"
 INPUT_SHEET = ROOT / "hardware" / "channel" / "trips_input.kicad_sch"
 LINK_SHEET = ROOT / "hardware" / "channel" / "link.kicad_sch"
 PORTS = ["COM", "+9V3", "+5V", "-5V", "3V3", "MID", "OUT", "VSW", "GATE_CMD", "RECT_CMD", "TRIP_RESET", "TRIP_PWM",
-         "OUTPUT_ENABLE", "GATE_OUT", "RECT_DRV", "TRIPPED", "KILL", "THR"]
+         "OUTPUT_ENABLE", "GATE_OUT", "RECT_DRV", "TRIPPED", "KILL", "THR", "V3_BAD"]
 INPUT_PORTS = ["3V3P", "GNDP", "ISENSE", "ISENSE_RTN", "GATE_P", "GATE_DRV", "RUN_SET", "RUN_OFF", "BUTTON_N",
                "TEST_PULSE", "TEST_FITTED", "RUN", "OUTPUT_ENABLE_P", "MID_OK"]
 LINK_PORTS = ["3V3P", "GNDP", "RX_P", "TRIP_PWM_P", "BOOT0_P", "OUTPUT_ENABLE_P", "GATE_P", "TX_P",
@@ -41,7 +41,7 @@ LINK_PORTS = ["3V3P", "GNDP", "RX_P", "TRIP_PWM_P", "BOOT0_P", "OUTPUT_ENABLE_P"
 TRIP_NETS = ["VREF_T", "MID_S", "OUT_S33", "OUT_S", "THR_F", "P9_S", "FAULT_N", "TRIP_SET_N", "POR_N", "TRIPPED",
              "TRIP_OK", "KILL", "HALF", "GATE_HOLD", "GATE_TMR", "GATE_CHG", "GC_OK", "RECT_HOLD", "RECT_TMR",
              "RECT_CHG", "RC_OK", "RECT_REQ", "RECT_RC", "RECT_DLY", "RECT_RAMP", "RECT_TIMEOUT", "RECT_BLANK_DONE",
-             "RECT_OK", "VSW_C", "ZC_N", "GATE_OUT", "RECT_DRV"]
+             "RECT_OK", "VSW_C", "ZC_N", "GATE_OUT", "RECT_DRV", "V3_BAD"]
 PULL_MAX = 100e3        # pins.md: at most 100 kΩ to the safe level
 PULLS = {"GATE_CMD": "COM", "RECT_CMD": "COM", "TRIP_RESET": "COM"}
 CONTROLLER = ["GATE_CMD", "RECT_CMD", "TRIP_RESET", "TRIPPED", "THR"]       # the channel controller's pins here
@@ -98,6 +98,18 @@ PARASITIC = (6e-12, 16e-12)         # F on each timer: the switch's S, 6 pF (SCD
 RAMP_PARASITIC = (10e-12, 20e-12)   # F on the ramp: the TMUX1102's D, 10 pF (in its model), and the two comparators'
                                     # inputs and the layout, 0-10 pF more
 LVC_ROH, LVC_ROL = 75.0, 37.5       # Ω: SN74LVC1G11 at 2.3 V, SCES487J p. 5: 1.7 V at -8 mA, 0.3 V at 8 mA
+# "3V3 is bad" (protection gaps design, section 7.1): the comparator must say so somewhere between these two levels of
+# 3V3. Under 1.7 V the logic's outputs are no longer guaranteed (SN74LVC1G74: 1.65 V, SCES794G p. 6); 2.87 V is the
+# TPS3809K33's lowest threshold (SLVS228D p. 5), over which the trip latch may not be set yet
+V3_BAD_WINDOW = (1.7, 2.87)
+V5V = (4.83, 5.17)                  # V: +5V (tests/test_hw_housekeeping.py: LT3032-5, 3%)
+TLV_IB = 5e-9                       # A: TLV3201, SBOS561C p. 5: input bias at most, -40 to 125 °C, of either sign
+TLV_CMRR = 10 ** (-60 / 20)         # p. 5: 60 dB at least at VCC 5 V. A 25 °C limit, used here over temperature
+TLV_PSRR = 10 ** (-65 / 20)         # p. 5: 65 dB at least, 25 °C, used the same way. Both ten times worse would move
+                                    # the level by about 2 mV
+TLV_CIN = 10e-12                    # F at the comparator's input: 2 pF common mode and 4 pF differential, typical
+                                    # (p. 5), and 4 pF for the layout, assumed
+LVC_IOFF = 10e-6                    # A: what an unpowered LVC pin passes at most, the sheet's count for back-powering
 TRIP_PWM_HZ = 20e3                  # the primary controller's TRIP_PWM (design 4.4)
 PWD = 5.9e-9 + 2e-9                 # s: the ISO7762F's pulse width distortion (SLLSER1H p. 19) and the buffer's
 LINK_NOMINAL = 70e-9                # s: the link's delay in the drawn trips() of tests/test_trips.py
@@ -383,6 +395,56 @@ def ramp_sum(nl, s: int, top: str | None) -> float:
             + sum(TPD[x][hi] for x in ("tmux", "tlv3201", "lvc74", "lvc11")) - TPD["lvc11"][not hi])
 
 
+def v3_comparator(nl):
+    """The comparator that says 3V3 is bad: V3_BAD is its output."""
+    return driver(nl, "V3_BAD", "TLV3201", "1")
+
+
+def v3_inputs(nl) -> tuple[Network, Network]:
+    """The resistors from the reference to its IN+ and from 3V3 to its IN- (SBOS561C p. 3: 3 IN+, 4 IN-)."""
+    u = v3_comparator(nl)
+    return resistor(nl, "VREF_T", u.pins["3"]), resistor(nl, "3V3", u.pins["4"])
+
+
+def bad_level(nl, s: int, hyst: float = HYST) -> float:
+    """3V3's level, V, at which V3_BAD changes, with every part the way that puts it highest (s = +1: 3V3 rising, V3_BAD
+    lets go) or lowest (-1: 3V3 falling, V3_BAD comes). The reference and the offset are limits over temperature, and so
+    is the bias current, taken the opposite way in the two inputs' resistors; the hysteresis has a typical figure only
+    (1.2 mV, SBOS561C p. 5), counted as half of it each way."""
+    ref, top = v3_inputs(nl)
+    vref = 2.5 * (1 + s * REF)
+    away = max(abs(vref - v / 2) for v in V5V) * TLV_CMRR + max(abs(v - 5) for v in V5V) * TLV_PSRR
+    return vref + s * (VOS + hyst / 2 + away + TLV_IB * (ref.most + top.most))
+
+
+def bad_tau(nl) -> float:
+    """The longest time constant between 3V3 and the comparator's IN-, s."""
+    u = v3_comparator(nl)
+    return v3_inputs(nl)[1].most * (val(capacitor(nl, u.pins["4"], "COM")) * (1 + CT) + TLV_CIN)
+
+
+def bad_corner(nl, s: int, hyst: float = HYST) -> dict:
+    """Params and scale factors that put the simulated comparator's level where bad_level() has it, and its input's RC
+    at the longest. The model's IN+ passes IN- by vos, so every error of the sum goes into vos."""
+    vref = 2.5 * (1 + s * REF)
+    centre = bad_level(nl, s, 0.0)
+    cap = capacitor(nl, v3_comparator(nl).pins["4"], "COM")
+    return {"params": {v3_comparator(nl).ref: f"vos={vref - centre!r} hyst={hyst}",
+                       nl.one("REF3425").ref: f"vref={vref!r}"},
+            "scale": {**scales(v3_inputs(nl)[1], 1), cap.ref: 1 + CT + TLV_CIN / val(cap)}}
+
+
+def test_3v3_bad_reads_between_1_7_and_2_87_v(nl):
+    """V3_BAD is high while 3V3 is under the trips' reference, both through resistors. Its level with every part at its
+    limit stays above 1.7 V and under 2.87 V. How far 3V3 falls while the RC on it lags: tests/test_hw_board.py."""
+    lo, hi = bad_level(nl, -1), bad_level(nl, 1)
+    sim.note("low", lo)
+    sim.note("high", hi)
+    assert V3_BAD_WINDOW[0] < lo and hi < V3_BAD_WINDOW[1], f"{lo:.4f}-{hi:.4f} V"
+    # both inputs inside the comparator's range, 0.2 V beyond either supply (p. 5), whatever 3V3 is
+    assert max(V3V3[1], 2.5 * (1 + REF)) <= V5V[0] + 0.2
+
+
 @pytest.mark.parametrize("which,limits", [("MID", MID_TRIP), ("OUT", OUT_TRIP)])
 def test_fixed_trip_sums_are_inside_the_limits(nl, which, limits):
     lo, hi = fixed_sum(nl, which, -1), fixed_sum(nl, which, 1)
@@ -455,7 +517,7 @@ def test_erc_reports_only_the_ports(nl):
     assert known == sorted([("pin_not_driven", "/: Symbol U702 Pin 1 [Input, Line]"),
                             ("pin_not_driven", "/: Symbol U705 Pin 3 [Input, Line]")]
                            + [("isolated_pin_label", f"/: Hierarchical Label '{n}'")
-                              for n in ("VSW", "TRIP_PWM", "OUTPUT_ENABLE", "-5V", "+5V")])
+                              for n in ("VSW", "TRIP_PWM", "OUTPUT_ENABLE", "-5V")])
 
 
 def test_every_trip_signal_has_a_test_point(nl):
@@ -488,18 +550,50 @@ def test_every_ic_is_decoupled(nl):
               "SN74LVC1G04": ("5", "3V3"), "SN74LVC1G11": ("5", None), "TPS3809": ("3", "3V3"),
               "REF3425": ("4", "+9V3"), "LM2901AV": ("3", "+9V3")}
     ics = [p for p in nl.parts.values() if p.ref.startswith("U")]
-    for u in ics:
+    def on(u):
+        """(its supply pin, the rail it must be on): "3V3 is bad" is said by the one comparator on +5V."""
         pin, rail = next(v for k, v in supply.items() if u.mpn.startswith(k))
+        return pin, "+5V" if u is v3_comparator(nl) else rail
+    for u in ics:
+        pin, rail = on(u)
         if rail:
             assert u.pins[pin] == nl.name(rail), u.ref
         rail_net = u.pins[pin]
         caps = [p for p in nl.parts.values() if kind(p) == "C" and val(p) >= DECOUPLING and not p.dnp
                 and sorted(p.pins.values()) == sorted([rail_net, nl.name("COM")])]
         assert caps, f"{u.ref} has no 100 nF on its supply"
-    for rail in ("3V3", "+9V3"):
-        on = [u for u in ics if any(u.pins[v[0]] == nl.name(rail) for k, v in supply.items() if u.mpn.startswith(k))]
+    for rail in ("3V3", "+9V3", "+5V"):
+        there = [u for u in ics if u.pins[on(u)[0]] == nl.name(rail)]
         caps = [p for p in nl.between(rail, "COM") if kind(p) == "C" and val(p) >= DECOUPLING]
-        assert len(caps) >= len(on), f"{rail}: {len(caps)} capacitors for {len(on)} parts"
+        assert len(caps) >= len(there), f"{rail}: {len(caps)} capacitors for {len(there)} parts"
+
+
+def test_3v3_bad_is_supplied_from_5v_and_decoupled(nl):
+    """TLV3201 (SBOS561C p. 3: 1 OUT, 2 GND, 3 IN+, 4 IN-, 5 VCC) on +5V, so that it still answers with 3V3 at 0, with
+    100 nF (p. 18); IN+ from the trips' reference and IN- from 3V3, so V3_BAD is high while 3V3 is under it. Nothing
+    from 3V3 meets it but the net it watches. V3_BAD leaves the sheet and drives one BSS138 here."""
+    u = v3_comparator(nl)
+    assert u.pins["5"] == nl.name("+5V") and u.pins["2"] == nl.name("COM")
+    assert [p for p in nl.between("+5V", "COM") if kind(p) == "C" and val(p) >= DECOUPLING]
+    ref, top = v3_inputs(nl)
+    assert ref.parts and top.parts
+    assert nl.name("3V3") not in u.pins.values()
+    meets = {(nl.parts[r].mpn[:6], pin) for r, pin in nl.net("V3_BAD") if nl.parts[r].symbol != "Connector:TestPoint"}
+    assert meets == {("TLV320", "1"), ("BSS138", "1")}
+
+
+def test_5v_and_3v3_cannot_power_each_other_through_3v3_bad(nl):
+    """By the count the sheet uses for its other parts: an input of an unpowered part passes 10 µA at most (an LVC pin's
+    Ioff). With +5V lost, the comparator's inputs are clamped to it (SBOS561C p. 4, note 2), so 3V3 and the reference
+    each pass what their resistor lets through with the clamp's drop taken as none; what the two do to KILL is summed in
+    tests/test_hw_board.py (test_kill_rises_with_a_rail_lost). With 3V3 lost, a powered comparator's input gives its
+    bias current alone. No other part of the sheet joins the two."""
+    ref, top = v3_inputs(nl)
+    assert V3V3[1] / top.least <= LVC_IOFF, f"{V3V3[1] / top.least * 1e6:.1f} µA"
+    assert 2.5 * (1 + REF) / ref.least <= LVC_IOFF, f"{2.5 * (1 + REF) / ref.least * 1e6:.1f} µA"
+    assert TLV_IB <= LVC_IOFF
+    both = [p.ref for p in nl.parts.values() if {nl.name("+5V"), nl.name("3V3")} <= set(p.pins.values())]
+    assert both == []
 
 
 def test_comparator_is_the_a_grade_lm2901():
@@ -593,17 +687,22 @@ def test_zero_current_comparator_reads_vsw_through_its_clamp(nl):
 
 def test_kill_is_made_from_mid_and_held_off(nl):
     """KILL: MID through a resistor, clamped by the Zener; two BSS138 in series to COM hold it low, one switched by
-    TRIP_OK and one by +5V, each with a pull-down on its gate."""
+    TRIP_OK and one by +5V, each with a pull-down on its gate. A third pulls the +5V one's gate to COM while V3_BAD is
+    high (its own gate's pull-down is on the flyback sheet)."""
     resistor(nl, "MID", "KILL")
     z = nl.one("BZT52C10")
     assert (z.pins["1"], z.pins["2"]) == (nl.name("KILL"), nl.name("COM"))
     qs = [p for p in nl.parts.values() if p.mpn.startswith("BSS138")]
+    # a third turns the +5V one off while 3V3 is bad
+    (off,) = [q for q in qs if q.pins["1"] == nl.name("V3_BAD")]
+    qs.remove(off)
     assert len(qs) == 2
     top = next(q for q in qs if q.pins["3"] == nl.name("KILL"))
     bot = next(q for q in qs if q is not top)
     assert top.pins["2"] == bot.pins["3"] and bot.pins["2"] == nl.name("COM")
     assert top.pins["1"] == nl.name("TRIP_OK")
     resistor(nl, "+5V", bot.pins["1"])
+    assert (off.pins["2"], off.pins["3"]) == (nl.name("COM"), bot.pins["1"])
     for q in (top, bot):
         assert [p for p in nl.between(q.pins["1"], "COM") if kind(p) == "R"], q.ref
 
@@ -661,7 +760,8 @@ SUPPLY_NODES = {"COM": "0", "+9V3": "p9v3", "+5V": "p5v", "-5V": "m5v", "3V3": "
 SUPPLY_DEFAULT = {"+9V3": "9.3", "+5V": "5", "-5V": "-5", "3V3": "3.3"}
 LOADS = ("Cl_gate gate_out 0 5p\nRl_gate gate_out 0 1e9\nCl_rect rect_drv 0 5p\nRl_rect rect_drv 0 200k\n"
          "Cl_kill kill 0 100p\nRl_kill kill 0 1e9\nCl_trip tripped 0 5p\nRl_trip tripped 0 1e9\n"
-         "Cl_thr thr 0 5p\nRl_thr thr 0 1e9")
+         "Cl_thr thr 0 5p\nRl_thr thr 0 1e9\n"
+         "Rl_bad v3_bad 0 750")     # the flyback sheet's pull-down
 
 
 def corner(nl, block: str, s: int) -> dict:
@@ -714,7 +814,7 @@ def mixed(nl, logic: int, gate: int, rect: int, half: int, ramp: int, dly: int, 
         elif p.mpn.startswith("TMUX110"):
             s = next(path[p.pins[n]] for n in "12" if p.pins.get(n) in path)
             params[p.ref] = f"ron={RON[s < 0]} tt={TPD['tmux'][s > 0]}"
-        elif p.mpn.startswith("TLV3201"):
+        elif p.mpn.startswith("TLV3201") and p is not v3_comparator(nl):      # V3_BAD is in no path of the interlock
             s = next(path[p.pins[n]] for n in "34" if p.pins.get(n) in path)
             params[p.ref] = f"vos={s * VOS} hyst={HYST if s > 0 else 0} tpd={TPD['tlv3201'][s > 0]}"
         elif p.mpn.startswith("SN74LVC3G17"):
@@ -1354,7 +1454,7 @@ def drawn_trips(link_delay: float = LINK_NOMINAL) -> str:
     nodes = {"COM": "com", "+9V3": "p9v3", "+5V": "p5v", "-5V": "m5v", "3V3": "v3v3", "MID": "mid", "OUT": "out",
              "VSW": "vswd", "GATE_CMD": "gcmd", "RECT_CMD": "rcmd", "TRIP_RESET": "rst", "TRIP_PWM": "tpwm",
              "OUTPUT_ENABLE": "oe", "GATE_OUT": "go", "RECT_DRV": "rd", "TRIPPED": "trp", "KILL": "kl",
-             "THR": "thrn"}
+             "THR": "thrn", "V3_BAD": "v3b"}
     n_in = {"3V3P": "v3p", "GNDP": "gndp", "ISENSE": "isense", "ISENSE_RTN": "gndp", "GATE_P": "gate_p",
             "GATE_DRV": "gate_drv"}
     period = 1 / TRIP_PWM_HZ
@@ -1362,7 +1462,7 @@ def drawn_trips(link_delay: float = LINK_NOMINAL) -> str:
         ".subckt trips mid out com ipri gndp vsw thr gate_in sr_in reset gate_out sr_out kill tripped",
         f"X1 {' '.join(nodes[p] for p in PORTS)} trips_output",
         f"X2 {' '.join(n_in.get(p, 'i_' + p.lower()) for p in INPUT_PORTS)} trips_input",
-        "V9 p9v3 com 9.3", "V5 p5v com 5", "Vm5 m5v com -5", "V33 v3v3 com 3.3", "V3p v3p gndp 3.3",
+        "Rv3b v3b com 750", "V9 p9v3 com 9.3", "V5 p5v com 5", "Vm5 m5v com -5", "V33 v3v3 com 3.3", "V3p v3p gndp 3.3",
         "Rmok v3p i_mid_ok 1k", "Bvsw vswd com V=V(vsw,com)+V(mid,com)",
         "Bg d_g com V=3.3*V(gate_in,com)", "Rg d_g gcmd 50", "Bs d_s com V=3.3*V(sr_in,com)", "Rs d_s rcmd 50",
         "Br d_r com V=3.3*V(reset,com)", "Rr d_r rst 50", "Voe d_oe com 3.3", "Roe d_oe oe 50",

@@ -79,10 +79,11 @@ Rsel sel gnd 1e12
 * 3.70-4.65 V and off 0.25 V lower; inputs high above 2.2-2.4 V and low below 1.0-1.2 V (taken here as one
 * threshold, 1.7 V); ROH 5 Ohm typical (it is helped by an NMOS at turn-on), ROL 0.5 Ohm. Page 7: 13 ns typical.
 * Below its turn-on the output is held low (page 12); here it sinks once VDD passes 1 V.
+* Page 12: IN+ has 230 kOhm to GND (200 kOhm here) and IN- 200 kOhm to VDD, rpu, both typical, no limits given.
 * Not modelled: the input clamps; the inputs take -6 to 20 V whatever VDD is (page 4).
-.subckt UCC27517A vdd gnd inp inn out von=4.2 vth=1.7 tpd=13n roh=5 rol=0.5
+.subckt UCC27517A vdd gnd inp inn out von=4.2 vth=1.7 tpd=13n roh=5 rol=0.5 rpu=200k
 Rinp inp gnd 200k
-Rinn inn gnd 200k
+Rinn vdd inn {rpu}
 Rq vdd gnd 50k
 Bd d 0 V=(V(inp,gnd) > {vth} && V(inn,gnd) < {vth} && V(vdd,gnd) > {von}) ? 1 : 0
 Ad [d] [dd] ucc27517a_in

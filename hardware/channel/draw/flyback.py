@@ -36,8 +36,13 @@ Rectifier: BSC093N15NS5 (Infineon Rev 2.2) in the secondary's return, with a UCC
     10.5 mOhm (p. 3; tests/test_hw_flyback.py records the shortfall). Scaled by the typical curve (p. 6) it would be
     about 11.7 mOhm at 7.37 V, against 10 mOhm in the simulation's model. R406 = 2.2 Ohm, R408 = 100k gate to
     source (COM), R407 = 100k on RECT_DRV.
-    C409 = 100 nF and C410 = 1 µF at VDD. Snubber C408 = 680 pF (NP0, 630 V) from VSW and R405 = 68 Ohm (TE
-    CRGP2512F68R, 2 W at 70 °C, p. 1) to COM: 0.94 W at most at 29.4 V in (tests/test_power_stage.py).
+    IN- is on V3_BAD (trips_output), high while 3V3 is bad: the gate is then low whatever RECT_DRV does. R436 = 1k
+    beside R437 = 3.01k (751 Ohm) hold it low, here because the driver pulls the pin up itself: 200 kOhm to VDD (p. 12),
+    typical. No limit is given; at the strongest its supply current allows (p. 6: 145 µA with both inputs low, less 20
+    µA with IN+ low and IN- at VDD, at 3.4 V) it is 27.2 kOhm: 0.27 V from 10.2 V, under the 1.0 V the pin reads as low
+    at least. The pull-up is taken as a plain resistor. High, the comparator gives 4 mA at least: 2.99 V, over the 2.4 V
+    the pin needs. C409 = 100 nF and C410 = 1 µF at VDD. Snubber C408 = 680 pF (NP0, 630 V) from VSW and R405 = 68 Ohm
+    (TE CRGP2512F68R, 2 W at 70 °C, p. 1) to COM: 0.94 W at most at 29.4 V in (tests/test_power_stage.py).
 
 MID: C411-C413, three EEHZA1H101P (300 µF, 28 mOhm each). Ceramics C414-C418, 5 x 10 µF 1210: 10 x 0.9 x 0.3878
     (32 V) x 0.85 = 2.97 µF each, 14.8 µF, at least 12 µF.
@@ -196,11 +201,13 @@ Back-powering, by hand (models.inc has no input clamps):
     A lost +5V held up: with 3V3 up, the input clamps of U404 and U406 pass about 38 µA into +5V (from R422 by
     BLEED_REF, and from R420/R421, R427 and R433), and the bench's U1001 and R424 a little more. KILL
     (trips_output) rises only if Q703, on +5V, is off: below 0.146 V at its gate (tests/test_hw_board.py,
-    test_kill_rises_with_a_rail_lost). Without a load the clamps held +5V at 0.67 V. R431 = 2.2k holds it at 0.079 V,
-    Q703's gate at 0.072 V; it takes 2.37 mA and 12 mW from +5V in use. The bleed's comparator is unchanged: R431 only
-    loads the rail. GATE_DRV and RECT_DRV may arrive before 10V or +9V3: the UCC27517A's inputs take -6 to 20 V whatever
-    VDD is (SLUSBQ0C p. 4), and its output is held low below its turn-on (p. 12); R404 and R408 hold the gates too.
-    The controller's PB6 sees the request's own load only: R414, R415 and R420, 0.34 mA at most.
+    test_kill_rises_with_a_rail_lost). Without a load the clamps held +5V at 0.67 V. R431 = 2.2k holds it at
+    0.111 V, Q703's gate at 0.101 V, with what U402's pull-up and U729 (trips_output) add through V3_BAD and U729's
+    inputs, which is why R436 and R437 are as low as they are; it takes 2.37 mA and 12 mW from +5V in use. The bleed's
+    comparator is unchanged: R431 only loads the rail. GATE_DRV and RECT_DRV may arrive before 10V or +9V3: the
+    UCC27517A's inputs take -6 to 20 V whatever VDD is (SLUSBQ0C p. 4), and its output is held low below its turn-on (p.
+    12); R404 and R408 hold the gates too. The controller's PB6 sees the request's own load only: R414, R415 and R420,
+    0.34 mA at most.
 
 Ripple filter: L401 = 1 µH (FNR5020S1R0MT) with R412 = 100 Ohm across, from MID to MID_F. Ceramics C419-C426,
     8 x 10 µF 1210: 8 x 2.97 = 23.8 µF, at least 22 µF at 32 V. C427 = 47 µF (EEHZC1H470P) in series with
@@ -212,6 +219,7 @@ Loads, worst case, at the 200 kHz the flyback is simulated at (simulation/cosim/
     only its start-up current, 160 µA at most), R404 10.3 V / 10k at 60% on: 0.62 mA. 8.4 mA.
     +9V3: 40.7 nC (BSC093N15NS5 p. 4) x 200 kHz = 8.14 mA, 0.2 mA, R408 0.06 mA: 8.4 mA.
     +5V: U404 and U406 65 µA each (p. 5), R424 5 µA, the gate's R411 51 µA, R428 1 µA, R431 2.37 mA: 2.56 mA.
+    V3_BAD, from the trips' comparator on +5V: 6.9 mA at most into R436 and R437, only while 3V3 is bad.
     3V3: U403 65 µA, R417, R432 and R418 11 µA, R419 21 µA, U405 1 µA, R426 8 µA while the bleed is on, R421 8 µA,
     R422 33 µA, BLEED_CMD high into R414 and R420 0.34 mA: 0.49 mA. -9V3, -5V and 3V3P: none.
 """
@@ -357,11 +365,10 @@ path((RG_X, 50.8), r_rgs["1"])
 s.local("RECT_GATE", (RG_X, 50.8))
 rdrv = s.part("upsu:UCC27517A", "U402", "UCC27517A", (215.9, 53.34), mirror="y", part="ucc27517a")
 path(rdrv["OUT"], r_rg["2"])
-path(rdrv["IN-"], (228.6, rdrv["IN-"][1]), (228.6, COM_Y))
 path(rect["S"], (VSW_X, COM_Y))
 path(rdrv["GND"], (rdrv["GND"][0], COM_Y))
 path(r_snub["2"], (SNUB_X, COM_Y))
-line(COM_Y, [137.16, SNUB_X, VSW_X, RG_X, rdrv["GND"][0], 228.6])
+line(COM_Y, [137.16, SNUB_X, VSW_X, RG_X, rdrv["GND"][0]])
 s.port("COM", (137.16, COM_Y), rot=180)
 P9_Y, P9_PORT = 38.1, 254.0
 s.part("Device:C", "C409", "100n", (238.76, 41.91), part="c100n_0603")
@@ -376,6 +383,14 @@ line(rdrv["IN+"][1], [rdrv["IN+"][0], 236.22, P9_PORT + 5.08])
 path((236.22, rdrv["IN+"][1]), r_rin["1"])
 com(r_rin["2"])
 s.port("RECT_DRV", (P9_PORT + 5.08, rdrv["IN+"][1]), shape="input")
+# V3_BAD, high while 3V3 is bad, at IN-; its two pull-down resistors are here, beside the pin that pulls it up
+BAD_X, BAD_Y = 228.6, 71.12
+path(rdrv["IN-"], (BAD_X, rdrv["IN-"][1]), (BAD_X, BAD_Y))
+line(BAD_Y, [208.28, 218.44, BAD_X, 243.84])
+for ref, value, key, x in (("R436", "1k", "r1k_01_0603", 208.28), ("R437", "3.01k", "r3k01_01_0603", 218.44)):
+    r_bad = s.part("Device:R", ref, value, (x, BAD_Y + 3.81), part=key)
+    com(r_bad["2"])
+s.port("V3_BAD", (243.84, BAD_Y), shape="input")
 
 # ---------------------------------------------------------------------------------------- MID and bleed
 s.note("MID capacitors and bleed", (276.86, 22.86), size=2)

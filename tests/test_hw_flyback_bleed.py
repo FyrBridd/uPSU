@@ -39,10 +39,10 @@ from hw_common import Network, other
 pytestmark = pytest.mark.xdist_group("flyback_bleed")
 
 PORTS = ["VIN", "GNDP", "10V", "GATE_DRV", "ISENSE", "ISENSE_RTN", "RECT_DRV", "VSW", "MID", "MID_F", "+9V3", "+5V",
-         "3V3", "COM", "BLEED_CMD"]
+         "3V3", "COM", "BLEED_CMD", "V3_BAD"]
 NODES = {"VIN": "vin", "GNDP": "0", "10V": "v10", "GATE_DRV": "gdrv", "ISENSE": "isense", "ISENSE_RTN": "0",
          "RECT_DRV": "rdrv", "VSW": "vsw", "MID": "mid", "MID_F": "midf", "+9V3": "v9", "+5V": "v5", "3V3": "v3",
-         "COM": "0", "BLEED_CMD": "req"}
+         "COM": "0", "BLEED_CMD": "req", "V3_BAD": "0"}
 PULSE = (0.150, 0.250)      # s, one pulse (brief)
 REST = 1.0                  # s at least between pulses (brief)
 SHORT_REQUEST = 0.126       # s: a request this long is served whole (brief)

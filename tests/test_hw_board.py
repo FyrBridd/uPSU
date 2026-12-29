@@ -27,9 +27,13 @@ import connectors
 import fit
 import kicad
 import netlist
+import sim
+import spice
+import test_hw_flyback as flyback
 import test_hw_housekeeping_rails as rails
+import test_hw_trips_output as trips
 from hw_common import (BIAS, CLAMP_SHARE, CLAMP_W, LEAST_PERIOD, LEAST_PERIOD_TEST, MID_LEAST, SNUBBER_W, WATCH_DELAY,
-                       WATCH_LEVEL, Network, ceramic, check_rail, mid_filter, spread, tol)
+                       WATCH_LEVEL, Network, V3V3_MAX, V9V3_MIN, ceramic, check_rail, mid_filter, spread, tol)
 from known_open import KnownOpen, keep
 from netlist import kind, si
 
@@ -153,6 +157,7 @@ NET_TABLE = {
     "MID_F": {"flyback", "linear"},
     "VSW": {"flyback", "trips_output", "control"},
     "RECT_DRV": {"flyback", "trips_output"},
+    "V3_BAD": {"flyback", "trips_output"},
     "BLEED_CMD": {"flyback", "control"},
     "GATE_OUT": {"link", "trips_output"},
     "OUTPUT_ENABLE": {"link", "trips_output"},
@@ -745,6 +750,8 @@ POWER_FIGURES = {
     "R410": (2e-3, None, "the bleed's gate: 3600 pF x 5.17² per cycle, a cycle every 86 µs at the fastest"),
     "R412": (2e-4, None, "across L401: its DCR drop at 2 A and MID's 50 mV ripple (tests/test_power_stage.py)"),
     "R413": (2e-3, None, "in series with C427 on MID_F: MID's ripple, 50 mV peak to peak, into 0.2 Ohm"),
+    "R436": (0.027, None, "V3_BAD while 3V3 is bad: U729, on +5V, drives it to 5.15 V at most, across 990 Ohm (the bound "
+                          "takes U402's 10.2 V)"),
     **{f"R{n}": (0.0294, None, "the MID watcher's chain at its highest level, 38.29 V, the LED, the Zeners and the resistors "
                               "at their least (tests/test_hw_watcher.py)") for n in range(508, 512)},
     "R617": (0.125, None, "T2's series resistor: at most half its rating (tests/test_hw_housekeeping_rails.py)"),
@@ -949,7 +956,7 @@ LOADS = {
             "flyback": (0.49e-3, "U403, the bleed's limiter and request"),
             "link": (7.6e-3, "ISO7762F VCC2 7.5 mA, R502-R504")},
     "+5V": {"flyback": (lambda: 0.19e-3 + hold_down_load(), "U404, U406 and their resistors, R431 read from the board"),
-            "trips_output": (0.45e-3, "R734-R735"),
+            "trips_output": (0.52e-3, "R734-R735, U729; and 6.9 mA for V3_BAD while 3V3 is bad"),
             "control": (0.17e-3, "AIN4's divider")},
     "-5V": {"linear": (14.5e-3, "the amplifiers 5.8 mA, the sink 8.6 mA"), "control": (0.20e-3, "AIN5's divider"),
             "trips_output": (1.1e-6, "R732")},
@@ -987,6 +994,18 @@ def test_3v3p_is_inside_its_regulators_heat_limit():
 @pytest.mark.parametrize("rail", ("3V3", "+5V", "-5V"))
 def test_isolated_rails_are_inside_what_housekeeping_was_simulated_at(rail):
     check_rail(rail, {r: total(r) for r in LOADS}, SIMULATED, BUCK_EFFICIENCY)
+
+
+def test_v3_bads_load_comes_only_when_3v3_draws_less(nl):
+    """While 3V3 is bad V3_BAD's pull-down adds to +5V, and so to +9V3 through the LT3032. 3V3 is then under the
+    comparator's highest level, and its regulator takes that much less from +9V3 at the same current: more than the load
+    adds. So +9V3 is not loaded beyond what housekeeping was simulated at."""
+    extra = RAILS["+5V"][1] / Network(nl, "V3_BAD", "COM").least
+    amps = dict(rails.BOARD)["3V3"]
+    saved = (V3V3_MAX - trips.bad_level(nl, 1)) * amps / BUCK_EFFICIENCY / V9V3_MIN
+    sim.note("extra", extra)
+    sim.note("saved", saved)
+    assert extra <= 7e-3 and extra < saved, f"{extra * 1e3:.1f} mA against {saved * 1e3:.1f} mA"
 
 
 @pytest.mark.parametrize("rail", ("+9V3", "-9V3"))
@@ -1043,6 +1062,10 @@ CROSSINGS = {
     ("+9V3", "3V3", "ZC_REF"): "-5V (U604's output) through R732, 4.7 MOhm: 1.1 µA (trips_output sheet)",
     ("3V3", "+5V", "BLEED_REF"): "into U404's IN- and U406's IN+, whose clamps feed a lost +5V: R431 holds it down "
                                  "(test_kill_rises_with_a_rail_lost)",
+    ("3V3", "+5V", "Net-(U729-IN-)"): "through R745, 1 MOhm: 3.4 µA at most into a lost +5V, which R431 holds down "
+                                      "(test_kill_rises_with_a_rail_lost)",
+    ("+9V3", "+5V", "Net-(U729-IN+)"): "VREF_T (U701's output) through R746, 1 MOhm: as U729's IN-",
+    ("+5V", "+9V3", "V3_BAD"): "the UCC27517A's inputs take -6 to 20 V whatever VDD (flyback sheet)",
     ("3V3", "+9V3", "Net-(U605-FB)"): "the buck's own feedback from its output",
     ("3V3", "+9V3", "RECT_DRV"): "the UCC27517A's inputs take -6 to 20 V whatever VDD (flyback sheet)",
     ("3V3", "VAMP", "SENSE_SEL"): "3V3 comes from +9V3 through U605, and VAMP from +9V3 or MID_F: whenever 3V3 is "
@@ -1134,6 +1157,9 @@ def test_3v3_is_not_lifted_by_the_clamps_or_vref(nl):
 
 R_ON = 0.01             # Ohm: a conducting diode's slope, small beside any resistor here
 SAFE_AT = 3.4           # V: a FAIL_SAFE pin passes its current at the logic's highest, less below it
+# A pull resistor inside an IC, taken at its strongest: (the pin, its supply, Ohm, source)
+INTERNAL_PULLS = {"UCC27517A": ("IN-", "VDD", flyback.UCC_PULL_UP_LEAST,
+                                "from its supply current, SLUSBQ0C p. 6 (tests/test_hw_flyback.py UCC_PULL_UP_LEAST)")}
 VF_LOW = 0.15           # V: a clamp's or Schottky's least drop, hot, at µA (tests/test_hw_control.py CLAMP_VF_HOT_LOW)
 # A diode that holds the lost rail down, at its most: (V, source)
 VF_HIGH = {"BAT46WJ": (0.35, "Nexperia BAT46WJ p. 4: 350 mV at most at 10 mA, 25 °C"),
@@ -1159,7 +1185,8 @@ MEAN = {"VSW": "MID"}
 def backfeed(nl, lost: str | tuple[str, ...], held: dict[str, float] | None = None) -> tuple[dict, dict]:
     """Every net's level, steady state, with the rail (or rails) lost and every other supply at its highest (each at
     the end that lifts most). The paths are found here, not listed: every fitted resistor at -1%; every diode, transistor
-    junction and MOSFET body diode at VF_LOW, or at VF_HIGH where it holds the lost rail down; every signal pin of
+    junction and MOSFET body diode at VF_LOW, or at VF_HIGH where it holds the lost rail down; the pull resistors
+    inside ICs (INTERNAL_PULLS) at their strongest; every signal pin of
     an IC on the lost rail clamped to it at VF_LOW, unless FAIL_SAFE, which passes its current at SAFE_AT above the
     rail, in proportion below; an IC between a live supply and the lost one passing its SUPPLY_CURRENT; live ICs'
     outputs at their supply's highest, CURRENT_OUTPUTS as currents; capacitors open; inductors, beads, net ties and
@@ -1255,6 +1282,9 @@ def backfeed(nl, lost: str | tuple[str, ...], held: dict[str, float] | None = No
               for a, k, vf, w, r in diodes if a != k and not {a, k} <= fixed]
     resistors = [(p.ref, *(node[n] for n in p.pins.values()), si(p.value, "Ω") * R_LOW) for p in parts
                  if kind(p) == "R" and si(p.value, "Ω") > 0 and len(set(p.pins.values())) == 2]
+    for p in parts:
+        for pin, supply, ohms, _ in (v for k, v in INTERNAL_PULLS.items() if p.mpn.startswith(k)):
+            resistors.append((f"{p.ref} {pin}", node[nl.on(p, pin)], node[nl.on(p, supply)], ohms))
     resistors = [r for r in resistors if r[1] != r[2]]
 
     unknown = sorted(set(node.values()) - set(sources))
@@ -1310,9 +1340,10 @@ def backfeed(nl, lost: str | tuple[str, ...], held: dict[str, float] | None = No
     return {n: volts[node[n]] for n in nets}, {w: a for w, a in into.items() if abs(a) > 1e-12}
 
 
-# KILL is held low by Q702 (TRIP_OK) and Q703 (+5V) in series (trips_output). With 3V3 or +5V lost, the MOSFET
-# whose gate that rail drives must sink no more than KILL can lose and still reach linear's lowest high level
-# (tests/test_hw_linear.py KILL_HIGH) at MID's lowest case, less the Zener's leakage
+# KILL is held low by Q702 (TRIP_OK) and Q703 (+5V) in series (trips_output), so it rises if either is off. With +5V
+# lost, Q703 must sink no more than KILL can lose and still reach linear's lowest high level (tests/test_hw_linear.py
+# KILL_HIGH) at MID's lowest case, less the Zener's leakage. With 3V3 lost, Q702's gate is not specified and may sit
+# anywhere up to the lifted 3V3; V3_BAD, from a comparator on +5V, holds Q703's gate down instead
 MID_LOW_CASE = 3.0      # V: trips_output's lowest case for KILL, 2.80 V at MID 3 V
 D702_LEAK = 0.2e-6      # A: BZT52C10 at 7 V (trips_output sheet)
 # BSS138LT1G: VGS(th) 0.5 V at least at 1 mA, 25 °C (onsemi Rev 8 p. 2, the sheet's figure; Rev 15 gives 0.85 V).
@@ -1320,17 +1351,12 @@ D702_LEAK = 0.2e-6      # A: BZT52C10 at 7 V (trips_output sheet)
 # the current falls a decade per SUBTHRESHOLD, assumed (the datasheet gives none) at 90 °C, the board's hottest
 # (trips_output's tolerances): n = 1.66. The slope wants a bench measurement (task 16 ruling 1).
 VTH_LEAST, VTH_HOT_SHARE, VTH_CURRENT, SUBTHRESHOLD = 0.5, 0.75, 1e-3, 0.120
-# Known open (task 16 report; Ruling BC, for the owner): a lost rail whose lift a small change cannot hold under the
-# gate limit
-KILL_OPEN = {"3V3": "known open: a lost 3V3 is held at 1.43 V by the ADC clamps and VREF while MID and OUT are up; "
-                    "the trip latch sets while 3V3 falls through 1.65 V (test_a_lost_3v3_on_its_own), but U706, on "
-                    "3V3, is specified only down to 1.5 V for data retention, so at 1.43 V TRIP_OK may sit up to "
-                    "1.43 V, against Q702's 0.146 V (task 16 fix report)"}
-# V at the MOSFET's gate: backfeed()'s solution, within 1 mV. A near-nominal figure of a known-open item, not a worst
-# case: backfeed() takes every resistor 1% low together, so the ratios cancel, and every part at nominal gives the same
-# 1.4302 V. With each resistor at its own spread() to whichever end raised 3V3 when it was moved alone, 1.462 V (by
-# hand, 26 December 2026). RECT_RECORDED and WINDOW_RECORDED below rest on the same solution.
-KILL_RECORDED = {"3V3": 1.4302}
+# V: a lost 3V3, held up by the ADC clamps and VREF while MID and OUT are up: backfeed()'s solution, within 1 mV. A
+# near-nominal figure, not a worst case: backfeed() takes every resistor 1% low together, so the ratios cancel, and
+# every part at nominal gives the same 1.4302 V. With each resistor at its own spread() to whichever end raised 3V3 when
+# it was moved alone, 1.462 V (by hand, 26 December 2026). WINDOW_RECORDED below rests on the same solution.
+HELD_3V3 = 1.4302
+BSS138_ON = (2.75, 10.0)    # V, Ohm: BSS138LT1G, Rev 15 p. 2: rDS(on) at most at VGS 2.75 V, to 85 °C
 
 
 def kill_chain(nl) -> list:
@@ -1351,13 +1377,26 @@ def gate_off_limit(nl) -> tuple[float, float]:
     return VTH_LEAST * VTH_HOT_SHARE - SUBTHRESHOLD * np.log10(VTH_CURRENT / sink), sink
 
 
-@pytest.mark.parametrize("lost", [pytest.param(r, marks=pytest.mark.xfail(strict=True, raises=KnownOpen,
-                                                                          reason=KILL_OPEN[r]))
-                                  if r in KILL_OPEN else r for r in ("+5V", "3V3")])
+def held_by_v3_bad(nl, gate: str, rail_volts: float) -> float | None:
+    """The most a MOSFET's gate can be, V, while a second one pulls it to COM because V3_BAD is high, or None if nothing
+    does: that needs the pull-down MOSFET drawn, its gate on V3_BAD high enough for its rated resistance, and 3V3, at
+    rail_volts, under the comparator's lowest level."""
+    off = [q for q in fitted(nl) if q.ref.startswith("Q") and nl.names(q).get("3") == "D" and nl.on(q, "D") == gate
+           and nl.on(q, "S") == nl.name("COM") and q.mpn.startswith("BSS138LT1G")]
+    if not off or nl.on(off[0], "G") != nl.name("V3_BAD") or rail_volts >= trips.bad_level(nl, -1):
+        return None
+    volts, ohms = BSS138_ON
+    high, _, _ = flyback.v3_bad_levels(nl)
+    pull_up = Network(nl, "+5V", gate).least
+    return RAILS["+5V"][1] * ohms / (pull_up + ohms) if high >= volts else None
+
+
+@pytest.mark.parametrize("lost", ["+5V", "3V3"])
 def test_kill_rises_with_a_rail_lost(nl, lost):
-    """With the rail lost and everything else up, held up by every path backfeed() finds: the MOSFET of KILL's
-    chain whose gate the rail drives, through a resistor or from an IC on the rail (whose output, below the IC's
-    least supply, may sit anywhere up to the lifted rail), stays below gate_off_limit()."""
+    """With the rail lost and everything else up, held up by every path backfeed() finds: one MOSFET of KILL's chain, at
+    least, has its gate below gate_off_limit(). A gate the lost rail drives, through a resistor or from an IC on the
+    rail (whose output, below the IC's least supply, may sit anywhere up to the lifted rail), is at that level; a gate
+    that V3_BAD holds down, because the lost rail is 3V3, is at what the pull-down MOSFET leaves."""
     levels, into = backfeed(nl, lost)
     limit, sink = gate_off_limit(nl)
     rail = nl.name(lost)
@@ -1368,17 +1407,31 @@ def test_kill_rises_with_a_rail_lost(nl, lost):
         ics = [r for r, pin in nl.net(gate) if r.startswith("U") and not nl.parts[r].dnp
                and nl.types.get((r, pin), "").startswith(("output", "tri_state"))
                and rail in nl.parts[r].pins.values()]
-        if via or ics:
+        held = held_by_v3_bad(nl, gate, levels[rail]) if lost == "3V3" else None
+        if held is not None:
+            found.append((q.ref, held))
+        elif via or ics:
             found.append((q.ref, max(levels[gate], levels[rail] if ics else 0.0)))
     assert found, f"no MOSFET of KILL's chain is driven from {lost}"
     paths = ", ".join(f"{w} {a * 1e6:.1f} µA" for w, a in sorted(into.items(), key=lambda x: -x[1]) if a > 0)
-    for ref, volts in found:
-        figures = (f"{lost} lost, held at {levels[rail]:.3f} V ({paths}): {ref}'s gate at {volts:.3f} V against "
-                   f"{limit:.3f} V ({sink * 1e6:.1f} µA)")
-        if lost in KILL_OPEN:
-            keep(volts, KILL_RECORDED[lost], 0.001, figures)
-        if volts > limit:
-            raise (KnownOpen if lost in KILL_OPEN else AssertionError)(figures)
+    ref, volts = min(found, key=lambda x: x[1])
+    sim.note("gate", volts)
+    sim.note("limit", limit)
+    assert volts <= limit, (f"{lost} lost, held at {levels[rail]:.4f} V ({paths}): {ref}'s gate at {volts:.4f} V "
+                            f"against {limit:.3f} V ({sink * 1e6:.1f} µA)")
+
+
+def test_v3_bad_low_leaves_kills_transistor_on(nl):
+    """In normal use V3_BAD is low, at its most v3_bad_levels()'s: Q704 at its least threshold, hot, then takes from
+    Q703's gate what gate_off_limit()'s slope gives, and the gate, on +5V at its least, stays at 2.75 V or more, where
+    the BSS138LT1G's on-resistance is given."""
+    low = flyback.v3_bad_levels(nl)[1]
+    drawn = VTH_CURRENT * 10 ** ((low - VTH_LEAST * VTH_HOT_SHARE) / SUBTHRESHOLD)
+    (gate,) = {nl.on(q, "G") for q in kill_chain(nl)} - {nl.name("TRIP_OK")}
+    up, down = Network(nl, "+5V", gate).most, Network(nl, gate, "COM").least
+    volts = (trips.V5V[0] / up - drawn) / (1 / up + 1 / down)
+    sim.note("gate", volts)
+    assert volts >= BSS138_ON[0], f"{volts:.2f} V with {drawn * 1e6:.0f} µA into the pull-down MOSFET"
 
 
 def test_a_lost_minus_5v_is_held_down_by_d809(nl):
@@ -1417,6 +1470,13 @@ def mid_energy(nl) -> tuple[float, float]:
     return c, c * RAILS["MID"][1] ** 2 / 2
 
 
+def fastest_fall(nl) -> float:
+    """V/s: 3V3's fastest fall once its regulator has stopped: its ceramics at their least, the board's most current. A
+    short from 3V3 to COM is faster, and is not covered."""
+    c = sum(si(p.value, "F") * ceramic(p, RAILS["3V3"][1])[0] for p in nl.between("3V3", "COM") if kind(p) == "C")
+    return dict(rails.BOARD)["3V3"] / c
+
+
 def test_a_lost_3v3_on_its_own(nl):
     """3V3's regulator stops while +9V3, ±5V, MID and OUT are up: backfeed() holds 3V3 at 1.43 V. For each part
     that 3V3 runs or steers, guaranteed by its datasheet at 1.43 V or not:
@@ -1427,15 +1487,18 @@ def test_a_lost_3v3_on_its_own(nl):
       default, low, and the primary's driver gets GATE_DRV only through AND gates on 3V3P. On the way down, while
       3V3 is between 2.25 and 1.7 V, the isolator's outputs are undetermined, for up to 26 ms; the MID watcher ends
       a train then (test_a_falling_3v3_keeps_mid_inside_its_ratings: known open, by its reference's speed).
+    - KILL is up (guaranteed), whatever the trip latch does: V3_BAD, from a comparator on +5V, is high with 3V3 under
+      the comparator's lowest level, and holds Q703 off (test_kill_rises_with_a_rail_lost[3V3]). It comes before 3V3 is
+      at 1.7 V, even at 3V3's fastest fall and with the comparator's RC at its slowest.
+    - The rectifier's driver is off (guaranteed), whatever RECT_DRV does: U713 is not specified at 1.43 V and may sit at
+    up
+      to 1.43 V, above the UCC27517A's VIN_L, 1.0 V at least, but V3_BAD holds the driver's inverting input high
+      (test_a_lost_3v3_leaves_the_rectifier_off).
     - The trip latch sets while its logic still works (guaranteed): 3V3 falls from VIT- - 0.2 V, 2.67 V, to 1.65 V
       in 0.26 ms at least (its ceramics at their least, the board's 105 mA), and the TPS3809 pulls POR_N low within
       10 µs, so TRIP_SET_N presets U706 and TRIP_OK, GC_OK, RECT_REQ and RECT_DRV go low, and KILL rises, with 3V3
       at 1.65 V or more. POR_N stays at 0.2 V at most down to 1.1 V. At 1.43 V the latch and its gates are below their 1.5 V
-      data retention: not specified. TRIP_OK may then rise to 1.43 V and turn Q702 back on: KILL is not guaranteed
-      (test_kill_rises_with_a_rail_lost[3V3], known open).
-    - The rectifier's driver: not guaranteed off. U713's RECT_DRV is not specified at 1.43 V and may sit at up to
-      1.43 V, above the UCC27517A's VIN_L, 1.0 V at least, and VIN_H has no minimum
-      (test_a_lost_3v3_leaves_the_rectifier_off, known open).
+      data retention: not specified. TRIP_OK may then rise to 1.43 V and turn Q702 back on; Q703 stays off.
     - The bleed: not guaranteed either way, and harmless. U403 (TLV3201) is under its 2.7 V supply: BLEED_OK is not
       specified; with it and the controller's pin up to 1.43 V, BLEED_SUM may reach 1.43 V against BLEED_REF at
       1.17 V at least, so U404, on +5V, may turn the bleed on. With the primary off it can only empty MID: 23.9 W at the
@@ -1444,11 +1507,11 @@ def test_a_lost_3v3_on_its_own(nl):
     - The DAC holds its codes (guaranteed while no write comes): it runs from VDAC (+9V3), so its power-on reset
       does not act. SYNC, pulled up to 3V3, sits at 1.43 V, between VIL 0.45 V and VIH 1.62 V: not specified; a
       write needs SYNC low for 24 SCLK falling edges, which only the controller, in reset, gives.
-    - So if KILL does not rise, the analog loops hold the output at the DAC's last setpoint until MID's capacitors
-      (573 µF at most, 0.36 J at 35.5 V) discharge into the load, the bleed or the rectifier: the primary adds
-      nothing."""
+    - So the output is off, and MID's capacitors (573 µF at most, 0.36 J at 35.5 V) discharge into the bleed, if it is
+      on, and what else is on MID."""
     levels, _ = backfeed(nl, "3V3")
     held = levels[nl.name("3V3")]
+    assert held == pytest.approx(HELD_3V3, abs=0.001), f"{held:.4f} V"
     assert held < BOR0_FALLING_MIN and held < ISO_UVLO_FALLING_MIN, f"{held:.3f} V"
     # and what is not specified there: the latch and its gates, the bleed's timer comparator
     assert held < LVC_RETENTION and held < TLV3201_MIN
@@ -1456,13 +1519,19 @@ def test_a_lost_3v3_on_its_own(nl):
     assert iso.mpn.startswith("ISO7762F") and nl.on(iso, "Vcc2") == nl.name("3V3")
     assert nl.on(iso, "OUTE") == nl.name("GATE_P") and nl.on(iso, "Vcc1") == nl.name("3V3P")
     # the latch sets while its logic runs
-    c = sum(si(p.value, "F") * ceramic(p, RAILS["3V3"][1])[0] for p in nl.between("3V3", "COM") if kind(p) == "C")
-    load = dict(rails.BOARD)["3V3"]
     vit, below, t_phl = SUPERVISOR
-    fall = c * (vit - below - LVC_MIN) / load
+    fall = (vit - below - LVC_MIN) / fastest_fall(nl)
     assert fall >= 2 * t_phl, f"{fall * 1e6:.0f} µs"
     (sup,) = [p for p in fitted(nl) if p.mpn.startswith("TPS3809") and nl.on(p, "VCC") == nl.name("3V3")]
     assert nl.on(sup, "~{RESET}") == nl.name("POR_N")
+    # V3_BAD: high at 1.43 V, and before 3V3 has fallen to 1.7 V. While 3V3 falls steadily, the comparator's input is
+    # behind it by the rate times its time constant at the most
+    low = trips.bad_level(nl, -1)
+    acts = low - fastest_fall(nl) * trips.bad_tau(nl)
+    sim.note("v3_bad_by", acts)
+    assert held < low and acts > trips.V3_BAD_WINDOW[0], f"{low:.3f} V, {acts:.3f} V while falling"
+    high, _, _ = flyback.v3_bad_levels(nl)
+    assert high >= max(BSS138_ON[0], flyback.UCC_IN[1]), f"{high:.3f} V"
     # the bleed, if it turns on, only empties MID
     bleed = [p for p in fitted(nl) if p.mpn.startswith("CRGP2512F27R")]
     r = sum(si(p.value, "Ω") for p in bleed) * 0.977
@@ -1574,10 +1643,10 @@ def watched_top(period: float, trip: float) -> tuple[float, float]:
     return math.sqrt(level ** 2 + 2 * total / MID_LEAST), joules
 
 
-# s: sums by backfeed(), within 10 µs. Near-nominal in the resistors, not a worst case, as KILL_RECORDED: every resistor
+# s: sums by backfeed(), within 10 µs. Near-nominal in the resistors, not a worst case, as HELD_3V3: every resistor
 # 1% low gives 1% more current and so 1% less time than nominal (26.25 and 23.44 ms). With each resistor at its own
 # spread() the way that raises 3V3, 28.3 and 25.0 ms (by hand, 26 December 2026)
-WINDOW_RECORDED = {"regulator": 25.98e-3, "HK_OFF": 23.21e-3}
+WINDOW_RECORDED = {"regulator": 25.98e-3, "HK_OFF": 23.18e-3}
 WINDOW_TO_40 = 100.89                                   # pulses from 35.5 V: a sum
 # V: MID's highest by watched_top(), without and with the test jumper: sums, so exact
 WATCHED_RECORDED = {"no jumper": 40.361, "jumper": 41.029}
@@ -1661,22 +1730,11 @@ def test_a_repeated_test_pulse_keeps_mid_inside_its_ratings(nl):
         raise KnownOpen(figures)
 
 
-# Known open (task 16 ruling 1): not guaranteed, and could do harm
-RECT_OPEN = ("known open: with 3V3 lost and held at 1.43 V, U713 (on 3V3) is not specified and RECT_DRV may sit at "
-             "up to 1.43 V, above the UCC27517A's VIN_L (1.0 V at least); VIN_H has no minimum. Held on with the "
-             "primary off, Q402 puts MID (573 µF, 0.36 J at 35.5 V) across T1's secondary, its current rising at "
-             "0.64 A/µs; T1's saturation and Q402's pulse rating are not checked for it (task 16 fix report)")
-
-
-# V: 3V3 held, backfeed()'s solution, within 1 mV. Near-nominal, not a worst case, as KILL_RECORDED: 1.462 V with each
-# resistor at its own spread() the way that raises 3V3
-RECT_RECORDED = 1.4302
-
-
-@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=RECT_OPEN)
 def test_a_lost_3v3_leaves_the_rectifier_off(nl):
-    """RECT_DRV, from an IC on 3V3, may sit anywhere up to the held 3V3: the rectifier's driver must read that as
-    low, under VIN_L's least."""
+    """RECT_DRV, from an IC on 3V3, may sit anywhere up to the held 3V3, over the 1.0 V that the rectifier's driver
+    reads as low at least. So its inverting input must be high, V3_BAD at 2.4 V or more, and 3V3 under the comparator's
+    lowest level: then the driver's output is low whatever RECT_DRV is. Without it Q402 could be held on with the
+    primary off, and put MID (573 µF, 0.36 J at 35.5 V) across T1's secondary, its current rising at 0.64 A/µs."""
     levels, _ = backfeed(nl, "3V3")
     held = levels[nl.name("3V3")]
     (drv,) = [p for p in fitted(nl) if p.mpn.startswith("UCC27517A") and nl.on(p, "VDD") == nl.name("+9V3")]
@@ -1684,20 +1742,216 @@ def test_a_lost_3v3_leaves_the_rectifier_off(nl):
     sources = [r for r, pin in nl.net("RECT_DRV") if r.startswith("U") and r != drv.ref
                and nl.types.get((r, pin), "").startswith("output")]
     assert sources and all(nl.name("3V3") in nl.parts[r].pins.values() for r in sources)
-    keep(held, RECT_RECORDED, 0.001, f"RECT_DRV up to {held:.4f} V")
+    inverting = levels[nl.on(drv, "IN-")]
+    figures = f"RECT_DRV up to {held:.4f} V against VIN_L {UCC_VIN_L_MIN} V, IN- at {inverting:.2f} V"
+    assert held <= UCC_VIN_L_MIN or inverting >= flyback.UCC_IN[1], figures
     if held > UCC_VIN_L_MIN:
-        c, energy = mid_energy(nl)
-        raise KnownOpen(f"RECT_DRV up to {held:.2f} V against VIN_L {UCC_VIN_L_MIN} V; MID {c * 1e6:.0f} µF, "
-                        f"{energy:.2f} J, {RAILS['MID'][1] / T1_SECONDARY / 1e6:.2f} A/µs")
+        assert nl.on(drv, "IN-") == nl.name("V3_BAD") and held < trips.bad_level(nl, -1), figures
+        assert flyback.v3_bad_levels(nl)[0] >= flyback.UCC_IN[1], figures
+
+
+# ------------------------------------------------------------------------------- 3V3 bad, on the two sheets joined
+
+# V: the least threshold of the rectifier's MOSFET. BSC093N15NS5, Infineon Rev 2.4 p. 3: 3.0 V at least at 25 °C, 107
+# µA. Hot it is lower and the datasheet has no limit for it: diagram 10 (p. 7), a typical curve, falls by about 1.1 V
+# from 25 to 150 °C, taken off here
+RECT_VTH_LEAST = 3.0 - 1.1
+KILL_SETTLES = 40e-6        # s: KILL's rise to 2.5 V at MID 3 V: 39.2 kOhm into 0.1 nF (the load the trips' tests
+                            # put on it) and the MOSFETs' own, taken as 0.1 nF: 2.2 time constants to 2.5 of 2.8 V, 17 µs
+LOGIC_LEAST = trips.V3_BAD_WINDOW[0]    # V: under it nothing on 3V3 is counted on
+
+
+@pytest.fixture(scope="module")
+def two():
+    """The two sheets V3_BAD joins, each as drawn."""
+    return netlist.read(trips.SHEET), netlist.read(flyback.SHEET)
+
+
+def bad_answer(nl, start: float, to: float) -> float:
+    """s: the longest V3_BAD takes to rise after 3V3 has stepped from start to `to`: the RC on the comparator's input at
+    its longest, down to the comparator's lowest level or, for a `to` above that, to a level 0.5 mV over `to`."""
+    level = max(trips.bad_level(nl, -1), to + 0.5e-3)
+    return trips.bad_tau(nl) * math.log((start - to) / (level - to)) + 1e-6
+
+
+def joined(two, v3: str, measures: str, stop: float, corner: int = -1, mid: float = 3.0, v5: str = "5",
+           params: tuple = ({}, {}), lines: tuple = (), drives: dict | None = None, tmax: float = 0.2e-6,
+           waves: str = "") -> sim.Result:
+    """trips_output (X1) and flyback (X2) as drawn, joined at RECT_DRV, V3_BAD, VSW, MID and their supplies. The input
+    side is off. V3_BAD's comparator is at a corner of its level (trips.bad_corner) with its RC at the longest, the
+    MOSFETs of KILL at their highest threshold, leaking 5 µA (IDSS at 150 °C, BSS138LT1/D Rev 15 p. 2)."""
+    nt, nf = two
+    c = trips.bad_corner(nt, corner)
+    weak = {p.ref: "vth=1.5 ileak=5u" for p in nt.parts.values() if p.mpn.startswith("BSS138")}
+    tp = {**weak, **c["params"]}
+    for ref, text in params[0].items():
+        tp[ref] = f"{tp.get(ref, '')} {text}".strip()
+    text = trips.scaled(spice.subckt(nt, "trips_output", trips.PORTS, tp), c)
+    (sw,) = [p for p in nf.parts.values() if p.mpn.startswith("TMUX1102")]
+    ports = ["VIN", "GNDP", "10V", *flyback.PORTS]
+    text += "\n" + spice.subckt(nf, "flyback", ports, {sw.ref: "tt=22n", **params[1]})
+    nodes = {p: trips.SUPPLY_NODES.get(p, p.lower().replace("-", "m").replace("+", "p")) for p in trips.PORTS}
+    other_nodes = {"VIN": "0", "GNDP": "0", "10V": "0", "GATE_DRV": "0", "ISENSE": "f_isense", "ISENSE_RTN": "0",
+                   "MID_F": "f_midf", "BLEED_CMD": "0"}
+    circuit = [f"X1 {' '.join(nodes[p] for p in trips.PORTS)} trips_output",
+               f"X2 {' '.join(other_nodes.get(p) or nodes[p] for p in ports)} flyback",
+               "Rfs f_isense 0 1meg", "Rfm f_midf 0 1meg",
+               f"V_mid mids 0 {mid}", "R_mid mids mid 1m", "V_out out 0 0",
+               "V_9 p9v3 0 9.3", f"V_5 p5v 0 {v5}", "V_m5 m5v 0 -5", f"V_3 v3v3 0 {v3}",
+               "Cl_kill kill 0 100p", "Rl_kill kill 0 1e9", "Rl_trip tripped 0 1e9", "Rl_thr thr 0 1e9",
+               "Rl_gate gate_out 0 1e9"]
+    for net, wave in {"GATE_CMD": "0", "RECT_CMD": "0", "TRIP_RESET": "0", "OUTPUT_ENABLE": "3.3",
+                      "TRIP_PWM": "3.3", **(drives or {})}.items():
+        n = nodes[net]
+        circuit += [f"Bd_{n} d_{n} 0 V={wave}" if "V(" in wave else f"Vd_{n} d_{n} 0 {wave}",
+                    f"Rd_{n} d_{n} {n} {trips.DRIVE_OHMS}"]
+    circuit += [trips.thr_ic(nt, 35), *lines, ".options method=gear"]
+    if waves:
+        measures += f"\nset wr_vecnames\nset wr_singlescale\nwrdata waves.txt {waves}"
+    return sim.run("drawn", None, {"lib": spice.MODELS, "subckt": text, "circuit": "\n".join(circuit), "step": "10n",
+                                   "stop": f"{stop} 0 {tmax}", "measures": measures}, timeout_s=1800)
+
+
+def rect_gate(two) -> str:
+    """The node of the rectifier MOSFET's gate in joined()."""
+    nf = two[1]
+    return trips.node(nf, nf.on(nf.one("BSC093N15NS5"), "G"), "x2")
+
+
+def rect_driver(two) -> str:
+    (drv,) = [p for p in two[1].parts.values() if p.mpn.startswith("UCC27517A")
+              and two[1].on(p, "VDD") == two[1].name("+9V3")]
+    return drv.ref
+
+
+def against(two, start: float) -> tuple:
+    """The worst that parts on an unspecified 3V3 can do, from `start` on: TRIP_OK held high, which turns Q702 on, and
+    RECT_DRV switched between 0 V and 3V3's highest, 200 kHz, whatever 3V3 is."""
+    ok = trips.node(two[0], "TRIP_OK")
+    high = trips.V3V3[1]
+    return (f"Vag ag 0 PWL(0 0 {start} 0 {start + 1e-7} 1)", f"Vok fok 0 {high}",
+            f"Vrd frd 0 PULSE(0 {high} 0 5n 5n 2.5u 5u)", f"Sok fok {ok} ag 0 force", "Srd frd rect_drv ag 0 force",
+            ".model force sw(vt=0.5 vh=0.1 ron=0.1 roff=1e12)")
+
+
+BAD_LEVELS = ("0", "0.15", "1.0", "1.43", "1.7", "level")
+
+
+@pytest.mark.parametrize("how", ["held", "falls", "steps"])
+@pytest.mark.parametrize("volts", BAD_LEVELS)
+def test_3v3_anywhere_under_its_level_keeps_kill_up_and_the_rectifier_off(nl, two, volts, how):
+    """+5V up and 3V3 bad, held at a level from the start, or brought to it from its highest: as fast as the board can
+    let it fall, or in 1 µs. "level" is the comparator's highest level, less its hysteresis and 0.5 mV; for the others
+    the comparator is at its lowest. The logic on 3V3 is taken to do its worst (against()) once 3V3 is under 1.7 V, or
+    from when V3_BAD has answered: KILL rises with MID at 3 V and at 32 V, and the rectifier's gate stays under its
+    MOSFET's least threshold.
+
+    A step in 1 µs is faster than 3V3 can fall, a short apart. V3_BAD then answers only after bad_answer(), and for that
+    long nothing here holds the rectifier off if the logic is not to be trusted at once."""
+    nt = two[0]
+    s = 1 if volts == "level" else -1
+    to = trips.bad_level(nt, 1) - trips.HYST - 0.5e-3 if volts == "level" else float(volts)
+    top, t0 = trips.V3V3[1], 20e-6
+    if how == "held":
+        wave, start = str(to), 0.0
+    else:
+        lasts = 1e-6 if how == "steps" else (top - to) / fastest_fall(nl)
+        wave = f"PWL(0 {top} {t0} {top} {t0 + lasts} {to})"
+        start = t0 + lasts + bad_answer(nt, top, to)
+        if how == "falls" and to <= LOGIC_LEAST:
+            start = t0 + (top - LOGIC_LEAST) / fastest_fall(nl)
+    params = ({}, {rect_driver(two): f"vth={flyback.UCC_IN[1]}"})
+    # held: the comparator's input starts charged, by the operating point
+    settled = start + KILL_SETTLES
+    end = settled + 60e-6
+    for mid in (3, 32):
+        measures = [f"meas tran m_kill min v(kill) from={settled} to={end}",
+                    f"meas tran m_gate max v({rect_gate(two)}) from={start} to={end}",
+                    f"meas tran m_bad min v(v3_bad) from={start + 1e-6} to={end}"]
+        if how != "held":
+            measures.append("meas tran m_acts find v(v3v3) when v(v3_bad)=2.4 rise=1")
+        m = joined(two, wave, "\n".join(measures), end, s, mid, params=params, lines=against(two, start)).meas
+        assert m["m_bad"] >= flyback.UCC_IN[1], f"MID {mid} V: V3_BAD {m['m_bad']:.3f} V"
+        assert m["m_kill"] >= trips.KILL_HIGH, f"MID {mid} V: KILL {m['m_kill']:.3f} V"
+        assert m["m_gate"] < RECT_VTH_LEAST, f"MID {mid} V: the rectifier's gate {m['m_gate']:.3f} V"
+        if how == "falls":
+            assert m["m_acts"] >= LOGIC_LEAST, f"V3_BAD came with 3V3 at {m['m_acts']:.3f} V"
+
+
+@pytest.mark.parametrize("way", ["down", "up"])
+@pytest.mark.parametrize("rate", ["1 V/s", "1 V/ms"])
+def test_3v3_resting_at_the_level_never_pulses_the_rectifier(two, rate, way):
+    """3V3 swept through the comparator's level, at 1 V/s within 5 mV of it and at 1 V/ms from its highest to 0 V or
+    back, with the logic as drawn: RECT_CMD switching all the while and TRIP_RESET rising every 50 µs, so that the latch
+    is cleared whenever it can be. While the supervisor holds the latch set the rectifier's gate does not rise, and KILL
+    is not low. The supervisor's release is shortened to 50 µs (120 ms at least, SLVS228D p. 6), so that the fast sweep
+    up reaches it: there the latch clears and KILL falls, as it should."""
+    nt = two[0]
+    top = trips.V3V3[1]
+    if rate == "1 V/s":
+        mid_level = trips.bad_level(nt, -1) + trips.HYST / 2
+        ends, lasts, tail = (mid_level + 5e-3, mid_level - 5e-3), 10e-3, 50e-6
+    else:
+        ends, lasts, tail = (top, 0.0), top * 1e-3, 400e-6
+    if way == "up":
+        ends = ends[::-1]
+    t0 = 100e-6
+    stop = t0 + lasts + tail
+    wave = f"PWL(0 {ends[0]} {t0} {ends[0]} {t0 + lasts} {ends[1]})"
+    drives = {"RECT_CMD": "V(v3v3)*V(rc)", "TRIP_RESET": "V(v3v3)*V(tr)"}
+    lines = ("Vrc rc 0 PULSE(0 1 1u 5n 5n 7.5u 15u)", "Vtr tr 0 PULSE(0 1 11u 5n 5n 20u 50u)")
+    por, gate = trips.node(nt, "POR_N"), rect_gate(two)
+    sup = nt.one("TPS3809").ref
+    r = joined(two, wave, "meas tran m_bad max v(v3_bad)\nmeas tran m_least min v(v3_bad)", stop, -1, 3.0,
+               params=({sup: "td=50u"}, {rect_driver(two): f"vth={flyback.UCC_IN[1]}"}), lines=lines, drives=drives,
+               tmax=1e-6, waves=f"v(kill) v({por}) v({gate}) v(v3v3)")
+    assert r.meas["m_least"] < 1.0 and r.meas["m_bad"] >= flyback.UCC_IN[1], "V3_BAD changed on the way"
+    w = r.waves
+    t = w["time"]
+    released = w[f"v({por})"] > 0.5 * w["v(v3v3)"]
+    released &= w["v(v3v3)"] > 1.1                 # RESET is given from 1.1 V (SLVS228D p. 5)
+    last = np.maximum.accumulate(np.where(released, t, -1.0))
+    held = ~released & (t - last > KILL_SETTLES) & (t > KILL_SETTLES)
+    assert held.any()
+    gate_most, kill_least = float(w[f"v({gate})"][held].max()), float(w["v(kill)"][held].min())
+    sim.note("gate_most", gate_most)
+    sim.note("kill_least", kill_least)
+    assert gate_most < RECT_VTH_LEAST, f"{gate_most:.3f} V"
+    assert kill_least >= trips.KILL_HIGH, f"{kill_least:.3f} V"
+    if (rate, way) == ("1 V/ms", "up"):
+        assert w["v(kill)"][released].min() <= trips.LOW, "KILL falls once the supervisor has released"
+        assert w[f"v({gate})"][released].max() > 8.0, "and the rectifier is driven"
+    if rate == "1 V/s":
+        assert not released.any()
+
+
+def test_with_5v_lost_nothing_changes(nl, two):
+    """+5V lost and held where backfeed() finds it, 3V3 up, TRIP_OK high: the comparator that makes V3_BAD has no
+    supply. Q703 alone keeps KILL up at MID 3 V (at its least threshold: test_kill_rises_with_a_rail_lost). The
+    rectifier's driver follows RECT_DRV, V3_BAD being low by its resistors against the driver's own pull-up at its
+    strongest."""
+    levels, _ = backfeed(nl, "+5V")
+    lifted = levels[nl.name("+5V")]
+    sim.note("lifted", lifted)
+    drv = f"vth={flyback.UCC_IN[0]} rpu={flyback.UCC_PULL_UP_LEAST}"
+    gate = rect_gate(two)
+    m = joined(two, str(trips.V3V3[1]), f"""meas tran m_kill min v(kill) from=60u to=100u
+meas tran m_bad max v(v3_bad) from=20u to=100u
+meas tran m_on find v({gate}) at=62.4u
+meas tran m_off find v({gate}) at=64.9u""", 100e-6, -1, 3.0, v5=str(lifted), params=({}, {rect_driver(two): drv}),
+               lines=against(two, 0.0)).meas
+    assert m["m_kill"] >= trips.KILL_HIGH, f"{m['m_kill']:.3f} V"
+    assert m["m_bad"] <= flyback.UCC_IN[0], f"{m['m_bad']:.3f} V"
+    assert m["m_on"] > 8.0 and m["m_off"] < RECT_VTH_LEAST, f"{m['m_on']:.2f} V and {m['m_off']:.2f} V"
 
 
 # ------------------------------------------------------------------------------------------------------------ fit
 
 TALLEST_ON_TOP, TALLEST_BELOW = 15.0, 2.5      # mm (module design section 6)
 # mm: the module's length by each way of counting copper, sums, within 0.01 mm; and whether the first meets the goal
-LENGTH_RECORDED = {"inner": 132.35, "outer": 169.03}
+LENGTH_RECORDED = {"inner": 133.00, "outer": 169.69}
 GOAL_MET = False
-LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 169.03 mm long against the 150 mm "
+LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 169.69 mm long against the 150 mm "
                "accepted. It keeps to 150 mm only if inner layers carry the heat copper of Q401, Q402 and Q803 "
                "(600 mm² each) and the LT3081's 2,500 mm² of backside copper; the layout must provide that (task 9)")
 

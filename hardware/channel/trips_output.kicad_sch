@@ -3885,6 +3885,28 @@
 		)
 		(uuid "05e2aa9a-f3ea-5819-8b2b-a94838f41ca6")
 	)
+	(text "3V3: one 100 nF beside each part's supply pin (C721 at U704, C722 at U705 and so on to C743 at U726,\nC744 at U727, C745 at U728). +5V: C746 at U729.\n+9V3: C701 at U701's input, C710 at U703. VREF_T: C702 (1 µF) at U701's output, C703 at U702."
+		(exclude_from_sim no)
+		(at 25.4 30.48 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "0e776cb2-94ee-5381-a13a-65990c13c5f1")
+	)
+	(text "V3_BAD: high while 3V3 is under VREF_T's 2.5 V. U729 runs from +5V, so it still answers with\n3V3 at 0. High, it takes Q703's gate to COM, so KILL rises, and holds the rectifier's driver off (U402's IN-,\nflyback sheet, with V3_BAD's pull-down). R745 and R746 keep 3V3 and VREF_T from feeding a lost +5V."
+		(exclude_from_sim no)
+		(at 706.12 119.38 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "1c651516-9739-590d-a039-790a43162093")
+	)
 	(text "Interlock, rectifier side: from RECT_REQ falling, the gate waits for U716's timer (1k and 22k, 100 pF) to reach HALF; U715 as U708. The rectifier's own limits: U720's ramp (3.01k, 2.2 nF)\nfrom RECT_DLY rising ends it at the on-time limit (U721) and blanks the zero-current comparator (U722)."
 		(exclude_from_sim no)
 		(at 25.4 340.36 0)
@@ -3939,17 +3961,6 @@
 			(justify left)
 		)
 		(uuid "32a0c0aa-e80c-598a-9603-34e712ec696b")
-	)
-	(text "3V3: one 100 nF beside each part's supply pin (C721 at U704, C722 at U705 and so on to C743 at U726,\nC744 at U727, C745 at U728).\n+9V3: C701 at U701's input, C710 at U703. VREF_T: C702 (1 µF) at U701's output, C703 at U702."
-		(exclude_from_sim no)
-		(at 25.4 30.48 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "38885958-85f6-518b-8568-e3a046a476af")
 	)
 	(text "Zero current: the TLV3501 reads VSW through the BSS131 cascode (its gate at 3V3, so VSW_S stays below about 2.5 V with VSW up to 110 V) and the BAT54S clamp;\nZC_N falls once the drain rises past -3.2 mV. U723 stops the rectifier at that, after the blanking, or at the on-time limit.\nD701's pin named COM is the BAT54S's middle pin, on VSW_C, not the net COM."
 		(exclude_from_sim no)
@@ -4413,6 +4424,12 @@
 		(uuid "c7e234d2-a816-50b0-9020-d3de292882dc")
 	)
 	(junction
+		(at 779.78 157.48)
+		(diameter 1.016)
+		(color 0 0 0 0)
+		(uuid "cdd86298-6a2e-5ce5-b773-fe8e6e33cfea")
+	)
+	(junction
 		(at 355.6 425.45)
 		(diameter 1.016)
 		(color 0 0 0 0)
@@ -4423,6 +4440,12 @@
 		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "d39c5951-738c-5e82-b535-a973d57df327")
+	)
+	(junction
+		(at 764.54 137.16)
+		(diameter 1.016)
+		(color 0 0 0 0)
+		(uuid "d4dafe5d-6317-57c3-9f4d-e7681e5bc3b3")
 	)
 	(junction
 		(at 106.68 361.95)
@@ -4465,6 +4488,12 @@
 		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "e4c62e46-1c7b-5326-bfea-5421bebed97a")
+	)
+	(junction
+		(at 744.22 160.02)
+		(diameter 1.016)
+		(color 0 0 0 0)
+		(uuid "ebf2da22-e915-5a5c-b95a-d835e7aafd56")
 	)
 	(junction
 		(at 220.98 384.81)
@@ -4762,6 +4791,16 @@
 	)
 	(wire
 		(pts
+			(xy 764.54 152.4) (xy 764.54 137.16)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "0b64bf23-02c5-54c6-9e6e-6d338d9788be")
+	)
+	(wire
+		(pts
 			(xy 139.7 405.13) (xy 139.7 402.59)
 		)
 		(stroke
@@ -4809,6 +4848,16 @@
 			(type default)
 		)
 		(uuid "0da794c2-0cd7-5f3b-a9a3-3a9db1a36887")
+	)
+	(wire
+		(pts
+			(xy 744.22 160.02) (xy 754.38 160.02)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "0db2a8ce-4c77-5a3b-b297-7ada20706392")
 	)
 	(wire
 		(pts
@@ -4869,6 +4918,16 @@
 			(type default)
 		)
 		(uuid "11495a6a-1aaa-5de4-b3f8-b0a192fda89f")
+	)
+	(wire
+		(pts
+			(xy 764.54 167.64) (xy 764.54 170.18)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "1193ca38-5473-51de-bbf6-c7e0a6dae1b2")
 	)
 	(wire
 		(pts
@@ -5092,6 +5151,16 @@
 	)
 	(wire
 		(pts
+			(xy 764.54 137.16) (xy 774.7 137.16)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "1bcb107a-ddaf-5158-a9dd-c787c0e94b53")
+	)
+	(wire
+		(pts
 			(xy 63.5 86.36) (xy 63.5 91.44)
 		)
 		(stroke
@@ -5149,6 +5218,16 @@
 			(type default)
 		)
 		(uuid "1ebf2422-62c4-5903-a293-714878a08b49")
+	)
+	(wire
+		(pts
+			(xy 751.84 147.32) (xy 751.84 157.48)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "1f8693b5-1c2d-5ccb-877a-dd7056263969")
 	)
 	(wire
 		(pts
@@ -5462,6 +5541,26 @@
 	)
 	(wire
 		(pts
+			(xy 744.22 167.64) (xy 744.22 170.18)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "2c598bbc-8e19-5bc8-a15e-c5b75c3d1835")
+	)
+	(wire
+		(pts
+			(xy 739.14 147.32) (xy 751.84 147.32)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "2c990bda-d208-5519-8cfc-1b0d885abbae")
+	)
+	(wire
+		(pts
 			(xy 116.84 394.97) (xy 116.84 397.51)
 		)
 		(stroke
@@ -5469,6 +5568,16 @@
 			(type default)
 		)
 		(uuid "2cce5567-9d2d-5cbe-a11f-aea95f0d90fe")
+	)
+	(wire
+		(pts
+			(xy 774.7 144.78) (xy 777.24 144.78)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "2d07247b-0010-5054-8844-da71d4caf4b9")
 	)
 	(wire
 		(pts
@@ -5632,6 +5741,16 @@
 	)
 	(wire
 		(pts
+			(xy 751.84 157.48) (xy 754.38 157.48)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "37c4439c-d90b-5780-8647-84b65556b0d2")
+	)
+	(wire
+		(pts
 			(xy 205.74 264.16) (xy 215.9 264.16)
 		)
 		(stroke
@@ -5719,6 +5838,16 @@
 			(type default)
 		)
 		(uuid "3960dbc3-4283-513b-8c90-dece56bb8290")
+	)
+	(wire
+		(pts
+			(xy 764.54 137.16) (xy 764.54 132.08)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "3a15799c-e7f3-5c26-9f43-34388291c93e")
 	)
 	(wire
 		(pts
@@ -6069,6 +6198,16 @@
 			(type default)
 		)
 		(uuid "53cafea9-90a2-5c9a-ad0c-5cb769f70e02")
+	)
+	(wire
+		(pts
+			(xy 774.7 157.48) (xy 779.78 157.48)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "53ecaef1-a6b4-5033-ac14-db9dc768cfea")
 	)
 	(wire
 		(pts
@@ -6512,6 +6651,16 @@
 	)
 	(wire
 		(pts
+			(xy 779.78 157.48) (xy 779.78 180.34)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "6f016cee-4e19-5bd7-aada-e697d25944a9")
+	)
+	(wire
+		(pts
 			(xy 342.9 137.16) (xy 342.9 132.08)
 		)
 		(stroke
@@ -6639,6 +6788,16 @@
 			(type default)
 		)
 		(uuid "77b6f2df-b737-5551-881e-77b0cc71e992")
+	)
+	(wire
+		(pts
+			(xy 787.4 144.78) (xy 787.4 147.32)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "77f36805-e1f0-518b-a718-4904c1e62250")
 	)
 	(wire
 		(pts
@@ -7112,6 +7271,16 @@
 	)
 	(wire
 		(pts
+			(xy 779.78 180.34) (xy 784.86 180.34)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "94efc4f1-f6bc-5607-8fba-0f2d56e0f0a6")
+	)
+	(wire
+		(pts
 			(xy 165.1 101.6) (xy 172.72 101.6)
 		)
 		(stroke
@@ -7209,6 +7378,16 @@
 			(type default)
 		)
 		(uuid "9c1bb607-0d37-59f5-8587-e13b18ba0351")
+	)
+	(wire
+		(pts
+			(xy 731.52 160.02) (xy 728.98 160.02)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "9ce20e4a-996f-56dd-9e17-47b0e3a467f1")
 	)
 	(wire
 		(pts
@@ -7952,6 +8131,16 @@
 	)
 	(wire
 		(pts
+			(xy 731.52 147.32) (xy 728.98 147.32)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "cc21b403-d8c7-58fe-b257-8ba6268b3d2c")
+	)
+	(wire
+		(pts
 			(xy 652.78 81.28) (xy 652.78 83.82)
 		)
 		(stroke
@@ -8332,6 +8521,16 @@
 	)
 	(wire
 		(pts
+			(xy 779.78 157.48) (xy 802.64 157.48)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "de6b98db-b52c-5972-9735-d1c2b469cce7")
+	)
+	(wire
+		(pts
 			(xy 774.7 81.28) (xy 774.7 83.82)
 		)
 		(stroke
@@ -8399,6 +8598,16 @@
 			(type default)
 		)
 		(uuid "e3d1fe62-c991-5b79-8444-43c3de1649e7")
+	)
+	(wire
+		(pts
+			(xy 792.48 175.26) (xy 792.48 172.72)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "e4a7092b-feec-5eaf-a354-723b8aefcfe2")
 	)
 	(wire
 		(pts
@@ -8522,6 +8731,16 @@
 	)
 	(wire
 		(pts
+			(xy 739.14 160.02) (xy 744.22 160.02)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "ecf83b69-0337-58e5-8e0c-5f6711f4097b")
+	)
+	(wire
+		(pts
 			(xy 347.98 384.81) (xy 365.76 384.81)
 		)
 		(stroke
@@ -8559,6 +8778,16 @@
 			(type default)
 		)
 		(uuid "ef9bb3d9-1217-55b2-a1a7-dde0bb783ca4")
+	)
+	(wire
+		(pts
+			(xy 792.48 185.42) (xy 792.48 187.96)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "f113149a-5131-5633-9552-16db17a5e289")
 	)
 	(wire
 		(pts
@@ -8779,6 +9008,16 @@
 			(justify right bottom)
 		)
 		(uuid "0e36a2e8-6880-56fc-9e94-afbf62ec661a")
+	)
+	(label "KILL_5V"
+		(at 792.48 172.72 90)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "0fbd3720-2bb7-5276-b585-a6f41aba2c0b")
 	)
 	(label "OUT_S33T"
 		(at 241.3 130.81 180)
@@ -9500,6 +9739,16 @@
 		)
 		(uuid "bd553934-67d3-5f0b-8208-588169a7b4a7")
 	)
+	(label "VREF_T"
+		(at 728.98 147.32 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "bd5f5f01-777d-57b9-8f97-295533f000cc")
+	)
 	(label "MID_S"
 		(at 652.78 45.72 270)
 		(effects
@@ -9837,6 +10086,17 @@
 		)
 		(uuid "14352a1f-e938-5348-8dd0-9129af76ff10")
 	)
+	(hierarchical_label "COM"
+		(shape passive)
+		(at 744.22 170.18 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "154d01e9-d16d-54f1-8a10-ae4c47b4e5ca")
+	)
 	(hierarchical_label "3V3"
 		(shape passive)
 		(at 55.88 354.33 90)
@@ -10114,6 +10374,17 @@
 	)
 	(hierarchical_label "3V3"
 		(shape passive)
+		(at 728.98 160.02 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "3137eaf1-7bd6-543a-969e-96fb0e1b9f26")
+	)
+	(hierarchical_label "3V3"
+		(shape passive)
 		(at 355.6 415.29 90)
 		(effects
 			(font
@@ -10376,6 +10647,17 @@
 		)
 		(uuid "51361b48-67cd-53b5-a7a3-3950a24a40f8")
 	)
+	(hierarchical_label "V3_BAD"
+		(shape output)
+		(at 787.4 147.32 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "52f36fea-7bc1-5eb7-a791-c743dd399b28")
+	)
 	(hierarchical_label "COM"
 		(shape passive)
 		(at 426.72 410.21 0)
@@ -10419,6 +10701,28 @@
 			(justify right)
 		)
 		(uuid "595a1bd3-97dc-5b1f-944d-5737cf0a0c7a")
+	)
+	(hierarchical_label "+5V"
+		(shape passive)
+		(at 764.54 132.08 90)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "5c9b4e49-36b7-563c-b346-dc9d296232d6")
+	)
+	(hierarchical_label "COM"
+		(shape passive)
+		(at 792.48 187.96 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "5cb25e80-12ad-53e6-bb53-d5718d2257b7")
 	)
 	(hierarchical_label "COM"
 		(shape passive)
@@ -11071,6 +11375,17 @@
 	)
 	(hierarchical_label "COM"
 		(shape passive)
+		(at 777.24 144.78 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "bc34f349-437e-5202-912c-315e6906496b")
+	)
+	(hierarchical_label "COM"
+		(shape passive)
 		(at 157.48 515.62 270)
 		(effects
 			(font
@@ -11201,6 +11516,17 @@
 		)
 		(uuid "cc1cec95-eb79-5dc6-a5a9-22c5351ceb16")
 	)
+	(hierarchical_label "V3_BAD"
+		(shape output)
+		(at 802.64 157.48 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "cc836c14-da28-57a0-986b-35e5dd3e59f7")
+	)
 	(hierarchical_label "COM"
 		(shape passive)
 		(at 289.56 497.84 0)
@@ -11277,6 +11603,17 @@
 			(justify left)
 		)
 		(uuid "d346d0ac-e6d2-56b8-ae6b-a301ca53bb27")
+	)
+	(hierarchical_label "COM"
+		(shape passive)
+		(at 764.54 170.18 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "d388dfd9-d2c8-5bb3-9c0b-cba717537d41")
 	)
 	(hierarchical_label "COM"
 		(shape passive)
@@ -11724,6 +12061,84 @@
 			(project ""
 				(path "/d40097a6-774c-50eb-ab80-9ea61b603f88"
 					(reference "U707")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Connector:TestPoint")
+		(at 787.4 144.78 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "05bd9d00-8fdb-58b8-bb05-fb30dd20689c")
+		(property "Reference" "TP733"
+			(at 789.432 140.208 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" ""
+			(at 789.432 142.748 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" ""
+			(at 787.4 144.78 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 787.4 144.78 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "test point"
+			(at 787.4 144.78 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "d3721617-d088-53a6-9bb8-c720c2d9c9b2")
+		)
+		(instances
+			(project ""
+				(path "/d40097a6-774c-50eb-ab80-9ea61b603f88"
+					(reference "TP733")
 					(unit 1)
 				)
 			)
@@ -12896,6 +13311,107 @@
 			(project ""
 				(path "/d40097a6-774c-50eb-ab80-9ea61b603f88"
 					(reference "C702")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 735.33 147.32 90)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "101fe585-84e4-5a46-8852-458ba074fa70")
+		(property "Reference" "R746"
+			(at 735.33 142.494 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "1M"
+			(at 735.33 145.034 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 735.33 147.32 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 735.33 147.32 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 735.33 147.32 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "0603WAF1004T5E"
+			(at 735.33 147.32 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C22935"
+			(at 735.33 147.32 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "c05cb092-956f-5850-ba9c-05c3e48de98c")
+		)
+		(pin "2"
+			(uuid "fad930fb-6f90-50d4-b620-f3f660e5550f")
+		)
+		(instances
+			(project ""
+				(path "/d40097a6-774c-50eb-ab80-9ea61b603f88"
+					(reference "R746")
 					(unit 1)
 				)
 			)
@@ -14492,6 +15008,109 @@
 			(project ""
 				(path "/d40097a6-774c-50eb-ab80-9ea61b603f88"
 					(reference "U715")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 744.22 163.83 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "279c0caa-42c1-5cec-9445-81468e2dd12d")
+		(property "Reference" "C747"
+			(at 747.522 162.56 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "100p"
+			(at 747.522 165.1 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 744.22 163.83 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 744.22 163.83 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Unpolarized capacitor"
+			(at 744.22 163.83 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "CC0603FRNPO9BN101"
+			(at 744.22 163.83 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C513648"
+			(at 744.22 163.83 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "61f03cac-d366-55d7-a750-97ecb82dbbec")
+		)
+		(pin "2"
+			(uuid "2a9c06b8-3062-54a5-9afb-8c211df165e9")
+		)
+		(instances
+			(project ""
+				(path "/d40097a6-774c-50eb-ab80-9ea61b603f88"
+					(reference "C747")
 					(unit 1)
 				)
 			)
@@ -19561,6 +20180,109 @@
 		)
 	)
 	(symbol
+		(lib_id "Device:C")
+		(at 774.7 140.97 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "711ed5c5-0ba0-52f4-bfe9-8b732ec60046")
+		(property "Reference" "C746"
+			(at 778.002 139.7 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "100n"
+			(at 778.002 142.24 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 774.7 140.97 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 774.7 140.97 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Unpolarized capacitor"
+			(at 774.7 140.97 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "CC0603KRX7R9BB104"
+			(at 774.7 140.97 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C14663"
+			(at 774.7 140.97 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "420516a4-ed08-5b02-b921-b11d4071a4dc")
+		)
+		(pin "2"
+			(uuid "4e889efd-17e0-51a7-8060-deb94754d556")
+		)
+		(instances
+			(project ""
+				(path "/d40097a6-774c-50eb-ab80-9ea61b603f88"
+					(reference "C746")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
 		(lib_id "Connector:TestPoint")
 		(at 795.02 43.18 0)
 		(unit 1)
@@ -20121,6 +20843,107 @@
 			(project ""
 				(path "/d40097a6-774c-50eb-ab80-9ea61b603f88"
 					(reference "C722")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 735.33 160.02 90)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "80500c16-6829-5956-9601-43ec16c702f5")
+		(property "Reference" "R745"
+			(at 735.33 155.194 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "1M"
+			(at 735.33 157.734 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 735.33 160.02 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 735.33 160.02 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 735.33 160.02 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "0603WAF1004T5E"
+			(at 735.33 160.02 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C22935"
+			(at 735.33 160.02 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "c6d7bb3d-1e4c-5ea0-99b7-d7e8addfb0c5")
+		)
+		(pin "2"
+			(uuid "47d2ed91-b675-5e73-91f2-59f54e394657")
+		)
+		(instances
+			(project ""
+				(path "/d40097a6-774c-50eb-ab80-9ea61b603f88"
+					(reference "R745")
 					(unit 1)
 				)
 			)
@@ -22439,6 +23262,118 @@
 		)
 	)
 	(symbol
+		(lib_id "upsu:TLV3201")
+		(at 764.54 160.02 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "aa3a48cc-5e23-502a-b4f8-cbc46c479d2d")
+		(property "Reference" "U729"
+			(at 773.43 151.13 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "TLV3201"
+			(at 773.43 153.67 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Package_TO_SOT_SMD:SOT-23-5"
+			(at 764.54 160.02 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://www.ti.com/lit/ds/symlink/tlv3201.pdf"
+			(at 764.54 160.02 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "40 ns push-pull comparator, SOT-23-5"
+			(at 764.54 160.02 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "TLV3201AIDBVR"
+			(at 764.54 160.02 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C105188"
+			(at 764.54 160.02 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "5757c1c4-beae-5817-bb23-09ba3b4e3dc2")
+		)
+		(pin "2"
+			(uuid "870245fc-a604-5aa1-9ce5-9fa8d4fc7686")
+		)
+		(pin "3"
+			(uuid "6a0b657d-4d89-5008-a8dc-9ee8f1fd9478")
+		)
+		(pin "4"
+			(uuid "2d21c0ce-67d7-53cf-8f4d-58edf5da7926")
+		)
+		(pin "5"
+			(uuid "98488dbe-b56a-5b98-a855-f8dfaf52c539")
+		)
+		(instances
+			(project ""
+				(path "/d40097a6-774c-50eb-ab80-9ea61b603f88"
+					(reference "U729")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
 		(lib_id "Device:D_Zener")
 		(at 579.12 156.21 270)
 		(unit 1)
@@ -22742,6 +23677,112 @@
 			(project ""
 				(path "/d40097a6-774c-50eb-ab80-9ea61b603f88"
 					(reference "R737")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Transistor_FET:BSS138")
+		(at 789.94 180.34 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "afe74123-d3b9-599c-92a1-8a28bb3b3582")
+		(property "Reference" "Q704"
+			(at 795.655 179.07 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "BSS138"
+			(at 795.655 181.61 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
+			(at 789.94 180.34 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://www.onsemi.com/pub/Collateral/BSS138-D.PDF"
+			(at 789.94 180.34 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "50V Vds, 0.22A Id, N-Channel MOSFET, SOT-23"
+			(at 789.94 180.34 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "BSS138LT1G"
+			(at 789.94 180.34 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C82045"
+			(at 789.94 180.34 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "bb74d9f7-8c6e-557b-8b29-1fe3ab291ecb")
+		)
+		(pin "2"
+			(uuid "ff8fa9dd-14ef-5eed-a5ae-cc86353a2923")
+		)
+		(pin "3"
+			(uuid "13e45992-37bf-587a-b0c1-dbbc9babccd1")
+		)
+		(instances
+			(project ""
+				(path "/d40097a6-774c-50eb-ab80-9ea61b603f88"
+					(reference "Q704")
 					(unit 1)
 				)
 			)

@@ -16,12 +16,12 @@ import erc
 import kicad
 import netlist
 from netlist import kind, si
-from hw_common import PARTS, other, span
+from hw_common import PARTS, Network, other, span
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SHEET = ROOT / "hardware" / "channel" / "flyback.kicad_sch"
 PORTS = ["GATE_DRV", "ISENSE", "ISENSE_RTN", "RECT_DRV", "VSW", "MID", "MID_F", "+9V3", "+5V", "3V3", "COM",
-         "BLEED_CMD"]
+         "BLEED_CMD", "V3_BAD"]
 
 VIN_MIN, VIN_MAX = 4.5, 29.4    # V (design section 2)
 N = 10 / 6                      # T1's turns ratio, secondary to primary (design section 4.3)
@@ -49,6 +49,17 @@ SR_VTH_MAX = 4.6
 SR_GATE_SHORT = 0.63            # V below 8 V at +9V3's least: recorded in flyback.py and the task report
 # UCC27517A, TI SLUSBQ0C p. 6: VOH at most 130 mV below VDD at 10 mA with VDD 4.5 V (90 mV at 12 V)
 UCC_VOH_DROP = 0.13
+# Its inputs, p. 6, -40 to 140 °C, whatever VDD is: IN- is read as high from 2.4 V at most and as low to 1.0 V at least
+UCC_IN = (1.0, 2.4)
+# IN-'s own pull-up to VDD, Ohm. The datasheet draws it as 200 kOhm (p. 12) and gives no limit. The strongest it can be
+# follows from the supply current under the lockout (p. 6, VDD 3.4 V, -40 to 140 °C): 145 µA at most with both inputs at
+# GND, which holds the pull-up's 3.4 V / R; the part's own share of that is 20 µA at least, the least current with IN+
+# at GND and IN- at VDD, where no pull resistor carries any. The pull-up is taken as a plain resistor.
+UCC_PULL_UP = 200e3
+UCC_PULL_UP_LEAST = 3.4 / (145e-6 - 20e-6)
+# TLV3201, TI SBOS561C, -40 to 125 °C, each at 4 mA: the output is at most 0.35 V under VCC (p. 6, at VCC 2.7 V; 0.17 V
+# at 5 V, p. 5) and at most 0.225 V over GND (p. 5, at VCC 5 V; 0.325 V at 2.7 V, p. 6)
+TLV_OUT = (4e-3, 0.35, 0.325)
 
 BLEED_OHMS = 54.0               # two 27 Ohm parts in series (design section 4.3)
 BLEED_LONGEST = 0.25            # s, the longest pulse the brief allows
@@ -134,6 +145,20 @@ def drivers(nl) -> list:
         assert len(found) == 1, f"{fet.ref}: drivers {[u.ref for u in found]}"
         pairs.append((found[0], fet))
     return pairs
+
+
+def v3_bad_levels(nl) -> tuple[float, float, float]:
+    """V3_BAD at U402's IN-, V: (the least it is when the comparator drives it high on +5V at its least, the most when
+    it drives it low, the most with nothing driving it at all). The pull-down is what is drawn; the driver's own pull-up
+    is left out of the first and at its strongest, from +9V3 at its most, in the others. High: the comparator's output
+    is within 0.35 V of +5V, or it gives 4 mA or more into the pull-down, since an output gives no less current the
+    further it is pulled from its rail."""
+    amps, drop, rise = TLV_OUT
+    down = Network(nl, "V3_BAD", "COM")
+    high = min(V5[0] - drop, amps * down.least)
+    alone = V9V3[1] * down.most / (UCC_PULL_UP_LEAST + down.most)
+    assert V9V3[1] / UCC_PULL_UP_LEAST <= amps
+    return high, min(rise, alone), alone
 
 
 def test_references_are_4xx_and_parts_are_listed(nl):
@@ -276,12 +301,16 @@ def test_snubber_resistor_is_rated_2_w(nl):
 
 
 def test_drivers_inputs_and_gates_have_their_resistors(nl):
-    """Each driver's input has a resistor to the driver's ground, IN- is held there, its output reaches the gate
-    through a gate resistor, and each MOSFET's gate has a resistor to its own source. So with a supply absent
-    or rising every gate sits off."""
+    """Each driver's input has a resistor to the driver's ground, its output reaches the gate through a gate resistor,
+    and each MOSFET's gate has a resistor to its own source. So with a supply absent or rising every gate sits off. The
+    primary driver's IN- is at its ground; the rectifier's is V3_BAD, with resistors to ground."""
     for driver, fet in drivers(nl):
         ground = nl.on(driver, "GND")
-        assert nl.on(driver, "IN-") == ground
+        if fet.mpn == "BSC093N15NS5":
+            assert nl.on(driver, "IN-") == nl.name("V3_BAD")
+            assert Network(nl, nl.on(driver, "IN-"), ground).parts, f"{driver.ref} IN-"
+        else:
+            assert nl.on(driver, "IN-") == ground
         assert resistors(nl, nl.on(driver, "IN+"), ground), f"{driver.ref} IN+"
         assert len(resistors(nl, nl.on(driver, "OUT"), nl.on(fet, "G"))) == 1
         assert resistors(nl, nl.on(fet, "G"), nl.on(fet, "S")), f"{fet.ref} gate"
@@ -290,6 +319,20 @@ def test_drivers_inputs_and_gates_have_their_resistors(nl):
     comparators = [u for u in nl.parts.values() if u.mpn.startswith("TLV3201")
                    and len(resistors(nl, nl.on(u, "OUT"), nl.on(switch, "G"))) == 1]
     assert len(comparators) == 1
+
+
+def test_the_rectifiers_driver_reads_v3_bad(nl, record_property):
+    """V3_BAD (trips_output's comparator on +5V) at U402's inverting input: high, on +5V at its least, it is over the
+    2.4 V the input needs at most, so the rectifier's gate is low whatever RECT_DRV does. Low, or with +5V lost and
+    nothing driving it, it is under the 1.0 V the input reads as low at least, against the input's own pull-up at its
+    strongest: in normal use the driver follows RECT_DRV."""
+    (rect,) = [d for d, f in drivers(nl) if f.mpn == "BSC093N15NS5"]
+    assert nl.on(rect, "IN-") == nl.name("V3_BAD") and nl.on(rect, "IN+") == nl.name("RECT_DRV")
+    high, low, alone = v3_bad_levels(nl)
+    for name, volts in (("v3_bad_high", high), ("v3_bad_low", low), ("v3_bad_undriven", alone)):
+        record_property(name, volts)
+    assert high >= UCC_IN[1], f"{high:.3f} V"
+    assert max(low, alone) <= UCC_IN[0], f"{low:.3f} V, {alone:.3f} V undriven"
 
 
 def test_drivers_run_from_their_rails_with_decoupling(nl):

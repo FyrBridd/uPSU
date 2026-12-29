@@ -11,7 +11,9 @@ threshold the primary controller sets with TRIP_PWM) or +9V3 under 6.2 V. The tr
 TRIP_SET_N = FAULT_N and OUTPUT_ENABLE and POR_N (U705) is low; only a rising edge of TRIP_RESET clears it (D at
 COM), and never while a preset is held (SCES794G p. 10). Its Q-bar, TRIP_OK, enables GATE_OUT (U719), the rectifier
 (through GC_OK, U711) and holds KILL low. KILL comes from MID through R733, R741 and R742 (39.2k) and is held low by
-Q702 (TRIP_OK) and Q703 (+5V) in series, so it rises whenever the latch is set or 3V3 or +5V is missing.
+Q702 (TRIP_OK) and Q703 (+5V) in series, so it rises whenever the latch is set or 3V3 or +5V is missing. V3_BAD, from
+U729 on +5V, is high while 3V3 is under VREF_T: Q704 then turns Q703 off, and the rectifier's driver is held off
+(flyback sheet), whatever the logic on 3V3 does.
 The interlock gives the gate priority: GATE_OUT = GATE_CMD and TRIP_OK and RC_OK (U719); RECT_REQ = RECT_CMD and not
 GATE_CMD and GC_OK (U712); RECT_DRV = RECT_REQ and RECT_OK and RECT_DLY (U713), RECT_DLY being RECT_REQ through R736
 beside R743 and C717 and the Schmitt buffer U725, with U726 emptying C717 while RECT_REQ is low. GC_OK says the gate
@@ -43,8 +45,9 @@ Parts and pages:
     REF3425, TI SBAS804G: pins p. 4; 2.5 V +-0.05%, 6 ppm/K, 35 ppm drift and 30 ppm hysteresis (p. 6); 0.1 µF at
         the input (p. 19); 0.1-10 µF at the output (p. 6); 95 µA (p. 7). On +9V3 (7.5-10.2 V), EN to IN.
     TLV3201, TI SBOS561C: offset 4 mV, CMRR 56 dB at 2.7 V (pp. 5, 6); hysteresis 1.2 mV typical only; delay 55 ns
-        most (p. 6); 65 µA. TLV3501, TI SBOS321E: pins p. 3; offset 6.5 mV most at 25 C (p. 5); inputs to 0.2 V
-        beyond the rails, clamped beyond 0.3 V (pp. 4-5); delay 6.4 ns most at 20 mV, 12 ns over temperature at
+        most (p. 6); 65 µA; bias 5 nA most, CMRR 60 dB and PSRR 65 dB least at 5 V, the last two at 25 C (p. 5); inputs
+        clamped to both supplies (p. 4). TLV3501, TI SBOS321E: pins p. 3; offset 6.5 mV most at 25 C (p. 5); inputs to
+        0.2 V beyond the rails, clamped beyond 0.3 V (pp. 4-5); delay 6.4 ns most at 20 mV, 12 ns over temperature at
         5 mV (p. 6); 5 mA most (p. 6); on while SHDN is more than 1.7 V below V+ (p. 5).
     TMUX1102, TI SCDS410D: 9.8 Ohm most at 3.3 V (p. 6), 3.7 Ohm typical, no least; S 6 pF (p. 6); tTRAN 22 ns
         most (p. 7); SEL takes 6 V whatever VDD is, and S or D 300 mA at the peak to 85 C, 180 mA at 125 C (p. 4).
@@ -112,12 +115,24 @@ Trip latch and KILL
     Q703's gate: R734 10k from +5V over R735 100k, 4.5 V. Simulated, with 5 µA of leakage and the BSS138s at 1.5 V: 2.80
     V at MID 3 V and 9.84 V at 32 V with 3V3, +5V or both missing; 0.018 V held low; 10.47 V at MID 40 V with D702 at
     10.6 V.
+3V3 is bad (protection gaps design, section 7.1)
+    Under 1.7 V nothing on 3V3 is counted on, and a lost 3V3 rests at 1.43 V; over 2.87 V the supervisor may not have
+    set the latch. U729 (TLV3201 on +5V) compares 3V3 with VREF_T: 2.5 V, whatever +5V is. A divider from +5V would fall
+    with a sagging +5V. Level 2.483-2.517 V: VREF_T 2.4 mV, offset 4 mV, 5 nA in each 1M of opposite sign 10.2 mV,
+    hysteresis 0.6 mV (typical only), rejection 0.2 mV.
+    R745, R746 1M: a lost +5V takes 3V3's and VREF_T's current through U729's input clamps, and Q703's gate must stay
+    under 0.146 V. With U402's own pull-up through U729's output it is at 0.101 V (0.070 V without this circuit).
+    C747 100 pF: against edges coupled into a 1M node. 0.113 ms at the longest, so at 3V3's fastest fall, 3.9 V/ms, U729
+    acts at 2.05 V. After an instant step it takes 36-87 µs to 1.7 V or less, and 0.84 ms to 0.5 mV under the level.
+    V3_BAD's pull-down, R436 beside R437 (751 Ohm), is on the flyback sheet. High, V3_BAD is 2.99 V at least: U729 gives
+    4 mA or is within 0.35 V of +5V (pp. 5, 6); Q704 is rated from 2.75 V and U402 reads 2.4 V as high. Q703's gate is
+    then at 5 mV. No hysteresis is added: at the level the latch is held set, so nothing follows a V3_BAD that chatters.
 Why Q702 and Q703 are not linear.py's BSS138BK, nor Q801 a BSS138LT1G
     One type cannot do both. Q801 must be fully on at KILL's 2.5 V: the BSS138BK's on-resistance is given from 2.5 V
-    (Nexperia Rev 1 p. 6), the BSS138LT1G's only from 2.75 V. Q703 must be off with +5V lost, its gate then at 0.070 V
+    (Nexperia Rev 1 p. 6), the BSS138LT1G's only from 2.75 V. Q703 must be off with +5V lost, its gate then at 0.101 V
     (tests/test_hw_board.py): it may sink 12.4 µA for KILL to reach 2.5 V at MID 3 V. A BSS138BK at its least threshold
     (Fig. 12: 0.286 V at 0.25 mA, 90 C), less Fig. 7's 0.178 V from there to 12.4 µA, in proportion to absolute
-    temperature 0.217 V at 90 C, does that at 0.069 V: no margin. The BSS138LT1G's limit is 0.146 V. The BSS138BK's
+    temperature 0.217 V at 90 C, does that at 0.069 V: too low. The BSS138LT1G's limit is 0.146 V. The BSS138BK's
     leakage (10 µA at 150 C) would also bring KILL down from 2.79 to 2.60 V at MID 3 V.
 
 Interlock: at least 100 ns between the gate at the primary MOSFET and RECT_DRV, both ways
@@ -208,14 +223,15 @@ Back-powering (one side or one rail off)
     injection below 4 V, 2 µA of leakage at most above its VDD (DS12589 Rev 6 pp. 70, 111). R502 loads the isolator
     by 33 µA, and U702 rebuffers from VREF_T, so it adds nothing to the threshold's sum. FAULT_N's pull-up and the
     LM2901AV's open-collector outputs cannot source; its inputs take 36 V with VCC at 0. +5V reaches only Q703's
-    gate (R734); -5V only R732 (4.7 MOhm). With 3V3 off, Q701's gate is at COM, so VSW_S stays at COM (R729) and
-    D701's upper diode carries only Coss's charge. GATE_OUT and the other outputs drive the ISO7762F (link sheet)
-    and the UCC27517A (takes -6 to 20 V whatever its VDD), both on the same 3V3. R737 (100 kOhm from 3V3 to COM) is for
-    a lost 3V3 (tests/test_hw_board.py): the 200 nF that U727 and U728 bring would have it fall from 2.25 to 1.7 V in
-    33.01 ms instead of 32.90, and with R737 it was 32.41 ms, held at 1.435 V instead of 1.441 V; with the control
-    sheet's dividers from the kit it was 32.19 ms and 1.430 V, and with the capacitor kit, whose 3 x 10 µF hold up 3V3
-    less than 2 x 22 µF did, 25.98 ms. Only one side powered: GATE_OUT is low (U719 unpowered, the isolator's F
-    default), and KILL holds the output off from MID.
+    gate (R734) and U729, whose inputs pass 3.4 µA from 3V3 and 2.5 µA from VREF_T (R745, R746) into a lost +5V, and
+    their bias current, 5 nA, into a lost 3V3; -5V only R732 (4.7 MOhm). With 3V3 off, Q701's gate is at COM, so VSW_S
+    stays at COM (R729) and D701's upper diode carries only Coss's charge. GATE_OUT and the other outputs drive the
+    ISO7762F (link sheet) and the UCC27517A (takes -6 to 20 V whatever its VDD), both on the same 3V3. R737 (100 kOhm
+    from 3V3 to COM) is for a lost 3V3 (tests/test_hw_board.py): the 200 nF that U727 and U728 bring would have it fall
+    from 2.25 to 1.7 V in 33.01 ms instead of 32.90, and with R737 it was 32.41 ms, held at 1.435 V instead of 1.441 V;
+    with the control sheet's dividers from the kit it was 32.19 ms and 1.430 V, and with the capacitor kit, whose 3 x 10
+    µF hold up 3V3 less than 2 x 22 µF did, 25.98 ms. Only one side powered: GATE_OUT is low (U719 unpowered, the
+    isolator's F default), and KILL holds the output off from MID.
 
 Loads
     3V3: TLV3501 5 mA; four TLV3201 0.26 mA; 15 LVC parts, four switches and U704 0.18 mA; HALF 0.11 mA, V_RBLANK 30
@@ -223,7 +239,8 @@ Loads
     R725 1.1 mA (while RECT_DLY is low); R736 and R743 4.4 mA for the 75 ns it charges C717; FAULT_N 0.33 mA when a
     fault is present. About 10 mA at most.
     +9V3: REF3425 95 µA and its load (U702 and the filters' 0.5 mA most, R706 and R710 none at rest); LM2901AV
-    2.5 mA; R714-R715 0.25 mA. About 3.4 mA. +5V: R734-R735 0.45 mA. -5V: 1.1 µA.
+    2.5 mA; R714-R715 0.25 mA. About 3.4 mA. +5V: R734-R735 0.45 mA, U729 65 µA: 0.52 mA; while 3V3 is
+    bad V3_BAD's pull-down takes up to 6.9 mA more. -5V: 1.1 µA.
 """
 import pathlib
 import sys
@@ -239,7 +256,7 @@ tps = iter(range(701, 760))
 SHAPES = {"COM": "passive", "+9V3": "passive", "+5V": "passive", "-5V": "passive", "3V3": "passive",
           "MID": "passive", "OUT": "passive", "VSW": "passive", "GATE_CMD": "input", "RECT_CMD": "input",
           "TRIP_RESET": "input", "TRIP_PWM": "input", "OUTPUT_ENABLE": "input", "GATE_OUT": "output",
-          "RECT_DRV": "output", "TRIPPED": "output", "KILL": "output", "THR": "output"}
+          "RECT_DRV": "output", "TRIPPED": "output", "KILL": "output", "THR": "output", "V3_BAD": "output"}
 ROT = {"r": 0, "u": 90, "l": 180, "d": 270}
 STEP = {"r": (1, 0), "u": (0, -1), "l": (-1, 0), "d": (0, 1)}
 
@@ -355,9 +372,9 @@ def ff(ref, at, cap):
     return u
 
 
-def cmp(ref, at, cap):
+def cmp(ref, at, cap, vcc="3V3"):
     u = s.part("upsu:TLV3201", ref, "TLV3201", at, part="tlv3201")
-    dec(u["VCC"], cap)
+    dec(u["VCC"], cap, vcc)
     gnd(u["GND"])
     return u
 
@@ -372,7 +389,7 @@ def switch(ref, at, which, cap, mirror=None, rise=20.32):
 s.note("Trips, isolated side (design 4.4): nothing here needs firmware. Every net that leaves is a port; "
        "COM is the isolated side's ground.", (25.4, 22.86), size=2)
 s.note("3V3: one 100 nF beside each part's supply pin (C721 at U704, C722 at U705 and so on to C743 at U726,\n"
-       "C744 at U727, C745 at U728).\n"
+       "C744 at U727, C745 at U728). +5V: C746 at U729.\n"
        "+9V3: C701 at U701's input, C710 at U703. VREF_T: C702 (1 µF) at U701's output, C703 at U702.", (25.4, 30.48))
 
 # ------------------------------------------------------------------------------------------- test points
@@ -559,6 +576,28 @@ hung("+5V", "R734", "10k", "r10k_0603", (xv, yk + 20.32))
 to_ground("R735", "100k", "r100k_0603", (xv, yk + 20.32))
 path(q2["G"], (xv, yk + 20.32), dots=[(xv, yk + 20.32)])
 s.local("KILL_5V", (xq + 12.7, yk + 20.32))
+
+# ------------------------------------------------------------------------------------------- 3V3 is bad
+s.note("V3_BAD: high while 3V3 is under VREF_T's 2.5 V. U729 runs from +5V, so it still answers with\n3V3 at 0. High, "
+       "it takes Q703's gate to COM, so KILL rises, and holds the rectifier's driver off (U402's IN-,\nflyback sheet, "
+       "with V3_BAD's pull-down). R745 and R746 keep 3V3 and VREF_T from feeding a lost +5V.", (706.12, 119.38))
+u = cmp("U729", (764.54, 160.02), "C746", "+5V")
+xr, yr = u["IN+"][0] - 22.86, u["IN+"][1] - 10.16
+r = two("R746", "1M", "r1m_0603", (xr, yr), "r")
+stub(r["1"], "VREF_T", "l")
+path(r["2"], (u["IN+"][0] - 2.54, yr), mv(u["IN+"], -2.54), u["IN+"])
+r = two("R745", "1M", "r1m_0603", (xr, u["IN-"][1]), "r")
+stub(r["1"], "3V3", "l")
+path(r["2"], u["IN-"], dots=[mv(u["IN-"], -10.16)])
+to_ground("C747", "100p", "c100p_np0_0603", mv(u["IN-"], -10.16))
+o = u["OUT"]
+path(o, mv(o, 27.94), dots=[mv(o, 5.08)])
+label("V3_BAD", mv(o, 27.94), "r")
+tp("V3_BAD", mv(o, 12.7, -12.7))
+q3 = s.part("Transistor_FET:BSS138", "Q704", "BSS138", mv(o, 15.24, 22.86), part="bss138")
+path(mv(o, 5.08), (o[0] + 5.08, q3["G"][1]), q3["G"])
+stub(q3["D"], "KILL_5V", "u")
+gnd(q3["S"])
 
 
 # ------------------------------------------------------------------------------------------- the two timers
