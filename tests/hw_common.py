@@ -45,11 +45,20 @@ CLAMP_SHARE = SMCJ20A_VBR[1] / sum(SMCJ20A_VBR)
 # The least gate period (protection gaps design 5.1), from the trips_input sheet's sums, which
 # tests/test_hw_trips_input.py::test_hw_common_holds_the_drawn_least_period keeps equal to the drawn sheet. Each is
 # (least, most), s: the least time between two accepted rises of the gate signal, and the most after an accepted rise
-# until the next is sure to be accepted. Without the test jumper, and with it. Both rest on datasheet limits only: the
-# least takes no delay at all for the comparators and the switch, whose datasheets give no least one (the 3 ns and
-# 1 ns that other sums of that sheet assume are not in it), and the most takes each part's greatest.
-LEAST_PERIOD = (4.1174e-6, 4.7802e-6)
-LEAST_PERIOD_TEST = (9.7010e-6, 10.6178e-6)
+# until the next is sure to be accepted. Without the test jumper, and with it.
+# The least is a bound: every part at the datasheet limit that makes it short, and nothing at all where a datasheet
+# gives only a typical figure or none: no delay for the comparators and the switch (the 3 ns and 1 ns that other sums
+# of that sheet assume are not in it), and no capacitance on the ramp but its capacitor's own (not the switch's 10 pF,
+# typical in SCDS410D p. 7, nor the comparators' inputs, nor the layout). No gate train reaches the MOSFET faster.
+# The most is a sum and no bound: each part's greatest delay and tolerance from its datasheet, but the switch's
+# typical 10 pF on the ramp and nothing for the comparators' inputs or the layout. Each pF more on the ramp makes it
+# about 2.05 ns longer. READY_STRAY_LEFT, F, is what that sum can carry beyond the 10 pF before it reaches the 4.85 µs
+# by which the ramp must be ready (READY_BY): a figure of the same test's sum, not a limit and not a datasheet's. The
+# simulations, measured from the gate signal's rise and with a step between the grounds, are ready later than the sum
+# (tests/test_hw_trips_input.py::test_the_ramp_is_ready_within_4_85_us), so they have less of it left.
+LEAST_PERIOD = (4.0986e-6, 4.7802e-6)
+LEAST_PERIOD_TEST = (9.6566e-6, 10.6178e-6)
+READY_STRAY_LEFT = 34.0e-12
 # The most the least period's logic adds to the gate's own delay, s: (to its rise, to its fall)
 GATE_PATH_ADDED = (22.0e-9, 6.2e-9)
 

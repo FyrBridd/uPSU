@@ -92,6 +92,12 @@ VOS = 4e-3                          # TLV3201, SBOS561C p. 6: 4 mV over -40 to 1
 CMRR = 10 ** (-56 / 20)             # p. 6: 56 dB at least, VCC 2.7 V (60 dB at 5 V)
 HYST = 1.2e-3                       # p. 6: typical only, so 0 at the low end and this at the high end
 RON = (1e-3, 9.8)                   # TMUX1102 on-resistance, SCDS410D p. 6: at most 9.8 Ω at 3.3 V, 125 °C
+# F: what the ramp's switch adds to the ramp's capacitor at its D. TYPICAL: SCDS410D p. 7 (the 3.3 V table) gives
+# CDOFF as 10 pF typical at 25 °C and 1 MHz, with no least and no most (and CSON, CDON, the switch on, as 17 pF
+# typical). The period's sum treats it as HYST is treated: nothing at the end where it would help, the typical
+# figure at the other (period_sum). The on-time's and the blanking's sum (ramp_time) takes it at both ends, as it
+# did before the least period.
+SWITCH_D = 10e-12
 # R401's return, modelled in every simulation: R401's own metal from its sense pad 3 to its GNDP pad 4 (about
 # 1 mΩ, TRLP-250S008F p. 3), and each sense track from R401 to this sheet at most TRACK (the layout task's limit)
 TERMINAL = 1e-3                     # Ω
@@ -280,7 +286,7 @@ def ramp_time(nl, s: int, level_top: str, level_bot: str, x: str | None) -> floa
     is taken the other way; and the stop latch ends the drive through GATE_OK's gate, then GATE_DRV's, which the rise
     passed too."""
     r = roles(nl)
-    tau = end(r["ramp_r"], s) * (val(r["ramp_c"]) * (1 + s * CT) + 10e-12)    # 10 pF: the switch's D
+    tau = end(r["ramp_r"], s) * (val(r["ramp_c"]) * (1 + s * CT) + SWITCH_D)   # the switch's D, typical: both ends
     top, bot = end(r[level_top], -s), end(r[level_bot], s)
     if x:
         bot = parallel(bot, end(r[x], s) + RON[s > 0])
@@ -291,7 +297,7 @@ def ramp_time(nl, s: int, level_top: str, level_bot: str, x: str | None) -> floa
             + (TPD["lvc11"][s > 0] - TPD["lvc74_q"][s < 0] if cycle(nl) else 0))
 
 
-def period_sum(nl, s: int, test: bool, empty: int | None = None) -> dict:
+def period_sum(nl, s: int, test: bool, empty: int | None = None, stray: float = 0.0) -> dict:
     """The time between two accepted rises, by hand, at the cycle flip-flop's clock, by the method of ramp_time.
     s = -1: the least, for a rise accepted the moment the ramp is ready, so that the ramp starts from the blanking
     level itself (it is lower by then: the switch stays on until CYCLE has risen). s = +1: the most, from a ramp at
@@ -300,7 +306,12 @@ def period_sum(nl, s: int, test: bool, empty: int | None = None) -> dict:
     cycle flip-flop (CLR to Q) and the switch; the ramp empties to the blanking level through the switch and its
     resistor; the blanking comparator and the emptying latch (CLR to Q-bar); and, for the most, the cycle flip-flop's
     recovery. The switch and the comparators have no least delay in their datasheets, so the least takes none for
-    them (given()): the assumed 3 ns and 1 ns of TPD are not in it. empty: the emptying
+    them (given()): the assumed 3 ns and 1 ns of TPD are not in it. Nor does the least take any capacitance on the
+    ramp but the capacitor's own, at its least: the switch's D, the comparators' inputs and the layout each add some,
+    and none of them has a least figure. So the least is a bound: nothing real makes the period shorter. The most
+    takes the switch's typical 10 pF (SWITCH_D) and nothing for the comparators' inputs or the layout, so it is a
+    sum, and no bound: stray is what else is on the ramp, F, and stray_left() is how much of it the most can carry
+    before READY_BY. empty: the emptying
     parts' own corner, s unless given. Returns the total, its two long parts, the levels as shares of VREF_P (peak:
     where the ramp has got to as the emptying starts), and the time constants of the ramp and of its emptying."""
     r = roles(nl)
@@ -314,7 +325,7 @@ def period_sum(nl, s: int, test: bool, empty: int | None = None) -> dict:
     # the blanking level as the ramp falls through it: the higher it is, the sooner the ramp is ready
     kb = end(r["bl_bot"], -s) / (end(r["bl_top"], s) + end(r["bl_bot"], -s))
     ready = kb - (hyst(s) / 2 + s * vos_max(2.5 * kb)) / 2.5
-    cap = val(r["ramp_c"]) * (1 + s * CT) + 10e-12      # 10 pF: the switch's D
+    cap = val(r["ramp_c"]) * (1 + s * CT) + (SWITCH_D + stray if hi else 0.0)
     tau = end(r["ramp_r"], s) * cap
     ohms = RON[e > 0] + end(r["ramp_s"], e)
     floor = ohms / (end(r["ramp_r"], -e) + ohms)        # where the emptying ends
@@ -326,6 +337,18 @@ def period_sum(nl, s: int, test: bool, empty: int | None = None) -> dict:
              + sum(given(k, hi) for k in ("tlv3201", "lvc74_set")) + (LVC74_NEEDS["recovery"] if hi else 0))
     return {"total": total, "runs": runs, "empties": empties, "level": level, "ready": ready, "floor": floor,
             "peak": peak, "tau": tau, "tau_empty": ohms * cap}
+
+
+def stray_left(nl) -> float:
+    """F: what the ramp may carry beyond the switch's typical 10 pF (the comparators' inputs, the layout, a switch
+    above its typical) before the most sum, from an accepted rise until the ramp is ready again, reaches READY_BY.
+    A figure of the sum, by bisection; no datasheet gives it and nothing limits it."""
+    lo, hi = 0.0, 1e-9
+    assert period_sum(nl, 1, False, stray=lo)["total"] <= READY_BY < period_sum(nl, 1, False, stray=hi)["total"]
+    while hi - lo > 1e-15:
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if period_sum(nl, 1, False, stray=mid)["total"] <= READY_BY else (lo, mid)
+    return lo
 
 
 @pytest.mark.parametrize("slope", [SLOWEST, FASTEST])
@@ -1365,13 +1388,16 @@ def test_the_cycle_logic_keeps_inside_the_flip_flops_timing(nl):
 
 
 def test_hw_common_holds_the_drawn_least_period(nl):
-    """LEAST_PERIOD, LEAST_PERIOD_TEST and GATE_PATH_ADDED in hw_common.py, which other tests read without this
-    sheet, are this sheet's: the sums' least and most time between accepted rises, and the most delay the least
+    """LEAST_PERIOD, LEAST_PERIOD_TEST, READY_STRAY_LEFT and GATE_PATH_ADDED in hw_common.py, which other tests read
+    without this sheet, are this sheet's: the sums' least and most time between accepted rises; what the ramp may
+    carry beyond the switch's typical capacitance before the most reaches READY_BY; and the most delay the least
     period's logic adds to the gate's rise (GATE_RUN's gate, the cycle and on flip-flops in place of GATE_OK's gate,
     and GATE_DRV's new gate) and to its fall (GATE_DRV's new gate, after GATE_OK's)."""
     for held, test in ((hw_common.LEAST_PERIOD, False), (hw_common.LEAST_PERIOD_TEST, True)):
         drawn = [period_sum(nl, s, test)["total"] for s in (-1, 1)]
         assert held == pytest.approx(drawn, abs=0.05e-9), [f"{x * 1e6:.4f}" for x in drawn]
+    left = stray_left(nl)
+    assert hw_common.READY_STRAY_LEFT == pytest.approx(left, abs=0.05e-12), f"{left * 1e12:.1f} pF"
     c, last = cycle(nl), driver(nl, "GATE_DRV", "SN74LVC1G11", "4")
     src = nl.name("GATE_SRC")
     # the rise: GATE_SRC, GATE_RUN's gate, the cycle flip-flop's clock, the on flip-flop's clock, GATE_DRV's gate

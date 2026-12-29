@@ -175,8 +175,8 @@ The least period (protection gaps design, section 5.1; Ruling BG)
     ns needed). The low on U321's PRE-bar lasts until U321, U320 and U323 have answered it, 5.2 ns or more, and the low
     on U320's CLR-bar for the whole emptying, 56 ns or more (2.7 ns needed). U321 can see PRE-bar and CLR-bar low
     together, if U317 is still answering as the ramp is ready: its Q-bar is then high, as after a clear, and PRE-bar is
-    high again (61.7 ns at most after the emptying starts: the ramp back under the period level, U317 and U323) before
-    CLR-bar can be (73.4 ns at least: the emptying, U321 and U320, and the ramp's climb back to the blanking level from
+    high again (61.6 ns at most after the emptying starts: the ramp back under the period level, U317 and U323) before
+    CLR-bar can be (73.1 ns at least: the emptying, U321 and U320, and the ramp's climb back to the blanking level from
     where it fell to meanwhile; no delay is taken for U303 or U305, which have no least). U325 has no clock, so no
     set-up, hold or recovery time. It must be clear before RUN can rise again, so that the rise finds ARMED low at
     U319. From the start of a clearing pulse on the RUN latch's CLR-bar, RUN_N is high within 7.9 ns, RUN_I low 4.2 ns
@@ -195,13 +195,18 @@ The least period (protection gaps design, section 5.1; Ruling BG)
         GNDP. Error: offset 4 mV + |1.65 - 1.21| x 10^(-56/20) = 4.70 mV, and the hysteresis as above.
     The least time between two accepted rises, every part the way that makes it short, for a rise accepted the
         moment the ramp is ready, so that the ramp starts from the blanking level itself, 90.0 mV: U320 2.2 ns; the
-        ramp to 1201.1 mV, 4051.9; U323 1.8, U321 1.7, U320 1.7; emptying to the blanking level through no Ron and
-        9.64 Ohm, 56.4; U321 1.7: 4.117 µs (at least 4.05). Jumper: 9.701 µs (9.2). Nothing is taken in it for U305,
-        U317 or U304: the switch and the comparators have no least delay in their datasheets.
+        ramp to 1201.1 mV, 4033.4; U323 1.8, U321 1.7, U320 1.7; emptying to the blanking level through no Ron and
+        9.64 Ohm, 56.1; U321 1.7: 4.099 µs (at least 4.05). Jumper: 9.657 µs (9.2). Nothing is taken in it for U305,
+        U317 or U304: the switch and the comparators have no least delay in their datasheets. Nor is any capacitance
+        taken on the ramp but C304's own, 1.195% low: U305's D (10 pF, typical only: SCDS410D p. 7), the
+        comparators' inputs and the layout have no least. So this is a bound: nothing real makes the period shorter.
     The most from an accepted rise until the ramp is ready again, from a ramp at rest: U320 7.9 ns, U305 22; the
         ramp to 1215.9 mV, 4451.0; U317 55, U323 5.9, U321 7.9, U320 7.9, U305 22, while the ramp runs on by about 19 mV;
         emptying to 75.6 mV through 9.8 + 10.36 Ohm, 136.5; U304 55, U321 7.9; U320's recovery 1.2: 4.780 µs (at most
-        4.85). Jumper: 10.618 µs. Where a least delay is taken for the switch or a comparator in this sheet's other
+        4.85). Jumper: 10.618 µs. This one is a sum and no bound: it takes U305's typical 10 pF on the ramp and
+        nothing for the comparators' inputs or the layout. Each pF more makes it 2.05 ns longer; 34.0 pF more would
+        bring it to 4.85 µs (hw_common.READY_STRAY_LEFT), and less than that for the simulated figures below, which
+        are later than the sum. Where a least delay is taken for the switch or a comparator in this sheet's other
         sums and in the simulations' least corners (the on-time, the blanking, the 9 A trip), it is 1 ns and 3 ns,
         assumed: no datasheet gives them.
     Simulated: between two accepted rises, 4.260 µs at the least for a train of 10 ns pulses, and 4.228 µs after
