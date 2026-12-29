@@ -37,18 +37,27 @@ OPEN = {"test_channel.test_full_voltage_from_every_source[5-3-0.319-60]":
         "train into an empty MID rings the primary's current to 10.62 A, over the 9 A trip's 10.3 A window",
         **{f"test_power_stage.test_the_primarys_peak_in_a_burst_at_the_least_period[{case}]":
            f"gate pulses at the least period into an empty MID ring the primary's current to {amps} A{at}, over the 9 A "
-           "trip's 10.3 A window. The worst case, 13.07 A, is over T1's 11.4 A point; the model's blanking is 62 ns long"
-           for at, cases in ((" with nominal parts",
+           "trip's 10.3 A window. T1's point is 11.4 A: the worst is 13.07 A at 0.325 µH of leakage and 11.89 A at "
+           "0.43 µH, both over it. The model's blanking is 62 ns long"
+           for at, cases in ((" with nominal parts (1 nH in R401)",
                               {"0.325-158n-nominal-0.0A-long": "10.36", "0.325-158n-nominal-2.2A-long": "10.37",
                                "0.325-317n-nominal-0.0A-long": "11.27", "0.325-317n-nominal-2.2A-long": "12.49",
                                "0.43-317n-nominal-0.0A-long": "10.71", "0.43-317n-nominal-2.2A-long": "10.95",
                                "0.325-317n-nominal-2.2A-short": "11.48"}),
-                             (" with T1 at 18.3 µH and the trip at its highest",
-                              {"0.325-158n-high-0.0A-long": "10.94", "0.325-158n-high-2.2A-long": "10.95",
-                               "0.325-317n-high-0.0A-long": "12.59", "0.325-317n-high-2.2A-long": "13.07",
-                               "0.43-158n-high-0.0A-long": "10.79", "0.43-158n-high-2.2A-long": "10.80",
-                               "0.43-317n-high-0.0A-long": "11.04", "0.43-317n-high-2.2A-long": "11.25",
-                               "0.325-317n-high-2.2A-short": "12.15"}))
+                             (" with T1 at 18.3 µH, the trip at its highest and no inductance in R401",
+                              {"0.325-158n-high-0nH-0.0A-long": "10.94", "0.325-158n-high-0nH-2.2A-long": "10.95",
+                               "0.325-317n-high-0nH-0.0A-long": "12.59", "0.325-317n-high-0nH-2.2A-long": "13.07",
+                               "0.43-158n-high-0nH-0.0A-long": "10.79", "0.43-158n-high-0nH-2.2A-long": "10.80",
+                               "0.43-317n-high-0nH-0.0A-long": "11.04", "0.43-317n-high-0nH-2.2A-long": "11.25",
+                               "0.325-317n-high-0nH-2.2A-short": "12.15"}),
+                             (" with T1 at 18.3 µH, the trip at its highest and 1 nH in R401",
+                              {"0.325-158n-high-1nH-0.0A-long": "10.79", "0.325-158n-high-1nH-2.2A-long": "10.79",
+                               "0.325-317n-high-1nH-0.0A-long": "12.30", "0.325-317n-high-1nH-2.2A-long": "12.84",
+                               "0.43-158n-high-1nH-0.0A-long": "10.63", "0.43-158n-high-1nH-2.2A-long": "10.63",
+                               "0.43-317n-high-1nH-0.0A-long": "11.89", "0.43-317n-high-1nH-2.2A-long": "11.88",
+                               "0.325-158n-high-1nH-0.0A-short": "10.86", "0.325-158n-high-1nH-2.2A-short": "10.90",
+                               "0.325-317n-high-1nH-0.0A-short": "10.90", "0.325-317n-high-1nH-2.2A-short": "12.02",
+                               "0.43-317n-high-1nH-0.0A-short": "10.85", "0.43-317n-high-1nH-2.2A-short": "11.88"}))
            for case, amps in cases.items()},
         **{f"test_power_stage.test_repeated_bursts_keep_the_clamp_inside_its_continuous_rating[long-{amps}]":
            f"the longest pulses at the least gate period into a MID loaded by {amps} A and the bleed, which holds it "

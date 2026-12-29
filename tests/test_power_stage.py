@@ -15,6 +15,7 @@ from hw_common import (CLAMP_SHARE, CLAMP_W, FLYBACK_IIN_MEAN, FLYBACK_IPRI_RMS,
                        LEAKAGES, LEAST_PERIOD, LEAST_PERIOD_TEST, MID_LEAST, MID_RISE_MAX, SNUBBER_W)
 from known_open import KnownOpen, keep
 from test_hw_input import FET_HOT, FET_RDS_ON, FUSE_R, VAK_REG_MAX
+from test_hw_trips_input import L_SHUNT
 
 INPUT_SHEET_W = 0.35    # W, the input sheet's loss at full load: design section 5.1's estimate at its most
 SHIM = pathlib.Path(sim.__file__).parent / "cosim" / "fixed_duty_shim.c"
@@ -212,19 +213,27 @@ BURST_RECORDED = {
     (LEAKAGE_FLOOR, "158n", "nominal", 0.0, "long"): 10.36, (LEAKAGE_FLOOR, "158n", "nominal", 2.2, "long"): 10.37,
     (LEAKAGE_FLOOR, "317n", "nominal", 0.0, "long"): 11.27, (LEAKAGE_FLOOR, "317n", "nominal", 2.2, "long"): 12.49,
     (0.43, "317n", "nominal", 0.0, "long"): 10.71, (0.43, "317n", "nominal", 2.2, "long"): 10.95,
-    (LEAKAGE_FLOOR, "158n", "high", 0.0, "long"): 10.94, (LEAKAGE_FLOOR, "158n", "high", 2.2, "long"): 10.95,
-    (LEAKAGE_FLOOR, "317n", "high", 0.0, "long"): 12.59, (LEAKAGE_FLOOR, "317n", "high", 2.2, "long"): 13.07,
-    (0.43, "158n", "high", 0.0, "long"): 10.79, (0.43, "158n", "high", 2.2, "long"): 10.80,
-    (0.43, "317n", "high", 0.0, "long"): 11.04, (0.43, "317n", "high", 2.2, "long"): 11.25,
-    (LEAKAGE_FLOOR, "317n", "nominal", 2.2, "short"): 11.48, (LEAKAGE_FLOOR, "317n", "high", 2.2, "short"): 12.15}
+    (LEAKAGE_FLOOR, "158n", "high-0nH", 0.0, "long"): 10.94, (LEAKAGE_FLOOR, "158n", "high-0nH", 2.2, "long"): 10.95,
+    (LEAKAGE_FLOOR, "317n", "high-0nH", 0.0, "long"): 12.59, (LEAKAGE_FLOOR, "317n", "high-0nH", 2.2, "long"): 13.07,
+    (0.43, "158n", "high-0nH", 0.0, "long"): 10.79, (0.43, "158n", "high-0nH", 2.2, "long"): 10.80,
+    (0.43, "317n", "high-0nH", 0.0, "long"): 11.04, (0.43, "317n", "high-0nH", 2.2, "long"): 11.25,
+    (LEAKAGE_FLOOR, "158n", "high-1nH", 0.0, "long"): 10.79, (LEAKAGE_FLOOR, "158n", "high-1nH", 2.2, "long"): 10.79,
+    (LEAKAGE_FLOOR, "317n", "high-1nH", 0.0, "long"): 12.30, (LEAKAGE_FLOOR, "317n", "high-1nH", 2.2, "long"): 12.84,
+    (0.43, "158n", "high-1nH", 0.0, "long"): 10.63, (0.43, "158n", "high-1nH", 2.2, "long"): 10.63,
+    (0.43, "317n", "high-1nH", 0.0, "long"): 11.89, (0.43, "317n", "high-1nH", 2.2, "long"): 11.88,
+    (LEAKAGE_FLOOR, "317n", "nominal", 2.2, "short"): 11.48, (LEAKAGE_FLOOR, "317n", "high-0nH", 2.2, "short"): 12.15,
+    (LEAKAGE_FLOOR, "158n", "high-1nH", 0.0, "short"): 10.86, (LEAKAGE_FLOOR, "158n", "high-1nH", 2.2, "short"): 10.90,
+    (LEAKAGE_FLOOR, "317n", "high-1nH", 0.0, "short"): 10.90, (LEAKAGE_FLOOR, "317n", "high-1nH", 2.2, "short"): 12.02,
+    (0.43, "317n", "high-1nH", 0.0, "short"): 10.85, (0.43, "317n", "high-1nH", 2.2, "short"): 11.88}
 BURST_OPEN = ("known open, for the owner: gate pulses at the least period into an empty MID ring the primary's current over "
-              "the window's 10.3 A. The longest pulses, with nominal parts: 10.36-11.27 A with no load on MID and "
-              "10.37-12.49 A with 2.2 A and the bleed; with T1 at 18.3 µH and the 9 A trip at its highest: 10.79-12.59 A "
-              "and 10.80-13.07 A. The short pulses at the worst of these: 11.48 and 12.15 A. The worst, 13.07 A, is "
-              "1.67 A over T1's 11.4 A point, and nominal parts pass that point too, under load: both at 0.325 µH and "
-              "317 ns of blanking. At 0.43 µH all are under it. The model's blanking is 62 ns longer than the sheet's, "
-              "which makes these figures hard. Only nominal parts at 0.43 µH and 158 ns stay inside the window "
-              "(10.26 A)")
+              "the window's 10.3 A, with no load on MID or with 2.2 A and the bleed. With nominal parts (R401's own "
+              "inductance at power.inc's 1 nH): 10.36-12.49 A. At the high corner, T1 at 18.3 µH and the 9 A trip at its "
+              "highest: 10.79-13.07 A with no inductance in R401 and 10.63-12.84 A with its most, 1 nH. The worst "
+              "against T1's 11.4 A point, over all of these: 13.07 A at 0.325 µH of leakage, 1.67 A over it, and "
+              "11.89 A at 0.43 µH, 0.49 A over it, both at 317 ns of blanking; so no leakage modelled keeps the current "
+              "under the point. With nominal parts it passes the point at 0.325 µH: under load, and in a trial run with "
+              "no inductance in R401 without a load too (11.68 A; 12.63 A with it). The model's blanking is 62 ns "
+              "longer than the sheet's, which makes these figures hard")
 # The MID watcher stops the gate at most this long after MID passes this level. PLACEHOLDERS until Task 4 gives the
 # watcher's own figures: the design's first sums (protection gaps design, section 9)
 WATCH_LEVEL = 38.2      # V
@@ -233,8 +242,11 @@ WATCH_RELEASE = 35.6    # V: the watcher lets go here at the lowest: its least l
 
 
 # The high corner of tests/test_hw_supplies.py, what ends a pulse at the most current: T1 at its least inductance, µH; the
-# 9 A trip at its highest threshold, A; how much later than trips.inc's the drawn one then acts, s; and no inductance in
-# R401. Kept by test_the_high_corner_is_the_drawn_boards
+# 9 A trip at its highest threshold, A, and how much later than trips.inc's the drawn one then acts, s. Kept by
+# test_the_high_corner_is_the_drawn_boards. R401's own inductance is 0 to L_SHUNT. None of it gives the most current on a
+# clean ramp (peak_sum(), so test_hw_supplies.py's corner takes that end), but not always in the ring here: so both ends,
+# H, by the corner's name; 1 pH stands for none. The nominal cases have power.inc's own 1 nH
+HIGH_SHUNT = {"high-0nH": 1e-12, f"high-{L_SHUNT * 1e9:.0f}nH": L_SHUNT}
 HIGH_L = 18.3
 HIGH_TRIP = (9.4156, 84.42e-9)
 MODEL_FILTER = 30e-9    # s: trips.inc's filter on ipri
@@ -255,20 +267,20 @@ Aout [dsense] [isense] osense
 def gate_rate(on: float, period: float, blanking: str, leakage: float, *, tperiod: float = LEAST_PERIOD[0],
               iload: float = 0.0, mid_trip: bool = True, watch: float | None = None, watch_delay: float = 0.0,
               release: float | None = None, stop: float = RATE_RUN, bleed: bool = False,
-              jumper: bool = False, mid0: float = 0.0, sr: str = "0", high: bool = False) -> dict:
+              jumper: bool = False, mid0: float = 0.0, sr: str = "0", high: float | None = None) -> dict:
     """The power stage with a gate request that is high for on in every period, s. tperiod: the least gate period.
     iload: a constant current from MID, A, and with bleed the 54 Ohm of the bleed too, on throughout. mid_trip: the
     isolated side's MID trip. watch: the gate stops watch_delay after MID first passes this many volts, for good or,
     with release, until MID has fallen to that many.
     jumper: the test jumper's trips, 13 A and 10 µs. sr: the rectifier's request, a source. high: T1 and the 9 A trip at
-    the high corner; nominal without.
+    the high corner, with this inductance in R401, H; nominal without.
 
     Besides the circuit's measures: mid_slope, MID's fastest rise over any 100 µs, V/s; and i_reverse, the most
     current the wrong way in the rectifier's channel later than SR_EMPTIES after it turns on, A; gate_rises, s; and the
     clamp's power and MID over time, clamp, (s, W), and mid, (s, V)."""
     r = sim.run("gate_rate", None, dict(
         vin=29.4, width=repr(on - 5e-9), period=repr(period), mid0=mid0, rload=1e6, sr=sr,
-        t1=t1_model(leakage, *[HIGH_L] * high), shunt=" lsh=1p" * high,
+        t1=t1_model(leakage, HIGH_L) if high else t1_model(leakage), shunt=f" lsh={high!r}" if high else "",
         sense=late_trip(*HIGH_TRIP) if high else "Vsense ipri isense 0", tblank=blanking, tperiod=repr(tperiod),
         vmid=35 if mid_trip else 1e6, ipk=13 if jumper else 9,
         ton="10u" if jumper else "4.6u", iload=repr(iload), bleed=int(bleed), watch=watch or 1e6,
@@ -388,7 +400,7 @@ def longest_pulses(jumper: bool) -> tuple[float, float]:
 @functools.lru_cache(maxsize=4)     # a long run's waves take 100 MB or more
 def burst(leakage: float, blanking: str, iload: float = 0.0, bleed: bool = False, stop: float = 4.5e-3,
           release: float | None = None, mid0: float = 0.0, jumper: bool = False, train: str = "long",
-          high: bool = False) -> dict:
+          high: float | None = None) -> dict:
     period, on = longest_pulses(jumper)
     request = period
     if train == "short":
@@ -473,23 +485,27 @@ def case_id(leakage, blanking, corner, iload, train) -> str:
 
 
 # Without a load, and with the most: it holds MID low for longer, so the current climbs further before each pulse's ring.
-# The load draws from MID's first tenth of a volt, sooner than the LT3081 would. The short-pulse train at the worst
-# leakage, blanking and load only: it was the milder of the two in all 16 pairs of trial runs (both leakages, blankings
-# and corners, 0 and 2.2 A)
+# The load draws from MID's first tenth of a volt, sooner than the LT3081 would. The short-pulse train is in every
+# case at the high corner with R401's inductance at its most, where it is the worse of the two in some. Elsewhere it is
+# at the worst leakage, blanking and load only: it was the milder in all 16 pairs of trial runs there (both leakages and
+# blankings, 0 and 2.2 A, nominal parts and the high corner with no inductance)
 BURST_LOADS = (0.0, 2.2)
-BURST_CASES = [(leakage, blanking, corner, iload, "long") for corner in ("nominal", "high") for leakage in LEAKAGES
+CORNERS = ("nominal", *HIGH_SHUNT)
+BURST_CASES = [(leakage, blanking, corner, iload, "long") for corner in CORNERS for leakage in LEAKAGES
                for blanking in BLANKINGS for iload in BURST_LOADS]
-BURST_CASES += [(LEAKAGE_FLOOR, "317n", corner, 2.2, "short") for corner in ("nominal", "high")]
+BURST_CASES += [(LEAKAGE_FLOOR, "317n", corner, 2.2, "short") for corner in CORNERS[:-1]]
+BURST_CASES += [(leakage, blanking, CORNERS[-1], iload, "short") for leakage in LEAKAGES for blanking in BLANKINGS
+                for iload in BURST_LOADS]
 
 
 @pytest.mark.parametrize("leakage,blanking,corner,iload,train", [
     pytest.param(*c, id=case_id(*c), marks=[pytest.mark.xfail(strict=True, raises=KnownOpen, reason=BURST_OPEN)]
                  if c in BURST_RECORDED else []) for c in BURST_CASES])
 def test_the_primarys_peak_in_a_burst_at_the_least_period(leakage, blanking, corner, iload, train):
-    """With nominal parts, and at the high corner (HIGH_L, HIGH_TRIP). The highest instant comes in the first
+    """With nominal parts, and at the high corner (HIGH_L, HIGH_TRIP, HIGH_SHUNT). The highest instant comes in the first
     millisecond, so a case that never stops needs no settled run."""
-    m = burst(leakage, blanking, iload, iload > 0, train=train, high=corner == "high")
-    ends(m, "sustained" if iload else "stops")
+    m = burst(leakage, blanking, iload, iload > 0, train=train, high=HIGH_SHUNT.get(corner))
+    ends(m, "stops" if train == "long" and not iload else "sustained")
     figures = f"primary peak {m['i_pk']:.3f} A against {WINDOW} A and T1's {T1_POINT} A"
     inside_the_window(m["i_pk"], BURST_RECORDED.get((leakage, blanking, corner, iload, train)), figures)
 
@@ -631,8 +647,9 @@ DRAIN_CASES += [(LEAKAGE_FLOOR, "317n", jumper, 2.2, "short") for jumper in (Fal
                  marks=[pytest.mark.xfail(strict=True, raises=KnownOpen, reason=DRAIN_OPEN)]
                  if c in DRAIN_RECORDED else []) for c in DRAIN_CASES])
 def test_the_primarys_drain_in_a_burst_at_the_least_period(leakage, blanking, jumper, iload, train):
-    """Without and with the test jumper, at nominal parts: at the high corner it is lower, 79.80 V at the most (trial
-    runs, no jumper)."""
+    """Without and with the test jumper, at nominal parts only. In the peak test's runs at the high corner (no jumper) the
+    drain reads 79.80 V at the most with no inductance in R401, but 80.48 V with its most, 1 nH, which is over the
+    nominal cases' 80.39 V."""
     m = burst(leakage, blanking, iload, iload > 0, jumper=jumper, train=train)
     ends(m, "sustained" if iload else "stops")
     sim.note("vds_pri_pk", m["vds_pri_pk"])
