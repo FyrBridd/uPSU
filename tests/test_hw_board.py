@@ -1570,16 +1570,22 @@ def most_capacitance(nl, rails) -> float:
     return found
 
 
+def fall_time(nl, lost, rail: str, c: float, volts) -> float:
+    """s: how long a lost rail takes to fall through volts, a rising array of levels: its capacitance c, no load from
+    the ICs, and what backfeed() finds flowing out of it at each level, the other lost rails at rest; math.inf if it
+    stops on the way."""
+    out = np.array([-sum(backfeed(nl, lost, held={rail: v})[1].values()) for v in volts])
+    if (out <= 0).any():
+        return math.inf
+    return float(np.sum((c / out[1:] + c / out[:-1]) / 2 * np.diff(volts))) * R_SPREAD
+
+
 def undetermined_window(nl, lost) -> float:
     """How long 3V3 takes from 2.25 V to 1.7 V at its longest: its capacitance at the most, no load from the ICs
     (the STM32 in reset, whose least current is not given), and the current the rest of the board, as backfeed()
     finds it, pushes into 3V3 at each level on the way; math.inf if it never gets below 1.7 V."""
     c = most_capacitance(nl, ("3V3", "VDDA", "ADC_AVDD"))
-    volts = np.linspace(ISO_UVLO_FALLING_MIN, ISO_UNDETERMINED, 23)
-    out = np.array([-sum(backfeed(nl, lost, held={"3V3": v})[1].values()) for v in volts])
-    if (out <= 0).any():
-        return math.inf
-    return float(np.sum((c / out[1:] + c / out[:-1]) / 2 * np.diff(volts))) * R_SPREAD
+    return fall_time(nl, lost, "3V3", c, np.linspace(ISO_UVLO_FALLING_MIN, ISO_UNDETERMINED, 23))
 
 
 def mid_least(nl) -> float:
@@ -1824,13 +1830,14 @@ def rect_driver(two) -> str:
     return drv.ref
 
 
-def against(two, start: float) -> tuple:
+def against(two, start: float, period: float = 5e-6) -> tuple:
     """The worst that parts on an unspecified 3V3 can do, from `start` on: TRIP_OK held high, which turns Q702 on, and
-    RECT_DRV switched between 0 V and 3V3's highest, 200 kHz, whatever 3V3 is."""
+    RECT_DRV switched between 0 V and 3V3's highest, at 200 kHz unless period says otherwise, whatever 3V3 is."""
     ok = trips.node(two[0], "TRIP_OK")
     high = trips.V3V3[1]
     return (f"Vag ag 0 PWL(0 0 {start} 0 {start + 1e-7} 1)", f"Vok fok 0 {high}",
-            f"Vrd frd 0 PULSE(0 {high} 0 5n 5n 2.5u 5u)", f"Sok fok {ok} ag 0 force", "Srd frd rect_drv ag 0 force",
+            f"Vrd frd 0 PULSE(0 {high} 0 5n 5n {period / 2} {period})",
+            f"Sok fok {ok} ag 0 force", "Srd frd rect_drv ag 0 force",
             ".model force sw(vt=0.5 vh=0.1 ron=0.1 roff=1e12)")
 
 
@@ -1846,8 +1853,9 @@ def test_3v3_anywhere_under_its_level_keeps_kill_up_and_the_rectifier_off(nl, tw
     from when V3_BAD has answered: KILL rises with MID at 3 V and at 32 V, and the rectifier's gate stays under its
     MOSFET's least threshold.
 
-    A step in 1 µs is faster than 3V3 can fall, a short apart. V3_BAD then answers only after bad_answer(), and for that
-    long nothing here holds the rectifier off if the logic is not to be trusted at once."""
+    A step in 1 µs is faster than 3V3 can fall, a short apart. V3_BAD then answers only after bad_answer(), and the step
+    cases measure from there on. Until then nothing here holds KILL up or the rectifier off if the logic is not to be
+    trusted at once: test_a_step_of_3v3_leaves_kill_and_the_rectifier_to_the_logic, known open, has that time."""
     nt = two[0]
     s = 1 if volts == "level" else -1
     to = trips.bad_level(nt, 1) - trips.HYST - 0.5e-3 if volts == "level" else float(volts)
@@ -1876,6 +1884,47 @@ def test_3v3_anywhere_under_its_level_keeps_kill_up_and_the_rectifier_off(nl, tw
         assert m["m_gate"] < RECT_VTH_LEAST, f"MID {mid} V: the rectifier's gate {m['m_gate']:.3f} V"
         if how == "falls":
             assert m["m_acts"] >= LOGIC_LEAST, f"V3_BAD came with 3V3 at {m['m_acts']:.3f} V"
+
+
+# From the step on: how long KILL is under 2.5 V and when the rectifier's gate is last over RECT_VTH_LEAST, s, within
+# 2 µs; the gate's highest, V, within 0.05 V. Simulated with U729's RC at its longest and its level at the end that
+# makes it latest
+STEP_RECORDED = {"0": (52.7e-6, 35.4e-6, 9.30), "1.7": (104.0e-6, 86.5e-6, 9.30), "level": (860.0e-6, 842.5e-6, 9.30)}
+STEP_OPEN = ("known open, for the owner: after a step of 3V3 in 1 µs, which only a short from it can make, V3_BAD "
+             "answers through R745 and C747 in up to 87 µs for a step to 1.7 V or less, and in up to 0.84 ms for one "
+             "that ends just under the level; KILL is up 17 µs later. Until then, if the logic on 3V3 drives TRIP_OK "
+             "and RECT_DRV high, KILL is low and the rectifier is driven. At 3V3's fastest fall without a short "
+             "V3_BAD comes before the logic leaves its range")
+
+
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=STEP_OPEN)
+@pytest.mark.parametrize("volts", sorted(STEP_RECORDED))
+def test_a_step_of_3v3_leaves_kill_and_the_rectifier_to_the_logic(two, volts):
+    """3V3 stepped in 1 µs from its highest to 0 V, to 1.7 V, or to 0.5 mV under the comparator's level at its
+    highest, with the logic at its worst from before the step on (against()): TRIP_OK high and RECT_DRV switching,
+    every 1 µs here, so that the gate's last pulse is timed that closely. KILL must be at 2.5 V and the gate under its
+    MOSFET's least threshold from the step on, and are not until V3_BAD has answered. At 0 V no output on 3V3 can stay
+    high; that case is the worst on paper only."""
+    nt = two[0]
+    to = trips.bad_level(nt, 1) - trips.HYST - 0.5e-3 if volts == "level" else float(volts)
+    top, t0 = trips.V3V3[1], 20e-6
+    end = t0 + bad_answer(nt, top, to) + KILL_SETTLES + 20e-6
+    gate = rect_gate(two)
+    m = joined(two, f"PWL(0 {top} {t0} {top} {t0 + 1e-6} {to})",
+               f"""meas tran t_kill when v(kill)={trips.KILL_HIGH} rise=1
+meas tran t_gate when v({gate})={RECT_VTH_LEAST} fall=last
+meas tran m_gate max v({gate}) from={t0} to={end}""", end, 1 if volts == "level" else -1, 3.0,
+               params=({}, {rect_driver(two): f"vth={flyback.UCC_IN[1]}"}), lines=against(two, 0.0, 1e-6)).meas
+    late_kill, late_gate = m["t_kill"] - t0, m["t_gate"] - t0
+    figures = (f"3V3 stepped to {to:.3f} V: KILL under {trips.KILL_HIGH} V for {late_kill * 1e6:.1f} µs, the "
+               f"rectifier's gate last over {RECT_VTH_LEAST:.1f} V {late_gate * 1e6:.1f} µs after the step, "
+               f"at up to {m['m_gate']:.2f} V")
+    kill, last, high = STEP_RECORDED[volts]
+    keep(late_kill, kill, 2e-6, figures)
+    keep(late_gate, last, 2e-6, figures)
+    keep(m["m_gate"], high, 0.05, figures)
+    if late_kill > 0 or (late_gate > 0 and m["m_gate"] >= RECT_VTH_LEAST):
+        raise KnownOpen(figures)
 
 
 @pytest.mark.parametrize("way", ["down", "up"])
@@ -1923,6 +1972,118 @@ def test_3v3_resting_at_the_level_never_pulses_the_rectifier(two, rate, way):
         assert w[f"v({gate})"][released].max() > 8.0, "and the rectifier is driven"
     if rate == "1 V/s":
         assert not released.any()
+
+
+# --------------------------------------------------------------------------------- 3V3 bad while +5V is part-way down
+
+LVC_VOL = 0.1       # V: SN74LVC1G74, SCES794G p. 7: VOL at most, 100 µA, VCC 1.65-5.5 V
+
+
+def band_5v(nl) -> tuple[float, float]:
+    """V: the +5V up to which Q703 is off by itself, its gate at gate_off_limit() through R734 and R735, and the +5V
+    from which V3_BAD is sure to turn it off. Between them U729's output is taken as low. The upper end is where
+    V3_BAD, up to 0.35 V under U729's supply (SBOS561C p. 6), reaches the 2.75 V that Q704's on-resistance is given
+    at. It is over U729's least supply, 2.7 V (p. 4), under which the datasheet gives its output no level at all."""
+    limit, _ = gate_off_limit(nl)
+    (gate,) = {nl.on(q, "G") for q in kill_chain(nl)} - {nl.name("TRIP_OK")}
+    off = limit * (1 + Network(nl, "+5V", gate).least / Network(nl, gate, "COM").most)
+    return off, max(BSS138_ON[0] + flyback.TLV_OUT[1], TLV3201_MIN)
+
+
+def test_kill_is_up_outside_the_band_of_5v(nl):
+    """With 3V3 under the 1.65 V the logic works from, TRIP_OK and U729 at their worst, KILL is still sure to be up
+    while
+
+    - +5V is over the band, and +9V3 up for the reference: V3_BAD holds Q703's gate under gate_off_limit(). A lost 3V3
+      regulator alone leaves +5V at 4.83 V or more, so that case is here;
+    - +5V is under the band: Q703 is off whatever U729 does. Both rails come to rest there, with 3V3 and +5V lost
+      alone and with every isolated rail lost;
+    - 3V3 is under gate_off_limit(): Q702 is off, whatever TRIP_OK's driver does.
+
+    With 3V3 at 1.65 V or more the logic works, and a latch that is set holds Q702 off whatever +5V is. POR_N has set it
+    if 3V3 fell there. With 3V3 good and the latch clear nothing sets it when +5V sags: then KILL rises only under the
+    band."""
+    limit, _ = gate_off_limit(nl)
+    low, high = band_5v(nl)
+    (gate,) = {nl.on(q, "G") for q in kill_chain(nl)} - {nl.name("TRIP_OK")}
+    pull_up = Network(nl, "+5V", gate).least
+    assert high <= trips.V5V[0]
+    for v5 in (high, *trips.V5V):
+        assert min(v5 - flyback.TLV_OUT[1], flyback.TLV_OUT[0] * Network(nl, "V3_BAD", "COM").least) >= BSS138_ON[0]
+        assert v5 * BSS138_ON[1] / (pull_up + BSS138_ON[1]) <= limit
+    # U729's level was summed for +5V in its range; at 3.1 V its errors are millivolts more, of the 0.8 V there is
+    assert LVC_MIN + 0.5 < trips.bad_level(nl, -1)
+    for lost in (("3V3", "+5V"), LOST_3V3["HK_OFF"]):
+        levels, _ = backfeed(nl, lost)
+        rests = levels[nl.name("+5V")]
+        sim.note(f"rests_{len(lost)}", rests)
+        assert rests < low and levels[gate] <= limit, f"{lost}: +5V at {rests:.3f} V, the gate at {levels[gate]:.3f} V"
+    assert LVC_VOL <= limit
+
+
+BAND_RECORDED = (0.1604, 3.10)      # V: band_5v(), a sum, within 1 mV
+RECT_BOTH_RECORDED = 1.4161         # V: 3V3 with it and +5V lost, +9V3 up: backfeed()'s solution, within 1 mV
+BAND_OPEN = ("known open, for the owner: with 3V3 under 1.65 V and +5V resting between 0.160 and 3.10 V (an "
+             "overloaded +5V), TRIP_OK may be high, U729's output has no guaranteed level that turns Q703 off, and "
+             "KILL may be low")
+RECT_BAND_OPEN = ("known open, for the owner: with 3V3 between 1.0 and 1.65 V, +5V under 2.75 V or lost, and +9V3 "
+                  "still up, RECT_DRV may be read as high and V3_BAD as low, and the rectifier may be held on")
+
+
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=BAND_OPEN)
+def test_kill_with_3v3_bad_and_5v_resting_part_way(nl):
+    """KILL must be up with 3V3 under the logic's 1.65 V, wherever +5V is. In band_5v() Q703's gate is over the limit
+    with U729's output low, and Q702's gate, on TRIP_OK, may be as high as 3V3: with a high U729 KILL is up, with a
+    low one it is not."""
+    limit, _ = gate_off_limit(nl)
+    low, high = band_5v(nl)
+    figures = f"+5V from {low:.4f} to {high:.2f} V with 3V3 from {limit:.3f} to {LVC_MIN} V"
+    keep(low, BAND_RECORDED[0], 0.001, figures)
+    keep(high, BAND_RECORDED[1], 0.001, figures)
+    if low < high and limit < LVC_MIN:
+        raise KnownOpen(figures)
+
+
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=RECT_BAND_OPEN)
+def test_the_rectifier_with_3v3_bad_and_5v_too_low(nl):
+    """The rectifier's driver must be off with 3V3 bad, wherever +5V is, while +9V3 supplies it. With both rails lost
+    and at rest RECT_DRV may be as high as 3V3, over VIN_L's least, and V3_BAD is under it, read as low. It is so
+    before V3_BAD can reach the 2.4 V the driver needs, with +5V under 2.75 V."""
+    levels, _ = backfeed(nl, ("3V3", "+5V"))
+    held, bad = levels[nl.name("3V3")], levels[nl.name("V3_BAD")]
+    top = flyback.UCC_IN[1] + flyback.TLV_OUT[1]
+    figures = f"RECT_DRV up to {held:.4f} V, V3_BAD at {bad:.3f} V; V3_BAD sure only from +5V at {top:.2f} V"
+    keep(held, RECT_BOTH_RECORDED, 0.001, figures)
+    keep(top, 2.75, 0.001, figures)
+    if held > UCC_VIN_L_MIN and bad < flyback.UCC_IN[1]:
+        raise KnownOpen(figures)
+
+
+# s, sums within 0.5 ms: +5V through the band, and from its highest to the band's foot
+BAND_TIME_RECORDED = (80.3e-3, 93.7e-3)
+BAND_TIME_OPEN = ("known open, for the owner: at a housekeeping stop (HK_OFF) +5V takes up to 80 ms through the band "
+                  "in which KILL is not sure to be up with 3V3 under 1.65 V, and up to 94 ms from its highest if "
+                  "+9V3, and so the trips' reference, has gone first")
+
+
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=BAND_TIME_OPEN)
+def test_kill_while_both_rails_fall_together(nl):
+    """Every isolated rail lost at once: how long +5V is in band_5v() with 3V3 already under 1.65 V, at its longest:
+    the capacitance at its most, no load from the ICs, R431 and what backfeed() finds; 3V3 at rest, 1.31 V, all the
+    while. Above the band KILL needs U729's reference too, from +9V3, which falls as well, so the time from +5V's
+    highest is held beside it. Until 3V3 is under 1.65 V KILL is up by the latch, which POR_N sets, and under the band
+    because Q703 is off."""
+    lost = LOST_3V3["HK_OFF"]
+    low, high = band_5v(nl)
+    rest = backfeed(nl, lost)[0][nl.name("3V3")]
+    c = most_capacitance(nl, ("+5V",))
+    band, whole = (fall_time(nl, lost, "+5V", c, np.geomspace(low, top, 120)) for top in (high, RAILS["+5V"][1]))
+    figures = (f"+5V, {c * 1e6:.1f} µF, from {high:.2f} V to {low:.3f} V in {band * 1e3:.1f} ms, from "
+               f"{RAILS['+5V'][1]} V in {whole * 1e3:.1f} ms; 3V3 at {rest:.2f} V")
+    keep(band, BAND_TIME_RECORDED[0], 0.5e-3, figures)
+    keep(whole, BAND_TIME_RECORDED[1], 0.5e-3, figures)
+    if gate_off_limit(nl)[0] < rest < LVC_MIN and band > 0:
+        raise KnownOpen(figures)
 
 
 def test_with_5v_lost_nothing_changes(nl, two):

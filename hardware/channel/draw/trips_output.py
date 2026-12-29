@@ -11,9 +11,9 @@ threshold the primary controller sets with TRIP_PWM) or +9V3 under 6.2 V. The tr
 TRIP_SET_N = FAULT_N and OUTPUT_ENABLE and POR_N (U705) is low; only a rising edge of TRIP_RESET clears it (D at
 COM), and never while a preset is held (SCES794G p. 10). Its Q-bar, TRIP_OK, enables GATE_OUT (U719), the rectifier
 (through GC_OK, U711) and holds KILL low. KILL comes from MID through R733, R741 and R742 (39.2k) and is held low by
-Q702 (TRIP_OK) and Q703 (+5V) in series, so it rises whenever the latch is set or 3V3 or +5V is missing. V3_BAD, from
-U729 on +5V, is high while 3V3 is under VREF_T: Q704 then turns Q703 off, and the rectifier's driver is held off
-(flyback sheet), whatever the logic on 3V3 does.
+Q702 (TRIP_OK) and Q703 (+5V) in series, so it rises when the latch is set and when +5V is lost and at rest. V3_BAD,
+from U729 on +5V, is high while 3V3 is under VREF_T: Q704 then turns Q703 off, and the rectifier's driver is held off
+(flyback sheet), whatever the logic on 3V3 does. That needs +5V at 3.1 V or more (3V3 is bad, below).
 The interlock gives the gate priority: GATE_OUT = GATE_CMD and TRIP_OK and RC_OK (U719); RECT_REQ = RECT_CMD and not
 GATE_CMD and GC_OK (U712); RECT_DRV = RECT_REQ and RECT_OK and RECT_DLY (U713), RECT_DLY being RECT_REQ through R736
 beside R743 and C717 and the Schmitt buffer U725, with U726 emptying C717 while RECT_REQ is low. GC_OK says the gate
@@ -123,7 +123,10 @@ Trip latch and KILL
     R745, R746 1M: a lost +5V takes 3V3's and VREF_T's current through U729's input clamps, and Q703's gate must stay
     under 0.146 V. With U402's own pull-up through U729's output it is at 0.101 V (0.070 V without this circuit).
     C747 100 pF: against edges coupled into a 1M node. 0.113 ms at the longest, so at 3V3's fastest fall, 3.9 V/ms, U729
-    acts at 2.05 V. After an instant step it takes 36-87 µs to 1.7 V or less, and 0.84 ms to 0.5 mV under the level.
+    acts at 2.05 V. After an instant step it takes 36-87 µs to 1.7 V or less, and 0.84 ms to 0.5 mV under the level;
+    until then KILL and the rectifier rest on the logic (known open).
+    With 3V3 under 1.65 V and +5V between 0.160 V, where Q703 turns off by itself, and 3.10 V, from where V3_BAD is sure
+    to turn it off, KILL is not guaranteed (known open: tests/test_hw_board.py).
     V3_BAD's pull-down, R436 beside R437 (751 Ohm), is on the flyback sheet. High, V3_BAD is 2.99 V at least: U729 gives
     4 mA or is within 0.35 V of +5V (pp. 5, 6); Q704 is rated from 2.75 V and U402 reads 2.4 V as high. Q703's gate is
     then at 5 mV. No hysteresis is added: at the level the latch is held set, so nothing follows a V3_BAD that chatters.
