@@ -42,6 +42,15 @@ CLAMP_W = 1.776
 SMCJ20A_VBR = (22.2, 24.5)
 CLAMP_SHARE = SMCJ20A_VBR[1] / sum(SMCJ20A_VBR)
 
+# The least gate period (protection gaps design 5.1), from the trips_input sheet's sums, which
+# tests/test_hw_trips_input.py::test_hw_common_holds_the_drawn_least_period keeps equal to the drawn sheet. Each is
+# (least, most), s: the least time between two accepted rises of the gate signal, and the most after an accepted rise
+# until the next is sure to be accepted. Without the test jumper, and with it.
+LEAST_PERIOD = (4.1254e-6, 4.7802e-6)
+LEAST_PERIOD_TEST = (9.7090e-6, 10.6178e-6)
+# The most the least period's logic adds to the gate's own delay, s: (to its rise, to its fall)
+GATE_PATH_ADDED = (22.0e-9, 6.2e-9)
+
 
 def tol(part) -> float:
     """The tolerance in parts.csv's description, such as "1%"."""

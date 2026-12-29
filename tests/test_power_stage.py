@@ -7,8 +7,8 @@ import re
 import pytest
 
 import sim
-from hw_common import (CLAMP_SHARE, CLAMP_W, FLYBACK_IIN_MEAN, FLYBACK_IPRI_RMS, LEAKAGE_FLOOR, LEAKAGES,
-                       SNUBBER_W)
+from hw_common import (CLAMP_SHARE, CLAMP_W, FLYBACK_IIN_MEAN, FLYBACK_IPRI_RMS, GATE_PATH_ADDED, LEAKAGE_FLOOR,
+                       LEAKAGES, SNUBBER_W)
 from known_open import KnownOpen, keep
 from test_hw_input import FET_HOT, FET_RDS_ON, FUSE_R, VAK_REG_MAX
 
@@ -18,7 +18,7 @@ SHIM = pathlib.Path(sim.__file__).parent / "cosim" / "fixed_duty_shim.c"
 # interlock's pair with the models' own delays (the shim's default); WORST the longest of each by its hand sums
 # (test_shim_dead_times_are_the_drawn_interlocks checks both)
 NOMINAL = (271.7e-9, 210.7e-9)
-WORST = (453.7e-9, 305.8e-9)
+WORST = (453.7e-9, 327.8e-9)
 LIMITS = {20: .90, 28: .915}                    # the flyback stage's efficiency, design section 5.1
 FLOORS = {NOMINAL: {20: .8921, 28: .9097}, WORST: {20: .8891, 28: .909}}     # what it reads now, less a little
 FULL_DUTY = {20: .5138, 28: .4235}
@@ -98,7 +98,9 @@ def test_efficiency_meets_the_design_limits(vin):
 def test_shim_dead_times_are_the_drawn_interlocks():
     """The shim's default pair is NOMINAL, and it lies inside the range the drawn interlock's hand sums allow at the
     MOSFETs: A or B from tests/test_hw_trips_output.py, the link (40-90 ns), trips_input's GATE_P to GATE_DRV and
-    the two UCC27517A drivers. WORST is the top of each range."""
+    the two UCC27517A drivers. WORST is the top of each range. The input side's least period adds to GATE_DRV's rise
+    and to its fall (hw_common.GATE_PATH_ADDED, at the most: 22.0 ns and 6.2 ns); at the least each is taken as it
+    was."""
     import test_hw_trips_output as trips
     text = SHIM.read_text()
     shim = tuple(float(re.search(rf"#define {name} (\S+)", text)[1]) for name in ("AFTER", "BEFORE"))
@@ -106,9 +108,10 @@ def test_shim_dead_times_are_the_drawn_interlocks():
     nl = trips.read(trips.SHEET)
     (a_lo, b_lo), (a_hi, b_hi) = trips.interlock_sums(nl, -1), trips.interlock_sums(nl, 1)
     path = (trips.TPD["lvc0832"][0] + trips.TPD["lvc11"][0], trips.TPD["lvc0832"][1] + trips.TPD["lvc11"][1])
+    rise, fall = (path[0], path[1] + GATE_PATH_ADDED[0]), (path[0], path[1] + GATE_PATH_ADDED[1])
     link, ucc = trips.LINK, trips.UCC
-    after = (a_lo + ucc[0] - (link[1] + path[1] + ucc[1]), a_hi + ucc[1] - (link[0] + path[0] + ucc[0]))
-    before = (b_lo + link[0] + path[0] + ucc[0] - ucc[1], b_hi + link[1] + path[1] + ucc[1] - ucc[0])
+    after = (a_lo + ucc[0] - (link[1] + fall[1] + ucc[1]), a_hi + ucc[1] - (link[0] + fall[0] + ucc[0]))
+    before = (b_lo + link[0] + rise[0] + ucc[0] - ucc[1], b_hi + link[1] + rise[1] + ucc[1] - ucc[0])
     for name, (lo, hi) in (("after", after), ("before", before)):
         sim.note(f"{name}_least", lo)
         sim.note(f"{name}_most", hi)

@@ -940,7 +940,7 @@ STM32 = STM32_RUN + sum(STM32_TABLE_35.values()) * 1e-6 * STM32_MHZ + STM32_ADCS
 LOADS = {
     "3V3P": {"inlet": (3.4e-3 + 0.33e-3 + 34e-6 + 10e-6, "the test jumper's LED and R116, R114 while the button is "
                                                          "pressed, U105"),
-             "trips_input": (3.0e-3, "REF3425 and its load, comparators, switches, logic, R317"),
+             "trips_input": (3.2e-3, "REF3425 and its load, comparators, switches, logic, R317"),
              "link": (9.5e-3, "ISO7762F VCC1 9.4 mA, U502, U503, R505")},
     "3V3": {"control": (STM32 + 1.1e-3 + 15e-6 + 3.4e-3 + 4 * 0.34e-3 + 34e-6,
                         "STM32G474 76.4 mA (STM32 above), AD7124 1.1 mA, MCP9700A, R913 3.4 mA, four pull-ups "
@@ -1480,7 +1480,8 @@ LOST_3V3 = {"regulator": ("3V3",),
             "HK_OFF": ("3V3", "+5V", "-5V", "+9V3", "-9V3", "VREF", "VDAC")}
 R_SPREAD = 1.02             # backfeed() takes resistors 1% low: 1% high passes 2% less current, so 2% longer
 VIN_MAX = RAILS["VIN"][1]
-T_ON_MAX = 4.748e-6         # the on-time limit at its longest (trips_input sheet)
+T_ON_MAX = 4.748e-6         # the on-time limit at its longest (trips_input sheet) before the least period was
+                            # drawn; it is 4.731 µs with it, so this still bounds it and the figures here stand
 L_T1_MIN, L_T1_MAX = 18.3e-6, 22e-6     # T1's primary, 20 µH ±10% (design section 5)
 TRIP_MAX = 10.3             # A: the 9 A trip at its latest (trips_input sheet; Rulings AM and AR)
 MID_TOP = 40.0              # V: the LT3081's IN to OUT and to SET (3081fc pp. 2, 22), with OUT shorted
@@ -1523,8 +1524,10 @@ def mid_least(nl) -> float:
 
 def mid_hazard_premises(nl) -> None:
     """What the known-open MID items (the falling 3.3 V window, a repeated test pulse) rest on, read from the drawn
-    board, so that a drawn cure turns them into failures rather than leaving stale markers (review M3): GATE_DRV is
-    still the AND of RUN, PULSE_OK and GATE_SRC alone (no least period, no other limit); GATE_SRC is still U308's
+    board, so that a drawn cure turns them into failures rather than leaving stale markers (review M3): GATE_OK is
+    still the AND of RUN, PULSE_OK and GATE_SRC alone, and GATE_DRV is GATE_OK with the least period's GATE_ON and
+    CYCLE and nothing else (the least period holds the rate to one pulse each 4.05 µs, tests/test_hw_trips_input.py,
+    which is far above the rates these items need, and limits no count); GATE_SRC is still U308's
     choice of GATE_P or, with the jumper, TEST_PULSE; GATE_P still comes from the ISO7762F (determined only above
     2.25 V); and nothing on the input side senses MID."""
     def driver_of(net):
@@ -1534,8 +1537,11 @@ def mid_hazard_premises(nl) -> None:
     def inputs(part):
         return {n for pin, n in part.pins.items() if nl.types.get((part.ref, pin), "").startswith("input")}
     gate = driver_of("GATE_DRV")
-    assert gate.mpn.startswith("SN74LVC1G11") and inputs(gate) == {nl.name(n) for n in ("RUN", "PULSE_OK",
-                                                                                         "GATE_SRC")}, gate
+    assert gate.mpn.startswith("SN74LVC1G11") and inputs(gate) == {nl.name(n) for n in ("GATE_OK", "GATE_ON",
+                                                                                         "CYCLE")}, gate
+    ok = driver_of("GATE_OK")
+    assert ok.mpn.startswith("SN74LVC1G11") and inputs(ok) == {nl.name(n) for n in ("RUN", "PULSE_OK",
+                                                                                     "GATE_SRC")}, ok
     src = driver_of("GATE_SRC")
     assert src.mpn.startswith("SN74LVC1G0832") and inputs(src) == {nl.name(n) for n in ("GATE_P", "TEST_PULSE",
                                                                                         "TEST_FITTED")}, src
@@ -1557,7 +1563,8 @@ def mid_hazard_premises(nl) -> None:
 WINDOW_OPEN = ("known open: while 3V3 falls from 2.25 to 1.7 V the ISO7762F's GATE_P is undetermined (SLLSER1H p. "
                "29, note 1), for up to 26 ms with the regulator lost and 23 ms with housekeeping stopped by HK_OFF. "
                "The input side then ends each pulse at 4.75 µs or 10.3 A, 0.53 mJ from zero current, but limits "
-               "neither their number nor their rate, and the isolated trips cannot reach it: 101 pulses, 0.50 ms at "
+               "their rate only to one each 4.05 µs and not their number, and the isolated trips cannot reach it: "
+               "101 pulses, 0.50 ms at "
                "200 kHz or inside the window at any rate above 4.4 kHz, take MID (316 µF at least) from 35.5 V to the "
                "LT3081's 40 V, 368 pulses to its capacitors' 50 V; only the primary's clamp bounds it, at about 80 V "
                "nominal (48 V x 10/6), and with both SMCJ20A at their highest breakdown 83 V at 1 mA and about 89 V at "
@@ -1580,14 +1587,16 @@ def test_a_falling_3v3_keeps_mid_inside_its_ratings(nl):
     3.4 V at least (SLVSE22B p. 5), so the window starts as it stops (its drop then taken under 1.15 V, assumed);
     the other lost rails are taken at their own steady levels, their capacitors left out.
     What the input side does by itself (trips_input sheet): GATE_DRV is GATE_SRC (GATE_P, no jumper) and RUN and
-    PULSE_OK. Each pulse ends at the on-time limit, 4.43-4.75 µs, or at the 9 A trip after 150 ns of blanking, and
-    PULSE_OK stays low until GATE_SRC falls: GATE_P held high gives one pulse, held low none, toggling a pulse at
-    each rise, with no least off-time. From zero current a pulse stores at most (29.4 V x 4.75 µs)² / (2 x
-    18.3 µH) = 0.53 mJ, at 7.6 A, under the trip; in continuous conduction up to 1/2 x 22 µH x (10.3 A)² = 1.17 mJ.
+    PULSE_OK, for a rise that the least period passes. Each pulse ends at the on-time limit, 4.40-4.73 µs (taken as
+    4.75 µs, T_ON_MAX), or at the 9 A trip after 150 ns of blanking: GATE_P held high gives one pulse, held low none,
+    toggling a pulse at each rise that comes 4.05 µs or more after the last one passed. From zero current a pulse
+    stores at most (29.4 V x 4.75 µs)² / (2 x 18.3 µH) = 0.53 mJ, at 7.6 A, under the trip; in continuous conduction
+    up to 1/2 x 22 µH x (10.3 A)² = 1.17 mJ.
     OUTPUT_ENABLE_P goes to the isolated side and does not gate the primary. MID, at its least capacitance (the
     hybrids 20% low, the ceramics at 32 V), needs a pulse train only as long as asserted here to pass the LT3081's
-    40 V and its capacitors' 50 V. 200 kHz is the controller's rate, not a bound: any rate above the figure given
-    reaches 40 V inside the shorter window. It is a known open while that train fits inside either window."""
+    40 V and its capacitors' 50 V. 200 kHz is the controller's rate, and the least period's bound is 247 kHz: any
+    rate above the figure given reaches 40 V inside the shorter window. It is a known open while that train fits
+    inside either window."""
     mid_hazard_premises(nl)
     windows = {way: undetermined_window(nl, lost) for way, lost in LOST_3V3.items()}
     for way, lost in LOST_3V3.items():
@@ -1632,7 +1641,8 @@ def jumper_pulse_energy(l: float, t_on: float, trip: float) -> float:
 def test_a_repeated_test_pulse_keeps_mid_inside_its_ratings(nl):
     """With the jumper fitted, TEST_FITTED selects TEST_PULSE for the gate (U308) and the 13 A trip and 10 µs limit
     for each pulse; OUTPUT_ENABLE_P trips the isolated side, whose trips cannot reach the input side. The primary
-    firmware may repeat TEST_PULSE, and the only limit is per pulse: no count, no rate, and nothing on the input side
+    firmware may repeat TEST_PULSE, and the only limits are per pulse and the least period's 9.2 µs between pulses:
+    no count, and nothing on the input side
     reads MID. The figures: the energy a pulse, least and most over T1's 18.3-22 µH, the trip's window and the
     on-time's; the pulses that take MID from empty past 50 V, at its least capacitance with the most energy and at
     its most with the least. A cure (input-side MID sensing) fails mid_hazard_premises() and so this test."""
@@ -1686,7 +1696,7 @@ def test_a_lost_3v3_leaves_the_rectifier_off(nl):
 
 TALLEST_ON_TOP, TALLEST_BELOW = 15.0, 2.5      # mm (module design section 6)
 # mm: the module's length by each way of counting copper, sums, within 0.01 mm; and whether the first meets the goal
-LENGTH_RECORDED = {"inner": 129.20, "outer": 168.97}
+LENGTH_RECORDED = {"inner": 131.57, "outer": 168.97}
 GOAL_MET = False
 LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 168.97 mm long against the 150 mm "
                "accepted. It keeps to 150 mm only if inner layers carry the heat copper of Q401, Q402 and Q803 "

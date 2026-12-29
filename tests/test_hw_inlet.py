@@ -322,7 +322,7 @@ def test_test_jumper_sets_test_fitted_and_lights_a_warning(nl, sheets):
 
 # What reads TEST_FITTED (trips_input sheet), by part number: the most a low may be, V, at 3V3P's lowest and highest
 # (3.234-3.366 V). SN74LVC1G0832 (U308, U315): SCES606E p. 5 leaves VIL's maximum at VCC 3-3.6 V blank; the same LVC
-# input, 0.8 V, is taken. TMUX1102 SEL (U306, U307): VIL 0.8 V at VDD 3.3 V ±10%, -40 to 125 °C (SCDS410D p. 7).
+# input, 0.8 V, is taken. TMUX1102 SEL (U306, U307, U318): VIL 0.8 V at VDD 3.3 V ±10%, -40 to 125 °C (SCDS410D p. 7).
 TEST_READERS_VIL = {"SN74LVC1G": 0.8, "TMUX110": 0.8}
 # and what each may leak into it or out of it, A: an LVC input 5 µA (II, SCES606E p. 6), a TMUX1102's SEL 0.05 µA
 # (SCDS410D p. 7), both to 125 °C
@@ -357,7 +357,7 @@ def test_test_mode_cannot_be_selected_from_a_pin(nl, sheets):
     trips = sheets["trips_input"]
     pull = val(one(trips, "TEST_FITTED", "GNDP"))
     readers = fitted_readers(trips)
-    assert len(readers) == 4
+    assert len(readers) == 5
     vil = min(reader(TEST_READERS_VIL, p) for p in readers)
     leak = sum(reader(TEST_READERS_LEAK, p) for p in readers)
     lifted = (NUC_3V3[1] / (series * (1 - RF)) + leak) / (1 / (series * (1 - RF)) + 1 / (pull * (1 + RF)))

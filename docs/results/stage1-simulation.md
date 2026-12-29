@@ -139,7 +139,7 @@ The full circuit is in [`linear.inc`](../../simulation/models/linear.inc) and, f
 | MID too high | 35 V | Latches |
 | Output too high, fixed | 33 V | Latches |
 | Output too high, adjustable | 1.1 × setting + 0.5 V, or fixed by the user | Latches |
-| Primary current | 9 A, ignored for the first 150 ns of each pulse (157–302 ns at worst as drawn) | Each pulse |
+| Primary current | 9 A, ignored for the first 150 ns of each pulse (158–317 ns at worst as drawn) | Each pulse |
 | Primary switch on too long | 4.6 µs | Each pulse |
 | Rectifier on too long, or its current at zero | 4.9 µs | Each pulse |
 

@@ -4,12 +4,14 @@
 with the project's Python; it needs KiCad 10 or Docker. Everything here is on 3V3P and GNDP; tests in
 tests/test_hw_trips_input.py.
 
-What it does. GATE_SRC = GATE_P, or TEST_PULSE while the test jumper is fitted (U308, Y = A.B + C). GATE_DRV =
-GATE_SRC and RUN and PULSE_OK (U310). PULSE_OK is the stop latch U309's Q-bar: its PRE-bar is PEAK_OK, low at 9 A;
-its clock is TIMEOUT, which rises at the on-time limit; its CLR-bar is BLANK_DONE, low until the blanking ends. So
-the latch is held clear (Q-bar high) from the end of one pulse until 150 ns into the next, and with PRE-bar and
-CLR-bar both low Q-bar stays high (SCES794G p. 10, Table 8-1): the 9 A comparator is ignored for that time. After
-it, 9 A presets the latch and the on-time limit clocks it, and either ends the pulse until GATE_SRC falls.
+What it does. GATE_SRC = GATE_P, or TEST_PULSE while the test jumper is fitted (U308, Y = A.B + C). GATE_OK =
+GATE_SRC and RUN and PULSE_OK (U310), and GATE_DRV = GATE_OK and GATE_ON and CYCLE (U324): the least period, below,
+makes GATE_ON and CYCLE, and can only take drive away. PULSE_OK is the stop latch U309's Q-bar: its PRE-bar is
+PEAK_OK, low at 9 A; its clock is TIMEOUT, which rises at the on-time limit; its CLR-bar is BLANK_DONE, low while the
+ramp is under the blanking level. So the latch is held clear (Q-bar high) from the emptying of the ramp at the end of
+one cycle until 150 ns into the next, and with PRE-bar and CLR-bar both low Q-bar stays high (SCES794G p. 10,
+Table 8-1): the 9 A comparator is ignored for that time. After it, 9 A presets the latch and the on-time limit clocks
+it, and either ends the pulse until the next accepted rise.
 
 Parts and pages:
     REF3425, TI SBAS804G: pins p. 4; 2.5 V +-0.05% at 25 C, 6 ppm/K most, 35 ppm long-term drift and 30 ppm
@@ -24,7 +26,9 @@ Parts and pages:
     TMUX1102, TI SCDS410D: on while SEL is low; 9.8 Ohm most at 3.3 V to 125 C (p. 6); off leakage 0.2 nA to
         85 C (p. 6); tTRAN 22 ns most (p. 7); SEL takes -0.5 to 6 V whatever VDD is (p. 4), 0.05 µA (p. 6).
     SN74LVC1G74, TI SCES794G: at 3.3 V to 125 C, CLK to Q 2.2-7.9 ns, to Q-bar 2.6-8.2 ns, PRE or CLR to either
-        1.7-7.9 ns (p. 7). SN74LVC1G11 (SCES487J p. 6): 1.3-6.2 ns. SN74LVC1G0832 (SCES606E p. 6): 1.8-5.9 ns.
+        1.7-7.9 ns (p. 7); it needs a pulse on CLK, or a low on PRE or CLR, of 2.7 ns, PRE or CLR high 1.2 ns
+        before CLK rises, and D steady from 1.3 ns before CLK to 1.2 ns after (p. 7).
+        SN74LVC1G11 (SCES487J p. 6): 1.3-6.2 ns. SN74LVC1G0832 (SCES606E p. 6): 1.8-5.9 ns.
         SN74LVC1G04 (SCES214AF p. 7): 1-4.2 ns. Every LVC input takes 6.5 V with VCC at 0 and
         passes at most 10 µA then (Ioff, in each datasheet's electrical table); 10 µA most supply current each.
     TPS3809K33, TI SLVS228D: falling threshold 2.87-2.99 V, 40 mV hysteresis (p. 5); RESET low from VDD 1.1 V;
@@ -52,15 +56,21 @@ The 9 A trip (Rulings AM and AR: 7.5-10.3 A at worst at 1.61 A/µs; at 5 A/µs 1
     at most 0.026 A, and the comparator's inputs stay at -0.05 V or above (its range starts at -0.2 V, SBOS561C p. 6).
     The divider's 22.6 µA in the track is 1.1 µV, left out of the sums.
     With the ISENSE_RTN track open, the comparator reads ISENSE against GNDP at R301, 22.6 µA x 10.36 Ohm = 0.23 mV
-    higher: the trip is 0.023 A later (simulated), plus whatever the plane between R401 and R301 drops. With every
-    tolerance high at 5 A/µs it ends at 10.10 A, inside the window. Only a supply below GNDP or a detector could make
+    higher: the trip is 0.024 A later (simulated), plus whatever the plane between R401 and R301 drops. With every
+    tolerance high at 5 A/µs it ends at 10.14 A, inside the window. Only a supply below GNDP or a detector could make
     it trip early instead; a link at R401's pads (the review's other way) would be worse, as ISENSE_RTN would then
     float up through R303 and the trip would never act.
-    A step in that ground difference also moves VREF_P against GNDP, which the ramp and its dividers use: 50 mV
-    0.5 µs before the on-time limit moves the limit by 0.11 µs (simulated, 4.48-4.70 µs at nominal). A steady
-    difference does not move it, as the ramp and its levels are both shares of VREF_P. At the low corners, with
-    -50 mV steady or as a step at the worst time (scanned): on-time 4.304 µs at least (step 2.5 ns before the
-    corner's own end; limit 4.3), with the jumper 9.328 µs (9.2), blanking 154.0 ns (150).
+    A step in that ground difference also moves VREF_P against GNDP, which the ramp and its dividers use. A steady
+    difference moves no time, as the ramp and its levels are both shares of VREF_P. After a step the ramp goes to its
+    new place with its own time constant, and a bare divider at once: 50 mV shortly before the on-time limit would
+    move it by 0.11 µs. So the on-time's level and the period's each have 280 pF to GNDP, two 560 pF C0G in series
+    (C335 + C336 on V_TIMER, C333 + C334 on V_PERIOD): with the dividers' 7.4-12.3 kOhm that is 2.1-3.4 µs, and the
+    level then follows a step about as the ramp does. At the low corners, with 50 mV of either sign, steady or as a
+    step at the worst time (scanned): on-time 4.387 µs at least (+50 mV as the ramp starts; 4.388 µs for -50 mV at
+    3.1 µs; limit 4.3), with the jumper 9.606 µs (-50 mV at 6.6 µs; 9.2). The blanking's level has no capacitor, as
+    its ramp is short: 155.3 ns at least (-50 mV 168 ns after the gate signal rises; 150). The least period's cycle
+    moves by 16 ns at the most: later by 16.0 ns for -50 mV as the ramp starts and by 11.4 ns for +50 mV at 3.3 µs,
+    sooner by 15.0 ns for +50 mV as it starts and by 9.6 ns for -50 mV at 3 µs.
     Threshold, VREF_P over R303 (107k) and R304 (5.76k) || R305 + R318 (10k + 1k), the switch U306 on while no
     jumper is fitted:
         5.76k || 11k = 3.780k; 2.5 V x 3.780 / (107 + 3.780) = 85.31 mV, 8.531 A. With the jumper U306 is off:
@@ -77,54 +87,112 @@ The 9 A trip (Rulings AM and AR: 7.5-10.3 A at worst at 1.61 A/µs; at 5 A/µs 1
     High corner: VREF 2.50239 V, R303 -0.26%, R304 +0.26%, R305 +0.17%, R318 +0.26%, Ron 9.8 Ohm: V_PEAK
         85.83 mV; + 6.48 + 0.6
         = 92.91 mV; R401 9.8675 mOhm: 9.416 A static. Delays: filter 33.8 ns (1.0026k x 33.7 pF), TLV3201 55,
-        SN74LVC1G74 8.2, SN74LVC1G11 6.2, UCC27517A 26: 129.2 ns.
-        At 1.61 A/µs: 9.416 + 1.61 x 0.1292 = 9.624 A. At 5 A/µs: 9.416 + 0.646 = 10.062 A (limit 10.3).
+        SN74LVC1G74 8.2, SN74LVC1G11 2 x 6.2 (U310, then U324), UCC27517A 26: 135.4 ns.
+        At 1.61 A/µs: 9.416 + 1.61 x 0.1354 = 9.634 A. At 5 A/µs: 9.416 + 0.677 = 10.093 A (limit 10.3).
     Low corner: VREF 2.49761 V: V_PEAK 84.83 mV; - 6.48 + 0 = 78.35 mV; R401 10.1325 mOhm: 7.732 A. Delays:
-        32.8 + 3 + 1.7 + 1.3 + 4 = 42.8 ns. At 1.61 A/µs: 7.801 A, less 1.61 mV / 10.1325 mOhm = 0.159 A for the
-        inductance: 7.642 A (limit 7.5). At 5 A/µs: 7.946 - 0.493 = 7.453 A (reported, not limited).
-    Simulated (the drawn sheet, same corners, 1 nH at the low corner): 7.648-9.629 A at 1.61 A/µs, 7.469-10.081 A
+        32.8 + 3 + 1.7 + 2 x 1.3 + 4 = 44.1 ns. At 1.61 A/µs: 7.803 A, less 1.61 mV / 10.1325 mOhm = 0.159 A for the
+        inductance: 7.644 A (limit 7.5). At 5 A/µs: 7.953 - 0.493 = 7.459 A (reported, not limited).
+    Simulated (the drawn sheet, same corners, 1 nH at the low corner): 7.652-9.642 A at 1.61 A/µs, 7.487-10.119 A
         at 5 A/µs.
-    Why 85 mV and not the 90 mV of the first design (Ruling AN): with these delays 90 mV would end at 10.54 A at
-        5 A/µs, 0.24 A over the window's upper end; 85.3 mV leaves at least 0.30 A at the low end, 0.23 A at the top.
+    Why 85 mV and not the 90 mV of the first design (Ruling AN): with these delays 90 mV would end at 10.57 A at
+        5 A/µs, 0.27 A over the window's upper end; 85.3 mV leaves at least 0.30 A at the low end, 0.21 A at the top.
     With the test jumper (13 A nominal; Ruling AR: 11.5-14.04 A at 1.61 A/µs, 11.5-14.5 A at 5 A/µs):
-        high 128.47 + 6.41 + 0.6 = 135.48 mV, 13.730 A: 13.938 A at 1.61, 14.376 A at 5 A/µs;
-        low 126.95 - 6.41 + 0 = 120.54 mV, 11.896 A: 11.965 A at 1.61, 12.110 A at 5 A/µs; less the inductance,
-        11.806 A and 11.617 A.
-        Simulated: 11.805-13.950 A and 11.629-14.398 A.
+        high 128.47 + 6.41 + 0.6 = 135.48 mV, 13.730 A: 13.948 A at 1.61, 14.407 A at 5 A/µs;
+        low 126.95 - 6.41 + 0 = 120.54 mV, 11.896 A: 11.967 A at 1.61, 12.117 A at 5 A/µs; less the inductance,
+        11.808 A and 11.623 A.
+        Simulated: 11.810-13.963 A and 11.644-14.438 A.
         For the bench: on a worst-case board the 13 A backstop can end a pulse at about 11.8 A, so "pulses to 12 A"
         in the saturation test (design section 9) may read 11.8 A; that still passes the 0.32 T point.
     Budget in the form of the first pass's budget.py, as a share of the threshold at 5 A/µs: comparator -6.48
         to +7.08 mV, -7.6% to +8.3% of 85.3 mV; R401 1.325%; reference and divider 0.096% + 0.26% x 2 = 0.62%;
-        static -9.5% to +10.2%; the delay spread (129.2 - 42.8) ns x 5 A/µs = 0.43 A, 5.1% of 8.53 A.
+        static -9.5% to +10.2%; the delay spread (135.4 - 44.1) ns x 5 A/µs = 0.46 A, 5.4% of 8.53 A.
 
 Ramp, on-time limit and blanking
-    R306 3.01k (0.1%) from VREF_P charges C304 2.2 nF (1% C0G) while GATE_SRC is high; U305 holds it at zero
-    (Ron 9.8 Ohm most: 8 mV) while GATE_SRC is low. With U305's D, 10 pF (SCDS410D p. 6), tau = 6.652 µs.
-    The ramp reaches a share k of VREF_P after tau x ln(1 / (1 - k)).
-    U305 stays a TMUX1102 (cost-down 6.4 offered an SN74LVC1G3157 here). It empties C304 from 1.25 V at the end of the
-    longest on-time, 1.97 V with the test jumper, and 2.502 V, all of VREF_P, if GATE_P or TEST_PULSE stays high.
+    R306 3.01k (0.1%) from VREF_P charges C304 2.2 nF (1% C0G) while a cycle runs (CYCLE high: from an accepted rise
+    of the gate signal, see the least period). While none runs U305 empties it through R322 (10 Ohm, 1%, 400 ppm/K:
+    9.64-10.36 Ohm) and holds it there: (Ron + R322) / R306 of VREF_P, 16.7 mV at most (Ron 9.8 Ohm most) and 8.0 mV
+    with no Ron at all. With U305's D, 10 pF (SCDS410D p. 6), tau = 6.652 µs. The ramp goes from a share a of VREF_P
+    to a share k after tau x ln((1 - a) / (1 - k)).
+    U305 stays a TMUX1102 (cost-down 6.4 offered an SN74LVC1G3157 here). It empties C304 from 1.2-1.25 V at the end of
+    a cycle, 1.95-1.97 V with the test jumper, and 2.502 V, all of VREF_P, if GATE_P or TEST_PULSE stays high.
     Through the SN74LVC1G3157, from 1.25 V, that is 178 mA at the start at its 7 Ohm typical (3 V) and 138 mA at its
     9 Ohm maximum, every cycle, against an absolute maximum of 128 mA with no allowance for a pulse (SCES424O pp. 5, 7).
-    KNOWN OPEN: U305 is over its own rating too. The TMUX1102 is rated for 300 mA peaks to 85 °C and 180 mA at 125 °C
-    (1 ms, 10% duty, SCDS410D p. 4), 285 mA at the board's hottest, 90 °C. At its typical 3.7 Ohm (p. 6; no minimum is
-    given) the peak is 676 mA from 2.502 V, 532 mA from 1.97 V and 337 mA from 1.25 V, for about 10 ns
-    (test_a_switch_on_a_capacitor_stays_inside_its_peak_current; channel design section 12). About 10 Ohm in series
-    with C304 would cure it, but it starts the ramp 8 mV up and ends the blanking 22 ns early, under its 150 ns, so the
-    blanking's divider must change with it.
+    The TMUX1102 is rated for 300 mA peaks to 85 °C and 180 mA at 125 °C (1 ms, 10% duty, SCDS410D p. 4), 285 mA at
+    the board's hottest, 90 °C. R322 is there for that: from 2.502 V the peak is 187.6 mA at the switch's typical
+    3.7 Ohm (p. 6; no minimum is given), and 259.6 mA with no switch resistance at all
+    (test_a_switch_on_a_capacitor_stays_inside_its_peak_current). Without R322 it was 676 mA. R322 leaves the ramp
+    8-17 mV up, which alone would end the blanking about 22 ns early: R311 + R323 allow for it.
     On-time: R307 15k over R308 + R319 + R320 (51.1k + 280 + 280 = 51.66k) || R309 || R321 (2 x 41.2k = 20.6k;
-        U307 on while no jumper): 14.73k / 29.73k = 0.4954, V_TIMER 1.2385 V, 4.550 µs. Jumper: 51.66 / 66.66 =
-        0.7750, 1.9374 V, 9.922 µs. The kit's values are chosen so that the longest on-time does not rise: the
-        falling-3V3 window (tests/test_hw_board.py, known open) counts pulses of that length.
+        U307 on while no jumper): 14.73k / 29.73k = 0.4954, V_TIMER 1.2385 V; from the ramp's rest at 12 mV, 4.52 µs.
+        Jumper: 51.66 / 66.66 = 0.7750, 1.9374 V, 9.89 µs. The kit's values are chosen so that the longest on-time
+        does not rise: the falling-3V3 window (tests/test_hw_board.py, known open) counts pulses of that length.
+        C335 + C336, 280 pF from V_TIMER to GNDP: see the 9 A trip, on steps in the ground difference.
         Error: offset 4 mV + |1.65 - 1.24| x 10^(-56/20) = 4.65 mV, and half the hysteresis, none at the short
         end and 0.6 mV at the long end; delays U305 1-22 ns, TLV3201 3-55 ns, SN74LVC1G74 CLK to Q-bar
-        2.2-8.2 ns. GATE_DRV's own gate delay is on both edges.
-        Worst: 4.427-4.748 µs (limit 4.3-4.9; the firmware's longest pulse is 4.25 µs); jumper 9.684-10.240 µs
-        (9.2-10.8). Simulated: 4.430-4.749 µs and 9.686-10.243 µs.
-    Blanking: R310 107k over R311 3.16k: 0.02868, V_BLANK 71.7 mV, 193.6 ns, plus delays. Offset 4 + 2.50 mV is
-        +-9% of 71.7 mV; hysteresis none at the short end, 0.6 mV at the long end. Worst: 156.7-302.4 ns (at
-        least 150 ns). Simulated, with 20 A flowing at turn-on: 158.0-304.6 ns. Task 13's trips.inc takes 150 ns
-        plus a 30 ns gate delay; its upper end is not limited.
+        2.2-8.2 ns, GATE_OK's gate U310 1.3-6.2 ns. The ramp starts as CYCLE rises and the gate one flip-flop later
+        (U322, 2.2-7.9 ns), which comes off the on-time, taken the other way. GATE_DRV's own gate delay is on both
+        edges.
+        Worst: 4.398-4.731 µs (limit 4.3-4.9; the firmware's longest pulse is 4.25 µs); jumper 9.655-10.223 µs
+        (9.2-10.8). Simulated: 4.402-4.732 µs and 9.657-10.224 µs.
+    Blanking: R310 107k over R311 + R323 (3.4k + 280 = 3.68k): 0.03325, V_BLANK 83.1 mV; from the ramp's rest at
+        12 mV, 192 ns, plus delays. Offset 4 + 2.48 mV is +-8% of 83.1 mV; hysteresis none at the short end, 0.6 mV
+        at the long end. Worst: 158.2-316.9 ns (at least 150 ns). Simulated, with 20 A flowing at turn-on:
+        160.1-318.4 ns. Task 13's trips.inc takes 150 ns plus a 30 ns gate delay; its upper end is not limited.
     In 150 ns T1's current rises by at most 0.75 A at 5 A/µs (section 4.4: about 0.2 A at 1.61 A/µs).
+
+The least period (protection gaps design, section 5.1; Ruling BG)
+    A rise of the gate signal is accepted only while the ramp is ready: empty, and no cycle running. An accepted rise
+    starts a cycle and gives one gate pulse. The cycle lasts until the ramp has passed the period level and the pulse
+    is over; then the ramp is emptied, and it is ready again once it is under the blanking level. A rise at any other
+    time gives no gate pulse at all, however long the signal then stays high, and neither restarts the cycle nor
+    shortens it.
+    GATE_RUN = GATE_SRC and RUN (U319). The cycle flip-flop U320 has D and PRE-bar high, CLK = GATE_RUN and CLR-bar =
+    EMPTYING_N; its Q is CYCLE, which opens U305, so the ramp runs while CYCLE is high. CYCLE clocks the on flip-flop
+    U322 (D and PRE-bar high), whose CLR-bar is GATE_RUN: its Q, GATE_ON, is high from the accepted rise until the gate
+    signal or RUN falls, and cannot come back before the next accepted rise. U317 compares the ramp with V_PERIOD:
+    its output PERIOD_DONE_N is low once the ramp has passed it. CYCLE_END_N = PERIOD_DONE_N or GATE_ON (U323, its B
+    at 3V3P). The emptying latch U321 is an SN74LVC1G74 used as a set-reset latch, its clock and D at GNDP: CYCLE_END_N
+    low on PRE-bar sets it, and BLANK_DONE low on CLR-bar, the ramp under the blanking level, clears it. Its Q-bar is
+    EMPTYING_N, which holds U320 clear, and so U305 on, for the whole emptying. U324 adds GATE_ON and CYCLE to the
+    gate. GATE_OK, the gate as it was before, stays in front of it: the gate signal, RUN and the stop latch each
+    still reach the gate through gates alone, so no flip-flop's state can drive it while one of them is low, as
+    while 3V3P rises (nothing says what state a flip-flop starts in). CYCLE is at U324 so that the gate is never on
+    without the ramp running, which the 9 A trip's blanking and the on-time limit both need.
+    Timing it rests on (test_the_cycle_logic_keeps_inside_the_flip_flops_timing). No set-up or hold time: every D
+    is tied to a supply. U322's CLR-bar is high again 2.2 ns or more before its clock rises, U320 being between them
+    (1.2 ns needed). The low on U321's PRE-bar lasts until U321, U320 and U323 have answered it, 5.2 ns or more, and
+    the low on U320's CLR-bar for the whole emptying, 56 ns or more (2.7 ns needed). U321 can see PRE-bar and CLR-bar
+    low together, if U317 is still answering as the ramp is ready: its Q-bar is then high, as after a clear, and
+    PRE-bar is high again (61.7 ns at most after the emptying starts: the ramp back under the period level, U317 and
+    U323) before CLR-bar can be (73.4 ns at least: the emptying, U321 and U320, and the ramp's climb back to the
+    blanking level from where it fell to meanwhile; no delay is taken for U303 or U305, which have no least). What
+    it cannot keep: the gate signal's own pulses, and a rise that comes just as the ramp becomes ready. A pulse
+    shorter than the flip-flops need, or a rise within their 1.2 ns of the ramp becoming ready, may be taken either
+    way, or give a short pulse on CYCLE; the gate then gets a short pulse at the most, never drive without a ramp.
+    Period level: R324 + R325 (5.76k + 10k) over R326 56k || R327 + R328 (2 x 10k; U318 on while no jumper):
+        14.737k / 30.497k = 0.4832, V_PERIOD 1.2081 V. Jumper: 56 / 71.76 = 0.7804, 1.9509 V. C333 + C334, 280 pF to
+        GNDP. Error: offset 4 mV + |1.65 - 1.21| x 10^(-56/20) = 4.70 mV, and the hysteresis as above.
+    The least time between two accepted rises, every part the way that makes it short, for a rise accepted the
+        moment the ramp is ready, so that the ramp starts from the blanking level itself, 90.0 mV: U320 2.2 ns, U305
+        1; the ramp to 1201.1 mV, 4051.9; U317 3, U323 1.8, U321 1.7, U320 1.7, U305 1; emptying to the blanking level
+        through no Ron and 9.64 Ohm, 56.4; U304 3, U321 1.7: 4.125 µs (at least 4.05). Jumper: 9.709 µs (9.2).
+    The most from an accepted rise until the ramp is ready again, from a ramp at rest: U320 7.9 ns, U305 22; the
+        ramp to 1215.9 mV, 4451.0; U317 55, U323 5.9, U321 7.9, U320 7.9, U305 22, while the ramp runs on by about 19 mV;
+        emptying to 75.6 mV through 9.8 + 10.36 Ohm, 136.5; U304 55, U321 7.9; U320's recovery 1.2: 4.780 µs (at most
+        4.85). Jumper: 10.618 µs. The switch and the comparators have no least delay in their datasheets: 1 ns and
+        3 ns are taken.
+    Simulated: between two accepted rises, 4.260 µs at the least for a train of 10 ns pulses, and 4.228 µs after
+        a rise swept in 1 ns steps to the first instant it is accepted (4.21 µs with the ground step; with the
+        jumper 9.840 µs for the train). Ready again 4.804 µs at the most after the gate signal's rise, 4.820 µs with
+        the ground step. A swept rise is accepted from 56-206 ns after the cycle's end, never with the ramp above the
+        blanking level, and gives a whole pulse or none; in the simulation the edge between the two is one instant.
+    A train at 4.90 µs is never cut (twenty pulses, both corners), nor one at 5.0 µs. 4.90 µs is the channel
+        controller's 5.0 µs on an oscillator 2% fast; ST gives its HSI16 as 1.56% fast at the most (DS12288 Rev 6,
+        Table 43, p. 120: 16.08 MHz at the factory, +1% from 0 to 85 °C, +0.05% over VDD, multiplied).
+    The gate's own delay: its rise now passes U308, U319, U320, U322 and U324, 8.8-34.1 ns (it was U308 and U310,
+        3.1-12.1 ns), and its fall U308, U310 and U324, 4.4-18.3 ns: a pulse reaches the gate up to 15.8 ns shorter
+        than the gate signal. The trips' own path to the gate has one gate more (U310, then U324), which is in the
+        9 A trip's sums above.
 
 RUN latch
     U311 (SN74LVC1G74): D and PRE-bar high, CLK = RUN_SET, so only a rising edge sets it and a controller stuck
@@ -146,15 +214,15 @@ RUN latch
     after its thermal shutdown or a short on 3V3P) the rise is set by 500 mA into 3V3P's capacitance. C319 and
     C320 (10 µF 50 V X5R 1210, beside U314) are there for that. The least capacitance, each part less 10%, its DC
     bias at 3.4 V and 15% for temperature (hw_common.ceramic; the bias is a typical curve less 5 points, or less 10
-    where the curve is an equivalent part's): C319, C320 2 x 7.23 µF; C114 (4.7 µF) 3.23 µF; 20 x 100 nF X7R (inlet
-    sheet 1, this sheet 16, link 3) 1.38 µF; 19.07 µF in all: 38.1 µs/V, a 126 µs rise at the fastest
+    where the curve is an equivalent part's): C319, C320 2 x 7.23 µF; C114 (4.7 µF) 3.23 µF; 28 x 100 nF X7R (inlet
+    sheet 1, this sheet 24, link 3) 1.93 µF; 19.62 µF in all: 39.2 µs/V, a 129 µs rise at the fastest
     (test_3v3p_rises_no_faster_than_the_supervisor_is_given_for).
     The TPS70933 is stable with 1.5-47 µF effective and 0-0.2 Ohm ESR (SBVS186H p. 14, section 8.1.1); the most
-    on 3V3P, every part 10% high, 15% more for temperature and nothing lost to bias, is 33.8 µF. Start-up with 10V
-    up: charging 33.8 µF to 3.3 V takes 0.22 ms at 500 mA and 0.56 ms at the least current limit, 200 mA, so the
+    on 3V3P, every part 10% high, 15% more for temperature and nothing lost to bias, is 34.8 µF. Start-up with 10V
+    up: charging 34.8 µF to 3.3 V takes 0.23 ms at 500 mA and 0.57 ms at the least current limit, 200 mA, so the
     current limit may set the start-up rather than tSTR (600 µs most, given with a 47 Ohm load: p. 5, note 2). The
-    charge, 111 µC, comes from 10V's output capacitors (47 µF + 10 µF): a dip of about 2.0 V before its converter answers. From 10V's
-    own start 3V3P follows 10V's soft start, 33.8 µF x 2.1 V/ms, about 71 mA.
+    charge, 115 µC, comes from 10V's output capacitors (47 µF + 10 µF): a dip of about 2.0 V before its converter
+    answers. From 10V's own start 3V3P follows 10V's soft start, 34.8 µF x 2.1 V/ms, about 73 mA.
     td (120-280 ms) is given for VDD at VIT- + 0.2 V or above (p. 6), and 3V3P (3.234 V at least) is above 3.19
     V, so RESET clears the latch for 120 ms from the end of the rise. The SN74LVC1G74 gives no limit on its
     supply's rise (SCES794G p. 6 limits only input edges).
@@ -163,8 +231,8 @@ RUN latch
     Inputs from the controller rest at their safe level when it is absent or in reset (pins.md: at most 100 kOhm):
     RUN_SET, TEST_PULSE, TEST_FITTED to GNDP (R312-R314); RUN_OFF and BUTTON_N to 3V3P (R315, R316), so the latch
     is cleared. 100 kOhm against the STM32's 150 nA leakage is 15 mV, and with one LVC input's 5 µA (II, SCES794G p. 7
-    and the like) 0.52 V, under VIL, 0.8 V. TEST_FITTED has four readers: U308 and U315 (5 µA each) and the SEL of
-    U306 and U307 (0.05 µA each, SCDS410D p. 7), 10.1 µA. Into 100 kOhm that is 1.03 V, so R314 = 22k: 0.23 V, and
+    and the like) 0.52 V, under VIL, 0.8 V. TEST_FITTED has five readers: U308 and U315 (5 µA each) and the SEL of
+    U306, U307 and U318 (0.05 µA each, SCDS410D p. 7), 10.15 µA. Into 100 kOhm that is 1.03 V, so R314 = 22k: 0.23 V, and
     0.30 V with the controller's pin high (inlet sheet).
 
 Back-powering (3V3P at 0 V, the Nucleo on its own USB)
@@ -175,18 +243,19 @@ Back-powering (3V3P at 0 V, the Nucleo on its own USB)
     pins, which would go above VCC1 + 0.5 V (SLLSER1H p. 6), are reached only through LVC parts on the link sheet,
     TX_P through U503 there. Into 3V3P, taking every Ioff as reaching it and the pull-ups 1.65% low:
         R315, R316 to 3V3P and the link sheet's R505: 3 x 33.6 µA = 100.7 µA; LVC pins on RUN_SET (U311), RUN_OFF
-        (U312), TEST_PULSE (U308), TEST_FITTED (U308, U315), BUTTON_N (U313) and RUN (U310, U311): 8 x 10 µA;
-        on the link sheet U502's three inputs and U503's output: 4 x 10 µA; SEL of U306 and U307: 0.1 µA. Total
-        220.8 µA. R317 (2.2k, 1.65% high) holds 3V3P at 0.49 V at most, under the test's 0.55 V, the 1.1 V where
+        (U312), TEST_PULSE (U308), TEST_FITTED (U308, U315), BUTTON_N (U313) and RUN (U310, U311, U319): 9 x 10 µA;
+        on the link sheet U502's three inputs and U503's output: 4 x 10 µA; SEL of U306, U307 and U318: 0.15 µA.
+        Total 230.9 µA. R317 (2.2k, 1.65% high) holds 3V3P at 0.52 V at most, under the test's 0.55 V, the 1.1 V where
         U314 starts and the 1.65 V the logic needs.
     The other way: RUN goes to the Nucleo's CN4-15 from 3V3P logic; an STM32G431 pin takes 4 V with VDD at 0
     (DS12589 Table 14, p. 69), and the controller's pins see at most 3V3P, the TPS70933's 3.3 V, below 3.6 V.
     GATE_DRV into the UCC27517A: see above.
 
 Loads
-    3V3P: REF3425 95 µA and its load (dividers 22.6 + 84 + 22.7 µA, ramp 0.83 mA while the gate is off) 1.06 mA;
-    TLV3201 3 x 65 µA; TMUX1102 3 x 1 µA; TPS3809 25 µA; eight LVC parts 8 x 10 µA; R315 or R316 33 µA each while
-    their pin is low; R317 1.5 mA. About 3.0 mA. With the link sheet's 9.5 mA, 12.5 mA of the TPS70933's 47 mA.
+    3V3P: REF3425 95 µA and its load (dividers 22.6 + 84 + 22.6 + 82 µA, ramp 0.83 mA while no cycle runs)
+    1.14 mA; TLV3201 4 x 65 µA; TMUX1102 4 x 1 µA; TPS3809 25 µA; fourteen LVC parts 14 x 10 µA; R315 or R316 33 µA
+    each while their pin is low; R317 1.5 mA. About 3.2 mA. With the link sheet's 9.5 mA, 12.7 mA of the TPS70933's
+    47 mA.
     C319 and C320 add only their leakage.
     10V: nothing on this sheet.
 """
@@ -198,7 +267,7 @@ sys.path.insert(0, str(ROOT / "hardware" / "tools"))
 
 import sheet  # noqa: E402
 
-s = sheet.Sheet("Trips, input side: 9 A, on-time, blanking and the RUN latch")
+s = sheet.Sheet("Trips, input side: 9 A, on-time, blanking and the RUN latch", paper="A2")
 tps = iter(range(301, 330))
 
 
@@ -330,7 +399,7 @@ for i, (net, ref_, rail) in enumerate((("RUN_SET", "R312", "GNDP"), ("TEST_PULSE
 
 # ------------------------------------------------------------------------------------------- supplies
 s.note("3V3P: one 100 nF beside each part's supply pin (C305 at U302, C306 at U303 and so on to C318 at U315),\n"
-       "C322 at U316",
+       "C322 at U316; C325 at U317 and so on to C332 at U324 are with the least period, below",
        (200.66, 35.56))
 caps = [*(f"C{n}" for n in range(305, 319)), "C322"]
 xs = [208.28 + 10.16 * i for i in range(len(caps) + 1)]
@@ -404,21 +473,24 @@ s.local("PEAK_OK", (134.62, cmp_pk["OUT"][1]))
 tp((124.46, cmp_pk["OUT"][1]))
 
 # ------------------------------------------------------------------------------------------- ramp, on-time, blanking
-s.note("Ramp from each rise of GATE_SRC; the on-time limit and the blanking compare it with VREF_P's dividers",
-       (152.4, 88.9))
-sw_r = s.part("Analog_Switch:TMUX1102DBV", "U305", "TMUX1102", (172.72, 111.76), part="tmux1102")
+s.note("Ramp from each accepted rise of the gate signal, for a whole cycle; the on-time limit, the blanking and the "
+       "period level compare it with VREF_P's dividers", (152.4, 88.9))
+sw_r = s.part("Analog_Switch:TMUX1102DBV", "U305", "TMUX1102", (165.1, 111.76), part="tmux1102")
 left(sw_r["2"], "GNDP", "power", length=7.62)
 SEL = sw_r["4"]
-path(SEL, (162.56, SEL[1]), (162.56, 119.38), (157.48, 119.38))
-s.local("GATE_SRC", (157.48, 119.38), rot=180)
+path(SEL, (154.94, SEL[1]), (154.94, 119.38), (152.4, 119.38))
+s.local("CYCLE", (152.4, 119.38), rot=180)
 up(sw_r["5"])
 down(sw_r["3"])
-# the ramp: R306 from VREF_P into C304, held at zero by U305 while GATE_SRC is low
+# the ramp: R306 from VREF_P into C304, held near zero by U305, through R322, while no cycle runs
 RAMP_Y, BUS_X = 111.76, 233.68
 cmp_to = s.part("upsu:TLV3201", "U303", "TLV3201", (251.46, 114.3), part="tlv3201")
 cmp_bl = s.part("upsu:TLV3201", "U304", "TLV3201", (251.46, 154.94), part="tlv3201")
-path(sw_r["1"], cmp_to["IN+"], dots=[(190.5, RAMP_Y), (198.12, RAMP_Y), (205.74, RAMP_Y), (215.9, RAMP_Y),
-                                     (BUS_X, RAMP_Y)])
+a, b = ends(R("R322", "10", (181.61, RAMP_Y), "r10r_0603", rot=90))
+path(sw_r["1"], a, dots=[(175.26, RAMP_Y)])
+s.local("RAMP_SW", (175.26, RAMP_Y), rot=90)
+path(b, cmp_to["IN+"], dots=[(190.5, RAMP_Y), (198.12, RAMP_Y), (205.74, RAMP_Y), (215.9, RAMP_Y),
+                             (BUS_X, RAMP_Y)])
 path((BUS_X, RAMP_Y), (BUS_X, cmp_bl["IN+"][1]), cmp_bl["IN+"])
 r = R("R306", "3.01k", (190.5, 107.95), "r3k01_01_0603")
 path(r["1"], (190.5, 101.6))
@@ -437,7 +509,12 @@ for u, net, out in ((cmp_to, "V_TIMER", "TIMEOUT"), (cmp_bl, "V_BLANK", "BLANK_D
     tp((266.7, o[1]))
 # the on-time divider: R307 over R308 + R319 + R320, with R309 || R321 across them through U307 while no jumper is fitted
 VT_Y = 139.7
-path((200.66, VT_Y), (223.52, VT_Y), dots=[(208.28, VT_Y), (218.44, VT_Y)])
+path((170.18, VT_Y), (223.52, VT_Y), dots=[(200.66, VT_Y), (208.28, VT_Y), (218.44, VT_Y)])
+# 280 pF on the level, two 560 pF in series: it then follows a step of VREF_P against GNDP about as the ramp does
+c = C("C335", "560p", (170.18, 143.51), "c560p_np0_0603")
+c2 = C("C336", "560p", (170.18, 151.13), "c560p_np0_0603")
+s.wire(c["2"], c2["1"])
+down(c2["2"])
 s.local("V_TIMER", (223.52, VT_Y), rot=90)
 r = R("R307", "15k", (208.28, 135.89), "r15k_01_0603")
 path(r["1"], (208.28, 129.54))
@@ -468,12 +545,16 @@ path(r["1"], (208.28, 165.1))
 s.local("VREF_P", (208.28, 165.1), rot=90)
 path(r["2"], (220.98, VB_Y), dots=[(215.9, VB_Y)])
 s.local("V_BLANK", (220.98, VB_Y))
-r = R("R311", "3.16k", (215.9, 179.07), "r3k16_01_0603")
-down(r["2"])
+r = R("R311", "3.4k", (215.9, 179.07), "r3k4_01_0603")
+r2 = R("R323", "280", (215.9, 186.69), "r280r_01_0603")
+s.wire(r["2"], r2["1"])
+down(r2["2"])
 
 # ------------------------------------------------------------------------------------------- pulse logic
-s.note("Pulse: GATE_DRV = GATE_SRC and RUN and PULSE_OK.\nU309 stops the pulse at 9 A (after the blanking) "
-       "or at the on-time limit,\nand is cleared until the blanking ends.", (292.1, 83.82))
+s.note("Pulse: GATE_OK = GATE_SRC and RUN and PULSE_OK; GATE_DRV = GATE_OK and GATE_ON and CYCLE (the least "
+       "period, below, makes GATE_ON and CYCLE).\n"
+       "U309 stops the pulse at 9 A (after the blanking) or at the on-time limit,\nand is cleared until the "
+       "blanking ends.", (292.1, 83.82))
 src = s.part("74xGxx:74LVC1G0832", "U308", "SN74LVC1G0832", (322.58, 111.76), part="sn74lvc1g0832")
 left(src["1"], "TEST_PULSE", "port")
 left(src["3"], "TEST_FITTED", "port")
@@ -487,9 +568,17 @@ path(src["4"], (355.6, src["4"][1]), (355.6, gate["6"][1]), gate["6"], dots=[(34
 tp((349.25, src["4"][1]), rise=-5.08)
 s.local("GATE_SRC", (355.6, src["4"][1]))
 left(gate["1"], "RUN", "port", length=7.62, shape="output")
-path(gate["4"], (403.86, gate["4"][1]), dots=[(396.24, gate["4"][1])])
-s.port("GATE_DRV", (403.86, gate["4"][1]), shape="output")
-tp((396.24, gate["4"][1]), rise=-5.08)
+# the least period's gate: no drive without an accepted rise (GATE_ON) and a running ramp (CYCLE)
+last = s.part("74xGxx:74LVC1G11", "U324", "SN74LVC1G11", (424.18, 127.0), part="sn74lvc1g11")
+up(last["5"])
+down(last["2"])
+path(gate["4"], last["1"], dots=[(398.78, gate["4"][1])])
+s.local("GATE_OK", (398.78, gate["4"][1]), rot=90)
+left(last["6"], "GATE_ON", length=5.08)
+left(last["3"], "CYCLE", length=5.08)
+path(last["4"], (447.04, last["4"][1]), dots=[(439.42, last["4"][1])])
+s.port("GATE_DRV", (447.04, last["4"][1]), shape="output")
+tp((439.42, last["4"][1]), rise=-5.08)
 stop = s.part("74xGxx:74AUC1G74", "U309", "SN74LVC1G74", (337.82, 147.32), part="sn74lvc1g74")
 left(stop["D"], "3V3P", "power")
 left(stop["C"], "TIMEOUT")
@@ -561,5 +650,144 @@ left(either["6"], "TEST_FITTED", "port", length=7.62)
 path(either["4"], oe["2"])
 path(oe["4"], (383.54, oe["4"][1]))
 s.port("OUTPUT_ENABLE_P", (383.54, oe["4"][1]), shape="output")
+
+# ------------------------------------------------------------------------------------------- the least period
+s.note("Least gate period (protection gaps design 5.1): the ramp runs on from an accepted rise until it has passed "
+       "the period level and the pulse is over; it is then emptied, and no rise is accepted until it is under the "
+       "blanking level", (25.4, 279.4))
+# the period level: R324 + R325 over R326, with R327 + R328 across it through U318 while no jumper is fitted
+VP_Y = 312.42
+cmp_p = s.part("upsu:TLV3201", "U317", "TLV3201", (132.08, VP_Y + 2.54), part="tlv3201")
+up(cmp_p["VCC"])
+down(cmp_p["GND"])
+path((71.12, VP_Y), cmp_p["IN+"], dots=[(81.28, VP_Y), (91.44, VP_Y), (101.6, VP_Y), (111.76, VP_Y)])
+s.local("V_PERIOD", (111.76, VP_Y), rot=90)
+label_down(cmp_p["IN-"], "RAMP", dx=-2.54, length=5.08)
+r = R("R324", "5.76k", (81.28, VP_Y - 11.43), "r5k76_01_0603")
+r2 = R("R325", "10k", (81.28, VP_Y - 3.81), "r10k_01b_0603")
+s.wire(r["2"], r2["1"])
+path(r["1"], (81.28, VP_Y - 17.78))
+s.local("VREF_P", (81.28, VP_Y - 17.78), rot=90)
+r = R("R326", "56k", (91.44, VP_Y + 3.81), "r56k_01b_0603")
+down(r["2"])
+# 280 pF on the level, as on the on-time's
+c = C("C333", "560p", (101.6, VP_Y + 3.81), "c560p_np0_0603")
+c2 = C("C334", "560p", (101.6, VP_Y + 11.43), "c560p_np0_0603")
+s.wire(c["2"], c2["1"])
+down(c2["2"])
+r = R("R327", "10k", (71.12, VP_Y + 3.81), "r10k_01b_0603")
+r2 = R("R328", "10k", (71.12, VP_Y + 11.43), "r10k_01b_0603")
+s.wire(r["2"], r2["1"])
+sw_p = s.part("Analog_Switch:TMUX1102DBV", "U318", "TMUX1102", (53.34, VP_Y + 17.78), part="tmux1102")
+path(r2["2"], (71.12, sw_p["1"][1]), sw_p["1"])
+s.local("V_PERIOD_SW", (71.12, sw_p["1"][1]), rot=270)
+left(sw_p["2"], "GNDP", "power", length=5.08)
+SEL = sw_p["4"]
+path(SEL, (43.18, SEL[1]), (43.18, VP_Y + 27.94), (38.1, VP_Y + 27.94))
+s.port("TEST_FITTED", (38.1, VP_Y + 27.94), rot=180, shape="input")
+up(sw_p["5"])
+down(sw_p["3"])
+o = cmp_p["OUT"]
+path(o, (165.1, o[1]), dots=[(157.48, o[1])])
+s.local("PERIOD_DONE_N", (165.1, o[1]))
+tp((157.48, o[1]))
+s.note("U317's output is low once the ramp\nhas passed the period level", (124.46, VP_Y + 20.32))
+# GATE_RUN = GATE_SRC and RUN
+LY = 312.42
+run_and = s.part("74xGxx:74LVC1G11", "U319", "SN74LVC1G11", (213.36, LY), part="sn74lvc1g11")
+up(run_and["5"])
+down(run_and["2"])
+left(run_and["6"], "GATE_SRC")
+left(run_and["1"], "RUN", "port", shape="output")
+left(run_and["3"], "3V3P", "power")
+
+
+def flop(ref, at):
+    """An SN74LVC1G74 with its supply pins wired."""
+    u = s.part("74xGxx:74AUC1G74", ref, "SN74LVC1G74", at, part="sn74lvc1g74")
+    down(u["GND"])
+    return u
+
+
+def high(u, *pins):
+    """The flip-flop's VCC to 3V3P, and PRE-bar with it if it is named."""
+    vcc, y = u["VCC"], round(u["VCC"][1] - 2.54, 2)
+    if "~{PRE}" in pins:
+        path(u["~{PRE}"], (u["~{PRE}"][0], y), (vcc[0], y))
+        path(vcc, (vcc[0], round(y - 2.54, 2)), dots=[(vcc[0], y)])
+        p3((vcc[0], round(y - 2.54, 2)))
+    else:
+        up(vcc)
+
+
+def below(pin, net):
+    """The pin's wire down to a local label whose text runs downwards."""
+    end = (pin[0], round(pin[1] + 5.08, 2))
+    s.wire(pin, end)
+    s.local(net, end, rot=270)
+
+
+# the cycle flip-flop: a rise of GATE_RUN starts a cycle, unless EMPTYING_N holds it clear
+cyc = flop("U320", (259.08, LY + 5.08))
+high(cyc, "~{PRE}")
+left(cyc["D"], "3V3P", "power")
+o = run_and["4"]
+path(o, (233.68, o[1]), (233.68, cyc["C"][1]), cyc["C"])
+s.local("GATE_RUN", (233.68, LY + 5.08))
+below(cyc["~{CLR}"], "EMPTYING_N")
+s.no_connect(cyc["~{Q}"])
+# the on flip-flop: set as a cycle starts, cleared when GATE_RUN falls
+on = flop("U322", (309.88, LY + 5.08))
+high(on, "~{PRE}")
+left(on["D"], "3V3P", "power")
+q = cyc["Q"]
+path(q, (284.48, q[1]), (284.48, on["C"][1]), on["C"], dots=[(279.4, q[1])])
+tp((279.4, q[1]))
+s.local("CYCLE", (284.48, LY + 5.08))
+below(on["~{CLR}"], "GATE_RUN")
+s.no_connect(on["~{Q}"])
+q = on["Q"]
+path(q, (340.36, q[1]), dots=[(332.74, q[1])])
+tp((332.74, q[1]))
+s.local("GATE_ON", (340.36, q[1]))
+# the cycle ends once the ramp has passed the period level and the pulse is over: CYCLE_END_N = PERIOD_DONE_N or GATE_ON
+EY = 375.92
+end_or = s.part("74xGxx:74LVC1G0832", "U323", "SN74LVC1G0832", (213.36, EY), part="sn74lvc1g0832")
+up(end_or["5"])
+down(end_or["2"])
+left(end_or["1"], "PERIOD_DONE_N")
+left(end_or["3"], "3V3P", "power")
+left(end_or["6"], "GATE_ON")
+# the emptying latch: set as the cycle ends, cleared once the ramp is under the blanking level
+emp = flop("U321", (269.24, EY))
+high(emp)
+left(emp["C"], "GNDP", "power")
+left(emp["D"], "GNDP", "power")
+o, pre = end_or["4"], emp["~{PRE}"]
+path(o, (241.3, o[1]), (241.3, EY - 17.78), (pre[0], EY - 17.78), pre)
+s.local("CYCLE_END_N", (241.3, EY - 17.78))
+below(emp["~{CLR}"], "BLANK_DONE")
+s.no_connect(emp["Q"])
+qn = emp["~{Q}"]
+path(qn, (299.72, qn[1]), dots=[(292.1, qn[1])])
+tp((292.1, qn[1]))
+s.local("EMPTYING_N", (299.72, qn[1]))
+s.note("U320, cycle: clocked by GATE_RUN, D high; held clear while the ramp is emptied.\n"
+       "U322, on: clocked by CYCLE, D high; cleared by GATE_RUN low, so one pulse for each cycle.\n"
+       "U321, emptying: set by CYCLE_END_N low, cleared by BLANK_DONE low; its clock is not used.", (304.8, EY - 10.16))
+tp((398.78, gate["4"][1]), rise=-5.08)      # GATE_OK, beside U310: here so that the older test points keep their numbers
+# 3V3P at the least period's parts
+caps = [f"C{n}" for n in range(325, 333)]
+xs = [370.84 + 10.16 * i for i in range(len(caps))]
+Y1, Y2 = 292.1, 307.34
+path((363.22, Y1), (xs[-1], Y1), dots=[(x, Y1) for x in xs[:-1]])
+path((363.22, Y2), (xs[-1], Y2), dots=[(x, Y2) for x in xs[:-1]])
+p3((363.22, Y1), rot=180)
+g((363.22, Y2), rot=180)
+for x, ref_ in zip(xs, caps):
+    c = C(ref_, "100n", (x, 299.72), "c100n_0603")
+    path((x, Y1), c["1"])
+    path(c["2"], (x, Y2))
+s.note("C325 at U317, C326 at U318 and so on to C332 at U324", (363.22, 287.02))
 
 s.save(ROOT / "hardware" / "channel" / "trips_input.kicad_sch")

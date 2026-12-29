@@ -23,7 +23,7 @@ import kicad
 import netlist
 import sim
 import spice
-from hw_common import PARTS, ROOT, Network, ceramic, spread
+from hw_common import GATE_PATH_ADDED, PARTS, ROOT, Network, ceramic, spread
 from known_open import KnownOpen, keep
 from netlist import kind, si
 from test_hw_pins import PINS
@@ -78,6 +78,7 @@ RON = (1e-3, 9.8)                   # TMUX1102, SCDS410D p. 6: at most, from 0 V
 TPD = {   # (least, most) delays, s
     "tlv3201": (3e-9, 55e-9),       # SBOS561C p. 6; no least is given (38 ns at the lowest, typical): 3 ns is assumed
     "lvc74": (1.7e-9, 8.2e-9),      # SCES794G p. 7
+    "lvc74_q": (2.2e-9, 7.9e-9),    # the same table: CLK to Q, the input side's cycle and on flip-flops
     "lvc11": (1.3e-9, 6.2e-9),      # SCES487J p. 6
     "lvc04": (0.7e-9, 3.3e-9),      # SCES214AF p. 7
     "lvc0832": (1.8e-9, 5.9e-9),    # SCES606E p. 6, on the input side
@@ -93,7 +94,7 @@ TICK = 1 / 170e6                    # s: the channel controller's timers (STM32G
                                     # between its commands
 PARASITIC = (6e-12, 16e-12)         # F on each timer: the switch's S, 6 pF (SCDS410D p. 7, typical, in its model), and
                                     # the TLV3201's input and the layout, 0-10 pF more. With none of it the least dead
-                                    # times still pass: 249.0 ns of 228.1 and 67.2 of 52.9
+                                    # times still pass: 249.0 ns of 234.3 and 67.2 of 52.9
 RAMP_PARASITIC = (10e-12, 20e-12)   # F on the ramp: the TMUX1102's D, 10 pF (in its model), and the two comparators'
                                     # inputs and the layout, 0-10 pF more
 LVC_ROH, LVC_ROL = 75.0, 37.5       # Ω: SN74LVC1G11 at 2.3 V, SCES487J p. 5: 1.7 V at -8 mA, 0.3 V at 8 mA
@@ -353,9 +354,13 @@ def interlock_sums(nl, s: int) -> tuple[float, float]:
 
 
 def needed() -> tuple[float, float]:
-    """The least A and B the brief's 100 ns needs, with the link at 40-90 ns, trips_input's GATE_P to GATE_DRV
-    (SN74LVC1G0832 and SN74LVC1G11) and the input side's UCC27517A."""
-    path = (TPD["lvc0832"][0] + TPD["lvc11"][0], TPD["lvc0832"][1] + TPD["lvc11"][1])
+    """The least A and B the brief's 100 ns needs, with the link at 40-90 ns, trips_input's GATE_P to GATE_DRV and
+    the input side's UCC27517A. A needs the gate's fall at its slowest: GATE_SRC's gate (SN74LVC1G0832), GATE_OK's
+    (SN74LVC1G11) and what the least period adds to the fall, GATE_DRV's new gate (hw_common.GATE_PATH_ADDED, which
+    tests/test_hw_trips_input.py keeps to the drawn sheet). B needs the gate's rise at its quickest: the least
+    period's flip-flops only make it later, so it is taken as it was, through one SN74LVC1G0832 and one
+    SN74LVC1G11 (drawn, it is 8.8 ns at the least, not 3.1)."""
+    path = (TPD["lvc0832"][0] + TPD["lvc11"][0], TPD["lvc0832"][1] + TPD["lvc11"][1] + GATE_PATH_ADDED[1])
     a = INTERLOCK + LINK[1] + path[1] + UCC[1]
     b = INTERLOCK - LINK[0] - path[0] - UCC[0]
     return a, b
@@ -1002,6 +1007,8 @@ def chain(nl, link_delay: float, c=None, input_corner: bool | None = None) -> tu
                 p_in[p.ref] = f"tpd={TPD['lvc11'][hi]}"
             elif p.mpn.startswith("SN74LVC1G0832"):
                 p_in[p.ref] = f"tpd={TPD['lvc0832'][hi]}"
+            elif p.mpn.startswith("SN74LVC1G74"):       # the least period's flip-flops are on the gate's way
+                p_in[p.ref] = f"tpd={TPD['lvc74_q'][hi]}"
     c = c or {"params": {}, "scale": {}}
     text = scaled(spice.subckt(nl, "trips_output", PORTS, c["params"]), c) + "\n" + \
         spice.subckt(nl_in, "trips_input", INPUT_PORTS, p_in)
@@ -1050,9 +1057,29 @@ def gap(gate_on, gate_off, rect_on, rect_off) -> tuple[float, float]:
     return worst
 
 
+def unanswered(t: np.ndarray, gate_p: np.ndarray, gate_on: list[float]) -> list[float]:
+    """The rises of GATE_P, s, that the input side's least period owed a gate pulse and gave none
+    (tests/test_hw_trips_input.py): the pulse lasts 150 ns or more, no other rise of GATE_P came in the 4.85 µs before
+    it (the input side's READY_BY), and GATE_DRV does not follow within 100 ns. A sequence that means every gate
+    pulse to reach the MOSFET leaves that long between their rises. A rise of any length counts as one before it: a
+    runt of a few nanoseconds on GATE_P can start the input side's cycle and give no gate pulse, and the pulse behind
+    it is then dropped, as GATE_OUT's runts do when RECT_CMD pulses for 5 ns and GATE_CMD follows 10 ns later."""
+    above = gate_p >= 1.65
+    at = np.nonzero(above[1:] != above[:-1])[0]
+    rises = [float(t[i]) for i in at if above[i + 1]]
+    falls = [float(t[i]) for i in at if not above[i + 1]]
+    if falls and rises and falls[0] < rises[0]:
+        falls = falls[1:]
+    spans = list(zip(rises, falls + [math.inf]))
+    return [a for n, (a, b) in enumerate(spans)
+            if b - a >= 150e-9 and not (n and a - spans[n - 1][0] < 4.85e-6)
+            and not any(a < on < a + 100e-9 for on in gate_on)]
+
+
 def commands() -> tuple[str, str, float]:
     """GATE_CMD and RECT_CMD: normal cycles with the firmware's 50 ns dead times; overlapping commands; edges at the
-    same time; short pulses of each; and the rectifier's end swept past the gate's start."""
+    same time; short pulses of each; and the rectifier's end swept past the gate's start. The gate's rises are 5 µs
+    or more apart, so that the input side's least period drops none of them."""
     g, r = [(0, 0)], [(0, 0)]
 
     def pulse(seq, t0, t1):
@@ -1069,19 +1096,19 @@ def commands() -> tuple[str, str, float]:
     t += 12e-6
     pulse(r, t, t + 2e-6)                           # rectifier and gate rise together
     pulse(g, t + 1e-6, t + 3e-6)
-    t += 6e-6
+    t += 7e-6
     for width in (5e-9, 20e-9, 80e-9):              # short gate pulses, the rectifier asked for 20 ns after
         pulse(g, t, t + width)
         pulse(r, t + width + 20e-9, t + width + 1e-6)
-        t += 2e-6
+        t += 5.5e-6
     for width in (5e-9, 20e-9, 80e-9):              # short rectifier pulses, the gate asked for 10 ns after
         pulse(r, t, t + width)
         pulse(g, t + width + 10e-9, t + width + 1e-6)
-        t += 2e-6
+        t += 5.5e-6
     for skew in (-20e-9, -5e-9, 0, 5e-9, 20e-9):    # the rectifier's end against the gate's start
         pulse(r, t, t + 1e-6 + skew)
         pulse(g, t + 1e-6, t + 2e-6)
-        t += 3e-6
+        t += 5.5e-6
     wave = lambda seq: "PWL(" + " ".join(f"{a!r} {b}" for a, b in seq) + ")"    # noqa: E731
     return wave(g), wave(r), t
 
@@ -1099,11 +1126,13 @@ def test_interlock_keeps_100ns_between_the_gate_and_the_rectifier(nl, link_delay
     res = sim.run("drawn", None, {"lib": spice.MODELS, "subckt": text, "circuit": "\n".join(lines), "step": "1n",
                                   "stop": f"{stop!r} 0 4n",
                                   "measures": "set wr_vecnames\nset wr_singlescale\n"
-                                              "wrdata waves.txt v(gate_drv) v(rect_drv)"}, timeout_s=3600)
+                                              "wrdata waves.txt v(gate_drv) v(rect_drv) v(gate_p)"}, timeout_s=3600)
     w = res.waves
     gate_on, gate_off = edges(w["time"], w["v(gate_drv)"])
     rect_on, rect_off = edges(w["time"], w["v(rect_drv)"])
     assert len(gate_on) >= 10 and len(rect_on) >= 5
+    lost = unanswered(w["time"], w["v(gate_p)"], gate_on)
+    assert not lost, f"the least period dropped the gate pulses at {[f'{x * 1e6:.3f}' for x in lost]} µs"
     least, where = gap(gate_on, gate_off, rect_on, rect_off)
     sim.note("interlock_least", least)
     assert least >= INTERLOCK, f"{least * 1e9:.1f} ns at {where * 1e6:.3f} µs"
@@ -1128,7 +1157,10 @@ def sequences(family: str) -> tuple[str, str, float]:
     """GATE_CMD and RECT_CMD for one family of command sequences, at the firmware's resolution where it matters.
     rerect: a 1 µs RECT_CMD, low for 6 ns to 250 ns, high again, and GATE_CMD from 10 ns before that to 15 ns after
     (or not until 1 µs). regate: a 1 µs GATE_CMD, low for 6 ns to 300 ns, high again, with RECT_CMD rising in the
-    gap. random: both commands changing at random ticks, overlapping and together."""
+    gap. random: both commands changing at random ticks, overlapping and together.
+    The input side's least period (tests/test_hw_trips_input.py) passes a gate pulse only once 4.05-4.85 µs have gone
+    since the last it passed. rerect and regate leave 5.5 µs between one sequence's first gate pulse and the next's,
+    so that each reaches the MOSFET; regate's second gate pulse, and most of random's, now end at the input side."""
     g, r = [(0, 0)], [(0, 0)]
 
     def pulse(seq, t0, t1):
@@ -1141,7 +1173,7 @@ def sequences(family: str) -> tuple[str, str, float]:
                 pulse(r, t, t + 1e-6)
                 pulse(r, again, again + 0.5e-6)
                 pulse(g, again + skew, again + skew + 1e-6)
-                t += 3.2e-6
+                t += 5.5e-6 + max(skew, 0.0)
     elif family == "regate":
         for space in (TICK, 2 * TICK, 20e-9, 50e-9, 100e-9, 150e-9, 200e-9, 300e-9):
             for when in (0, TICK, 0.5, 1):         # RECT_CMD's rise after the first GATE_CMD's fall: s or a share
@@ -1150,13 +1182,13 @@ def sequences(family: str) -> tuple[str, str, float]:
                 pulse(g, again, again + 1e-6)
                 rise = t + 1e-6 + (when * space if when in (0.5, 1) else when)
                 pulse(r, rise, rise + 1.5e-6)
-                t += 4e-6
+                t += 5.5e-6
     else:
         rng = random.Random(13)
         ends = []
         for seq in (g, r):
             s, level = t, 0.0
-            while s < 40e-6:            # each level held 1 to 170 ticks
+            while s < 80e-6:            # each level held 1 to 170 ticks
                 s += rng.choice((1, 1, 2, 3, 5, 8, 13, 20, 40, 80, 170)) * TICK
                 seq += [(s, level), (s + 2e-9, 3.3 - level)]
                 level = 3.3 - level
@@ -1182,11 +1214,14 @@ def test_interlock_holds_for_requests_again(nl, name, link_delay, family):
     res = sim.run("drawn", None, {"lib": spice.MODELS, "subckt": text, "circuit": "\n".join(lines), "step": "1n",
                                   "stop": f"{stop!r} 0 2n",
                                   "measures": "set wr_vecnames\nset wr_singlescale\n"
-                                              "wrdata waves.txt v(gate_drv) v(rect_drv)"}, timeout_s=3600)
+                                              "wrdata waves.txt v(gate_drv) v(rect_drv) v(gate_p)"}, timeout_s=3600)
     w = res.waves
     gate_on, gate_off = edges(w["time"], w["v(gate_drv)"])
     rect_on, rect_off = edges(w["time"], w["v(rect_drv)"])
     assert len(gate_on) >= 10 and len(rect_on) >= 5
+    if family == "rerect":
+        lost = unanswered(w["time"], w["v(gate_p)"], gate_on)
+        assert not lost, f"the least period dropped the gate pulses at {[f'{x * 1e6:.3f}' for x in lost]} µs"
     least, where = gap(gate_on, gate_off, rect_on, rect_off)
     sim.note("interlock_least", least)
     assert least >= INTERLOCK, f"{least * 1e9:.1f} ns at {where * 1e6:.3f} µs"

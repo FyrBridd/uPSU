@@ -26,8 +26,8 @@ Connector: J101, wired from connectors.csv, a 2 x 13 pin header, HCTL PZ254-2-13
 
 10 V reservoir: C118 = 47 µF hybrid (Panasonic EEHZC1H470P, ±20%) and C119 = 10 µF 50 V 1210 ceramic, the flyback
     sheet's; the 10 V converter's output keeps its own. 3V3P's start draws on them, whatever the base's 10 V does: the
-    capacitors on 3V3P, 33.8 µF at most, take 115 µC at 3.4 V, a dip of 3.1 V in 37.6 µF (47 µF at -20%), so 10V holds
-    6.6 V against the 3.64 V that VCLK's supervisor needs.
+    capacitors on 3V3P, 34.8 µF at most, take 118 µC at 3.4 V, a dip of 3.15 V in 37.6 µF (47 µF at -20%), so 10V holds
+    6.55 V against the 3.64 V that VCLK's supervisor needs.
 
 Button: the switch, its 1k and its 100 nF are on the carrier or the base, and BUTTON is the debounced line. R114 = 100k
     pulls it to 3V3P. U105 (SN74LVC3G17, Schmitt buffer, on 3V3P with C120) makes BUTTON_SH from it, and R115 +
@@ -40,13 +40,13 @@ Button: the switch, its 1k and its 100 nF are on the carrier or the base, and BU
     (Ioff, SCES470F pp. 4-5), and R114, 100k into 3V3P.
 
 Test jumper (channel design 4.4): J103 joins 3V3P to TEST_J. R116 = 2.2k drives TEST_FITTED against R314 (22k to GNDP,
-    trips_input sheet), whose four readers leak 10.1 µA at most into it: 3.234 x 21.64 / (21.64 + 2.24) = 2.93 V, less
-    10.1 µA x 2.03k = 0.02 V: 2.91 V, above the LVC inputs' 2.0 V. R117 = 470 Ohm and
+    trips_input sheet), whose five readers leak 10.15 µA at most into it: 3.234 x 21.64 / (21.64 + 2.24) = 2.93 V, less
+    10.15 µA x 2.03k = 0.02 V: 2.91 V, above the LVC inputs' 2.0 V. R117 = 470 Ohm and
     D104 (red) light the warning: (3.37 - 1.8) / 462 = 3.4 mA at most. With the jumper out TEST_J floats and
     TEST_FITTED rests low.
     The controller reads the jumper on TEST_FITTED_IN through R118 = 1 MOhm (Ruling BH), so firmware cannot select the
-    test mode: the pin driven to 3.6 V and the readers' 10.1 µA lift TEST_FITTED against R314 only to 0.08 + 0.22 =
-    0.30 V, under the 0.8 V VIL of U306-U308 and U315. (With R314 = 100k the readers alone could hold it at 1.03 V.)
+    test mode: the pin driven to 3.6 V and the readers' 10.15 µA lift TEST_FITTED against R314 only to 0.08 + 0.22 =
+    0.30 V, under the 0.8 V VIL of U306-U308, U315 and U318. (With R314 = 100k the readers alone could hold it at 1.03 V.)
     Fitted, 150 nA of leakage through R118 leaves the pin at 2.91 - 0.15 = 2.76 V, above 0.7 VDD (2.52 V at 3.6 V);
     with R116 = 10k against 22k it would read 1.98 V.
 
