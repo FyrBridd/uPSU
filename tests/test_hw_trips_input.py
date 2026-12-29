@@ -73,6 +73,11 @@ RATE_ALLOWANCE = 5 / 4.05           # the duty test's limit against the 200 kHz 
 # the 0 to 85 °C row is the fitted part's. The three are multiplied, each at its fast end, as if the drift came on top
 # of the factory's spread; Figure 23 (p. 121) draws the whole inside +-1% up to 85 °C, so this is the cautious reading.
 HSI16_FAST = (16.08 / 16) * (1 + 0.01) * (1 + 0.0005) - 1      # 1.56% fast at the most
+# The same sum with the table's other row, -40 to 125 °C, where the drift is +1.5% at the fast end: 2.06%. The 0 to
+# 85 °C row above covers the module's ambient; this one covers the part's whole range, junction temperature
+# included. The sheet passes firmware's 5.0 µs on either, so that nothing rests on which row is the right one.
+HSI16_FAST_WIDE = (16.08 / 16) * (1 + 0.015) * (1 + 0.0005) - 1
+PERIOD_WIDE = 5.0e-6 / (1 + HSI16_FAST_WIDE)        # s: firmware's 5.0 µs on that oscillator, about 4.899 µs
 HSI16_LIMIT = 0.02                  # the design's ceiling allows for this much; more goes back to the owner
 
 # Tolerances; temperatures 25 to 90 °C (65 K)
@@ -331,6 +336,14 @@ def test_the_ceiling_allows_for_the_controllers_oscillator():
     assert HSI16_FAST <= HSI16_LIMIT, f"{HSI16_FAST * 100:.2f}% fast"
     assert CEILING <= 5.0e-6 / (1 + HSI16_FAST), f"{5.0e-6 / (1 + HSI16_FAST) * 1e6:.4f} µs"
     assert READY_BY < CEILING
+
+
+def test_the_ceiling_holds_for_the_whole_range_oscillator():
+    """With the oscillator at the fast end of DS12288's -40 to 125 °C row (HSI16_FAST_WIDE), firmware's 5.0 µs is a
+    little under CEILING, and still no shorter than READY_BY: each rise finds the ramp ready, so the train is not cut
+    (simulated in test_a_train_at_the_ceiling_is_never_cut)."""
+    assert HSI16_FAST < HSI16_FAST_WIDE
+    assert PERIOD_WIDE >= READY_BY, f"{PERIOD_WIDE * 1e6:.4f} µs, {HSI16_FAST_WIDE * 100:.2f}% fast"
 
 
 # ----------------------------------------------------------------------------------------------- the netlist
@@ -965,11 +978,13 @@ def test_the_floor_holds_with_gndp_between_r401_and_u302(nl):
         assert len(found) >= 3 and min(apart) >= FLOOR[False], f"{ground}: {min(apart) * 1e6:.4f} µs"
 
 
-@pytest.mark.parametrize("period", [CEILING, PERIOD], ids=["4.90 µs", "5.0 µs"])
+@pytest.mark.parametrize("period", [PERIOD_WIDE, CEILING, PERIOD],
+                         ids=["5.0 µs on the whole-range oscillator", "4.90 µs", "5.0 µs"])
 @pytest.mark.parametrize("s", [-1, 1], ids=["least", "most"])
 def test_a_train_at_the_ceiling_is_never_cut(nl, period, s):
-    """Twenty of firmware's longest pulses at 4.90 µs, which is its 200 kHz on an oscillator 2% fast, and at 5.0 µs:
-    every one reaches GATE_DRV, shorter by no more than the cycle and on flip-flops' own delays."""
+    """Twenty of firmware's longest pulses at 4.90 µs, which is its 200 kHz on an oscillator 2% fast, at 5.0 µs, and
+    at 5.0 µs on an oscillator at the fast end of its whole temperature range (PERIOD_WIDE, about 4.899 µs): every
+    one reaches GATE_DRV, shorter by no more than the cycle and on flip-flops' own delays."""
     count = 20
     found = gate_pulses(nl, train(FIRMWARE_ON, period - FIRMWARE_ON), T0 + count * period, c=corner(nl, "cycle", s),
                         tmax="2n")
