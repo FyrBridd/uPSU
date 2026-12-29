@@ -1588,8 +1588,9 @@ def test_a_falling_3v3_keeps_mid_inside_its_ratings(nl):
     the other lost rails are taken at their own steady levels, their capacitors left out.
     What the input side does by itself (trips_input sheet): GATE_DRV is GATE_SRC (GATE_P, no jumper) and RUN and
     PULSE_OK, for a rise that the least period passes. Each pulse ends at the on-time limit, 4.40-4.73 µs (taken as
-    4.75 µs, T_ON_MAX), or at the 9 A trip after 150 ns of blanking: GATE_P held high gives one pulse, held low none,
-    toggling a pulse at each rise that comes 4.05 µs or more after the last one passed. From zero current a pulse
+    4.75 µs, T_ON_MAX), or at the 9 A trip after 150 ns of blanking: GATE_P held high gives one pulse and no other
+    until it has fallen and risen again, whatever RUN does meanwhile (a rise of RUN under it starts none); held low
+    none; toggling a pulse at each rise that comes 4.05 µs or more after the last one passed. From zero current a pulse
     stores at most (29.4 V x 4.75 µs)² / (2 x 18.3 µH) = 0.53 mJ, at 7.6 A, under the trip; in continuous conduction
     up to 1/2 x 22 µH x (10.3 A)² = 1.17 mJ.
     OUTPUT_ENABLE_P goes to the isolated side and does not gate the primary. MID, at its least capacitance (the
@@ -1696,7 +1697,7 @@ def test_a_lost_3v3_leaves_the_rectifier_off(nl):
 
 TALLEST_ON_TOP, TALLEST_BELOW = 15.0, 2.5      # mm (module design section 6)
 # mm: the module's length by each way of counting copper, sums, within 0.01 mm; and whether the first meets the goal
-LENGTH_RECORDED = {"inner": 131.57, "outer": 168.97}
+LENGTH_RECORDED = {"inner": 132.00, "outer": 168.97}
 GOAL_MET = False
 LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 168.97 mm long against the 150 mm "
                "accepted. It keeps to 150 mm only if inner layers carry the heat copper of Q401, Q402 and Q803 "

@@ -146,41 +146,64 @@ The least period (protection gaps design, section 5.1; Ruling BG)
     is over; then the ramp is emptied, and it is ready again once it is under the blanking level. A rise at any other
     time gives no gate pulse at all, however long the signal then stays high, and neither restarts the cycle nor
     shortens it.
-    GATE_RUN = GATE_SRC and RUN (U319). The cycle flip-flop U320 has D and PRE-bar high, CLK = GATE_RUN and CLR-bar =
-    EMPTYING_N; its Q is CYCLE, which opens U305, so the ramp runs while CYCLE is high. CYCLE clocks the on flip-flop
-    U322 (D and PRE-bar high), whose CLR-bar is GATE_RUN: its Q, GATE_ON, is high from the accepted rise until the gate
-    signal or RUN falls, and cannot come back before the next accepted rise. U317 compares the ramp with V_PERIOD:
-    its output PERIOD_DONE_N is low once the ramp has passed it. CYCLE_END_N = PERIOD_DONE_N or GATE_ON (U323, its B
-    at 3V3P). The emptying latch U321 is an SN74LVC1G74 used as a set-reset latch, its clock and D at GNDP: CYCLE_END_N
-    low on PRE-bar sets it, and BLANK_DONE low on CLR-bar, the ramp under the blanking level, clears it. Its Q-bar is
-    EMPTYING_N, which holds U320 clear, and so U305 on, for the whole emptying. U324 adds GATE_ON and CYCLE to the
-    gate. GATE_OK, the gate as it was before, stays in front of it: the gate signal, RUN and the stop latch each
-    still reach the gate through gates alone, so no flip-flop's state can drive it while one of them is low, as
-    while 3V3P rises (nothing says what state a flip-flop starts in). CYCLE is at U324 so that the gate is never on
-    without the ramp running, which the 9 A trip's blanking and the on-time limit both need.
-    Timing it rests on (test_the_cycle_logic_keeps_inside_the_flip_flops_timing). No set-up or hold time: every D
-    is tied to a supply. U322's CLR-bar is high again 2.2 ns or more before its clock rises, U320 being between them
-    (1.2 ns needed). The low on U321's PRE-bar lasts until U321, U320 and U323 have answered it, 5.2 ns or more, and
-    the low on U320's CLR-bar for the whole emptying, 56 ns or more (2.7 ns needed). U321 can see PRE-bar and CLR-bar
-    low together, if U317 is still answering as the ramp is ready: its Q-bar is then high, as after a clear, and
-    PRE-bar is high again (61.7 ns at most after the emptying starts: the ramp back under the period level, U317 and
-    U323) before CLR-bar can be (73.4 ns at least: the emptying, U321 and U320, and the ramp's climb back to the
-    blanking level from where it fell to meanwhile; no delay is taken for U303 or U305, which have no least). What
-    it cannot keep: the gate signal's own pulses, and a rise that comes just as the ramp becomes ready. A pulse
-    shorter than the flip-flops need, or a rise within their 1.2 ns of the ramp becoming ready, may be taken either
-    way, or give a short pulse on CYCLE; the gate then gets a short pulse at the most, never drive without a ramp.
+    Only a rise of the gate signal starts a cycle. A rise of RUN under a gate signal that is already high starts
+    none, whenever it comes (in mid-cycle, during the emptying, as the ramp becomes ready or after it), and nor does
+    RUN coming back after the gate signal rose while RUN was low: the gate stays off until the gate signal has
+    fallen and risen again (test_run_set_again_gives_no_pulse_until_the_gate_signal_rises_again). RUN low still
+    stops the gate at once, through GATE_OK's gate and GATE_DRV's.
+    GATE_RUN = GATE_SRC and RUN and ARMED (U319). ARMED is the Q of U325, an SN74LVC1G74 used as a set-reset latch, its
+    clock and D at GNDP: GATE_SRC low on PRE-bar sets it and RUN_I low on CLR-bar clears it (with both low its Q is
+    high; if GATE_SRC then rises while RUN_I is still low, it is cleared). RUN_I is RUN again, made by the inverter
+    U326 from the RUN latch's Q-bar (RUN_N): RUN's own net goes to a controller's pin, where every LVC pin counts
+    against an unpowered 3V3P, and tests/test_hw_join.py's 243 µA had 2.7 µA left. So GATE_RUN rises only as GATE_SRC
+    does, or as ARMED does when GATE_SRC has fallen and risen again inside U325's delay, and never as RUN does. While
+    RUN stays set U325 stays set, whatever the gate signal does, and adds nothing to the gate's path. The cycle
+    flip-flop U320 has D and PRE-bar high, CLK = GATE_RUN and CLR-bar = EMPTYING_N; its Q is CYCLE, which opens U305,
+    so the ramp runs while CYCLE is high. CYCLE clocks the on flip-flop U322 (D and PRE-bar high), whose CLR-bar is
+    GATE_RUN: its Q, GATE_ON, is high from the accepted rise until the gate signal or RUN falls, and cannot come back
+    before the next accepted rise. U317 compares the ramp with V_PERIOD: its output PERIOD_DONE_N is low once the ramp
+    has passed it. CYCLE_END_N = PERIOD_DONE_N or GATE_ON (U323, its B at 3V3P). The emptying latch U321 is an
+    SN74LVC1G74 used as a set-reset latch, its clock and D at GNDP: CYCLE_END_N low on PRE-bar sets it, and BLANK_DONE
+    low on CLR-bar, the ramp under the blanking level, clears it. Its Q-bar is EMPTYING_N, which holds U320 clear, and
+    so U305 on, for the whole emptying. U324 adds GATE_ON and CYCLE to the gate. GATE_OK, the gate as it was before,
+    stays in front of it: the gate signal, RUN and the stop latch each still reach the gate through gates alone, so no
+    flip-flop's state can drive it while one of them is low, as while 3V3P rises (nothing says what state a flip-flop
+    starts in). CYCLE is at U324 so that the gate is never on without the ramp running, which the 9 A trip's blanking
+    and the on-time limit both need.
+    Timing it rests on (test_the_cycle_logic_keeps_inside_the_flip_flops_timing). No set-up or hold time: every D is
+    tied to a supply. U322's CLR-bar is high again 2.2 ns or more before its clock rises, U320 being between them (1.2
+    ns needed). The low on U321's PRE-bar lasts until U321, U320 and U323 have answered it, 5.2 ns or more, and the low
+    on U320's CLR-bar for the whole emptying, 56 ns or more (2.7 ns needed). U321 can see PRE-bar and CLR-bar low
+    together, if U317 is still answering as the ramp is ready: its Q-bar is then high, as after a clear, and PRE-bar is
+    high again (61.7 ns at most after the emptying starts: the ramp back under the period level, U317 and U323) before
+    CLR-bar can be (73.4 ns at least: the emptying, U321 and U320, and the ramp's climb back to the blanking level from
+    where it fell to meanwhile; no delay is taken for U303 or U305, which have no least). U325 has no clock, so no
+    set-up, hold or recovery time. It must be clear before RUN can rise again, so that the rise finds ARMED low at
+    U319. From the start of a clearing pulse on the RUN latch's CLR-bar, RUN_N is high within 7.9 ns, RUN_I low 4.2 ns
+    later (U326, SCES214AF p. 7) and ARMED low 7.9 ns after that: 20.0 ns (RUN_CLEAR_NEEDS), and RUN is not high again
+    before the pulse's end. A shorter pulse does too unless RUN_SET rises again within 20.0 ns of its start. The
+    supervisor's lasts 120 ms or more and the button's as long as a finger; RUN_OFF's is the primary controller's to
+    keep. What it cannot keep: the gate signal's own pulses, and a rise that comes just as the ramp becomes ready. A
+    pulse shorter than the flip-flops need, or a rise within their 1.2 ns of the ramp becoming ready, may be taken
+    either way, or give a short pulse on CYCLE; the gate then gets a short pulse at the most, never drive without a
+    ramp. Nor can it keep RUN's own edges. When RUN rises again within 20.0 ns of the start of its clearing, its rise
+    may start a pulse. When the gate signal rises within 7.9 ns before RUN's rise (U325's delay) or 10.2 ns after it
+    (while RUN_I is still to follow RUN), that rise may give a whole pulse, a short one or none. And a low of the gate
+    signal shorter than 2.7 ns may not arm U325, so that the rise after it gives no pulse.
     Period level: R324 + R325 (5.76k + 10k) over R326 56k || R327 + R328 (2 x 10k; U318 on while no jumper):
         14.737k / 30.497k = 0.4832, V_PERIOD 1.2081 V. Jumper: 56 / 71.76 = 0.7804, 1.9509 V. C333 + C334, 280 pF to
         GNDP. Error: offset 4 mV + |1.65 - 1.21| x 10^(-56/20) = 4.70 mV, and the hysteresis as above.
     The least time between two accepted rises, every part the way that makes it short, for a rise accepted the
-        moment the ramp is ready, so that the ramp starts from the blanking level itself, 90.0 mV: U320 2.2 ns, U305
-        1; the ramp to 1201.1 mV, 4051.9; U317 3, U323 1.8, U321 1.7, U320 1.7, U305 1; emptying to the blanking level
-        through no Ron and 9.64 Ohm, 56.4; U304 3, U321 1.7: 4.125 µs (at least 4.05). Jumper: 9.709 µs (9.2).
+        moment the ramp is ready, so that the ramp starts from the blanking level itself, 90.0 mV: U320 2.2 ns; the
+        ramp to 1201.1 mV, 4051.9; U323 1.8, U321 1.7, U320 1.7; emptying to the blanking level through no Ron and
+        9.64 Ohm, 56.4; U321 1.7: 4.117 µs (at least 4.05). Jumper: 9.701 µs (9.2). Nothing is taken in it for U305,
+        U317 or U304: the switch and the comparators have no least delay in their datasheets.
     The most from an accepted rise until the ramp is ready again, from a ramp at rest: U320 7.9 ns, U305 22; the
         ramp to 1215.9 mV, 4451.0; U317 55, U323 5.9, U321 7.9, U320 7.9, U305 22, while the ramp runs on by about 19 mV;
         emptying to 75.6 mV through 9.8 + 10.36 Ohm, 136.5; U304 55, U321 7.9; U320's recovery 1.2: 4.780 µs (at most
-        4.85). Jumper: 10.618 µs. The switch and the comparators have no least delay in their datasheets: 1 ns and
-        3 ns are taken.
+        4.85). Jumper: 10.618 µs. Where a least delay is taken for the switch or a comparator in this sheet's other
+        sums and in the simulations' least corners (the on-time, the blanking, the 9 A trip), it is 1 ns and 3 ns,
+        assumed: no datasheet gives them.
     Simulated: between two accepted rises, 4.260 µs at the least for a train of 10 ns pulses, and 4.228 µs after
         a rise swept in 1 ns steps to the first instant it is accepted (4.21 µs with the ground step; with the
         jumper 9.840 µs for the train). Ready again 4.804 µs at the most after the gate signal's rise, 4.820 µs with
@@ -214,15 +237,15 @@ RUN latch
     after its thermal shutdown or a short on 3V3P) the rise is set by 500 mA into 3V3P's capacitance. C319 and
     C320 (10 µF 50 V X5R 1210, beside U314) are there for that. The least capacitance, each part less 10%, its DC
     bias at 3.4 V and 15% for temperature (hw_common.ceramic; the bias is a typical curve less 5 points, or less 10
-    where the curve is an equivalent part's): C319, C320 2 x 7.23 µF; C114 (4.7 µF) 3.23 µF; 28 x 100 nF X7R (inlet
-    sheet 1, this sheet 24, link 3) 1.93 µF; 19.62 µF in all: 39.2 µs/V, a 129 µs rise at the fastest
+    where the curve is an equivalent part's): C319, C320 2 x 7.23 µF; C114 (4.7 µF) 3.23 µF; 30 x 100 nF X7R (inlet
+    sheet 1, this sheet 26, link 3) 2.07 µF; 19.75 µF in all: 39.5 µs/V, a 130 µs rise at the fastest
     (test_3v3p_rises_no_faster_than_the_supervisor_is_given_for).
     The TPS70933 is stable with 1.5-47 µF effective and 0-0.2 Ohm ESR (SBVS186H p. 14, section 8.1.1); the most
-    on 3V3P, every part 10% high, 15% more for temperature and nothing lost to bias, is 34.8 µF. Start-up with 10V
-    up: charging 34.8 µF to 3.3 V takes 0.23 ms at 500 mA and 0.57 ms at the least current limit, 200 mA, so the
+    on 3V3P, every part 10% high, 15% more for temperature and nothing lost to bias, is 35.0 µF. Start-up with 10V
+    up: charging 35.0 µF to 3.3 V takes 0.23 ms at 500 mA and 0.58 ms at the least current limit, 200 mA, so the
     current limit may set the start-up rather than tSTR (600 µs most, given with a 47 Ohm load: p. 5, note 2). The
-    charge, 115 µC, comes from 10V's output capacitors (47 µF + 10 µF): a dip of about 2.0 V before its converter
-    answers. From 10V's own start 3V3P follows 10V's soft start, 34.8 µF x 2.1 V/ms, about 73 mA.
+    charge, 116 µC, comes from 10V's output capacitors (47 µF + 10 µF): a dip of about 2.0 V before its converter
+    answers. From 10V's own start 3V3P follows 10V's soft start, 35.0 µF x 2.1 V/ms, about 74 mA.
     td (120-280 ms) is given for VDD at VIT- + 0.2 V or above (p. 6), and 3V3P (3.234 V at least) is above 3.19
     V, so RESET clears the latch for 120 ms from the end of the rise. The SN74LVC1G74 gives no limit on its
     supply's rise (SCES794G p. 6 limits only input edges).
@@ -243,17 +266,17 @@ Back-powering (3V3P at 0 V, the Nucleo on its own USB)
     pins, which would go above VCC1 + 0.5 V (SLLSER1H p. 6), are reached only through LVC parts on the link sheet,
     TX_P through U503 there. Into 3V3P, taking every Ioff as reaching it and the pull-ups 1.65% low:
         R315, R316 to 3V3P and the link sheet's R505: 3 x 33.6 µA = 100.7 µA; LVC pins on RUN_SET (U311), RUN_OFF
-        (U312), TEST_PULSE (U308), TEST_FITTED (U308, U315), BUTTON_N (U313) and RUN (U310, U311, U319): 9 x 10 µA;
-        on the link sheet U502's three inputs and U503's output: 4 x 10 µA; SEL of U306, U307 and U318: 0.15 µA.
-        Total 230.9 µA. R317 (2.2k, 1.65% high) holds 3V3P at 0.52 V at most, under the test's 0.55 V, the 1.1 V where
-        U314 starts and the 1.65 V the logic needs.
+        (U312), TEST_PULSE (U308), TEST_FITTED (U308, U315), BUTTON_N (U313) and RUN (U310, U311, U319):
+        9 x 10 µA; on the link sheet U502's three inputs and U503's output: 4 x 10 µA; SEL of U306, U307 and U318:
+        0.15 µA. Total 230.9 µA. R317 (2.2k, 1.65% high) holds 3V3P at 0.52 V at most, under the test's 0.55 V, the
+        1.1 V where U314 starts and the 1.65 V the logic needs. U325 reads RUN_I and not RUN for this count's sake.
     The other way: RUN goes to the Nucleo's CN4-15 from 3V3P logic; an STM32G431 pin takes 4 V with VDD at 0
     (DS12589 Table 14, p. 69), and the controller's pins see at most 3V3P, the TPS70933's 3.3 V, below 3.6 V.
     GATE_DRV into the UCC27517A: see above.
 
 Loads
     3V3P: REF3425 95 µA and its load (dividers 22.6 + 84 + 22.6 + 82 µA, ramp 0.83 mA while no cycle runs)
-    1.14 mA; TLV3201 4 x 65 µA; TMUX1102 4 x 1 µA; TPS3809 25 µA; fourteen LVC parts 14 x 10 µA; R315 or R316 33 µA
+    1.14 mA; TLV3201 4 x 65 µA; TMUX1102 4 x 1 µA; TPS3809 25 µA; sixteen LVC parts 16 x 10 µA; R315 or R316 33 µA
     each while their pin is low; R317 1.5 mA. About 3.2 mA. With the link sheet's 9.5 mA, 12.7 mA of the TPS70933's
     47 mA.
     C319 and C320 add only their leakage.
@@ -645,6 +668,7 @@ down(oe["3"])
 s.no_connect(oe["1"])
 qn = run["~{Q}"]
 path(qn, (307.34, qn[1]), (307.34, either["1"][1]), either["1"])
+s.local("RUN_N", (307.34, qn[1]), rot=180)
 left(either["3"], "3V3P", "power")
 left(either["6"], "TEST_FITTED", "port", length=7.62)
 path(either["4"], oe["2"])
@@ -692,14 +716,14 @@ path(o, (165.1, o[1]), dots=[(157.48, o[1])])
 s.local("PERIOD_DONE_N", (165.1, o[1]))
 tp((157.48, o[1]))
 s.note("U317's output is low once the ramp\nhas passed the period level", (124.46, VP_Y + 20.32))
-# GATE_RUN = GATE_SRC and RUN
+# GATE_RUN = GATE_SRC and RUN and ARMED
 LY = 312.42
 run_and = s.part("74xGxx:74LVC1G11", "U319", "SN74LVC1G11", (213.36, LY), part="sn74lvc1g11")
 up(run_and["5"])
 down(run_and["2"])
 left(run_and["6"], "GATE_SRC")
 left(run_and["1"], "RUN", "port", shape="output")
-left(run_and["3"], "3V3P", "power")
+left(run_and["3"], "ARMED")
 
 
 def flop(ref, at):
@@ -776,8 +800,39 @@ s.note("U320, cycle: clocked by GATE_RUN, D high; held clear while the ramp is e
        "U322, on: clocked by CYCLE, D high; cleared by GATE_RUN low, so one pulse for each cycle.\n"
        "U321, emptying: set by CYCLE_END_N low, cleared by BLANK_DONE low; its clock is not used.", (304.8, EY - 10.16))
 tp((398.78, gate["4"][1]), rise=-5.08)      # GATE_OK, beside U310: here so that the older test points keep their numbers
+# the armed latch: only a rise of the gate signal starts a cycle. Set while GATE_SRC is low, cleared while RUN is low:
+# when RUN comes back under a gate signal that is already high, GATE_RUN stays low until that signal has fallen.
+# It reads RUN as RUN_I, made on this sheet from the RUN latch's Q-bar: RUN itself goes to a controller's pin, and
+# each LVC pin on such a net counts against an unpowered 3V3P (tests/test_hw_join.py)
+AX = 441.96
+arm = flop("U325", (AX, EY))
+high(arm)
+left(arm["C"], "GNDP", "power")
+left(arm["D"], "GNDP", "power")
+pre = arm["~{PRE}"]
+path((AX - 25.4, EY - 17.78), (pre[0], EY - 17.78), pre)
+s.local("GATE_SRC", (AX - 25.4, EY - 17.78), rot=180)
+below(arm["~{CLR}"], "RUN_I")
+s.no_connect(arm["~{Q}"])
+q = arm["Q"]
+path(q, (AX + 30.48, q[1]), dots=[(AX + 22.86, q[1])])
+tp((AX + 22.86, q[1]))
+s.local("ARMED", (AX + 30.48, q[1]))
+run_i = s.part("74xGxx:74LVC1G04", "U326", "SN74LVC1G04", (AX + 71.12, EY), part="sn74lvc1g04")
+up(run_i["5"])
+down(run_i["3"])
+s.no_connect(run_i["1"])
+left(run_i["2"], "RUN_N")
+o = run_i["4"]
+path(o, (o[0] + 17.78, o[1]), dots=[(o[0] + 10.16, o[1])])
+tp((o[0] + 10.16, o[1]))
+s.local("RUN_I", (o[0] + 17.78, o[1]))
+s.note("U325, armed: set while GATE_SRC is low, cleared while RUN is low; its clock is not used.\n"
+       "GATE_RUN needs it, so a rise of RUN under a high gate signal starts nothing.\n"
+       "U326: RUN_I is RUN again, from the RUN latch's Q-bar, so that RUN's own net has no more readers.",
+       (AX - 25.4, EY + 25.4))
 # 3V3P at the least period's parts
-caps = [f"C{n}" for n in range(325, 333)]
+caps = [*(f"C{n}" for n in range(325, 333)), "C337", "C338"]
 xs = [370.84 + 10.16 * i for i in range(len(caps))]
 Y1, Y2 = 292.1, 307.34
 path((363.22, Y1), (xs[-1], Y1), dots=[(x, Y1) for x in xs[:-1]])
@@ -788,6 +843,6 @@ for x, ref_ in zip(xs, caps):
     c = C(ref_, "100n", (x, 299.72), "c100n_0603")
     path((x, Y1), c["1"])
     path(c["2"], (x, Y2))
-s.note("C325 at U317, C326 at U318 and so on to C332 at U324", (363.22, 287.02))
+s.note("C325 at U317, C326 at U318 and so on to C332 at U324; C337 at U325, C338 at U326", (363.22, 287.02))
 
 s.save(ROOT / "hardware" / "channel" / "trips_input.kicad_sch")

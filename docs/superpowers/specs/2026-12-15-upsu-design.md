@@ -559,7 +559,7 @@ Part choices not named here, modulation method, loop tuning, command names, and 
 | A firmware fault raises the current limit | Accepted: limited by the LT3081 to about 2 A. The adjustable voltage trip still applies |
 | ngspice becomes too slow or unstable with the whole channel | A trial converter worked. QSPICE is the fallback |
 | A main IC goes out of stock at JLCPCB | Stock checked before ordering, with a named alternative |
-| Three channels do not fit the enclosure | The module is 56 mm wide, so three fit side by side. Its length is not settled: the fit tool's sum is 131.57 mm against the 125 mm goal (channel board design, section 6). The 220 mm long Hammond 1455U2201BK is the agreed fallback |
+| Three channels do not fit the enclosure | The module is 56 mm wide, so three fit side by side. Its length is not settled: the fit tool's sum is 132.00 mm against the 125 mm goal (channel board design, section 6). The 220 mm long Hammond 1455U2201BK is the agreed fallback |
 | Relay and wiring resistance upsets current sharing | Measured in stage 1 with two boards; the trim corrects the steady error |
 | Full load leaves less than 5% margin at 140 W | Firmware trims available current by about 2% |
 

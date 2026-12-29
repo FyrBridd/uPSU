@@ -45,9 +45,11 @@ CLAMP_SHARE = SMCJ20A_VBR[1] / sum(SMCJ20A_VBR)
 # The least gate period (protection gaps design 5.1), from the trips_input sheet's sums, which
 # tests/test_hw_trips_input.py::test_hw_common_holds_the_drawn_least_period keeps equal to the drawn sheet. Each is
 # (least, most), s: the least time between two accepted rises of the gate signal, and the most after an accepted rise
-# until the next is sure to be accepted. Without the test jumper, and with it.
-LEAST_PERIOD = (4.1254e-6, 4.7802e-6)
-LEAST_PERIOD_TEST = (9.7090e-6, 10.6178e-6)
+# until the next is sure to be accepted. Without the test jumper, and with it. Both rest on datasheet limits only: the
+# least takes no delay at all for the comparators and the switch, whose datasheets give no least one (the 3 ns and
+# 1 ns that other sums of that sheet assume are not in it), and the most takes each part's greatest.
+LEAST_PERIOD = (4.1174e-6, 4.7802e-6)
+LEAST_PERIOD_TEST = (9.7010e-6, 10.6178e-6)
 # The most the least period's logic adds to the gate's own delay, s: (to its rise, to its fall)
 GATE_PATH_ADDED = (22.0e-9, 6.2e-9)
 

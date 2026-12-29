@@ -45,7 +45,8 @@ PORTS = ["3V3P", "GNDP", "ISENSE", "ISENSE_RTN", "GATE_P", "GATE_DRV", "RUN_SET"
 HIER = [p for p in PORTS if p not in ("3V3P", "GNDP")]
 # the signals inside the trips, each with a test point
 TRIP_NETS = ["VREF_P", "V_PEAK", "ISENSE_F", "PEAK_OK", "RAMP", "TIMEOUT", "BLANK_DONE", "PULSE_OK", "GATE_SRC",
-             "GATE_DRV", "RUN", "CLR_N", "PERIOD_DONE_N", "CYCLE", "EMPTYING_N", "GATE_ON", "GATE_OK"]
+             "GATE_DRV", "RUN", "CLR_N", "PERIOD_DONE_N", "CYCLE", "EMPTYING_N", "GATE_ON", "GATE_OK",
+             "ARMED", "RUN_I"]
 PULL_MAX = 100e3        # pins.md: at most 100 kΩ to the safe level
 PULLS = {"RUN_SET": "GNDP", "TEST_PULSE": "GNDP", "TEST_FITTED": "GNDP", "RUN_OFF": "3V3P", "BUTTON_N": "3V3P"}
 DECOUPLING = 100e-9
@@ -98,18 +99,37 @@ TRACK = 0.05                        # Ω
 GROUND = 50e-3                      # V: GNDP at R401 against GNDP at U302, either sign, the review's figure
 VCM_MIN = -0.2                      # V: TLV3201's inputs, SBOS561C p. 6
 TPD = {   # (least, most) delays, s
-    "tlv3201": (3e-9, 55e-9),       # SBOS561C p. 6: 55 ns most over temperature; no least, 3 ns taken
+    "tlv3201": (3e-9, 55e-9),       # SBOS561C p. 6: 55 ns most over temperature; no least is given: 3 ns is ASSUMED
     "lvc74": (1.7e-9, 8.2e-9),      # SCES794G p. 7, 3.3 V, to 125 °C: PRE or CLR 1.7-7.9, CLK to Q-bar 2.6-8.2
     "lvc74_q": (2.2e-9, 7.9e-9),    # the same table: CLK to Q
     "lvc74_set": (1.7e-9, 7.9e-9),  # the same table: PRE or CLR to Q or Q-bar
     "lvc11": (1.3e-9, 6.2e-9),      # SCES487J p. 6, 3.3 V, to 125 °C
     "lvc0832": (1.8e-9, 5.9e-9),    # SCES606E p. 6, 3.3 V, to 125 °C
-    "tmux": (1e-9, 22e-9),          # SCDS410D p. 7: tTRAN at most 22 ns
+    "lvc04": (0.7e-9, 4.2e-9),      # SCES214AF p. 7, 3.3 V, to 125 °C: 0.7-3.3 into 15 pF, 1-4.2 into 30 or 50 pF
+    "tmux": (1e-9, 22e-9),          # SCDS410D p. 7: tTRAN at most 22 ns; no least is given: 1 ns is ASSUMED
     "ucc": (4e-9, 26e-9),           # SLUSBQ0C p. 7: tD1 4-26 ns (VDD 4.5 V; 23 ns at 12 V)
 }
+# The two least delays above that are assumed and not a datasheet's. The on-time's and the blanking's sums and the
+# simulations' least corners take them, as they did before the least period; the floor's sum (period_sum) takes none
+# of them, since there a delay that is not there would make the period look longer than it is.
+ASSUMED_LEAST = ("tlv3201", "tmux")
+
+
+def given(k: str, hi: bool) -> float:
+    """A part's delay for a sum that may rest only on datasheet figures: the most, or the least where one is given
+    and nothing where it is assumed."""
+    return TPD[k][hi] if hi or k not in ASSUMED_LEAST else 0.0
+
+
 # What an SN74LVC1G74 needs at 3.3 V, -40 to 125 °C, s (SCES794G p. 7, timing requirements): the least width of a
 # pulse on CLK, or of a low on PRE or CLR; PRE or CLR back high before CLK rises (recovery); D before CLK and after it
 LVC74_NEEDS = {"pulse": 2.7e-9, "recovery": 1.2e-9, "setup": 1.3e-9, "hold": 1.2e-9}
+# s: the shortest clearing pulse on the RUN latch's CLR-bar (from RUN_OFF, the button or the supervisor) after which
+# the least period's logic is sure to be disarmed before RUN can rise again: the RUN latch's CLR-bar to Q-bar, the
+# inverter that makes RUN_I and the armed latch's CLR-bar to Q, each at its most, held by
+# test_the_cycle_logic_keeps_inside_the_flip_flops_timing. A shorter one may leave a rise of RUN free to start a
+# pulse under a gate signal that is already high
+RUN_CLEAR_NEEDS = 20.0e-9
 MODEL_EDGE = 2.5e-9         # s: what a logic model's output stage adds to its tpd, rounded up (models.inc: 1 ns edge
                             # into 25 Ω and 5 pF), for the simulations' own allowances; it is no datasheet figure
 
@@ -170,13 +190,15 @@ def roles(nl) -> dict:
 
 
 def cycle(nl) -> dict:
-    """The least period's parts, found by their nets: GATE_RUN = GATE_SRC and RUN; the cycle flip-flop, whose Q is
-    CYCLE; the emptying latch, whose Q-bar is EMPTYING_N; the on flip-flop, whose Q is GATE_ON; the gate that ends the
-    cycle; the period comparator; the period level's switch; and the gate that makes GATE_OK, which was GATE_DRV's
-    own before the least period. Empty for a sheet that has none of it."""
+    """The least period's parts, found by their nets: GATE_RUN = GATE_SRC and RUN and ARMED; the armed latch, whose
+    Q is ARMED, and the inverter that makes RUN_I for it; the cycle flip-flop, whose Q is CYCLE; the emptying latch,
+    whose Q-bar is EMPTYING_N; the on flip-flop, whose Q is GATE_ON; the gate that ends the cycle; the period
+    comparator; the period level's switch; and the gate that makes GATE_OK, which was GATE_DRV's own before the least
+    period. Empty for a sheet that has none of it."""
     try:
         return {"run": driver(nl, "GATE_RUN", "SN74LVC1G11", "4"), "cycle": driver(nl, "CYCLE", "SN74LVC1G74", "5"),
-                "ok": driver(nl, "GATE_OK", "SN74LVC1G11", "4"),
+                "ok": driver(nl, "GATE_OK", "SN74LVC1G11", "4"), "armed": driver(nl, "ARMED", "SN74LVC1G74", "5"),
+                "run_i": driver(nl, "RUN_I", "SN74LVC1G04", "4"),
                 "empty": driver(nl, "EMPTYING_N", "SN74LVC1G74", "3"), "on": driver(nl, "GATE_ON", "SN74LVC1G74", "5"),
                 "end": driver(nl, "CYCLE_END_N", "SN74LVC1G0832", "4"),
                 "done": driver(nl, "PERIOD_DONE_N", "TLV3201", "1"), "level": switch(nl, "V_PERIOD_SW")}
@@ -277,7 +299,8 @@ def period_sum(nl, s: int, test: bool, empty: int | None = None) -> dict:
     reaches the period level; the comparator, the gate that ends the cycle, the emptying latch (PRE to Q-bar), the
     cycle flip-flop (CLR to Q) and the switch; the ramp empties to the blanking level through the switch and its
     resistor; the blanking comparator and the emptying latch (CLR to Q-bar); and, for the most, the cycle flip-flop's
-    recovery. The switch and the comparators have no least delay in their datasheets (TPD). empty: the emptying
+    recovery. The switch and the comparators have no least delay in their datasheets, so the least takes none for
+    them (given()): the assumed 3 ns and 1 ns of TPD are not in it. empty: the emptying
     parts' own corner, s unless given. Returns the total, its two long parts, the levels as shares of VREF_P (peak:
     where the ramp has got to as the emptying starts), and the time constants of the ramp and of its emptying."""
     r = roles(nl)
@@ -296,11 +319,11 @@ def period_sum(nl, s: int, test: bool, empty: int | None = None) -> dict:
     ohms = RON[e > 0] + end(r["ramp_s"], e)
     floor = ohms / (end(r["ramp_r"], -e) + ohms)        # where the emptying ends
     runs = tau * math.log((1 - (floor if hi else ready)) / (1 - level))
-    ending = sum(TPD[k][hi] for k in ("tlv3201", "lvc0832", "lvc74_set", "lvc74_set", "tmux"))
+    ending = sum(given(k, hi) for k in ("tlv3201", "lvc0832", "lvc74_set", "lvc74_set", "tmux"))
     peak = level + ((1 - level) * ending / tau if hi else 0)    # the ramp runs on while the cycle ends
     empties = ohms * cap * math.log((peak - floor) / (ready - floor))
-    total = (sum(TPD[k][hi] for k in ("lvc74_q", "tmux")) + runs + ending + empties
-             + sum(TPD[k][hi] for k in ("tlv3201", "lvc74_set")) + (LVC74_NEEDS["recovery"] if hi else 0))
+    total = (sum(given(k, hi) for k in ("lvc74_q", "tmux")) + runs + ending + empties
+             + sum(given(k, hi) for k in ("tlv3201", "lvc74_set")) + (LVC74_NEEDS["recovery"] if hi else 0))
     return {"total": total, "runs": runs, "empties": empties, "level": level, "ready": ready, "floor": floor,
             "peak": peak, "tau": tau, "tau_empty": ohms * cap}
 
@@ -425,8 +448,12 @@ def test_gate_drv_needs_run_the_gate_signal_and_both_pulse_latches(nl):
     """GATE_DRV = GATE_OK and GATE_ON and CYCLE, and GATE_OK = GATE_SRC and RUN and PULSE_OK, the gate as it was
     before the least period: the gate signal, RUN and the stop latch each still reach the gate through gates alone, so
     that no flip-flop's state can drive it while one of them is low (as 3V3P rises, say).
-    GATE_SRC = GATE_P, or TEST_PULSE while TEST_FITTED, and GATE_RUN =
-    GATE_SRC and RUN. A rise of GATE_RUN clocks the cycle flip-flop (D high), unless the emptying latch holds it clear;
+    GATE_SRC = GATE_P, or TEST_PULSE while TEST_FITTED, and GATE_RUN = GATE_SRC and RUN and ARMED. ARMED is a latch
+    that GATE_SRC low sets and RUN low clears (its clock not used), so that GATE_RUN rises only as GATE_SRC does: when
+    RUN comes back under a gate signal that is already high, ARMED is low until that signal has fallen. The latch
+    reads RUN as RUN_I, an inverter's copy of it made from the RUN latch's Q-bar: RUN's own net goes to a controller's
+    pin, where every LVC pin counts against an unpowered 3V3P (tests/test_hw_join.py).
+    A rise of GATE_RUN clocks the cycle flip-flop (D high), unless the emptying latch holds it clear;
     CYCLE's rise clocks the on flip-flop (D high), which GATE_RUN low clears: GATE_ON. The emptying latch is set by
     CYCLE_END_N = PERIOD_DONE_N or GATE_ON (the ramp past the period level and the pulse over) and cleared by BLANK_DONE
     low (the ramp emptied). PULSE_OK is the stop latch's Q-bar: preset by the 9 A comparator, clocked by the timer,
@@ -436,8 +463,10 @@ def test_gate_drv_needs_run_the_gate_signal_and_both_pulse_latches(nl):
     c = cycle(nl)
     assert c, "the sheet has no least-period logic"
     assert ins_of(c["ok"]) == {nl.name(n) for n in ("GATE_SRC", "RUN", "PULSE_OK")}
-    assert ins_of(c["run"]) == {nl.name(n) for n in ("GATE_SRC", "RUN", "3V3P")}
+    assert ins_of(c["run"]) == {nl.name(n) for n in ("GATE_SRC", "RUN", "ARMED")}
     clk_d_pre_clr = ("1", "2", "7", "6")
+    assert [c["armed"].pins[n] for n in clk_d_pre_clr] == [nl.name(n) for n in ("GNDP", "GNDP", "GATE_SRC", "RUN_I")]
+    assert c["run_i"].pins["2"] == driver(nl, "RUN", "SN74LVC1G74", "5").pins["3"] == nl.name("RUN_N")
     assert [c["cycle"].pins[n] for n in clk_d_pre_clr] == [nl.name(n) for n in ("GATE_RUN", "3V3P", "3V3P", "EMPTYING_N")]
     assert [c["on"].pins[n] for n in clk_d_pre_clr] == [nl.name(n) for n in ("CYCLE", "3V3P", "3V3P", "GATE_RUN")]
     assert [c["empty"].pins[n] for n in clk_d_pre_clr] == [nl.name(n) for n in ("GNDP", "GNDP", "CYCLE_END_N",
@@ -470,13 +499,14 @@ def test_run_latch_is_set_by_an_edge_and_cleared_by_button_run_off_and_superviso
     sup = nl.one("TPS3809")
     assert sup.pins["3"] == nl.name("3V3P")
     assert ins_of(clr) == {nl.name("BUTTON_N"), inv.pins["4"], sup.pins["2"]}
-    # OUTPUT_ENABLE_P: RUN and no jumper, as not (Q-bar and 1, or TEST_FITTED). From Q-bar, which goes nowhere else:
-    # RUN is also on a controller's pin
+    # OUTPUT_ENABLE_P: RUN and no jumper, as not (Q-bar and 1, or TEST_FITTED). From Q-bar, which goes nowhere else
+    # but to the inverter that makes RUN_I for the least period's armed latch, on this sheet too: RUN is also on a
+    # controller's pin
     oe = driver(nl, "OUTPUT_ENABLE_P", "SN74LVC1G04", "4")
     either = driver(nl, oe.pins["2"], "SN74LVC1G0832", "4")     # Y = A.B + C (SCES606E p. 1)
     assert either.pins["6"] == nl.name("TEST_FITTED")
     assert {either.pins["1"], either.pins["3"]} == {run.pins["3"], nl.name("3V3P")}
-    assert {ref for ref, _ in nl.net(run.pins["3"])} == {run.ref, either.ref}
+    assert {ref for ref, _ in nl.net(run.pins["3"])} == {run.ref, either.ref, cycle(nl)["run_i"].ref}
 
 
 def test_inputs_rest_at_their_safe_level(nl):
@@ -565,7 +595,8 @@ def corner(nl, block: str, s: int, empty: int | None = None, test: bool = False)
         # width is measured against the ramp, that flip-flop is taken the other way
         on = hi if block in ("peak", "cycle") else not hi
         params.update({c["run"].ref: f"tpd={TPD['lvc11'][hi]}", c["cycle"].ref: f"tpd={TPD['lvc74_q'][hi]}",
-                       c["ok"].ref: f"tpd={TPD['lvc11'][hi]}",
+                       c["ok"].ref: f"tpd={TPD['lvc11'][hi]}", c["armed"].ref: f"tpd={TPD['lvc74_set'][hi]}",
+                       c["run_i"].ref: f"tpd={TPD['lvc04'][hi]}",
                        c["empty"].ref: f"tpd={TPD['lvc74_set'][hi]}", c["on"].ref: f"tpd={TPD['lvc74_q'][on]}",
                        c["end"].ref: f"tpd={TPD['lvc0832'][hi]}"})
     scale = {}
@@ -832,7 +863,7 @@ def test_run_latch_is_cleared_after_3v3p_rises(nl, rise, held):
     undetermined or wrongly driven output may. GATE_DRV stays low from the start of the rise
     to the end.
     Inside the datasheets (the TPS3809's 15 µs/V or slower, SLVS228D p. 6 note 1): 49.5 µs, the fastest that
-    test_3v3p_rises_no_faster_than_the_supervisor_is_given_for allows (the netlists give 129 µs at the least), 10 ms
+    test_3v3p_rises_no_faster_than_the_supervisor_is_given_for allows (the netlists give 130 µs at the least), 10 ms
     and 1 s. Margin cases beyond the TPS3809's datasheet, where its reset is not given: 17 µs (the least
     capacitance before C319 and C320) and 1 µs."""
     end = 10e-6 + rise
@@ -1080,16 +1111,99 @@ def test_gate_src_held_high_gives_one_pulse(nl, s, test):
     assert found[1][0] > again[0] and found[1][1] - found[1][0] >= WHOLE - lost(s)
 
 
-@pytest.mark.parametrize("states", [(a, e, o) for a in (0, 1) for e in (0, 1) for o in (0, 1)],
-                         ids=lambda x: "cycle %d, emptying %d, on %d" % x)
+# The gate signal held high while RUN is cleared and set again: when RUN comes back, against the cycle that the one
+# pulse started. The last has the gate signal fall and rise again while RUN is low, and RUN come back after that:
+# only a rise of the gate signal may start a pulse, not a rise of RUN under a gate signal that is already high.
+RUN_BACK = ["mid-cycle", "during the emptying", "at the edge of readiness", "after the cycle's end",
+            "after the gate signal rose with RUN low"]
+RUN_CLEARED = T0 + 1.0e-6           # s: RUN_OFF's pulse, inside the gate pulse
+SET_EDGE = 0.201e-6                 # s: the middle of SET's rising edge
+
+
+def run_drives(back: float | None) -> dict:
+    """RUN_SET and RUN_OFF: RUN set before T0, cleared at RUN_CLEARED, and RUN_SET's second rising edge at back."""
+    again = f" {back - 1e-9!r} 0 {back + 1e-9!r} 3.3 {back + 0.3e-6!r} 3.3 {back + 0.302e-6!r} 0" if back else ""
+    return {"RUN_SET": SET[:-1] + again + ")",
+            "RUN_OFF": f"PWL(0 0 {RUN_CLEARED!r} 0 {RUN_CLEARED + 2e-9!r} 3.3 {RUN_CLEARED + 0.1e-6!r} 3.3 "
+                       f"{RUN_CLEARED + 0.102e-6!r} 0)"}
+
+
+@pytest.mark.parametrize("back", RUN_BACK)
+@pytest.mark.parametrize("test", [False, True], ids=["no jumper", "jumper"])
+@pytest.mark.parametrize("s", [-1, 1], ids=["least", "most"])
+def test_run_set_again_gives_no_pulse_until_the_gate_signal_rises_again(nl, s, test, back):
+    """The gate signal rises once and stays high; RUN is cleared 1 µs into its pulse, which ends the pulse, and set
+    again: while the cycle still runs, while the ramp is emptied, in 1 ns steps across the instant the ramp is ready
+    (from 10 ns before it, for the logic's own delays, to 3 ns after), and 1 µs after that. None gives a gate pulse:
+    held high, the gate signal gives one pulse and no other until it has fallen and risen again (design 5.1). Nor
+    does RUN coming back under a gate signal that fell and rose again while RUN was low. In each the gate signal then
+    falls, and its next rise, with RUN set and the ramp ready, gives a whole pulse."""
+    c = corner(nl, "cycle", s, test=test)
+    span = (hw_common.LEAST_PERIOD_TEST if test else hw_common.LEAST_PERIOD)[1]
+    w = trace(nl, ["CYCLE", "EMPTYING_N", "RUN"], f"{T0 + span + 0.5e-6}",
+              drives={**gate(pulses((T0, T0 + span + 1e-6)), test), **run_drives(None)}, c=c)
+    ended = edges(w, "CYCLE")[1][0]
+    ready = next(x for x in edges(w, "EMPTYING_N")[0] if x > ended)
+    delay = edges(w, "RUN")[0][0] - SET_EDGE        # from RUN_SET's edge to RUN's
+    backs = {"mid-cycle": [T0 + 2.0e-6], "during the emptying": [(ended + ready) / 2],
+             "at the edge of readiness": [ready + n * 1e-9 for n in range(-10, 4)]}.get(back, [ready + 1.0e-6])
+    fall = ready + 2.0e-6
+    again = (fall + 0.5e-6, fall + 0.5e-6 + WHOLE)
+    spans = [(T0, fall), again]
+    if back == RUN_BACK[-1]:        # the gate signal falls with RUN low, and is high again before RUN is
+        spans = [(T0, T0 + 1.5e-6), (ready + 0.5e-6, fall), again]
+    for at in backs:
+        w = trace(nl, ["GATE_DRV", "RUN"], f"{again[1] + 0.1e-6}",
+                  drives={**gate(pulses(*spans), test), **run_drives(at - delay)}, c=c)
+        found, set_ = list(zip(*edges(w, "GATE_DRV"))), edges(w, "RUN")[0]
+        figures = f"RUN set again {(at - ready) * 1e9:+.0f} ns from the ramp ready: gate pulses at " \
+                  f"{[f'{(a - T0) * 1e6:.4f}' for a, _ in found]} µs"
+        assert len(set_) == 2 and abs(set_[1] - at) < 1e-9, f"RUN rose at {[f'{x * 1e6:.4f}' for x in set_]} µs"
+        assert len(found) == 2, figures
+        assert found[0][1] < RUN_CLEARED + 0.1e-6, "RUN's clearing did not end the first pulse"
+        assert found[1][0] > again[0] and found[1][1] - found[1][0] >= WHOLE - lost(s), figures
+
+
+@pytest.mark.parametrize("fast", [False, True], ids=["200 kHz", "10 ns pulses"])
+@pytest.mark.parametrize("s", [-1, 1], ids=["least", "most"])
+def test_the_armed_latch_adds_nothing_while_run_stays_set(nl, s, fast):
+    """While RUN stays set the armed latch stays set, whatever the gate signal does: through a train at 5.0 µs, and
+    through the floor's fastest train, 10 ns on and 10 ns off, ARMED does not leave its high level; and at 5.0 µs
+    each rise of GATE_RUN follows GATE_SRC's by its own gate's delay alone. The latch is not on the gate's way, so
+    the gate's delays (hw_common.GATE_PATH_ADDED, which the interlock's sums take) are what they were without it.
+    ARMED is read from 0.1 µs after RUN rises: the model's latch, cleared and set together, shows its Q low for one
+    delay as the clear lets go, which the part does not (SCES794G p. 10)."""
+    c, hi = corner(nl, "cycle", s), s > 0
+    spans = [(T0 + n * PERIOD, T0 + n * PERIOD + WHOLE) for n in range(3)]
+    wave = train(10e-9, 10e-9) if fast else pulses(*spans)
+    w = trace(nl, ["ARMED", "GATE_SRC", "GATE_RUN", "RUN"], f"{spans[-1][1] + 0.2e-6}", drives=gate(wave), c=c)
+    set_ = edges(w, "RUN")[0]
+    assert len(set_) == 1 and set_[0] < T0 - 0.2e-6
+    armed = float(w["ARMED"][w["time"] > set_[0] + 0.1e-6].min())
+    sim.note("armed_least", armed)
+    assert armed > 3.0, f"ARMED falls to {armed:.2f} V"
+    if fast:
+        return
+    src, run_ = edges(w, "GATE_SRC")[0], edges(w, "GATE_RUN")[0]
+    assert len(src) == len(run_) == len(spans)
+    took = [b - a for a, b in zip(src, run_)]
+    sim.note("gate_run_after_gate_src", max(took))
+    assert all(TPD["lvc11"][hi] - 0.5e-9 <= x <= TPD["lvc11"][hi] + MODEL_EDGE for x in took), \
+        f"{[f'{x * 1e9:.2f}' for x in took]} ns"
+
+
+@pytest.mark.parametrize("states", [(a, e, o, m) for a in (0, 1) for e in (0, 1) for o in (0, 1) for m in (0, 1)],
+                         ids=lambda x: "cycle %d, emptying %d, on %d, armed %d" % x)
 def test_the_cycle_logic_reaches_ready_from_any_start(nl, states):
-    """Nothing says what state a flip-flop starts in. From each of the eight states of the cycle flip-flop, the
-    emptying latch and the on flip-flop, with RUN set at 0.2 µs and no gate signal: GATE_DRV stays low, and the first
-    rise, 6 µs later, is accepted and gives a whole pulse. The ramp starts empty (an initial condition: with the cycle
-    flip-flop set and no ramp yet, there is no state of rest for the simulation to start from)."""
+    """Nothing says what state a flip-flop starts in. From each of the sixteen states of the cycle flip-flop, the
+    emptying latch, the on flip-flop and the armed latch, with RUN set at 0.2 µs and no gate signal: GATE_DRV stays
+    low, and the first rise, 6 µs later, is accepted and gives a whole pulse. The ramp starts empty (an initial
+    condition: with the cycle flip-flop set and no ramp yet, there is no state of rest for the simulation to start
+    from)."""
     c = cycle(nl)
     assert c, "the sheet has no least-period logic"
-    start = with_params(corner(nl, "cycle", 1), {c[k].ref: f"q0={q}" for k, q in zip(("cycle", "empty", "on"), states)})
+    start = with_params(corner(nl, "cycle", 1),
+                        {c[k].ref: f"q0={q}" for k, q in zip(("cycle", "empty", "on", "armed"), states)})
     found = gate_pulses(nl, pulses((T0 + 6e-6, T0 + 6e-6 + WHOLE)), T0 + 6e-6 + WHOLE + 0.1e-6, c=start, tmax="2n",
                         extra=f".ic v({node(nl, 'RAMP')})=0")
     assert len(found) == 1 and found[0][0] > T0 + 6e-6, f"gate pulses at {[f'{(a - T0) * 1e6:.3f}' for a, _ in found]} µs"
@@ -1196,7 +1310,28 @@ def test_the_cycle_logic_keeps_inside_the_flip_flops_timing(nl):
     c = cycle(nl)
     assert c, "the sheet has no least-period logic"
     rails = {nl.name("3V3P"), nl.name("GNDP")}
-    assert all(c[k].pins["2"] in rails for k in ("cycle", "empty", "on"))
+    assert all(c[k].pins["2"] in rails for k in ("cycle", "empty", "on", "armed"))
+    # The armed latch has no clock either, and its two inputs are the gate signal and RUN's level: it adds no
+    # recovery, set-up or hold time, and no pulse that the logic makes for itself. While RUN stays high it is set and
+    # stays set, whatever the gate signal does (a low on PRE-bar of a set latch changes nothing), so a running train
+    # rests on none of its timing. It acts only after RUN has been low, and then it must be clear before RUN can rise
+    # again, so that the rise finds ARMED low at GATE_RUN's gate. From the start of a clearing pulse on the RUN
+    # latch's CLR-bar: its Q-bar is high within CLR-bar to Q-bar, RUN_I low one inverter later, and ARMED low within
+    # the armed latch's own CLR-bar to Q, each at its most; and RUN cannot be high again before that pulse's end (no
+    # figure is taken for how soon after it: a clock edge inside the recovery time may be taken). So a clearing pulse
+    # of RUN_CLEAR_NEEDS does it
+    assert (c["armed"].pins["1"], c["armed"].pins["2"]) == (nl.name("GNDP"), nl.name("GNDP"))
+    latch = driver(nl, "RUN", "SN74LVC1G74", "5")
+    assert c["armed"].pins["6"] == c["run_i"].pins["4"] and c["run_i"].pins["2"] == latch.pins["3"]
+    assert latch.pins["2"] == nl.name("3V3P")
+    copied = TPD["lvc74_set"][1] + TPD["lvc04"][1]              # from the pulse's start to RUN_I low
+    clear = copied + TPD["lvc74_set"][1]
+    assert clear == pytest.approx(RUN_CLEAR_NEEDS, abs=0.05e-9), f"{clear * 1e9:.1f} ns"
+    # the low on the armed latch's CLR-bar then lasts from RUN_I's fall to the pulse's end at the least: a whole pulse
+    assert RUN_CLEAR_NEEDS - copied >= LVC74_NEEDS["pulse"]
+    # the supervisor's low lasts 120 ms at the least (TPS3809, SLVS228D p. 6) and the button's as long as a finger;
+    # RUN_OFF's is the primary controller's to keep
+    assert RUN_CLEAR_NEEDS < 120e-3
     # the on flip-flop's CLR-bar (GATE_RUN) is high again before its clock (CYCLE) rises: the cycle flip-flop is between
     assert TPD["lvc74_q"][0] >= LVC74_NEEDS["recovery"]
     # the low on the emptying latch's PRE-bar ends only once the latch, the cycle flip-flop and the gate have answered

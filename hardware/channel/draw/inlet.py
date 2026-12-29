@@ -26,8 +26,8 @@ Connector: J101, wired from connectors.csv, a 2 x 13 pin header, HCTL PZ254-2-13
 
 10 V reservoir: C118 = 47 µF hybrid (Panasonic EEHZC1H470P, ±20%) and C119 = 10 µF 50 V 1210 ceramic, the flyback
     sheet's; the 10 V converter's output keeps its own. 3V3P's start draws on them, whatever the base's 10 V does: the
-    capacitors on 3V3P, 34.8 µF at most, take 118 µC at 3.4 V, a dip of 3.15 V in 37.6 µF (47 µF at -20%), so 10V holds
-    6.55 V against the 3.64 V that VCLK's supervisor needs.
+    capacitors on 3V3P, 35.0 µF at most, take 119 µC at 3.4 V, a dip of 3.17 V in 37.6 µF (47 µF at -20%), so 10V holds
+    6.53 V against the 3.64 V that VCLK's supervisor needs.
 
 Button: the switch, its 1k and its 100 nF are on the carrier or the base, and BUTTON is the debounced line. R114 = 100k
     pulls it to 3V3P. U105 (SN74LVC3G17, Schmitt buffer, on 3V3P with C120) makes BUTTON_SH from it, and R115 +
