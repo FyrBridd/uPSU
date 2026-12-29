@@ -28,7 +28,8 @@ import fit
 import kicad
 import netlist
 import test_hw_housekeeping_rails as rails
-from hw_common import BIAS, CLAMP_SHARE, CLAMP_W, SNUBBER_W, Network, ceramic, check_rail, spread, tol
+from hw_common import (BIAS, CLAMP_SHARE, CLAMP_W, LEAST_PERIOD, MID_LEAST, SNUBBER_W, Network, ceramic, check_rail,
+                       spread, tol)
 from known_open import KnownOpen, keep
 from netlist import kind, si
 
@@ -761,10 +762,9 @@ POWER_FIGURES = {
 GATE_DRIVE = {"R402": (38e-9, "10V", "Q401's gate charge at 10 V (flyback sheet)"),
               "R406": (40.7e-9, "+9V3", "Q402's gate charge at 10 V (flyback sheet)")}
 F_SW = 200e3                    # Hz: the flyback's highest (flyback sheet)
-# Every rating and budget here that scales with the switching rate assumes F_SW, which only firmware holds: nothing
-# on the board limits how often the gate may pulse (C1, Ruling BG, known open; test_snubber_resistor_at_a_wrong_
-# gate_rate here, test_hw_trips_input.py::test_no_gate_train_passes_more_than_the_200_khz_case and
-# test_power_stage.py::test_a_1_mhz_gate_train_keeps_the_power_stage_inside_its_ratings).
+# Every rating and budget here that scales with the switching rate assumes F_SW, which only firmware holds. With the
+# firmware wrong the least gate period allows up to 244 kHz (Ruling BG): test_snubber_resistor_at_a_wrong_gate_rate
+# here, test_hw_trips_input.py::test_no_gate_train_passes_more_than_the_200_khz_case, and test_power_stage.py.
 for _ref, (_qg, _rail, _why) in GATE_DRIVE.items():
     POWER_FIGURES[_ref] = (_qg * RAILS[_rail][1] * F_SW, None, f"gate drive: {_why} x {RAILS[_rail][1]} V x "
                                                               f"{F_SW / 1e3:.0f} kHz, all of it here")
@@ -843,11 +843,9 @@ def test_the_clamp_parts_stay_under_60_percent_at_their_worst_split(nl):
         raise KnownOpen(figures)
 
 
-# C1 (Ruling BG): nothing on the board limits how often the gate may pulse. The snubber's resistor R405 takes C V²
-# at every cycle, so at the normal duty its power is in proportion to the gate's rate: POWER_FIGURES' 0.94 W
-# (simulated) holds at firmware's 200 kHz only. The sum takes the swing at VSW's highest, MID at its 35.5 V trip.
-WRONG_RATE = 1e6            # Hz: a wrong HRTIM period on the channel controller, the review's case
-SNUBBER_RECORDED = 4.855    # W at WRONG_RATE: a sum, so exact
+# Ruling BG: the snubber's resistor R405 takes C V² at every cycle, so its power is in proportion to the gate's rate:
+# POWER_FIGURES' 0.94 W (simulated) holds at firmware's 200 kHz. Whatever the firmware does, the input side's least gate
+# period bounds the rate (hw_common.LEAST_PERIOD). The sum takes the swing at VSW's highest, MID at its 35.5 V trip.
 
 
 def snubber_watts(nl, rate: float) -> tuple[float, float]:
@@ -863,17 +861,12 @@ def test_snubber_resistor_at_200_khz_by_c_v2_f(nl):
     assert watts <= POWER_SHARE * max_w, f"{watts:.3f} W against {POWER_SHARE * max_w:.3f} W"
 
 
-@pytest.mark.xfail(strict=True, raises=KnownOpen, reason="C1 (Ruling BG): at a wrong gate rate the snubber's "
-                                                         "resistor passes its rating; only firmware holds 200 kHz")
 def test_snubber_resistor_at_a_wrong_gate_rate(nl):
-    """The figure must stay as recorded, so the test fails if the item is cured or gets worse."""
-    watts, max_w = snubber_watts(nl, WRONG_RATE)
-    highest = POWER_SHARE * max_w / (watts / WRONG_RATE)
-    figures = f"R405 {watts:.3f} W at {WRONG_RATE / 1e3:.0f} kHz against {POWER_SHARE * max_w:.2f} W (60% of " \
-              f"{max_w} W), which holds up to {highest / 1e3:.0f} kHz"
-    assert watts == pytest.approx(SNUBBER_RECORDED, abs=0.0005), figures
-    if watts > POWER_SHARE * max_w:
-        raise KnownOpen(figures)
+    """At the highest rate the least gate period lets through, 244 kHz."""
+    rate = 1 / LEAST_PERIOD[0]
+    watts, max_w = snubber_watts(nl, rate)
+    figures = f"R405 {watts:.3f} W at {rate / 1e3:.0f} kHz against {POWER_SHARE * max_w:.2f} W (60% of {max_w} W)"
+    assert watts <= POWER_SHARE * max_w, figures
 
 
 def pulse_curve(mpn: str) -> list[tuple[float, float]]:
@@ -1520,6 +1513,10 @@ def mid_least(nl) -> float:
         if kind(p) == "C" and {nl.name("MID"), nl.name("MID_F")} & set(p.pins.values()):
             c += si(p.value, "F") * (HYBRID_LEAST if p.symbol == "Device:C_Polarized" else CERAMIC_AT_MID)
     return c
+
+
+def test_hw_common_holds_mids_least_capacitance(nl):
+    assert MID_LEAST == pytest.approx(mid_least(nl), abs=0.5e-6), f"{mid_least(nl) * 1e6:.2f} µF"
 
 
 def mid_hazard_premises(nl) -> None:

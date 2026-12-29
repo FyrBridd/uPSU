@@ -35,9 +35,14 @@ OPEN = {"test_channel.test_full_voltage_from_every_source[5-3-0.319-60]":
         "test_power_stage.test_at_200_khz_the_primary_stays_inside_the_trip_window[0.325-317n]":
         "at 0.325 µH, the modelled floor of T1's leakage (ideal turns at the least board tolerance), a 200 kHz gate "
         "train into an empty MID rings the primary's current to 10.62 A, over the 9 A trip's 10.3 A window",
-        **{f"test_power_stage.test_a_1_mhz_gate_train_keeps_the_power_stage_inside_its_ratings[{case}]":
-           "nothing limits how often the gate may pulse (Ruling BG)"
-           for case in ("0.325-158n", "0.325-317n", "0.43-158n", "0.43-317n")}}
+        **{f"test_power_stage.test_the_primarys_peak_in_a_burst_at_the_least_period[{case}]":
+           "the longest pulses at the least gate period into an empty MID ring the primary's current to "
+           f"{amps} A, over the 9 A trip's 10.3 A window"
+           for case, amps in (("0.325-158n", 10.36), ("0.325-317n", 11.28), ("0.43-317n", 10.71))},
+        **{f"test_power_stage.test_repeated_bursts_keep_the_clamp_inside_its_continuous_rating[{amps}]":
+           f"the longest pulses at the least gate period into a MID loaded by {amps} A and the bleed, which holds it "
+           f"under the MID trip, take one clamp part to {watts} W without end, over its 1.5 W"
+           for amps, watts in ((1.8, 2.63), (2.2, 2.30))}}
 
 
 class Row(NamedTuple):

@@ -61,6 +61,13 @@ LEAST_PERIOD_TEST = (9.6566e-6, 10.6178e-6)
 READY_STRAY_LEFT = 34.0e-12
 # The most the least period's logic adds to the gate's own delay, s: (to its rise, to its fall)
 GATE_PATH_ADDED = (22.0e-9, 6.2e-9)
+# MID's fastest rise over any 100 µs, V/s, without and with the test jumper: the longest pulses at LEAST_PERIOD's and
+# LEAST_PERIOD_TEST's least, from an empty MID. Simulated, and no bound: the trip at its nominal 9 A (13 A), T1 at 20 µH,
+# MID's 312 µF in the model (less than MID_LEAST). tests/test_power_stage.py::test_mid_rises_no_faster_than_recorded
+# keeps it within 5%. MID rises fastest while it is low; over 33 V it is about half as fast (8.8e3, in a trial run)
+MID_RISE_MAX = {False: 17.7e3, True: 18.7e3}
+# MID's and MID_F's capacitance at its least, F: tests/test_hw_board.py's mid_least(), which keeps it
+MID_LEAST = 316e-6
 
 
 def tol(part) -> float:

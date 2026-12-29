@@ -1,14 +1,18 @@
 # SPDX-FileCopyrightText: 2026 The μPSU contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Open-loop checks of T1 and the flyback power stage."""
+import functools
+import inspect
+import math
 import pathlib
 import re
 
+import numpy as np
 import pytest
 
 import sim
 from hw_common import (CLAMP_SHARE, CLAMP_W, FLYBACK_IIN_MEAN, FLYBACK_IPRI_RMS, GATE_PATH_ADDED, LEAKAGE_FLOOR,
-                       LEAKAGES, SNUBBER_W)
+                       LEAKAGES, LEAST_PERIOD, LEAST_PERIOD_TEST, MID_LEAST, MID_RISE_MAX, SNUBBER_W)
 from known_open import KnownOpen, keep
 from test_hw_input import FET_HOT, FET_RDS_ON, FUSE_R, VAK_REG_MAX
 
@@ -174,21 +178,25 @@ def test_stress_that_rises_as_the_leakage_falls(vin, duty):
     assert m["vds_sec_pk"] <= 120
 
 
-# ---------------------------------------------- C1: nothing limits how often the gate may pulse (Ruling BG, known open)
-# A gate train into an empty, unloaded MID (its capacitors at 0 V), VIN 29.4 V, with the trips as modelled and the
-# blanking at the drawn sheet's least and most (158 and 317 ns, design section 4.4;
-# test_the_blankings_are_the_drawn_sheets). Firmware's 200 kHz keeps the
-# primary inside the 9 A trip's 10.3 A window; a wrong period of 1 MHz (500 ns on, 500 off), which nothing on the
-# board stops, does not. The trips_input sheet's own test of the same item is
-# test_hw_trips_input.py::test_no_gate_train_passes_more_than_the_200_khz_case.
+# --------------------------------------------------------- C1: how often the gate may pulse (Ruling BG)
+# A gate train into an empty MID (its capacitors at 0 V), VIN 29.4 V, with the trips as modelled and the blanking at the
+# drawn sheet's least and most (158 and 317 ns, design section 4.4; test_the_blankings_are_the_drawn_sheets). The model
+# drops a gate rise that comes sooner than the least period after the last one passed, as the drawn trips_input sheet
+# does. The tests give it LEAST_PERIOD's least: the hardest train the hardware lets through.
+# trips.inc's own filter, logic and gate delay add 62 ns to the blanking, which the sheet's figures already contain, so
+# a pulse ended at the blanking lasts longer here than on the board: the hard side.
 WINDOW = 10.3           # A: the 9 A trip at its latest (trips_input sheet; Rulings AM and AR)
 T1_POINT = 11.4         # A: T1's 0.32 T point (design section 4.3)
 CLAMP_PART_W = 1.5      # W: each of the clamp's two SMCJ20A (parts.csv; design section 4.3); the worse takes CLAMP_SHARE
 BLANKINGS = ["158n", "317n"]
-RATE_RUN, RATE_FROM = 200e-6, 150e-6    # s: the run, and where its powers are averaged from
-# 1 MHz, recorded 2026-12-29: (primary peak, A; the clamp's power, W) at each leakage and blanking. Simulated, so +-5%
-FAST_RECORDED = {(LEAKAGE_FLOOR, "158n"): (15.18, 19.56), (LEAKAGE_FLOOR, "317n"): (26.83, 83.13),
-                 (0.43, "158n"): (12.03, 18.17), (0.43, "317n"): (21.65, 73.60)}
+RATE_RUN = 200e-6       # s: a run, unless a test gives its own; the powers are averaged over its last RATE_MEAN
+RATE_MEAN = 50e-6       # s
+FIRMWARE_ON = 4.25e-6   # s: firmware's longest pulse
+# s: the least time the request must be low before a rise that the least period passes. By the sheet's sum the cycle's
+# end and the ramp's emptying take 63 ns at the least (4098.6 ns less the ramp's 4033.4 and a flip-flop's 2.2:
+# hardware/channel/draw/trips_input.py), so 60 ns is a little harder than the hardware. A 4.25 µs pulse does not fit
+# into a period of 4.10 µs: the longest that does is the period less this
+REQUEST_LOW = 60e-9
 # 200 kHz: the primary's peak, A, where it passes WINDOW. Simulated
 TRAIN_RECORDED = {(LEAKAGE_FLOOR, "317n"): 10.62}
 TRAIN_OPEN = (f"known open: at {LEAKAGE_FLOOR} µH, the modelled floor of T1's leakage (ideal turns at the least board "
@@ -197,49 +205,235 @@ TRAIN_OPEN = (f"known open: at {LEAKAGE_FLOOR} µH, the modelled floor of T1's l
               "window's 10.3 A and under T1's 11.4 A point. At 158 ns, and at 0.43 µH, it stays inside. A measured "
               "leakage of 0.41 µH or more would close it: in trial runs in steps of 0.01 µH, that no test holds, it "
               "read 10.31 A at 0.40 µH and 10.29 A at 0.41 µH")
+# The same at the least period, from the burst's whole length. Simulated
+BURST_RECORDED = {(LEAKAGE_FLOOR, "158n"): 10.36, (LEAKAGE_FLOOR, "317n"): 11.28, (0.43, "317n"): 10.71}
+BURST_OPEN = ("known open: the longest pulses at the least gate period into an empty MID ring the primary's current to "
+              "10.36-11.28 A, over the window's 10.3 A and under T1's 11.4 A point. At 0.43 µH and 158 ns of blanking "
+              "it stays inside (10.26 A). T1's leakage is to be measured, as for the 200 kHz train, but 0.43 µH, the "
+              "highest modelled, does not close the case at the longest blanking")
+# The MID watcher stops the gate at most this long after MID passes this level. PLACEHOLDERS until Task 4 gives the
+# watcher's own figures: the design's first sums (protection gaps design, section 9)
+WATCH_LEVEL = 38.2      # V
+WATCH_DELAY = 20e-6     # s
 
 
-def gate_rate(on: float, period: float, blanking: str, leakage: float) -> dict:
-    return sim.run("gate_rate", None, dict(vin=29.4, width=repr(on - 5e-9), period=repr(period), mid0=0, rload=1e6,
-                                           t1=t1_model(leakage), tblank=blanking, stop=repr(RATE_RUN),
-                                           **{"from": repr(RATE_FROM)})).meas
+def gate_rate(on: float, period: float, blanking: str, leakage: float, *, tperiod: float = LEAST_PERIOD[0],
+              iload: float = 0.0, mid_trip: bool = True, watch: float | None = None, watch_delay: float = 0.0,
+              stop: float = RATE_RUN, bleed: bool = False, jumper: bool = False, mid0: float = 0.0,
+              sr: str = "0") -> dict:
+    """The power stage with a gate request that is high for on in every period, s. tperiod: the least gate period.
+    iload: a constant current from MID, A, and with bleed the 54 Ohm of the bleed too, on throughout. mid_trip: the
+    isolated side's MID trip. watch: the gate stops for good watch_delay after MID first passes this many volts.
+    jumper: the test jumper's trips, 13 A and 10 µs. sr: the rectifier's request, a source.
+
+    Besides the circuit's measures: mid_slope, MID's fastest rise over any 100 µs, V/s; and i_reverse, the most
+    current the wrong way in the rectifier's channel later than SR_EMPTIES after it turns on, A."""
+    r = sim.run("gate_rate", None, dict(
+        vin=29.4, width=repr(on - 5e-9), period=repr(period), mid0=mid0, rload=1e6, t1=t1_model(leakage),
+        tblank=blanking, tperiod=repr(tperiod), vmid=35 if mid_trip else 1e6, ipk=13 if jumper else 9,
+        ton="10u" if jumper else "4.6u", iload=repr(iload), bleed=int(bleed), sr=sr, watch=watch or 1e6,
+        watch_delay=repr(max(watch_delay, 10e-9)), stop=repr(stop), **{"from": repr(stop - RATE_MEAN)}))
+    t, mid = r.waves["time"], r.waves["v(mid)"]
+    starts = np.arange(0, t[-1] - 100e-6, 1e-6)
+    slope = float(((np.interp(starts + 100e-6, t, mid) - np.interp(starts, t, mid)) / 100e-6).max())
+    turns_on = np.concatenate([[-1.0], rises(t, r.waves["v(sr)"])])
+    settled = t - turns_on[np.searchsorted(turns_on, t, side="right") - 1] > SR_EMPTIES
+    return {**r.meas, "mid_slope": slope, "i_reverse": float(r.waves["i(v.xpow.vsr)"][settled].max()),
+            "gate_rises": rises(t, r.waves["v(gate)"])}
 
 
-def train_cases() -> list:
-    """Every leakage and blanking; those in TRAIN_RECORDED are known open."""
-    known = pytest.mark.xfail(strict=True, raises=KnownOpen, reason=TRAIN_OPEN)
-    return [pytest.param(leakage, blanking, marks=[known] if (leakage, blanking) in TRAIN_RECORDED else [])
+def rises(t: np.ndarray, v: np.ndarray) -> np.ndarray:
+    """When a 0/1 V drive passes half, rising, s."""
+    i = np.flatnonzero((v[1:] >= 0.5) & (v[:-1] < 0.5))
+    return t[i] + (0.5 - v[i]) / (v[i + 1] - v[i]) * (t[i + 1] - t[i])
+
+
+# s: as the rectifier turns on with no current in T1, its channel first empties its own drain's capacitance (an 8.9 A
+# spike of about 3 ns) and the snubber's capacitor through its 68 Ohm (1.1 A, 46 ns time constant). Neither is current
+# in T1. Read from a waveform; twice the time constant and a little
+SR_EMPTIES = 100e-9
+
+
+def test_the_models_least_period_is_the_drawn_sheets():
+    """hw_common.LEAST_PERIOD, which tests/test_hw_trips_input.py keeps to the drawn sheet: trips.inc's default is the
+    middle of it, the tests' figure its least. And the model acts on it: a train a little faster than the least period
+    has every second pulse dropped whole; at the least period none is."""
+    default = re.search(r"\btperiod=([\d.]+)u", (sim.MODELS / "trips.inc").read_text())
+    assert default and float(default[1]) * 1e-6 == pytest.approx(sum(LEAST_PERIOD) / 2, abs=5e-9)
+    assert inspect.signature(gate_rate).parameters["tperiod"].default == LEAST_PERIOD[0]
+    for period, passed in ((LEAST_PERIOD[0], 1), (LEAST_PERIOD[0] - 5e-9, 2)):
+        gaps = np.diff(gate_rate(500e-9, period, BLANKINGS[0], LEAKAGES[1])["gate_rises"])
+        assert gaps == pytest.approx(passed * period, abs=2e-9), gaps
+
+
+def train_cases(recorded: dict, reason: str) -> list:
+    """Every leakage and blanking; those recorded are known open."""
+    known = pytest.mark.xfail(strict=True, raises=KnownOpen, reason=reason)
+    return [pytest.param(leakage, blanking, marks=[known] if (leakage, blanking) in recorded else [])
             for leakage in LEAKAGES for blanking in BLANKINGS]
 
 
-@pytest.mark.parametrize("leakage,blanking", train_cases())
+def inside_the_window(i_pk: float, recorded: float | None, figures: str) -> None:
+    """The primary's peak against WINDOW, or a known-open case's against its record."""
+    if recorded:
+        keep(i_pk, recorded, 0.05, figures)
+        if i_pk > WINDOW:
+            raise KnownOpen(figures)
+    assert i_pk <= WINDOW, figures
+
+
+@pytest.mark.parametrize("leakage,blanking", train_cases(TRAIN_RECORDED, TRAIN_OPEN))
 def test_at_200_khz_the_primary_stays_inside_the_trip_window(leakage, blanking):
     """Firmware's longest pulse, 4.25 µs in 5 µs, from an empty MID."""
-    m = gate_rate(4.25e-6, 5e-6, blanking, leakage)
+    m = gate_rate(FIRMWARE_ON, 5e-6, blanking, leakage)
     part = m["p_clamp"] * CLAMP_SHARE
     sim.note("clamp_part_w", part)
     figures = f"primary peak {m['i_pk']:.3f} A against {WINDOW} A; the clamp {m['p_clamp']:.3f} W, at most " \
               f"{part:.3f} W in one SMCJ20A against {CLAMP_PART_W} W"
     assert part <= CLAMP_PART_W, figures
-    if (leakage, blanking) in TRAIN_RECORDED:
-        keep(m["i_pk"], TRAIN_RECORDED[leakage, blanking], 0.05, figures)
-        if m["i_pk"] > WINDOW:
-            raise KnownOpen(figures)
-    assert m["i_pk"] <= WINDOW, figures
+    inside_the_window(m["i_pk"], TRAIN_RECORDED.get((leakage, blanking)), figures)
 
 
-@pytest.mark.xfail(strict=True, raises=KnownOpen, reason="C1 (Ruling BG): a 1 MHz gate train passes the 9 A trip's "
-                                                         "window, T1's 0.32 T point and the clamp's rating")
 @pytest.mark.parametrize("blanking", BLANKINGS)
 @pytest.mark.parametrize("leakage", LEAKAGES)
 def test_a_1_mhz_gate_train_keeps_the_power_stage_inside_its_ratings(leakage, blanking):
-    """The recorded figures must hold within 5%, so the test fails if the item is cured or gets worse."""
+    """A wrong period of 1 MHz, 500 ns on and 500 off: the least period passes one pulse in five."""
     m = gate_rate(500e-9, 1e-6, blanking, leakage)
-    peak, clamp = FAST_RECORDED[leakage, blanking]
     part = m["p_clamp"] * CLAMP_SHARE
-    figures = f"primary peak {m['i_pk']:.2f} A against {WINDOW} A and T1's {T1_POINT} A; clamp {m['p_clamp']:.1f} W, " \
-              f"at most {part:.1f} W in one SMCJ20A against {CLAMP_PART_W} W; no trip latched " \
-              f"({m['tripped_max']:.2f})"
-    assert m["i_pk"] == pytest.approx(peak, rel=0.05) and m["p_clamp"] == pytest.approx(clamp, rel=0.05), figures
-    if m["i_pk"] > WINDOW or part > CLAMP_PART_W:
-        raise KnownOpen(figures)
+    sim.note("clamp_part_w", part)
+    figures = f"primary peak {m['i_pk']:.2f} A against {WINDOW} A; clamp {m['p_clamp']:.2f} W, at most {part:.2f} W " \
+              f"in one SMCJ20A against {CLAMP_PART_W} W"
+    assert m["i_pk"] <= WINDOW and part <= CLAMP_PART_W, figures
+
+
+# ------------------------------------------------------------- the start-up burst at the least period
+# The longest pulses at the least period, from an empty MID until the watcher stops the gate, with the isolated side's
+# trip taken as failed. The owner judges the clamp in it as a pulse (protection gaps design, section 5.1).
+# Littelfuse SMCJ series, revised 11/20/15. Fig. 2 (p. 3), peak pulse power against pulse width, single die, 25 °C:
+# (s, kW). Read from the graph, each taken on the low side: the line itself lies at 32, 11.7, 4.2, 1.55 and 0.56 kW.
+# It ends at 10 ms.
+PULSE_KW = ((1e-6, 28.0), (1e-5, 11.0), (1e-4, 4.0), (1e-3, 1.5), (1e-2, 0.5))
+PULSE_DERATE = 0.6      # Fig. 3 (p. 4), read from the graph: what is left for a junction that starts at 150 °C
+
+
+def pulse_joules(seconds: float) -> float:
+    """The energy one SMCJ20A may take in one pulse of this length that starts at a junction of 150 °C."""
+    s = min(seconds, PULSE_KW[-1][0])
+    kw = 10 ** np.interp(math.log10(s), [math.log10(x) for x, _ in PULSE_KW], [math.log10(y) for _, y in PULSE_KW])
+    return float(kw) * 1e3 * PULSE_DERATE * s
+
+
+def test_pulse_joules_follows_the_curve():
+    assert pulse_joules(1e-3) == pytest.approx(0.9)         # 1.5 kW x 0.6 x 1 ms
+    assert pulse_joules(20e-3) == pulse_joules(10e-3) == pytest.approx(3.0)
+    assert 4.0e3 > pulse_joules(3e-4) / 3e-4 / PULSE_DERATE > 1.5e3
+
+
+@functools.cache
+def burst(leakage: float, blanking: str, iload: float = 0.0, bleed: bool = False, stop: float = 4.5e-3) -> dict:
+    period = LEAST_PERIOD[0]
+    return gate_rate(min(FIRMWARE_ON, period - REQUEST_LOW), period, blanking, leakage, iload=iload, bleed=bleed,
+                     mid_trip=False, watch=WATCH_LEVEL, watch_delay=WATCH_DELAY, stop=stop)
+
+
+@pytest.mark.parametrize("blanking", BLANKINGS)
+@pytest.mark.parametrize("leakage", LEAKAGES)
+def test_a_burst_at_the_least_period_stays_inside_the_clamps_pulse_rating(leakage, blanking):
+    """The worse clamp part's energy over the whole burst, against what its curve allows for one pulse of the burst's
+    length; and its power at the highest instant, against the curve at 1 µs, its shortest."""
+    m = burst(leakage, blanking)
+    assert m["mid_pk"] > WATCH_LEVEL and m["t_stop"] < 4.4e-3, "the watcher ends the burst"
+    joules, allowed = m["e_clamp"] * CLAMP_SHARE, pulse_joules(m["t_stop"])
+    watts, peak = m["p_pulse"] * CLAMP_SHARE, PULSE_KW[0][1] * 1e3 * PULSE_DERATE
+    for name, value in (("burst_part_j", joules), ("energy_share", joules / allowed), ("pulse_part_w", watts),
+                        ("peak_share", watts / peak)):
+        sim.note(name, value)
+    figures = f"{joules * 1e3:.2f} mJ in {m['t_stop'] * 1e3:.2f} ms against {allowed:.2f} J; {watts:.0f} W against " \
+              f"{peak / 1e3:.1f} kW"
+    assert joules <= allowed and watts <= peak, figures
+
+
+@pytest.mark.parametrize("leakage,blanking", train_cases(BURST_RECORDED, BURST_OPEN))
+def test_the_primarys_peak_in_a_burst_at_the_least_period(leakage, blanking):
+    m = burst(leakage, blanking)
+    figures = f"primary peak {m['i_pk']:.3f} A against {WINDOW} A and T1's {T1_POINT} A"
+    inside_the_window(m["i_pk"], BURST_RECORDED.get((leakage, blanking)), figures)
+
+
+# A: the loads for the repeated bursts. 3081fc gives the LT3081's internal limit as 1.5 A at the least and 2 A typical
+# (p. 3), and no most. Its typical curves (p. 6) reach 2.2 A at -50 °C (read from the graph, taken up), at 7 V across
+# it, and fall as the voltage across it rises, which is left out. So 2.2 A is the most the datasheet shows and no
+# bound. 1.8 A is kept beside it because the clamp is hotter there: MID settles higher.
+REPEAT_LOADS = (0.0, 0.5, 1.0, 1.8, 2.2)
+BLEED_OHMS = 54.0       # flyback sheet: two 27 Ohm in series
+MID_EMPTY = 1.0         # V: MID counts as empty. The bleed alone never quite empties it; a burst from here is as from 0
+# The clamp's worse part, W, at the loads that hold MID below the watcher's level. Simulated
+REPEAT_RECORDED = {1.8: 2.635, 2.2: 2.301}
+REPEAT_OPEN = ("known open, for the owner (protection gaps design, section 5.1): with 1.8 or 2.2 A and the bleed on MID, "
+               "the longest pulses at the least period never charge MID to the watcher's level or the MID trip's. So "
+               "nothing stops the train, and the clamp's worse part takes 2.63 or 2.30 W without end against its 1.5 W. "
+               "It needs the gate commanded wrongly and an output held at the LT3081's current limit")
+
+
+@pytest.mark.parametrize("iload", [
+    pytest.param(i, marks=[pytest.mark.xfail(strict=True, raises=KnownOpen, reason=REPEAT_OPEN)]
+                 if i in REPEAT_RECORDED else []) for i in REPEAT_LOADS])
+def test_repeated_bursts_keep_the_clamp_inside_its_continuous_rating(iload):
+    """The worse part's mean power, with the bleed on throughout and the next burst starting as MID is empty: one
+    burst's energy over the burst and the time the load and the bleed take to empty MID's least capacitance. A load
+    that holds MID below the watcher's level is a sustained case: there, the mean over the last 50 µs. At 0.43 µH,
+    where the clamp is hottest. A burst that starts from a MID only part emptied is not covered: see the channel
+    design's section 12."""
+    stop = {0.0: 6e-3, 0.5: 6e-3, 1.0: 8e-3}.get(iload, 10e-3)
+    m = burst(LEAKAGES[1], BLANKINGS[1], iload, True, stop)
+    sustained = m["mid_pk"] < WATCH_LEVEL
+    if sustained:
+        mean, how = m["p_clamp"] * CLAMP_SHARE, f"sustained, MID {m['mid_avg']:.1f} V"
+    else:
+        assert m["t_stop"] < stop - 2 * RATE_MEAN, "the burst ends inside the run"
+        # MID falls from its level at the end by C dv/dt = iload + v / R
+        i0 = iload * BLEED_OHMS
+        empties = MID_LEAST * BLEED_OHMS * math.log((m["mid_end"] + i0) / (MID_EMPTY + i0))
+        mean = m["e_clamp"] * CLAMP_SHARE / (m["t_stop"] + empties)
+        how = f"{m['e_clamp'] * CLAMP_SHARE * 1e3:.2f} mJ in {m['t_stop'] * 1e3:.2f} ms, then {empties * 1e3:.2f} ms " \
+              "to empty MID"
+    sim.note("repeat_part_w", mean)
+    figures = f"{iload} A: {mean:.3f} W in one SMCJ20A against {CLAMP_PART_W} W; {how}"
+    if iload in REPEAT_RECORDED:
+        assert sustained, figures
+        keep(mean, REPEAT_RECORDED[iload], 0.05, figures)
+        if mean > CLAMP_PART_W:
+            raise KnownOpen(figures)
+    assert mean <= CLAMP_PART_W, figures
+
+
+@pytest.mark.parametrize("jumper", [False, True], ids=["no_jumper", "jumper"])
+def test_mid_rises_no_faster_than_recorded(jumper):
+    """hw_common.MID_RISE_MAX: the longest pulses at the least period from an empty MID, where it rises fastest, at the
+    leakage and blanking that make it fastest. With the jumper the pulses are as long as its least period leaves
+    room for, which is just under its on-time limit's least (9.66 µs)."""
+    period = (LEAST_PERIOD_TEST if jumper else LEAST_PERIOD)[0]
+    on = period - REQUEST_LOW if jumper else min(FIRMWARE_ON, period - REQUEST_LOW)
+    slopes = [gate_rate(on, period, b, leakage, tperiod=period, mid_trip=False, jumper=jumper)["mid_slope"]
+              for leakage in LEAKAGES for b in BLANKINGS]
+    sim.note("mid_slope", max(slopes))
+    assert max(slopes) == pytest.approx(MID_RISE_MAX[jumper], rel=0.05), [f"{x:.0f} V/s" for x in slopes]
+
+
+@pytest.mark.parametrize("mid", [5.0, 32.0])
+@pytest.mark.parametrize("leakage", LEAKAGES)
+def test_a_dropped_gate_pulse_leaves_the_rectifier_harmless(leakage, mid):
+    """Gate requests of 1 µs at twice the rate the least period allows, so that every second one is dropped, with the
+    rectifier commanded after each as the controller does, NOMINAL's dead times apart. MID starts at 5 V (current flows
+    throughout) or at 32 V (it has ended before the dropped pulse, so the rectifier turns on with none), with the load
+    that holds 32 V. The zero-current stop ends the rectifier: the current the wrong way stays under the 1 A of
+    tests/test_faults.py's test_stuck_drive; the drains and MID stay inside this file's limits and the MID trip."""
+    on, period = 1e-6, LEAST_PERIOD[0] / 2
+    after, before = NOMINAL
+    sr = f"PULSE(0 1 {1e-6 + on + after!r} 5n 5n {period - on - after - before - 5e-9!r} {period!r})"
+    m = gate_rate(on, period, BLANKINGS[1], leakage, mid0=mid, iload=0.165, sr=sr)
+    assert np.diff(m["gate_rises"]) == pytest.approx(2 * period, abs=5e-9), "every second pulse is dropped"
+    for k in ("i_reverse", "vds_pri_pk", "vds_sec_pk", "mid_pk"):
+        sim.note(k, m[k])
+    assert m["i_reverse"] <= 1 and m["vds_pri_pk"] <= 80 and m["vds_sec_pk"] <= 120, m
+    assert m["mid_pk"] <= 35 and m["tripped_max"] < .1, m

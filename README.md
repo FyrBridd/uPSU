@@ -11,7 +11,7 @@ An open source, micro-sized triple bench power supply with three isolated output
 
 ## How it works
 
-Each channel is a flyback converter followed by a low-noise linear regulator (LT3081). The flyback output stays 2 V above the channel's output, so the linear regulator runs cool at any voltage. A microcontroller on the isolated side runs the flyback loop. Separate comparators protect the load if that firmware fails. On the primary side they limit each pulse at up to the firmware's 200 kHz; how often the gate pulses is still firmware's ([channel board design](docs/superpowers/specs/2026-12-16-channel-board-design.md), section 12, Ruling BG).
+Each channel is a flyback converter followed by a low-noise linear regulator (LT3081). The flyback output stays 2 V above the channel's output, so the linear regulator runs cool at any voltage. A microcontroller on the isolated side runs the flyback loop. Separate comparators protect the load if that firmware fails. On the primary side they limit each pulse and how often the gate may pulse; some cases with the firmware wrong are still open ([channel board design](docs/superpowers/specs/2026-12-16-channel-board-design.md), section 12, Ruling BG).
 
 The idea started from Analog Devices' [CN0508](https://www.analog.com/cn0508).
 

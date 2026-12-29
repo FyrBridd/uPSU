@@ -1,10 +1,12 @@
-The power stage and its trips driven by a fixed gate train, which may be faster than the blanking allows for
+The power stage and its trips driven by a fixed gate train, which may be faster than the least gate period lets through
 * SPDX-FileCopyrightText: 2026 The μPSU contributors
 * SPDX-License-Identifier: GPL-3.0-or-later
 * The gate request is a pulse train from a source, not the controller: @width@ s high (plus its 5 ns edges) in every
-* @period@ s. MID starts at @mid0@ V into @rload@ Ohm. The trips act as modelled (trips.inc), with the blanking at
-* @tblank@. T1 is t1.inc's text with the test's leakage, filled in below. Used by tests/test_power_stage.py for C1
-* (Ruling BG): nothing limits how often the gate may pulse.
+* @period@ s. The rectifier's request is @sr@. MID starts at @mid0@ V, loaded by @rload@ Ohm, by @iload@ A and, with
+* @bleed@ at 1, by the bleed. The trips act as modelled (trips.inc): the blanking @tblank@, the least gate period
+* @tperiod@, the MID trip @vmid@ V, the peak trip @ipk@ A and the on-time limit @ton@. T1 is t1.inc's text with the
+* test's leakage, filled in below. Used by tests/test_power_stage.py for C1 (Ruling BG): how often the gate may pulse.
+* Once MID has first passed @watch@ V the gate stops for good @watch_delay@ s later, as the MID watcher does.
 .include @models@/options.inc
 .include @models@/source.inc
 @t1@
@@ -12,15 +14,22 @@ The power stage and its trips driven by a fixed gate train, which may be faster 
 .include @models@/trips.inc
 Xsrc in 0 source v=@vin@ ilim=20
 Viin in vin 0
-Xpow vin 0 mid com gate sr zero ipri vsw power vin0=@vin@ mid0=@mid0@
-Xtr mid out com ipri 0 vsw thr gin srin rst gate sr kill tripped trips tblank=@tblank@
-Vzero zero com 0
-Vsrin srin com 0
+Xpow vin 0 mid com gate sr bleed ipri vsw power vin0=@vin@ mid0=@mid0@
+Xtr mid out com ipri 0 vsw thr gin srin rst passed sr kill tripped trips tblank=@tblank@ tperiod=@tperiod@
++ vmid=@vmid@ ipk=@ipk@ ton=@ton@
+Vbl bleed com @bleed@
+Vsrin srin com @sr@
 Vrst rst com 0
 Vout out com 0
 Vthr thr com 1
 Vcom com 0 0
 Rload mid com @rload@
+* a constant current that ends as MID reaches 0 V
+Bload mid com I=@iload@*min(max(V(mid,com)/0.1,0),1)
+* the watcher: wt rises at 1 V per delay from the first instant MID passes the level, whatever MID does then
+Bwt 0 wt I=(V(mid,com)>@watch@ || V(wt)>1m) ? (V(wt)<2 ? 1n/@watch_delay@ : 0) : 0
+Cwt wt 0 1n ic=0
+Bgate gate com V=V(passed,com)*min(max((1-V(wt))*@watch_delay@/10n,0),1)
 Vg gin 0 PULSE(0 1 1u 5n 5n @width@ @period@)
 .tran 5n @stop@ uic
 .control
@@ -34,7 +43,19 @@ meas tran i_pk max i(v.xpow.vpri) from=0 to=@stop@
 meas tran p_clamp avg pcl from=@from@ to=@stop@
 meas tran p_snub avg psn from=@from@ to=@stop@
 meas tran mid_avg avg v(mid) from=@from@ to=@stop@
+meas tran mid_pk max v(mid) from=0 to=@stop@
 meas tran tripped_max max v(tripped) from=0 to=@stop@
+* the clamp's energy over the run and its highest instant
+meas tran e_clamp integ pcl from=0 to=@stop@
+meas tran p_pulse max pcl from=0 to=@stop@
+* the gate's last fall, and MID there
+meas tran t_stop when v(gate)=0.5 fall=last
+meas tran mid_end find v(mid) when v(gate)=0.5 fall=last
+meas tran vds_pri_pk max v(xpow.drain) from=0 to=@stop@
+meas tran vds_sec_pk max v(xpow.s1) from=0 to=@stop@
+set wr_vecnames
+set wr_singlescale
+wrdata waves.txt v(mid) v(gate) v(sr) i(v.xpow.vsr)
 quit
 .endc
 .end
