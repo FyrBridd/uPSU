@@ -6,7 +6,8 @@ The power stage and its trips driven by a fixed gate train, which may be faster 
 * @bleed@ at 1, by the bleed. The trips act as modelled (trips.inc): the blanking @tblank@, the least gate period
 * @tperiod@, the MID trip @vmid@ V, the peak trip @ipk@ A and the on-time limit @ton@. T1 is t1.inc's text with the
 * test's leakage, filled in below. Used by tests/test_power_stage.py for C1 (Ruling BG): how often the gate may pulse.
-* Once MID has first passed @watch@ V the gate stops for good @watch_delay@ s later, as the MID watcher does.
+* Once MID has passed @watch@ V the gate stops @watch_delay@ s later, as the MID watcher does, until MID has fallen to
+* @release@ V; under 0 V that is for good.
 .include @models@/options.inc
 .include @models@/source.inc
 @t1@
@@ -26,8 +27,9 @@ Vcom com 0 0
 Rload mid com @rload@
 * a constant current that ends as MID reaches 0 V
 Bload mid com I=@iload@*min(max(V(mid,com)/0.1,0),1)
-* the watcher: wt rises at 1 V per delay from the first instant MID passes the level, whatever MID does then
-Bwt 0 wt I=(V(mid,com)>@watch@ || V(wt)>1m) ? (V(wt)<2 ? 1n/@watch_delay@ : 0) : 0
+* the watcher: wt rises at 1 V per delay from the instant MID passes the level, whatever MID does then, until MID is
+* down at the release level, which empties it within 0.1 us
+Bwt 0 wt I=V(mid,com)<@release@ ? -0.1*V(wt) : ((V(mid,com)>@watch@ || V(wt)>1m) ? (V(wt)<2 ? 1n/@watch_delay@ : 0) : 0)
 Cwt wt 0 1n ic=0
 Bgate gate com V=V(passed,com)*min(max((1-V(wt))*@watch_delay@/10n,0),1)
 Vg gin 0 PULSE(0 1 1u 5n 5n @width@ @period@)
@@ -55,7 +57,7 @@ meas tran vds_pri_pk max v(xpow.drain) from=0 to=@stop@
 meas tran vds_sec_pk max v(xpow.s1) from=0 to=@stop@
 set wr_vecnames
 set wr_singlescale
-wrdata waves.txt v(mid) v(gate) v(sr) i(v.xpow.vsr)
+wrdata waves.txt v(mid) v(gate) v(sr) i(v.xpow.vsr) pcl
 quit
 .endc
 .end

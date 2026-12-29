@@ -41,8 +41,20 @@ OPEN = {"test_channel.test_full_voltage_from_every_source[5-3-0.319-60]":
            for case, amps in (("0.325-158n", 10.36), ("0.325-317n", 11.28), ("0.43-317n", 10.71))},
         **{f"test_power_stage.test_repeated_bursts_keep_the_clamp_inside_its_continuous_rating[{amps}]":
            f"the longest pulses at the least gate period into a MID loaded by {amps} A and the bleed, which holds it "
-           f"under the MID trip, take one clamp part to {watts} W without end, over its 1.5 W"
-           for amps, watts in ((1.8, 2.63), (2.2, 2.30))}}
+           f"under the MID watcher's level, take one clamp part to {watts} W without end, over its 1.5 W"
+           for amps, watts in ((1.8, 2.63), (2.2, 2.39))},
+        "test_power_stage.test_bursts_restarted_at_once_keep_the_clamp_inside_its_continuous_rating[1.0]":
+        "with MID loaded by 1.0 A and the bleed, the train started again each time the MID watcher lets go takes one clamp "
+        "part to 1.86 W on average, over its 1.5 W",
+        "test_power_stage.test_bursts_restarted_at_once_keep_the_clamp_inside_its_continuous_rating[1.8]":
+        "with MID at 35.6 V and loaded by 1.8 A and the bleed, the train never reaches the MID watcher's level and takes "
+        "one clamp part to 2.64 W without end, over its 1.5 W",
+        **{f"test_power_stage.test_the_primarys_drain_in_a_burst_at_the_least_period[{case}]":
+           f"the longest pulses at the least gate period take the primary MOSFET's drain to {volts} V, over the 80 V the "
+           "tests hold it to; the MOSFET is a 100 V part"
+           for case, volts in (("0.325-317n-no_jumper", "80.07"), ("0.325-158n-jumper", "80.63"),
+                               ("0.325-317n-jumper", "80.83"), ("0.43-158n-jumper", "80.54"),
+                               ("0.43-317n-jumper", "80.74"))}}
 
 
 class Row(NamedTuple):

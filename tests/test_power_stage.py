@@ -215,31 +215,35 @@ BURST_OPEN = ("known open: the longest pulses at the least gate period into an e
 # watcher's own figures: the design's first sums (protection gaps design, section 9)
 WATCH_LEVEL = 38.2      # V
 WATCH_DELAY = 20e-6     # s
+WATCH_RELEASE = 35.6    # V: the watcher lets go here at the lowest: its least level, "never trips at or below"
 
 
 def gate_rate(on: float, period: float, blanking: str, leakage: float, *, tperiod: float = LEAST_PERIOD[0],
               iload: float = 0.0, mid_trip: bool = True, watch: float | None = None, watch_delay: float = 0.0,
-              stop: float = RATE_RUN, bleed: bool = False, jumper: bool = False, mid0: float = 0.0,
+              release: float | None = None, stop: float = RATE_RUN, bleed: bool = False, jumper: bool = False, mid0: float = 0.0,
               sr: str = "0") -> dict:
     """The power stage with a gate request that is high for on in every period, s. tperiod: the least gate period.
     iload: a constant current from MID, A, and with bleed the 54 Ohm of the bleed too, on throughout. mid_trip: the
-    isolated side's MID trip. watch: the gate stops for good watch_delay after MID first passes this many volts.
+    isolated side's MID trip. watch: the gate stops watch_delay after MID first passes this many volts, for good or,
+    with release, until MID has fallen to that many.
     jumper: the test jumper's trips, 13 A and 10 µs. sr: the rectifier's request, a source.
 
     Besides the circuit's measures: mid_slope, MID's fastest rise over any 100 µs, V/s; and i_reverse, the most
-    current the wrong way in the rectifier's channel later than SR_EMPTIES after it turns on, A."""
+    current the wrong way in the rectifier's channel later than SR_EMPTIES after it turns on, A; gate_rises, s; and the
+    clamp's power over time, clamp, (s, W)."""
     r = sim.run("gate_rate", None, dict(
         vin=29.4, width=repr(on - 5e-9), period=repr(period), mid0=mid0, rload=1e6, t1=t1_model(leakage),
         tblank=blanking, tperiod=repr(tperiod), vmid=35 if mid_trip else 1e6, ipk=13 if jumper else 9,
         ton="10u" if jumper else "4.6u", iload=repr(iload), bleed=int(bleed), sr=sr, watch=watch or 1e6,
-        watch_delay=repr(max(watch_delay, 10e-9)), stop=repr(stop), **{"from": repr(stop - RATE_MEAN)}))
+        watch_delay=repr(max(watch_delay, 10e-9)), release=-1 if release is None else release,
+        stop=repr(stop), **{"from": repr(stop - RATE_MEAN)}))
     t, mid = r.waves["time"], r.waves["v(mid)"]
     starts = np.arange(0, t[-1] - 100e-6, 1e-6)
     slope = float(((np.interp(starts + 100e-6, t, mid) - np.interp(starts, t, mid)) / 100e-6).max())
     turns_on = np.concatenate([[-1.0], rises(t, r.waves["v(sr)"])])
     settled = t - turns_on[np.searchsorted(turns_on, t, side="right") - 1] > SR_EMPTIES
     return {**r.meas, "mid_slope": slope, "i_reverse": float(r.waves["i(v.xpow.vsr)"][settled].max()),
-            "gate_rises": rises(t, r.waves["v(gate)"])}
+            "gate_rises": rises(t, r.waves["v(gate)"]), "clamp": (t, r.waves["pcl"])}
 
 
 def rises(t: np.ndarray, v: np.ndarray) -> np.ndarray:
@@ -329,11 +333,19 @@ def test_pulse_joules_follows_the_curve():
     assert 4.0e3 > pulse_joules(3e-4) / 3e-4 / PULSE_DERATE > 1.5e3
 
 
+def longest_pulses(jumper: bool) -> tuple[float, float]:
+    """The least period and the longest pulse that fits it, s. With the jumper the pulse is as long as its least period
+    leaves room for, which is just under its on-time limit's least (9.66 µs)."""
+    period = (LEAST_PERIOD_TEST if jumper else LEAST_PERIOD)[0]
+    return period, period - REQUEST_LOW if jumper else min(FIRMWARE_ON, period - REQUEST_LOW)
+
+
 @functools.cache
-def burst(leakage: float, blanking: str, iload: float = 0.0, bleed: bool = False, stop: float = 4.5e-3) -> dict:
-    period = LEAST_PERIOD[0]
-    return gate_rate(min(FIRMWARE_ON, period - REQUEST_LOW), period, blanking, leakage, iload=iload, bleed=bleed,
-                     mid_trip=False, watch=WATCH_LEVEL, watch_delay=WATCH_DELAY, stop=stop)
+def burst(leakage: float, blanking: str, iload: float = 0.0, bleed: bool = False, stop: float = 4.5e-3,
+          release: float | None = None, mid0: float = 0.0, jumper: bool = False) -> dict:
+    period, on = longest_pulses(jumper)
+    return gate_rate(on, period, blanking, leakage, tperiod=period, iload=iload, bleed=bleed, mid_trip=False,
+                     watch=WATCH_LEVEL, watch_delay=WATCH_DELAY, release=release, stop=stop, mid0=mid0, jumper=jumper)
 
 
 @pytest.mark.parametrize("blanking", BLANKINGS)
@@ -365,30 +377,43 @@ def test_the_primarys_peak_in_a_burst_at_the_least_period(leakage, blanking):
 # it, and fall as the voltage across it rises, which is left out. So 2.2 A is the most the datasheet shows and no
 # bound. 1.8 A is kept beside it because the clamp is hotter there: MID settles higher.
 REPEAT_LOADS = (0.0, 0.5, 1.0, 1.8, 2.2)
+# s: a run whose load holds MID below the watcher's level, and what its powers are averaged over. MID nears its end
+# value slowly: from empty it is 0.3 V short of it after 25 ms at 1.8 A, and 4 V short after 10 ms (trial runs)
+SUSTAINED_RUN, SUSTAINED_MEAN = 25e-3, 2.5e-3
 BLEED_OHMS = 54.0       # flyback sheet: two 27 Ohm in series
 MID_EMPTY = 1.0         # V: MID counts as empty. The bleed alone never quite empties it; a burst from here is as from 0
 # The clamp's worse part, W, at the loads that hold MID below the watcher's level. Simulated
-REPEAT_RECORDED = {1.8: 2.635, 2.2: 2.301}
+REPEAT_RECORDED = {1.8: 2.629, 2.2: 2.389}
 REPEAT_OPEN = ("known open, for the owner (protection gaps design, section 5.1): with 1.8 or 2.2 A and the bleed on MID, "
-               "the longest pulses at the least period never charge MID to the watcher's level or the MID trip's. So "
-               "nothing stops the train, and the clamp's worse part takes 2.63 or 2.30 W without end against its 1.5 W. "
-               "It needs the gate commanded wrongly and an output held at the LT3081's current limit")
+               "the longest pulses at the least period never charge MID to the watcher's level: it ends near 35.9 and "
+               "29 V. So the watcher does not stop the train, and the clamp's worse part takes 2.63 or 2.39 W without "
+               "end against its 1.5 W. A working MID trip (35 V) ends the 1.8 A case but not the 2.2 A one. It needs "
+               "the gate commanded wrongly and an output held at the LT3081's current limit")
+
+
+def part_mean(m: dict, start: float, end: float) -> float:
+    """The clamp's worse part's mean power between two times, W."""
+    t, watts = m["clamp"]
+    span = (t >= start) & (t <= end)
+    return float(np.trapezoid(watts[span], t[span])) / (end - start) * CLAMP_SHARE
 
 
 @pytest.mark.parametrize("iload", [
     pytest.param(i, marks=[pytest.mark.xfail(strict=True, raises=KnownOpen, reason=REPEAT_OPEN)]
                  if i in REPEAT_RECORDED else []) for i in REPEAT_LOADS])
 def test_repeated_bursts_keep_the_clamp_inside_its_continuous_rating(iload):
-    """The worse part's mean power, with the bleed on throughout and the next burst starting as MID is empty: one
+    """The restart from an empty MID only: test_bursts_restarted_at_once_keep_the_clamp_inside_its_continuous_rating
+    has the restart as the watcher lets go, which nothing in hardware prevents.
+
+    The worse part's mean power, with the bleed on throughout and the next burst starting as MID is empty: one
     burst's energy over the burst and the time the load and the bleed take to empty MID's least capacitance. A load
-    that holds MID below the watcher's level is a sustained case: there, the mean over the last 50 µs. At 0.43 µH,
-    where the clamp is hottest. A burst that starts from a MID only part emptied is not covered: see the channel
-    design's section 12."""
-    stop = {0.0: 6e-3, 0.5: 6e-3, 1.0: 8e-3}.get(iload, 10e-3)
+    that holds MID below the watcher's level is a sustained case: there, the mean over SUSTAINED_MEAN. At 0.43 µH,
+    where the clamp is hottest."""
+    stop = {0.0: 6e-3, 0.5: 6e-3, 1.0: 8e-3}.get(iload, SUSTAINED_RUN)
     m = burst(LEAKAGES[1], BLANKINGS[1], iload, True, stop)
     sustained = m["mid_pk"] < WATCH_LEVEL
     if sustained:
-        mean, how = m["p_clamp"] * CLAMP_SHARE, f"sustained, MID {m['mid_avg']:.1f} V"
+        mean, how = part_mean(m, stop - SUSTAINED_MEAN, stop), f"sustained, MID {m['mid_avg']:.1f} V"
     else:
         assert m["t_stop"] < stop - 2 * RATE_MEAN, "the burst ends inside the run"
         # MID falls from its level at the end by C dv/dt = iload + v / R
@@ -407,13 +432,82 @@ def test_repeated_bursts_keep_the_clamp_inside_its_continuous_rating(iload):
     assert mean <= CLAMP_PART_W, figures
 
 
+# RUN can be set again at once, so the train can start again as soon as the watcher lets go. The worse part's mean, W,
+# where it passes CLAMP_PART_W. Simulated
+RESTART_LOADS = (0.0, 0.5, 1.0, 1.8)
+RESTART_RECORDED = {1.0: 1.857, 1.8: 2.642}
+RESTART_OPEN = ("known open, for the owner, as the clamp part's heat already is until T1's leakage is measured: with the "
+                "gate commanded wrongly, the MID trip failed and the train started again as soon as the watcher lets go "
+                "at 35.6 V, the clamp's worse part takes 1.86 W on average at 1.0 A and the bleed, and at 1.8 A, where MID "
+                "stays under the watcher's level and the train never stops, 2.64 W, against its 1.5 W. Inside at 0 and "
+                "0.5 A (0.75 and 1.30 W)")
+
+
+@pytest.mark.parametrize("iload", [
+    pytest.param(i, marks=[pytest.mark.xfail(strict=True, raises=KnownOpen, reason=RESTART_OPEN)]
+                 if i in RESTART_RECORDED else []) for i in RESTART_LOADS])
+def test_bursts_restarted_at_once_keep_the_clamp_inside_its_continuous_rating(iload):
+    """The worse part's mean power over whole cycles, each from one start of the train to the next: the watcher stops
+    it, the load and the bleed, on throughout, take MID down, and the train starts again the moment the watcher lets
+    go. The run starts from there, so every cycle should be alike; the last two are taken. A load that holds MID below
+    the watcher's level is a sustained case: there, the mean over SUSTAINED_MEAN. At 0.43 µH and the longest blanking,
+    where the clamp is hottest."""
+    stop = SUSTAINED_RUN if iload == 1.8 else 5.5e-3
+    m = burst(LEAKAGES[1], BLANKINGS[1], iload, True, stop, WATCH_RELEASE, WATCH_RELEASE)
+    sustained = m["mid_pk"] < WATCH_LEVEL
+    if sustained:
+        mean, how = part_mean(m, stop - SUSTAINED_MEAN, stop), f"sustained, MID {m['mid_avg']:.1f} V"
+    else:
+        on = m["gate_rises"]
+        starts = on[np.concatenate([[True], np.diff(on) > 10 * LEAST_PERIOD[0]])]
+        assert len(starts) >= 3, f"two whole cycles at the least: the train starts at {starts * 1e3} ms"
+        means = [part_mean(m, a, b) for a, b in zip(starts[-3:-1], starts[-2:])]
+        assert means[0] == pytest.approx(means[1], rel=0.03), f"the cycles repeat: {means} W"
+        mean = float(np.mean(means))
+        how = f"a cycle of {np.diff(starts)[-1] * 1e3:.2f} ms, MID up to {m['mid_pk']:.2f} V"
+    sim.note("restart_part_w", mean)
+    figures = f"{iload} A: {mean:.3f} W in one SMCJ20A against {CLAMP_PART_W} W; {how}"
+    if iload in RESTART_RECORDED:
+        keep(mean, RESTART_RECORDED[iload], 0.05, figures)
+        if mean > CLAMP_PART_W:
+            raise KnownOpen(figures)
+    assert mean <= CLAMP_PART_W, figures
+
+
+# V: the primary MOSFET's drain, the limit test_stress_on_parts and the dropped pulse's test hold. The highest instant of
+# the burst where it passes it, by (leakage, blanking, jumper). Simulated
+DRAIN_LIMIT = 80
+DRAIN_RECORDED = {(LEAKAGE_FLOOR, "317n", False): 80.07, (LEAKAGE_FLOOR, "158n", True): 80.63,
+                  (LEAKAGE_FLOOR, "317n", True): 80.83, (0.43, "158n", True): 80.54, (0.43, "317n", True): 80.74}
+DRAIN_OPEN = ("known open, for the owner: in the burst the primary drain reaches 80.07 V at 0.325 µH and the longest "
+              "blanking, and 80.54-80.83 V in every case with the test jumper, over the 80 V this file holds it to. The "
+              "MOSFET is a 100 V part")
+
+
+@pytest.mark.parametrize("leakage,blanking,jumper", [
+    pytest.param(leakage, blanking, jumper, id=f"{leakage}-{blanking}-{'jumper' if jumper else 'no_jumper'}",
+                 marks=[pytest.mark.xfail(strict=True, raises=KnownOpen, reason=DRAIN_OPEN)]
+                 if (leakage, blanking, jumper) in DRAIN_RECORDED else [])
+    for leakage in LEAKAGES for blanking in BLANKINGS for jumper in (False, True)])
+def test_the_primarys_drain_in_a_burst_at_the_least_period(leakage, blanking, jumper):
+    """The whole burst, until the watcher ends it, without and with the test jumper."""
+    m = burst(leakage, blanking, jumper=jumper)
+    assert m["mid_pk"] > WATCH_LEVEL and m["t_stop"] < 4.4e-3, "the watcher ends the burst"
+    sim.note("vds_pri_pk", m["vds_pri_pk"])
+    figures = f"the primary drain {m['vds_pri_pk']:.3f} V against {DRAIN_LIMIT} V"
+    recorded = DRAIN_RECORDED.get((leakage, blanking, jumper))
+    if recorded:
+        keep(m["vds_pri_pk"], recorded, 0.1, figures)
+        if m["vds_pri_pk"] > DRAIN_LIMIT:
+            raise KnownOpen(figures)
+    assert m["vds_pri_pk"] <= DRAIN_LIMIT, figures
+
+
 @pytest.mark.parametrize("jumper", [False, True], ids=["no_jumper", "jumper"])
 def test_mid_rises_no_faster_than_recorded(jumper):
     """hw_common.MID_RISE_MAX: the longest pulses at the least period from an empty MID, where it rises fastest, at the
-    leakage and blanking that make it fastest. With the jumper the pulses are as long as its least period leaves
-    room for, which is just under its on-time limit's least (9.66 µs)."""
-    period = (LEAST_PERIOD_TEST if jumper else LEAST_PERIOD)[0]
-    on = period - REQUEST_LOW if jumper else min(FIRMWARE_ON, period - REQUEST_LOW)
+    leakage and blanking that make it fastest."""
+    period, on = longest_pulses(jumper)
     slopes = [gate_rate(on, period, b, leakage, tperiod=period, mid_trip=False, jumper=jumper)["mid_slope"]
               for leakage in LEAKAGES for b in BLANKINGS]
     sim.note("mid_slope", max(slopes))
