@@ -1572,8 +1572,8 @@ def most_capacitance(nl, rails) -> float:
 
 def fall_time(nl, lost, rail: str, c: float, volts) -> float:
     """s: how long a lost rail takes to fall through volts, a rising array of levels: its capacitance c, no load from
-    the ICs, and what backfeed() finds flowing out of it at each level, the other lost rails at rest; math.inf if it
-    stops on the way."""
+    the ICs, and what backfeed() finds flowing out of it at each level, the other lost rails at rest and their
+    capacitors left out; math.inf if it stops on the way."""
     out = np.array([-sum(backfeed(nl, lost, held={rail: v})[1].values()) for v in volts])
     if (out <= 0).any():
         return math.inf
@@ -1997,7 +1997,8 @@ def test_kill_is_up_outside_the_band_of_5v(nl):
     - +5V is over the band, and +9V3 up for the reference: V3_BAD holds Q703's gate under gate_off_limit(). A lost 3V3
       regulator alone leaves +5V at 4.83 V or more, so that case is here;
     - +5V is under the band: Q703 is off whatever U729 does. Both rails come to rest there, with 3V3 and +5V lost
-      alone and with every isolated rail lost;
+      alone and with every isolated rail lost, if U604 passes nothing from +9V3 to +5V. After a housekeeping stop that
+      is not sure: test_kill_while_both_rails_fall_together, known open;
     - 3V3 is under gate_off_limit(): Q702 is off, whatever TRIP_OK's driver does.
 
     With 3V3 at 1.65 V or more the logic works, and a latch that is set holds Q702 off whatever +5V is. POR_N has set it
@@ -2059,29 +2060,70 @@ def test_the_rectifier_with_3v3_bad_and_5v_too_low(nl):
         raise KnownOpen(figures)
 
 
-# s, sums within 0.5 ms: +5V through the band, and from its highest to the band's foot
+# U604's positive side, LT3032 (3032ff): from +9V3 to +5V, its shutdown pin on its input. Least input 1.8 V typical,
+# 2.3 V at most (p. 3); no figure under which it is sure to pass nothing but the shutdown pin's, 0.25 V at least (p. 4).
+# Dropout 0.20 V at most at 1 mA, 0.27 V at 10 mA (p. 4)
+LT3032_LEAST_IN, LT3032_DROPOUT = 1.8, 0.20
+REFERENCE_NEEDS = 2.6       # V: +9V3 for VREF_T: 2.5 V and the REF3425's dropout, 100 mV at no load (SBAS804G p. 7)
+# s, sums within 0.5 ms: +5V through the band, and from its highest to the band's foot, on its own capacitors
 BAND_TIME_RECORDED = (80.3e-3, 93.7e-3)
-BAND_TIME_OPEN = ("known open, for the owner: at a housekeeping stop (HK_OFF) +5V takes up to 80 ms through the band "
-                  "in which KILL is not sure to be up with 3V3 under 1.65 V, and up to 94 ms from its highest if "
-                  "+9V3, and so the trips' reference, has gone first")
+# the same with +9V3's charge through U604 down to its typical least input, s, an estimate, within 0.5 ms
+BAND_TIME_FED = (111.1e-3, 112.6e-3)
+BAND_REST_RECORDED = 1.393   # V: +5V at rest if U604 goes on passing current: backfeed()'s solution, within 5 mV
+BAND_TIME_OPEN = ("known open, for the owner: at a housekeeping stop (HK_OFF) +5V takes 80 ms on its own capacitors "
+                  "through the band in which KILL is not sure to be up with 3V3 under 1.65 V, and by estimate 111 ms "
+                  "with +9V3's charge through U604. If U604 still passes current at about 1.4 V in, which its "
+                  "datasheet does not exclude, +5V stays in the band while MID and OUT are up")
+
+
+def rest_through_u604(nl, lost) -> float:
+    """V: where +9V3 and +5V, both lost, come to rest with nothing lost across U604: the level at which backfeed() finds
+    no current into the lost rails in sum. MID and OUT feed 3V3 through the ADC's clamps, and 3V3 feeds +9V3 through the
+    pins of the ICs on it. U703's inputs are taken as clamped to +9V3, though they are made to stand above it, which
+    lifts the level."""
+    low, high = 0.01, RAILS["+5V"][1]
+    while high - low > 1e-3:
+        v = (low + high) / 2
+        fed = sum(backfeed(nl, lost, held={"+9V3": v, "+5V": v})[1].values())
+        low, high = (v, high) if fed > 0 else (low, v)
+    return low
 
 
 @pytest.mark.xfail(strict=True, raises=KnownOpen, reason=BAND_TIME_OPEN)
 def test_kill_while_both_rails_fall_together(nl):
-    """Every isolated rail lost at once: how long +5V is in band_5v() with 3V3 already under 1.65 V, at its longest:
-    the capacitance at its most, no load from the ICs, R431 and what backfeed() finds; 3V3 at rest, 1.31 V, all the
-    while. Above the band KILL needs U729's reference too, from +9V3, which falls as well, so the time from +5V's
-    highest is held beside it. Until 3V3 is under 1.65 V KILL is up by the latch, which POR_N sets, and under the band
-    because Q703 is off."""
+    """Every isolated rail lost at once: how long +5V is in band_5v() with 3V3 already under 1.65 V. 3V3 is taken at
+    rest, 1.31 V, all the while. Until it is under 1.65 V KILL is up by the latch, which POR_N sets, and under the band
+    because Q703 is off. Above the band KILL needs U729's reference too, from +9V3, so the time from +5V's highest is
+    kept beside it, for a +9V3 that falls under REFERENCE_NEEDS first.
+
+    On +5V's own capacitors, at their most, with no load from the ICs, the times are BAND_TIME_RECORDED. That is not the
+    longest: +9V3's charge is left out. U604 passes it to +5V, and how far down is not specified. BAND_TIME_FED
+    estimates it: +9V3's capacitors at their most fall with +5V, LT3032_DROPOUT above it, until +9V3 is at
+    LT3032_LEAST_IN, a typical figure. In the time from +5V's highest only what +9V3 holds under REFERENCE_NEEDS counts;
+    the rest has gone by then. If U604 passes current lower down still, there is no longest time: +5V comes to rest at
+    rest_through_u604(), in the band, for as long as MID and OUT feed the rails."""
     lost = LOST_3V3["HK_OFF"]
     low, high = band_5v(nl)
+    top = RAILS["+5V"][1]
     rest = backfeed(nl, lost)[0][nl.name("3V3")]
-    c = most_capacitance(nl, ("+5V",))
-    band, whole = (fall_time(nl, lost, "+5V", c, np.geomspace(low, top, 120)) for top in (high, RAILS["+5V"][1]))
-    figures = (f"+5V, {c * 1e6:.1f} µF, from {high:.2f} V to {low:.3f} V in {band * 1e3:.1f} ms, from "
-               f"{RAILS['+5V'][1]} V in {whole * 1e3:.1f} ms; 3V3 at {rest:.2f} V")
+    own = most_capacitance(nl, ("+5V",))
+    both = own + most_capacitance(nl, ("+9V3",))
+
+    def fall(c, a, b):
+        return fall_time(nl, lost, "+5V", c, np.geomspace(a, b, 120))
+    band, whole = fall(own, low, high), fall(own, low, top)
+    ends, starts = LT3032_LEAST_IN - LT3032_DROPOUT, REFERENCE_NEEDS - LT3032_DROPOUT
+    fed = fall(both, ends, high) + fall(own, low, ends)
+    fed_whole = fall(own, starts, top) + fall(both, ends, starts) + fall(own, low, ends)
+    stays = rest_through_u604(nl, lost)
+    figures = (f"+5V, {own * 1e6:.1f} µF, from {high:.2f} V to {low:.3f} V in {band * 1e3:.1f} ms, from {top} V in "
+               f"{whole * 1e3:.1f} ms; with +9V3, {both * 1e6:.1f} µF in all, about {fed * 1e3:.1f} and "
+               f"{fed_whole * 1e3:.1f} ms; at rest at {stays:.2f} V if U604 goes on; 3V3 at {rest:.2f} V")
     keep(band, BAND_TIME_RECORDED[0], 0.5e-3, figures)
     keep(whole, BAND_TIME_RECORDED[1], 0.5e-3, figures)
+    keep(fed, BAND_TIME_FED[0], 0.5e-3, figures)
+    keep(fed_whole, BAND_TIME_FED[1], 0.5e-3, figures)
+    keep(stays, BAND_REST_RECORDED, 0.005, figures)
     if gate_off_limit(nl)[0] < rest < LVC_MIN and band > 0:
         raise KnownOpen(figures)
 
