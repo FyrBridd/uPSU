@@ -5,7 +5,8 @@ The power stage and its trips driven by a fixed gate train, which may be faster 
 * @period@ s. The rectifier's request is @sr@. MID starts at @mid0@ V, loaded by @rload@ Ohm, by @iload@ A and, with
 * @bleed@ at 1, by the bleed. The trips act as modelled (trips.inc): the blanking @tblank@, the least gate period
 * @tperiod@, the MID trip @vmid@ V, the peak trip @ipk@ A and the on-time limit @ton@. T1 is t1.inc's text with the
-* test's leakage, filled in below. Used by tests/test_power_stage.py for C1 (Ruling BG): how often the gate may pulse.
+* test's leakage and inductance, filled in below. The text before Xtr joins ipri to the trips'
+* isense. Used by tests/test_power_stage.py for C1 (Ruling BG): how often the gate may pulse.
 * Once MID has passed @watch@ V the gate stops @watch_delay@ s later, as the MID watcher does, until MID has fallen to
 * @release@ V; under 0 V that is for good.
 .include @models@/options.inc
@@ -15,8 +16,9 @@ The power stage and its trips driven by a fixed gate train, which may be faster 
 .include @models@/trips.inc
 Xsrc in 0 source v=@vin@ ilim=20
 Viin in vin 0
-Xpow vin 0 mid com gate sr bleed ipri vsw power vin0=@vin@ mid0=@mid0@
-Xtr mid out com ipri 0 vsw thr gin srin rst passed sr kill tripped trips tblank=@tblank@ tperiod=@tperiod@
+Xpow vin 0 mid com gate sr bleed ipri vsw power vin0=@vin@ mid0=@mid0@@shunt@
+@sense@
+Xtr mid out com isense 0 vsw thr gin srin rst passed sr kill tripped trips tblank=@tblank@ tperiod=@tperiod@
 + vmid=@vmid@ ipk=@ipk@ ton=@ton@
 Vbl bleed com @bleed@
 Vsrin srin com @sr@

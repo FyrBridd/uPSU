@@ -39,7 +39,7 @@ from test_hw_join import MODULE, series
 from test_hw_trips_input import (I_LIMIT, L_SHUNT, LDO_MAX, ON_TIME, RISE_SLOWEST, SHEET as TRIPS, SLOWEST, TERMINAL,
                                  TRIP_9A, peak_sum)
 from test_mid_loop import CARRIER_BULK, CARRIER_DAMPING, CARRIER_DAMPING_TOL, carrier_input
-from test_power_stage import BLANKINGS, t1_model
+from test_power_stage import BLANKINGS, MODEL_FILTER, late_trip, t1_model
 
 MADE_FROM_10V = ("10V", "3V3P", "VCLK")     # 10V and what the module's two TPS70933 make of it
 # BSC070N10NS5, Infineon Rev 2.3, p. 4: Crss 28 pF at most, given at VDS 50 V only; VGS(th) 2.2 V at least, 25 °C.
@@ -275,7 +275,7 @@ NETWORKS = {"base": "", "carrier": carrier_input("small")}
 # T1's inductance, µH, and the end of peak_sum()'s tolerances, with it: nominal; what ends a pulse at the most current;
 # and at the least
 TRIP_CORNERS = {"nominal": (20, 0), "high": (board.L_T1_MIN * 1e6, 1), "low": (board.L_T1_MAX * 1e6, -1)}
-MODEL_FILTER, MODEL_STEP = 30e-9, 21e-9     # s: trips.inc's filter on ipri: its time constant; its delay to a step
+MODEL_STEP = 21e-9              # s: the delay of trips.inc's filter on ipri (MODEL_FILTER) to a step
 # The highest instant, A, in the cases that pass the window, simulated: at each leakage (µH), corner, network and phase,
 # with the blanking at its least and its most; None is inside
 RING_RECORDED = {
@@ -347,16 +347,15 @@ def sense(way: int) -> str:
     threshold = peak_sum(trips, 0.0, way, False)
     if way < 0:
         return f"Vsense ipri isense {threshold - 9:.6g}"
-    delay = (peak_sum(trips, SLOWEST, way, False) - threshold) / (SLOWEST * 1e6)
-    late = delay - MODEL_FILTER - MODEL_STEP
+    return late_trip(*high_trip(trips))
+
+
+def high_trip(trips) -> tuple[float, float]:
+    """The 9 A trip at its highest: its threshold, A, and how much later than trips.inc's it acts, s."""
+    threshold = peak_sum(trips, 0.0, 1, False)
+    late = (peak_sum(trips, SLOWEST, 1, False) - threshold) / (SLOWEST * 1e6) - MODEL_FILTER - MODEL_STEP
     assert late > 0
-    return f"""Rsense ipri isf 1k
-Csense isf 0 {MODEL_FILTER / 1e3:.6g}
-Bsense isc 0 V=min(max(V(isf)-{threshold:.6g}+0.5,0),1)
-Asense [isc] [dsense] csense
-.model csense adc_bridge(in_low=0.45 in_high=0.55 rise_delay={late:.6g} fall_delay=1n)
-Aout [dsense] [isense] osense
-.model osense dac_bridge(out_low=0 out_high=20 t_rise=1n t_fall=1n)"""
+    return threshold, late
 
 
 def ring_recorded(leakage: float, corner: str, network: str, phase: float, blanking: str) -> float | None:

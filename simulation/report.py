@@ -36,25 +36,39 @@ OPEN = {"test_channel.test_full_voltage_from_every_source[5-3-0.319-60]":
         "at 0.325 µH, the modelled floor of T1's leakage (ideal turns at the least board tolerance), a 200 kHz gate "
         "train into an empty MID rings the primary's current to 10.62 A, over the 9 A trip's 10.3 A window",
         **{f"test_power_stage.test_the_primarys_peak_in_a_burst_at_the_least_period[{case}]":
-           "the longest pulses at the least gate period into an empty MID ring the primary's current to "
-           f"{amps} A, over the 9 A trip's 10.3 A window"
-           for case, amps in (("0.325-158n", 10.36), ("0.325-317n", 11.28), ("0.43-317n", 10.71))},
-        **{f"test_power_stage.test_repeated_bursts_keep_the_clamp_inside_its_continuous_rating[{amps}]":
+           f"gate pulses at the least period into an empty MID ring the primary's current to {amps} A{at}, over the 9 A "
+           "trip's 10.3 A window. The worst case, 13.07 A, is over T1's 11.4 A point; the model's blanking is 62 ns long"
+           for at, cases in ((" with nominal parts",
+                              {"0.325-158n-nominal-0.0A-long": "10.36", "0.325-158n-nominal-2.2A-long": "10.37",
+                               "0.325-317n-nominal-0.0A-long": "11.27", "0.325-317n-nominal-2.2A-long": "12.49",
+                               "0.43-317n-nominal-0.0A-long": "10.71", "0.43-317n-nominal-2.2A-long": "10.95",
+                               "0.325-317n-nominal-2.2A-short": "11.48"}),
+                             (" with T1 at 18.3 µH and the trip at its highest",
+                              {"0.325-158n-high-0.0A-long": "10.94", "0.325-158n-high-2.2A-long": "10.95",
+                               "0.325-317n-high-0.0A-long": "12.59", "0.325-317n-high-2.2A-long": "13.07",
+                               "0.43-158n-high-0.0A-long": "10.79", "0.43-158n-high-2.2A-long": "10.80",
+                               "0.43-317n-high-0.0A-long": "11.04", "0.43-317n-high-2.2A-long": "11.25",
+                               "0.325-317n-high-2.2A-short": "12.15"}))
+           for case, amps in cases.items()},
+        **{f"test_power_stage.test_repeated_bursts_keep_the_clamp_inside_its_continuous_rating[long-{amps}]":
            f"the longest pulses at the least gate period into a MID loaded by {amps} A and the bleed, which holds it "
            f"under the MID watcher's level, take one clamp part to {watts} W without end, over its 1.5 W"
            for amps, watts in ((1.8, 2.63), (2.2, 2.39))},
-        "test_power_stage.test_bursts_restarted_at_once_keep_the_clamp_inside_its_continuous_rating[1.0]":
+        "test_power_stage.test_bursts_restarted_at_once_keep_the_clamp_inside_its_continuous_rating[long-1.0]":
         "with MID loaded by 1.0 A and the bleed, the train started again each time the MID watcher lets go takes one clamp "
         "part to 1.86 W on average, over its 1.5 W",
-        "test_power_stage.test_bursts_restarted_at_once_keep_the_clamp_inside_its_continuous_rating[1.8]":
+        "test_power_stage.test_bursts_restarted_at_once_keep_the_clamp_inside_its_continuous_rating[long-1.8]":
         "with MID at 35.6 V and loaded by 1.8 A and the bleed, the train never reaches the MID watcher's level and takes "
         "one clamp part to 2.64 W without end, over its 1.5 W",
         **{f"test_power_stage.test_the_primarys_drain_in_a_burst_at_the_least_period[{case}]":
-           f"the longest pulses at the least gate period take the primary MOSFET's drain to {volts} V, over the 80 V the "
+           f"gate pulses at the least period take the primary MOSFET's drain to {volts} V, over the 80 V the "
            "tests hold it to; the MOSFET is a 100 V part"
-           for case, volts in (("0.325-317n-no_jumper", "80.07"), ("0.325-158n-jumper", "80.63"),
-                               ("0.325-317n-jumper", "80.83"), ("0.43-158n-jumper", "80.54"),
-                               ("0.43-317n-jumper", "80.74"))}}
+           for case, volts in (("0.325-317n-no_jumper-0.0A-long", "80.07"), ("0.325-317n-no_jumper-2.2A-long", "80.39"),
+                               ("0.325-317n-no_jumper-2.2A-short", "80.12"),
+                               ("0.325-158n-jumper-0.0A-long", "80.63"), ("0.325-158n-jumper-2.2A-long", "80.63"),
+                               ("0.325-317n-jumper-0.0A-long", "80.83"), ("0.325-317n-jumper-2.2A-long", "80.83"),
+                               ("0.43-158n-jumper-0.0A-long", "80.54"), ("0.43-158n-jumper-2.2A-long", "80.54"),
+                               ("0.43-317n-jumper-0.0A-long", "80.74"), ("0.43-317n-jumper-2.2A-long", "80.74"))}}
 
 
 class Row(NamedTuple):
