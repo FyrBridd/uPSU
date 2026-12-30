@@ -1685,9 +1685,11 @@ def test_a_falling_3v3_keeps_mid_inside_its_ratings(nl):
     1.7 V in either way it can be lost, as backfeed() holds it at 1.43 V (regulator) or 1.31 V (HK_OFF, every
     isolated rail lost but MID and OUT); in the HK_OFF case the buck holds 3V3 up until +9V3 falls to its UVLO,
     3.4 V at least (SLVSE22B p. 5), so the window starts as it stops (its drop then taken under 1.15 V, assumed);
-    the other lost rails are taken at their own steady levels, their capacitors left out. The window is long enough for
-    a train of pulses to take MID far past its limits: from zero current a pulse stores at most (29.4 V x 4.75 µs)² /
-    (2 x 18.3 µH) = 0.53 mJ, and about 101 of them, 0.50 ms at 200 kHz, take MID from 35.5 V to 40 V.
+    the other lost rails are taken at their own steady levels, their capacitors left out, and U604 as passing nothing
+    from +9V3 to +5V, which its datasheet does not promise (test_kill_while_both_rails_fall_together). The window is long
+    enough for a train of pulses to take MID far past its limits: from zero current a pulse stores at most (29.4 V x
+    4.75 µs)² / (2 x 18.3 µH) = 0.53 mJ, and about 101 of them take MID from 35.5 V to 40 V. 101 least gate periods
+    (LEAST_PERIOD, 4.10 µs) are 0.41 ms; pulses of 4.75 µs come less often than that, and take 0.48 ms at the least.
 
     What ends such a train is the MID watcher, which needs no isolated rail (protection gaps design, section 6): it
     clears RUN on the input side, and only a new edge of RUN_SET starts the gate again. The limit: MID at most 40 V, with
@@ -2093,9 +2095,10 @@ BAND_TIME_OPEN = ("known open, for the owner: at a housekeeping stop (HK_OFF) +5
 
 def rest_through_u604(nl, lost) -> float:
     """V: where +9V3 and +5V, both lost, come to rest with nothing lost across U604: the level at which backfeed() finds
-    no current into the lost rails in sum. MID and OUT feed 3V3 through the ADC's clamps, and 3V3 feeds +9V3 through the
-    pins of the ICs on it. U703's inputs are taken as clamped to +9V3, though they are made to stand above it, which
-    lifts the level."""
+    no current into the lost rails in sum. What holds them at 1.39 V is U703's inputs, taken as clamped to +9V3 though they
+    are made to stand above it: 3V3 is at 1.31 V then, under +9V3, and feeds it nothing. With those inputs not clamped,
+    3V3, which MID and OUT feed through the ADC's clamps, holds +9V3 through the pins of the ICs on it at about 0.92 V, by
+    a script that no test holds. Both are in the band, if U604 passes current that low."""
     low, high = 0.01, RAILS["+5V"][1]
     while high - low > 1e-3:
         v = (low + high) / 2
@@ -2116,7 +2119,8 @@ def test_kill_while_both_rails_fall_together(nl):
     estimates it: +9V3's capacitors at their most fall with +5V, LT3032_DROPOUT above it, until +9V3 is at
     LT3032_LEAST_IN, a typical figure. In the time from +5V's highest only what +9V3 holds under REFERENCE_NEEDS counts;
     the rest has gone by then. If U604 passes current lower down still, there is no longest time: +5V comes to rest at
-    rest_through_u604(), in the band, for as long as MID and OUT feed the rails."""
+    rest_through_u604(), in the band, for as long as MID and OUT feed the rails. The two estimates leave out what feeds
+    +9V3 on the way."""
     lost = LOST_3V3["HK_OFF"]
     low, high = band_5v(nl)
     top = RAILS["+5V"][1]

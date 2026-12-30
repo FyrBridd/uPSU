@@ -36,7 +36,7 @@ Both halves are drawn as seen from above. The module's header is fitted through 
 
 If one pin of a group that carries power does not make contact, the others stay inside their rating.
 
-`COM` has two pins, 9 and 10. It returns what the board takes from `+5V` and `3V3`, a few milliamps; either pin alone could carry all that the module's budget gives the two rails, 0.11 A. With one open the other keeps the board's isolated-side ground, so the board needs no part from `COM` to `OUT_RTN`. The output's current returns by `OUT_RTN`, and the two meet on the module.
+`COM` has two pins, 9 and 10. It returns what the board takes from `+5V` and `3V3`, a few milliamps; either pin alone could carry all that the module's budget gives the two rails, 0.11 A. With one open the other keeps the board's isolated-side ground, so the board needs no part from `COM` to `OUT_RTN`. With both open nothing holds that ground, and a load step may turn on. The output's current returns by `OUT_RTN`, and the two meet on the module.
 
 ## Positions
 

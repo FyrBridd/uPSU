@@ -547,9 +547,10 @@ def firmware_gate(nl) -> float:
 
 
 BLANK_OPEN = ("known open, for the owner: after a pulse under 188 ns (by sum) at GATE_OUT the on-time ramp is not empty, and "
-              "the rectifier's blanking is under 150 ns. Nothing on the sheet bounds the pulse from below: U712 is an "
-              "AND, and the hold flip-flops lengthen the dead times, not the pulse. Simulated, the drive ends early and "
-              "does not come again in that cycle: test_a_short_blanking_only_ends_the_drive_early")
+              "the rectifier's blanking is under 150 ns. Nothing on the sheet bounds the pulse from below: U719 is an "
+              "AND, and the hold flip-flops lengthen the dead times, not the pulse. Simulated at one corner, with no "
+              "current at the blanking's end, the drive ends early and does not come again in that cycle. Its drives "
+              "there were 102-159 ns wide, longer than these sums: test_a_short_blanking_only_ends_the_drive_early")
 
 
 @pytest.mark.parametrize("gate, recorded", [
@@ -1235,8 +1236,10 @@ def test_rectifier_stops_when_no_current_flows_after_the_blanking(nl):
     assert RECT_BLANK_MIN <= w <= 0.4e-6, f"{w * 1e9:.1f} ns"
 
 
-# VSW after the drive before, as rect_width() has it: a level either side of the zero-current point. "late" is the
-# secondary's edge coming after the short blanking and before the rested one: no current until then, and current after
+# VSW after the drive before, as rect_width() has it: a level either side of the zero-current point. "late" is no
+# current until LATE_EDGE and current after it. At this corner that is after the short blanking and after a rested one too
+# (169 ns in a run), so the case shows that current which comes later does not restart the drive, and not a drive lost
+# that a rested blanking would have kept
 LATE_EDGE = 480e-9      # s, from RECT_CMD's return: RECT_DRV rises 281 ns after it here, so 199 ns into the drive
 
 
@@ -1251,6 +1254,9 @@ def test_a_short_blanking_only_ends_the_drive_early(nl, rise, fall, passed, vsw)
     fall and stays high. The rectifier is driven once. With no current at the blanking's end the drive ends there,
     and it does not come back although RECT_CMD stays high and, in "late", current then flows; with current it runs to
     the on-time limit, and no longer.
+    The drives with no current were 102-159 ns wide in these runs, at this one corner (printed, not held: only 0.4 µs at
+    the most is). That is longer than the blankings by the sums, 47, 132 and 116 ns, so a drive as short as those was not
+    simulated.
     Not covered: how much current the body diode carries after an early end, for how long, and what that heats. That is
     the power stage's, not this sheet's. VSW is a level here, not a ringing edge, and one corner is run."""
     stop = 8e-6

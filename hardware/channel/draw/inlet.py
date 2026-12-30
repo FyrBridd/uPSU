@@ -30,8 +30,9 @@ Connector: J101, wired from connectors.csv, a 2 x 13 pin header, HCTL PZ254-2-13
     the MOSFET is still driven fully, and under 9.7 V. The 0.2 V more that its delay is given for is 8.77 V. Its supply is
     3.54-3.84 V with 10V in its range (6 V recommended, 6.5 V at most, p. 5). RESET is defined from 1.1 V, 3.12 V on 10V,
     under the gate driver's lockout, 3.45 V at the least. C122 = 100 nF is its bypass (p. 4) and, with the divider's
-    2.14k, a filter of 0.15-0.27 ms: 10V falling by the module's own 0.15 A, out of its own capacitors, clears RUN over
-    6.13 V. V10_OK follows U106's supply, so it is up to 0.6 V over 3V3P; U327's input takes 5.5 V whatever its supply.
+    2.14k, a filter of 0.15-0.27 ms: 10V falling by the module's own load, up to about 0.15 A (a budget), out of its own
+    capacitors (their least by typical bias curves), clears RUN over 6.13 V. V10_OK follows U106's
+    supply, so it is up to 0.6 V over 3V3P; U327's input takes 5.5 V whatever its supply.
     Sums in tests/test_hw_supplies.py.
 
 10 V reservoir: C118 = 47 µF hybrid (Panasonic EEHZC1H470P, ±20%) and C119 = 10 µF 50 V 1210 ceramic, the flyback

@@ -3,7 +3,7 @@ lt3081,LT3081ER#PBF,C117395,upsu:LT3081,upsu:TO-263-7_LTC_DD7,"1.5 A linear regu
 ltc2057hv,LTC2057HVIS8#PBF,C679277,upsu:LTC2057HV,upsu:SO-8_LTC_S8,"Zero-drift op amp, 60 V supply",65,,,1.752
 lt3032_5,LT3032EDE-5#TRPBF,C514419,upsu:LT3032-5,upsu:DFN-14-2EP_4x3mm_P0.5mm_LTC_DE14,"Dual low-noise LDO, +5 V and -5 V",20,,"C117386 LT3032EDE#PBF, the adjustable part with its divider fitted",0.8
 lt3032,LT3032EDE#PBF,C117386,upsu:LT3032,upsu:DFN-14-2EP_4x3mm_P0.5mm_LTC_DE14,"Dual low-noise LDO, adjustable",20,,,0.8
-dac80502,DAC80502DRXT,C2861168,Analog_DAC:DAC80502,Package_SON:Texas_DRX_WSON-10_2.5x2.5mm_P0.5mm,Dual 16-bit DAC with 2.5 V reference,6,,C1880990 DAC80502DRXR,0.8
+dac80502,DAC80502DRXT,C2861168,Analog_DAC:DAC80502,Package_SON:Texas_DRX_WSON-10_2.5x2.5mm_P0.5mm,Dual 16-bit DAC with 2.5 V reference,6,,"C1880990 DAC80502DRXR; C880348 DAC70502DRXR, the same datasheet and package but 14 bits",0.8
 ad7124_4,AD7124-4BRUZ-RL7,C462194,upsu:AD7124-4,Package_SO:TSSOP-24_4.4x7.8mm_P0.65mm,"24-bit sigma-delta ADC, 4 differential inputs",3.96,,,1.2
 ref5025,REF5025IDGKR,C544628,Reference_Voltage:REF5025IDGK,Package_SO:VSSOP-8_3x3mm_P0.65mm,2.5 V reference,18,,"C187836 REF3425IDBVR (key ref3425), with more drift",1.1
 ref3425,REF3425IDBVR,C187836,upsu:REF3425,Package_TO_SOT_SMD:SOT-23-6,"2.5 V reference, the alternative to REF5025",13,,,1.45

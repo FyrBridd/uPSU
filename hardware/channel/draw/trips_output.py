@@ -112,12 +112,12 @@ Trip latch and KILL
     whenever RUN is cleared on the input side or 3V3P dips (the isolator's outputs go low with side 1 unpowered:
     the F option), so the latch is set and stays set when it returns, until the firmware resets it.
     R717 holds TRIP_OK, so Q702's gate, low while U706 is unpowered.
-    KILL: R733, R741 and R742, 22k + 15k + 2.2k = 39.2k, from MID; with 3V3 or +5V missing it is MID less the leakage of
-    the off parts (Q702 or Q703, 5 µA at 150 C; D702 0.2 µA at 7 V): 5 µA x 39.2k = 0.2 V, so 2.8 V at MID 3 V; above
+    KILL: R733, R741 and R742, 22k + 15k + 2.2k = 39.2k, from MID; with 3V3 or +5V missing and at rest it is MID less
+    the leakage of the off parts (Q702 or Q703, 5 µA at 150 C; D702 0.2 µA at 7 V): 5 µA x 39.2k = 0.2 V, so 2.8 V at MID 3 V; above
     about 10 V D702 holds it at 9.4-10.6 V. Held low it draws MID / 39.2k, 0.92 mA at 35.5 V at most; R733 takes 18 mW.
     Q703's gate: R734 10k from +5V over R735 100k, 4.5 V. Simulated, with 5 µA of leakage and the BSS138s at 1.5 V: 2.80
-    V at MID 3 V and 9.84 V at 32 V with 3V3, +5V or both missing; 0.018 V held low; 10.47 V at MID 40 V with D702 at
-    10.6 V.
+    V at MID 3 V and 9.84 V at 32 V with 3V3, +5V or both missing and at rest; 0.018 V held low; 10.47 V at MID 40 V with
+    D702 at 10.6 V. With 3V3 bad and +5V part-way down KILL is not guaranteed (below).
 3V3 is bad (protection gaps design, section 7.1)
     Under 1.7 V nothing on 3V3 is counted on, and a lost 3V3 rests at 1.43 V; over 2.87 V the supervisor may not have
     set the latch. U729 (TLV3201 on +5V) compares 3V3 with VREF_T: 2.5 V, whatever +5V is. A divider from +5V would fall
@@ -217,8 +217,10 @@ Rectifier on-time and blanking
     Known open, for the owner: after a shorter pulse it is less, from a ramp that had reached 3V3: 47 ns after almost no
     pulse, and nothing here bounds the pulse from below; 132 ns after 100 ns at GATE_OUT, firmware's shortest, or 116 ns
     if that is GATE_CMD's, 50 ns after RECT_CMD's fall, as RC_OK then cuts its front off. Simulated at the low corner,
-    the rectifier then goes off early and is not driven again in that cycle. If RECT_CMD comes back with no pulse at
-    GATE_OUT the blanking can be missing, or RECT_OK stays low. The dead times A and B do not contain the ramp.
+    with no current at the blanking's end, the rectifier goes off early and is not driven again in that cycle. Its drives
+    were 102-159 ns wide in those runs, longer than the sums. If RECT_CMD comes back with no pulse at GATE_OUT the
+    blanking can be missing, or RECT_OK stays low: seen in trial runs, held by no test. The dead times A and B do not
+    contain the ramp.
 Zero current
     Q701 (BSS131) passes VSW to VSW_S while VSW is low and stops it at its gate (3V3 through R728 1k, C714 10 nF)
     less its threshold: VSW_S stays under about 2.5 V with VSW at 110 V. C715 1 nF and R729 100k hold VSW_S while

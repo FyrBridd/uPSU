@@ -32,7 +32,7 @@ The parts, values and references are the ones they had on the channel board's `i
 - **Renumber the parts.** The references 1xx clash with the module's `inlet` sheet. The 2xx ones are kept from the old `primary` sheet.
 - **Design `3V3B`**, and add its regulator's checks.
 - **Pull `SDA` and `SCL` up** to the controller's own 3.3 V, not to `3V3B`, so that a controller on its USB cannot feed an unpowered `3V3B`. The old sheet used 4.7 kΩ (R201, R202).
-- **Join both `COM` pins** of each module's outlet, 9 and 10, to that module's isolated-side ground on the base. With either open the other keeps that ground, so nothing is needed from `COM` to `OUT_RTN`, which meet on the module.
+- **Join both `COM` pins** of each module's outlet, 9 and 10, to that module's isolated-side ground on the base. With either open the other keeps that ground, so nothing is needed from `COM` to `OUT_RTN`, which meet on the module. With both open nothing holds that ground, and a load step may turn on.
 - **Give the controller pins** for `FAN`, `FAN_TEMP`, `SDA` and `SCL`. `hardware/channel/pins.csv` lists the test carrier's controller, which has none of them.
 
 ## Checks that were dropped

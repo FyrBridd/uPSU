@@ -25,14 +25,16 @@ BOARDS = {"channel": ROOT / "hardware" / "channel" / "board.kicad_sch",
 COLUMNS = ["references", "quantity", "value", "mpn", "lcsc", "footprint", "fitted", "stock"]
 # JLCPCB's stock of every part with fewer than 1,000, read from their part pages on the day; every other order code had
 # more. A part with fewer than 50 names its alternative
-STOCK_DATE = "2026-12-26"
+STOCK_DATE = "2026-12-30"
 STOCK = {
-    "LT3081ER#PBF": "33 (C117395) and 12 of LT3081ER#TRPBF (C670320), the same part on a reel",
-    "LTC6900IS5#TRPBF": "10; the C grade LTC6900CS5#TRMPBF (C581010, 53) is the alternative, guaranteed from 0 to 70 °C only",
-    "LT3032EDE-5#TRPBF": "69; the adjustable LT3032EDE (C117386, 118) is the alternative",
-    "DAC80502DRXT": "71", "LTC2057HVIS8#PBF": "80", "LM2901AVQDRQ1": "93", "CRGP2512F27R": "198",
-    "TPS3809K33DBVR": "372", "EEHZC1H470P": "571", "REF5025IDGKR": "639", "SN74LVC1G0832DBVR": "649",
-    "RT0603BRE0711K5L": "742",
+    "LT3081ER#PBF": "33 (C117395) and 6 of LT3081ER#TRPBF (C670320), the same part on a reel",
+    "LTC6900IS5#TRPBF": "9; the C grade LTC6900CS5#TRMPBF (C581010, 53) is the alternative, guaranteed from 0 to 70 °C only",
+    "LT3032EDE-5#TRPBF": "64; the adjustable LT3032EDE (C117386, 118) is the alternative",
+    "DAC80502DRXT": "22; no other DAC80502 is in stock; the DAC70502DRXR (C880348, 997), the same datasheet and package, "
+                    "has 14 bits where the design takes 16",
+    "LTC2057HVIS8#PBF": "80", "LM2901AVQDRQ1": "93", "CRGP2512F27R": "198",
+    "TPS3809K33DBVR": "340", "EEHZC1H470P": "530", "REF5025IDGKR": "566", "SN74LVC1G0832DBVR": "644",
+    "RT0603BRE0711K5L": "702",
 }
 # What must be bought with a fitted part and has no symbol of its own: the part's MPN to (value, mpn, lcsc, how many for
 # each part). Both are in the parts' descriptions in hardware/lib/parts.csv
