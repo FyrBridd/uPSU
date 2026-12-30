@@ -100,8 +100,6 @@ ONLY_FOR = {"EEHZA1H101P": (("VIN", "GNDP"), "input bulk capacitor"),
             "NTMFS5C628NL": (("VIN", "OUT_RTN"), "reverse protection and load step"),
             "PMEG6020ER": (("10V",), "10 V converter's rectifier and the fan's diode"),
             "BAS116": (("10V", "3V3P"), "primary controller's supply and the fan's pull-up")}
-# The module's own use of such a type on one of those nets, by the two nets it joins (anode, cathode): Q401's gate to 10V
-OWN_USE = {"BAS116": ("Q401.G", "10V")}
 
 
 def test_no_shared_circuit_is_on_the_module(nl):
@@ -112,10 +110,7 @@ def test_no_shared_circuit_is_on_the_module(nl):
     assert [(p.ref, p.mpn, why) for p in parts for mpn, why in SHARED.items() if p.mpn.startswith(mpn)] == []
     for mpn, (nets, why) in ONLY_FOR.items():
         shared = {nl.name(n) for n in nets}
-        own = [p.ref for p in parts if mpn in OWN_USE and p.mpn.startswith(mpn)
-               and [p.pins["1"], p.pins["3"]] == [net_of(nl, k) for k in OWN_USE[mpn]]]
-        assert len(own) == (mpn in OWN_USE), own
-        assert [p.ref for p in parts if p.mpn.startswith(mpn) and shared & set(p.pins.values())] == own, why
+        assert [p.ref for p in parts if p.mpn.startswith(mpn) and shared & set(p.pins.values())] == [], why
     connecting = {p.ref for p in parts if p.symbol.startswith("Connector") and p.symbol != "Connector:TestPoint"
                   or re.match(r"J\d", p.ref)}
     assert connecting == {"J101", "J103", "J1001"}
@@ -2163,9 +2158,9 @@ meas tran m_off find v({gate}) at=64.9u""", 100e-6, -1, 3.0, v5=str(lifted), par
 
 TALLEST_ON_TOP, TALLEST_BELOW = 15.0, 2.5      # mm (module design section 6)
 # mm: the module's length by each way of counting copper, sums, within 0.01 mm; and whether the first meets the goal
-LENGTH_RECORDED = {"inner": 133.68, "outer": 170.37}
+LENGTH_RECORDED = {"inner": 133.78, "outer": 170.43}
 GOAL_MET = False
-LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 170.37 mm long against the 150 mm "
+LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 170.43 mm long against the 150 mm "
                "accepted. It keeps to 150 mm only if inner layers carry the heat copper of Q401, Q402 and Q803 "
                "(600 mm² each) and the LT3081's 2,500 mm² of backside copper; the layout must provide that (task 9)")
 

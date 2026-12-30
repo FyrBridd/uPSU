@@ -19,14 +19,16 @@ Primary: T1 (6:10, 20 µH, section 5), BSC070N10NS5 (Infineon Rev 2.3) with a UC
     which the trips sheet joins to GNDP where it chooses, not here (Ruling AD). Pads 2 and 3 take no paste.
     Clamp: D401 (ES1D, 200 V) and D402, D403 (SMCJ20A, 22.2-24.5 V each, Littelfuse p. 2) from the drain to VIN.
     Gate: R402 = 2.2 Ohm from the driver (ROH 5 Ohm typical, ROL 0.5 Ohm, p. 6), R404 = 10k gate to source.
-    D404 (BAS116, Nexperia, 5 August 2020) from the gate to 10V. With VIN alone the driver has no supply and its
-    datasheet promises nothing; VIN rising at 5.5 V/µs pushes current through the MOSFET's Crss, and D404 takes it into
-    10V's capacitors: the gate stays at 1.0 V (VF at most at 10 mA, p. 3) and 0.05 V for the cold (assumed), under half
-    the 2.2 V threshold. The current is 4.9 mA by an estimate from the typical curve. With 10V up D404 is never forward
-    biased, since U401 runs from the same 10V, and its leakage, 80 nA at most at 150 °C, lifts the gate by 0.8 mV in
-    R404. The BAT46WJ fails that: 600 µA at most at 85 °C, the hottest it is given at. D404 adds 2 pF (typical) to the
-    gate, against Qg 38 nC at 10 V, 3.8 nF. With 10V part of the way up, below where U401 starts to work, the gate is
-    held only to 10V plus D404's drop. Sums in tests/test_hw_supplies.py.
+    D404 (ES1D, the clamp's type, Vishay 88586, 1 April 2020) from the gate to 10V. With VIN alone the driver has no
+    supply and its datasheet promises nothing; VIN rising at 5.5 V/µs pushes current through the MOSFET's Crss, and D404
+    takes it into 10V's capacitors: the gate stays at 0.865 V (VF at most at 0.6 A, 25 °C, p. 2) and 0.05 V for the cold
+    (assumed, 2 mV/K), under half the 2.2 V threshold. The current is 4.9 mA by an estimate from the typical curve, 120
+    times under the 0.6 A. With 10V up D404 is never forward biased, since U401 runs from the same 10V, and its leakage,
+    100 µA at most at 200 V and 100 °C (p. 2), lifts the gate by 1.02 V in R404, 0.08 V under the same limit: do not
+    raise R404. Two small diodes fail: the BAT46WJ leaks 600 µA at most at 85 °C, the hottest it is given at, and the
+    BAS116's 1.0 V is given at 10 mA only, twice the estimated current. D404 adds 10 pF (typical, at 4 V) to the gate,
+    against Qg 38 nC at 10 V, 3.8 nF. With 10V part of the way up, below where U401 starts to work, the gate is held
+    only to 10V plus D404's drop. Sums in tests/test_hw_supplies.py.
     R402 and R406 (below) are Vishay CRCW12062R20FKEAHP, pulse proof 1206 (doc 20043): with the driver's resistance
     taken as none each takes all its gate's energy, 38 nC x 10.3 V x 200 kHz = 78 mW and 40.7 nC x 10.2 V x 200 kHz
     = 83 mW, against 0.25 W, and 4.7 A peaks (49 W for about 8 ns) against the continuous-pulse curve's 400 W at
@@ -317,11 +319,10 @@ r_gs = s.part("Device:R", "R404", "10k", (101.6, 92.71), part="r10k_0603")
 path(r_gate["2"], prim["G"], dots=[(101.6, GATE_Y)])
 path((101.6, GATE_Y), r_gs["1"])
 s.local("PRI_GATE", (101.6, 87.63), rot=180)
-d_gate = s.part("Diode:BAS21", "D404", "BAS116", (101.6, GATE_Y - 6.35), rot=270, part="bas116")
-path((101.6, GATE_Y), d_gate["1"])
-s.no_connect(d_gate["2"])
-path(d_gate["3"], (99.06, d_gate["3"][1]))
-s.power("10V", (99.06, d_gate["3"][1]), rot=180)
+d_gate = s.part("Device:D", "D404", "ES1D", (101.6, GATE_Y - 6.35), rot=270, part="es1d")
+path((101.6, GATE_Y), d_gate["A"])
+path(d_gate["K"], (99.06, d_gate["K"][1]))
+s.power("10V", (99.06, d_gate["K"][1]), rot=180)
 shunt = s.part("Device:R_Shunt", "R401", "10m", (DRAIN_X, 106.68), part="r10m_kelvin_2512")
 column(DRAIN_X, [prim["S"][1], r_gs["2"][1], shunt["1"][1]])
 path(r_gs["2"], (DRAIN_X, r_gs["2"][1]))

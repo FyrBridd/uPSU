@@ -169,15 +169,23 @@ def test_references_are_4xx_and_parts_are_listed(nl):
 
 def test_erc_reports_only_the_ports(nl):
     """Alone, the sheet has no parent for its ports; KiCad reports nothing else, except that the ports of ISENSE and
-    ISENSE_RTN each meet only R401 here. T1's footprint is drawn by hardware/tools/t1_footprint.py.
+    ISENSE_RTN each meet only R401 here. As on the link sheet, KiCad leaves one unconnected port out, ISENSE_RTN's, and
+    names it again when R402 or D401, neither of them on that net, is removed. T1's footprint is drawn by hardware/tools/t1_footprint.py.
     Power pins on a supply that another sheet drives are not driven here (tests/erc.py)."""
     found = erc.alone(kicad.erc(SHEET), nl)
     ports = [re.fullmatch(r"Hierarchical label '(\S+)' in root sheet cannot be connected to non-existent parent sheet",
                           v.description) for v in found]
-    assert sorted(m[1] for m in ports if m) == sorted(PORTS)
+    assert sorted(m[1] for m in ports if m) == sorted(set(PORTS) - {"ISENSE_RTN"})
     known = [(v.type, re.sub(r" at \(.*\)$", "", v.where)) for v, m in zip(found, ports) if not m]
     assert sorted(known) == [("isolated_pin_label", "/: Hierarchical Label 'ISENSE'"),
                              ("isolated_pin_label", "/: Hierarchical Label 'ISENSE_RTN'")]
+
+
+def clamp_diode(nl):
+    """The clamp's ES1D: the one with its anode on the primary MOSFET's drain. The sheet's other is on the gate."""
+    drain = nl.on(nl.one("BSC070N10NS5"), "D")
+    (d,) = [p for p in nl.parts.values() if p.mpn.startswith("ES1D") and p.pins["2"] == drain]
+    return d
 
 
 def test_values_are_those_of_section_4_3(nl):
@@ -191,8 +199,7 @@ def test_values_are_those_of_section_4_3(nl):
     assert shunt.pins["1"] == nl.on(prim, "S") and shunt.pins["4"] == nl.name("GNDP")
     assert shunt.pins["2"] == nl.name("ISENSE") and shunt.pins["3"] == nl.name("ISENSE_RTN")
     # clamp: drain, ES1D, SMCJ20A, SMCJ20A, VIN, all forward from the drain
-    es1d = nl.one("ES1D")
-    assert es1d.pins["2"] == nl.on(prim, "D")
+    es1d = clamp_diode(nl)
     tvs = [p for p in nl.parts.values() if p.mpn == "SMCJ20A"]
     assert len(tvs) == 2
     first = [p for p in tvs if p.pins["1"] == es1d.pins["1"]]
@@ -380,7 +387,7 @@ def test_voltage_ratings(nl):
     assert float(PARTS[prim.mpn]["max_v"]) >= DRAIN_PEAK
     assert float(PARTS[rect.mpn]["max_v"]) >= VSW_PEAK
     assert float(PARTS[switch.mpn]["max_v"]) >= MID_MAX
-    assert float(PARTS[nl.one("ES1D").mpn]["max_v"]) >= DRAIN_PEAK
+    assert float(PARTS[clamp_diode(nl).mpn]["max_v"]) >= DRAIN_PEAK
     # gates: the driver's or comparator's supply at most
     assert max(V10[1], V9V3[1], V5[1]) <= VGS_MAX
     assert max(V10[1], V9V3[1]) <= UCC_VDD_MAX

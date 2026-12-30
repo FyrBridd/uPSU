@@ -6,12 +6,14 @@ removal (module design, section 5). What each check proves, and no more:
 - 10V alone: nothing made from 10V reaches T1, so T1 carries nothing over. MID is not at 0 V, though: the isolated rails
   feed it to at most 3.30 V through the linear stage. OUT stays under 1 V because the 8 mA sink takes far more than all
   that can be pushed into it (test_ten_volts_alone_leaves_the_output_under_1_v).
-- VIN alone: a diode from the gate to 10V holds the gate under half the MOSFET's lowest threshold, with 10V at 0 V. With 10V
-  held part of the way up, under the level where the unpowered driver starts to work, the diode holds the gate only to
-  that level plus its drop: no test covers that.
-- 10V stepping: VCLK rises slowly enough for its supervisor.
+- VIN alone: a diode from the gate to 10V holds the gate under half the MOSFET's lowest threshold, with 10V at 0 V. The
+  diode's drop is a datasheet maximum at 0.6 A, 25 °C; the cold's share of it is assumed, and the current is an estimate
+  from a typical curve, 120 times smaller. With 10V held part of the way up, under the level where the unpowered driver
+  starts to work, the diode holds the gate only to that level plus its drop: no test covers that.
+- 10V stepping: VCLK rises slowly enough for its supervisor, with VCLK's capacitance estimated from typical curves.
 - 10V sagging: a supervisor on 10V clears RUN while the gate is still fully driven, for a fall as fast as the module's own
-  load makes on its own capacitors. A short on 10V falls faster than that, and is not covered.
+  load makes on its own capacitors, whose value is estimated from typical curves too. A short on 10V falls faster
+  than that, and is not covered.
 - VIN returning is simulated, with the 9 A trip's threshold, its delay and T1's inductance nominal and at the project's
   own worst corners, each at 0.325 and 0.43 µH of leakage, both modelled: the floor (ideal turns at the least board
   tolerance) and the drawn copper at the worst (tests/hw_common.py). The highest instant, a ring, passes 10.3 A at the
@@ -20,9 +22,10 @@ removal (module design, section 5). What each check proves, and no more:
   The ring's timing, 165-235 ns into the pulse, was read from waveforms; no test holds it. The current as the drive ends
   is inside 7.5-10.3 A in every case but one, 10.42 A: known open too (ENDS_RECORDED).
 
-The other checks are sums from the module's netlist with every figure at its worst, or, for 10V resting at the supervisor's
-threshold and rising slowly, simulations of the drawn trips_input sheet with the inlet's supervisor. 10V's rise is in
-tests/test_hw_housekeeping_events.py.
+The other checks are sums from the module's netlist, each figure at its datasheet's worst or labelled where it is not. The
+ceramics' capacitance is no datasheet bound anywhere here: it is a typical bias curve less the project's own allowance
+(tests/hw_common.py). For 10V resting at the supervisor's threshold, and rising slowly, there are simulations instead, of
+the drawn trips_input sheet with the inlet's supervisor. 10V's rise is in tests/test_hw_housekeeping_events.py.
 """
 import re
 
@@ -55,9 +58,10 @@ MADE_FROM_10V = ("10V", "3V3P", "VCLK")     # 10V and what the module's two TPS7
 # at 0 V. CRSS_LOW is that last, scaled by the table's most over its typical, 28 / 16: an estimate and no bound.
 CRSS, VTH_MIN = 28e-12, 2.2
 CRSS_LOW = 510e-12 * 28 / 16
-# BAS116, Nexperia, 5 August 2020, p. 3: VF at most 1.0 V at 10 mA, 25 °C; IR at most 80 nA at 75 V and Tj 150 °C. Pins: 1
-# anode, 3 cathode. DIODE_COLD, V: VF's rise from 25 to 0 °C, the coldest ambient, at 2 mV/K: assumed, no datasheet figure
-DIODE_VF, DIODE_IR, DIODE_COLD = (1.0, 10e-3), (80e-9, 75.0, 150.0), 25 * 2e-3
+# ES1D-E3/61T, Vishay 88586, 1 April 2020, p. 2: VF at most 0.865 V at 0.6 A, 25 °C; IR at most 100 µA at 200 V and 100 °C
+# (5 µA at 25 °C); 10 pF at 4 V, typical. DIODE_COLD, V: VF's rise from 25 to 0 °C, the coldest ambient, at 2 mV/K:
+# assumed, no datasheet figure
+DIODE_VF, DIODE_IR, DIODE_COLD = (0.865, 0.6), (100e-6, 200.0, 100.0), 25 * 2e-3
 # UCC27517A, TI SLUSBQ0C p. 6: VOFF, the falling UVLO threshold, 3.45 V at least, -40 to 140 °C; under it the output is
 # held low whatever the inputs (p. 12)
 UCC27517A_VOFF_MIN = 3.45
@@ -67,7 +71,9 @@ VGS_SPECIFIED = 6.0     # V: BSC070N10NS5 Rev 2.3 p. 4: RDS(on) is given at VGS 
 
 # TPS3809K33, TI SLVS228D: p. 5: RESET's low level 0.2 V at most (from VDD 1.1 V), its high level VDD - 0.2 V at the least;
 # recommended supply 6 V at most, 6.5 V absolute; p. 6: td is given for VDD 0.2 V or more over the threshold; RESET low
-# within 10 µs. SUP_HYST, V: typical only
+# within 10 µs of VDD going from 0.2 V over the lowest threshold to 0.2 V under it. SUP_HYST, V: typical only. td and the
+# 10 µs are given at 25 °C only, and the part's range ends at 85 °C, while the sums here take the board to 90 °C: neither
+# gap is in any sum
 SUP_OUT, SUP_REC, SUP_OVERDRIVE, SUP_FALL, SUP_HYST = 0.2, 6.0, 0.2, 10e-6, 40e-3
 # SN74LVC1G11, SCES487J: inputs 0-5.5 V recommended (p. 5), whatever VCC; Ioff 10 µA at most with VCC at 0 (p. 6); at VCC
 # 3-3.6 V high from 2.0 V and low to 0.8 V (p. 5)
@@ -122,12 +128,13 @@ def gate_ohms(nl) -> float:
 def gate_diodes(nl) -> list:
     """The diodes with their anode on Q401's gate and their cathode on 10V."""
     gate = nl.on(nl.one("BSC070N10NS5"), "G")
-    return [p for p in on(nl, [gate]) if p.symbol.startswith("Diode:") and not p.dnp
-            and (p.pins["1"], p.pins["3"]) == (gate, nl.name("10V"))]
+    return [p for p in on(nl, [gate]) if p.symbol.startswith(("Diode:", "Device:D")) and not p.dnp
+            and (nl.on(p, "A"), nl.on(p, "K")) == (gate, nl.name("10V"))]
 
 
 def least_10v(nl) -> float:
-    """10V's capacitance at its least, F: the hybrid at -20%, the ceramics each less tolerance, bias and temperature."""
+    """10V's capacitance at its least, F: the hybrid at -20%, the ceramics each less tolerance, bias and temperature.
+    The bias part is a typical curve less the project's own allowance, not a datasheet bound (tests/hw_common.py)."""
     caps = [p for p in nl.between("10V", "GNDP") if kind(p) == "C" and not p.dnp]
     (hybrid,) = [p for p in caps if p.mpn.startswith("EEHZ")]
     return 0.8 * val(hybrid) + sum(val(p) * ceramic(p, V10[1])[0] for p in caps if p is not hybrid)
@@ -138,17 +145,22 @@ def test_vin_alone_cannot_lift_the_gate(nl):
     promises nothing of its output. The current through the MOSFET's reverse-transfer capacitance lifts the gate by less
     than half the lowest threshold. Two things take it: the resistance to GNDP, where 28 pF alone would lift the gate to
     1.57 V, and the diode to 10V, which holds the gate to its drop over 10V whatever the resistance does. The diode's
-    drop is its datasheet's most at 10 mA with an assumed rise for the cold; that the current stays under 10 mA rests on
-    CRSS_LOW, an estimate. All of VIN's charge then goes into 10V's own capacitance, which it hardly lifts."""
+    drop is its datasheet's most at 0.6 A and 25 °C: less current drops less. The current itself is an estimate, from
+    CRSS_LOW, but the pass does not hang on it: the capacitance would have to be 120 times that, 109 nF, to reach 0.6 A.
+    The drop's rise in the cold is assumed, 2 mV/K; the limit is met up to 9.4 mV/K. All of VIN's charge then goes into
+    10V's own capacitance, an estimate from typical curves, which it hardly lifts."""
     ohms, amps = gate_ohms(nl), CRSS * VIN_RISE_MAX
     volts = amps * ohms
     figures = f"{amps * 1e6:.0f} µA x {ohms / 1e3:.2f} kOhm = {volts:.2f} V"
     if gate_diodes(nl):
         (d,) = gate_diodes(nl)
-        assert d.mpn.startswith("BAS116"), "DIODE_VF is that part's"
+        assert d.mpn == "ES1D-E3/61T", "DIODE_VF is that part's"
         most = CRSS_LOW * VIN_RISE_MAX
         assert most <= DIODE_VF[1], f"{most * 1e3:.2f} mA"
-        volts = DIODE_VF[0] + DIODE_COLD + CRSS_LOW * VIN_MAX / least_10v(nl)
+        lift = CRSS_LOW * VIN_MAX / least_10v(nl)
+        volts = DIODE_VF[0] + DIODE_COLD + lift
+        sim.note("cold_most", (VTH_MIN / 2 - DIODE_VF[0] - lift) / 25)       # V/K: the cold drift that meets the limit
+        sim.note("crss_most", DIODE_VF[1] / VIN_RISE_MAX)
         figures = f"{most * 1e3:.2f} mA into the diode: {volts:.3f} V"
     sim.note("gate_lift", volts)
     assert volts < VTH_MIN / 2, f"{figures} against {VTH_MIN / 2:.2f} V"
@@ -156,15 +168,15 @@ def test_vin_alone_cannot_lift_the_gate(nl):
 
 def test_the_gate_diodes_leakage_cannot_lift_the_gate(nl):
     """10V up, anywhere from 0 to 10.3 V, and the driver not driving: the diode's reverse current runs into the gate's
-    resistance to GNDP. It is the datasheet's most at 75 V and a junction at 150 °C, over anything it meets here: the
-    board is at 90 °C at the most, and a lower reverse voltage leaks no more."""
+    resistance to GNDP, at its largest. The current is the datasheet's most at 200 V and 100 °C, harder than anything it
+    meets here: 10.3 V, and a board at 90 °C at the most. Even so the lift is 1.02 V, 0.08 V under the limit."""
     (d,) = gate_diodes(nl)
-    assert d.mpn.startswith("BAS116"), "DIODE_IR is that part's"
+    assert d.mpn == "ES1D-E3/61T", "DIODE_IR is that part's"
     amps, volts, junction = DIODE_IR
     assert V10[1] <= volts and 25 + DT <= junction
     lift = amps * gate_ohms(nl)
     sim.note("leakage_lift", lift)
-    assert lift < VTH_MIN / 2, f"{lift * 1e3:.2f} mV"
+    assert lift < VTH_MIN / 2, f"{lift:.3f} V"
 
 
 def test_the_gate_never_passes_the_10v_rail_through_the_diode(nl):
@@ -179,7 +191,7 @@ def test_the_gate_never_passes_the_10v_rail_through_the_diode(nl):
     (series_,) = [p for p in rest if nl.on(q, "S") not in p.pins.values()]
     (u,) = [p for p in on(nl, set(series_.pins.values()) - {gate}) if p.ref.startswith("U")]
     assert u.mpn.startswith("UCC27517A")
-    assert nl.on(u, "VDD") == d.pins["3"] == nl.name("10V") and nl.on(u, "GND") == nl.name("GNDP")
+    assert nl.on(u, "VDD") == nl.on(d, "K") == nl.name("10V") and nl.on(u, "GND") == nl.name("GNDP")
     assert float(PARTS[d.mpn]["max_v"]) >= V10[1]
 
 
@@ -259,8 +271,10 @@ def test_ten_volts_alone_leaves_the_output_under_1_v(nl, monkeypatch):
 
 def test_a_10v_step_cannot_outrun_the_clock_supervisor(nl):
     """test_3v3p_rises_no_faster_than_the_supervisor_is_given_for's sum, for VCLK: 10V steps, and U606's largest current
-    limit goes into VCLK's least capacitance, each part less its tolerance, DC bias and temperature. (VCLK's loads,
-    which slow the rise, are left out.) The rise must be 15 µs/V or slower for U609 to give RESET low during it."""
+    limit, a datasheet maximum, goes into VCLK's least capacitance, each part less its tolerance, DC bias and temperature.
+    That capacitance is an estimate and no datasheet bound: a typical bias curve less the project's own allowance.
+    (VCLK's loads, which slow the rise, are left out.) The rise must be 15 µs/V or slower for U609 to give
+    RESET low during it."""
     ldo, sup = nl.parts["U606"], nl.parts["U609"]
     vclk, gndp = nl.name("VCLK"), nl.name("GNDP")
     assert ldo.mpn.startswith("TPS70933") and nl.on(ldo, "IN") == nl.name("10V") and nl.on(ldo, "OUT") == vclk
@@ -277,7 +291,8 @@ def test_a_10v_step_cannot_outrun_the_clock_supervisor(nl):
 
 def test_vclk_stays_inside_the_regulators_output_range(nl):
     """The TPS70933 is stable with 1.5 to 47 µF effective at its output (SBVS186G section 8.1.1, p. 15): VCLK's
-    capacitors, each at its least (tolerance, bias, temperature) and at its most."""
+    capacitors, each at its least (tolerance, bias, temperature) and at its most. The bias part of the least is a typical
+    curve less the project's own allowance, not a datasheet bound."""
     caps = [p for p in nl.between("VCLK", "GNDP") if kind(p) == "C" and not p.dnp]
     assert "CL32A106KBJNNNE" in {p.mpn for p in caps}, "the 10 µF that slows VCLK's rise"
     least, most = (sum(val(p) * ceramic(p, LDO_MAX)[i] for p in caps) for i in (0, 1))
@@ -378,23 +393,27 @@ def test_a_sagging_10v_never_leaves_the_gate_half_driven(nl):
         f"the gate runs down to {stops:.2f} V on 10V against {VGS_SPECIFIED} + {UCC_VOH_DROP} = {needed:.2f} V"
     parts = [p for p in on(nl, [v10]) if kind(p) != "C"]
     assert sorted(p.mpn[:9] for p in parts if kind(p) != "R") \
-        == ["BAS116,21", "TPS70933D", "TPS70933D", "UCC27517A", "UCC27524A"], "a new part reads 10V: revisit this"
+        == ["ES1D-E3/6", "TPS70933D", "TPS70933D", "UCC27517A", "UCC27524A"], "a new part reads 10V: revisit this"
     enables = {nl.on(nl.parts[u], "EN") for u in ("U103", "U606")}
     assert {n for p in parts if kind(p) == "R" for n in p.pins.values()} == {v10} | enables | taps
 
 
 def test_a_falling_10v_stops_the_gate_in_time(nl):
-    """10V loses its source and falls by the module's own draw, 0.15 A at the most (tests/test_hw_connectors.py), out of
-    its own capacitors at their least. The supervisor's supply lags it by the divider's time constant at the most (a
-    ramp's lag through an RC never passes that), and RESET follows within 10 µs, so RUN is clear with 10V still over
-    what drives the gate fully. A fall by more current, a short on 10V, is not covered."""
+    """10V loses its source and falls by the module's own draw, up to about 0.15 A (module design, section 5: a budget
+    for the pins, tests/test_hw_connectors.py, neither summed from the loads here nor measured), out of its own
+    capacitors at their least, an estimate: a typical bias curve less the project's own allowance, not a datasheet bound.
+    The supervisor's supply lags 10V by the divider's time constant at the most (a ramp's lag through an RC never passes
+    that). RESET follows within 10 µs of the supply reaching 0.2 V under the lowest threshold, which is what the datasheet
+    gives the 10 µs for, at 25 °C only. So RUN is clear with 10V still over what drives the gate fully. The threshold's
+    range ends at 85 °C; the board may reach 90 °C. A fall by more current, a short on 10V, is not covered."""
     sup = Supervisor(nl)
     fall = CURRENT["inlet", "10V"] / least_10v(nl)
     late = sup.tau(True) + SUP_FALL
-    at = sup.rail(SUP_VIT[0], False) - fall * late
+    seen = sup.rail(SUP_VIT[0] - SUP_OVERDRIVE, False)
+    at = seen - fall * late
     needed = VGS_SPECIFIED + UCC_VOH_DROP
     sim.note("sag_stops", at)
-    sim.note("sag_rate_most", (sup.rail(SUP_VIT[0], False) - needed) / late)
+    sim.note("sag_rate_most", (seen - needed) / late)
     assert at >= needed, f"{fall / 1e3:.2f} V/ms for {late * 1e6:.0f} µs: {at:.2f} V against {needed:.2f} V"
 
 
@@ -402,10 +421,10 @@ def test_a_falling_10v_stops_the_gate_in_time(nl):
 
 
 def test_the_10v_supervisor_acts_between_6_13_and_9_7_v(nl):
-    """Its threshold on the rail, from the datasheet's range (-40 to 85 °C), the divider's tolerance and drift, and the
-    part's supply current at its most through the upper arm: at the least over what drives the gate fully, and at the
-    most, with the 0.2 V more that the release delay is given for, under 10V's lowest. The hysteresis, 40 mV, is typical
-    only, and the 0.2 V is five times it."""
+    """Its threshold on the rail, from the datasheet's range (-40 to 85 °C; the board may reach 90 °C), the divider's
+    tolerance and drift, and the part's supply current at its most through the upper arm: at the least over what drives
+    the gate fully, and at the most, with the 0.2 V more that the release delay is given for, under 10V's lowest. The
+    hysteresis, 40 mV, is typical only, and the 0.2 V is five times it."""
     sup = Supervisor(nl)
     least, most = sup.rail(SUP_VIT[0], False), sup.rail(SUP_VIT[1], True)
     released = sup.rail(SUP_VIT[1] + SUP_OVERDRIVE, True)
@@ -426,8 +445,10 @@ def test_the_10v_supervisor_is_valid_before_the_drivers_lockout_ends(nl):
 def test_the_10v_supervisor_releases_120_ms_after_10v_returns(nl):
     """Its supply with 10V anywhere in its range is over the threshold's most by the 0.2 V that the delay is given for,
     so V10_OK is low for 120 ms at the least after 10V is back over the threshold: longer than 10V's slowest given rise,
-    0.1 s (module design, section 5). It resets at power-up too: a step on 10V raises its supply no faster than the
-    15 µs/V its power-up reset is given for."""
+    0.1 s (module design, section 5). The datasheet gives the 120 ms at 25 °C only, and the part's range ends at 85 °C
+    where the board may reach 90 °C. It resets at power-up too: a step on 10V raises its supply no faster than the
+    15 µs/V its power-up reset is given for. The capacitor in that sum is at its least by a typical bias curve less the
+    project's own allowance, not a datasheet bound."""
     sup = Supervisor(nl)
     assert sup.supply(V10[0], False) >= SUP_VIT[1] + SUP_OVERDRIVE
     assert SUP_DELAY == 120e-3 and SUP_DELAY > 0.1

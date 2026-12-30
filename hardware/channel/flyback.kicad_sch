@@ -1630,190 +1630,6 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "Diode:BAS21"
-			(pin_numbers
-				(hide yes)
-			)
-			(pin_names
-				(hide yes)
-			)
-			(exclude_from_sim no)
-			(in_bom yes)
-			(on_board yes)
-			(in_pos_files yes)
-			(duplicate_pin_numbers_are_jumpers no)
-			(property "Reference" "D"
-				(at 0 2.54 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Value" "BAS21"
-				(at 0 -2.54 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
-				(at 0 -4.445 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Datasheet" "https://www.diodes.com/assets/Datasheets/Ds12004.pdf"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Description" "250V, 0.4A, High-speed Switching Diode, SOT-23"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "ki_keywords" "diode"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "ki_fp_filters" "SOT?23*"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(symbol "BAS21_0_1"
-				(polyline
-					(pts
-						(xy -1.27 1.27) (xy -1.27 -1.27)
-					)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(polyline
-					(pts
-						(xy 1.27 1.27) (xy 1.27 -1.27) (xy -1.27 0) (xy 1.27 1.27)
-					)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(polyline
-					(pts
-						(xy 1.27 0) (xy -1.27 0)
-					)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-			)
-			(symbol "BAS21_1_1"
-				(pin passive line
-					(at 3.81 0 180)
-					(length 2.54)
-					(name "A"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "1"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin no_connect line
-					(at -1.27 0 0)
-					(length 2.54)
-					(hide yes)
-					(name "NC"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "2"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at -3.81 0 0)
-					(length 2.54)
-					(name "K"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "3"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-			)
-			(embedded_fonts no)
-		)
 		(symbol "Jumper:SolderJumper_2_Open"
 			(pin_numbers
 				(hide yes)
@@ -4549,10 +4365,6 @@
 		(diameter 1.016)
 		(color 0 0 0 0)
 		(uuid "ff2ef2b9-028d-5233-95d3-b41ed2ae782f")
-	)
-	(no_connect
-		(at 101.6 76.2)
-		(uuid "12d17004-5bc5-5bef-afd7-bae5e2afa428")
 	)
 	(wire
 		(pts
@@ -12711,7 +12523,7 @@
 		)
 	)
 	(symbol
-		(lib_id "Diode:BAS21")
+		(lib_id "Device:D")
 		(at 101.6 77.47 270)
 		(unit 1)
 		(body_style 1)
@@ -12732,7 +12544,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "BAS116"
+		(property "Value" "ES1D"
 			(at 104.14 78.74 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12743,7 +12555,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
+		(property "Footprint" "upsu:D_SMA_Vishay"
 			(at 101.6 77.47 90)
 			(hide yes)
 			(show_name no)
@@ -12754,7 +12566,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.diodes.com/assets/Datasheets/Ds12004.pdf"
+		(property "Datasheet" ""
 			(at 101.6 77.47 90)
 			(hide yes)
 			(show_name no)
@@ -12765,7 +12577,7 @@
 				)
 			)
 		)
-		(property "Description" "250V, 0.4A, High-speed Switching Diode, SOT-23"
+		(property "Description" "Diode"
 			(at 101.6 77.47 90)
 			(hide yes)
 			(show_name no)
@@ -12776,7 +12588,7 @@
 				)
 			)
 		)
-		(property "MPN" "BAS116,215"
+		(property "MPN" "ES1D-E3/61T"
 			(at 101.6 77.47 90)
 			(hide yes)
 			(show_name no)
@@ -12787,7 +12599,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C48502"
+		(property "LCSC" "C82648"
 			(at 101.6 77.47 90)
 			(hide yes)
 			(show_name no)
@@ -12803,9 +12615,6 @@
 		)
 		(pin "2"
 			(uuid "9157bf92-6112-52ba-9562-da785d6490e8")
-		)
-		(pin "3"
-			(uuid "a9e2d1ea-b40c-5ab2-b3d0-365974895fc1")
 		)
 		(instances
 			(project ""
