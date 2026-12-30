@@ -25,7 +25,7 @@ import functools
 import pathlib
 import re
 
-from netlist import UNITS, Netlist, Part, kind, si
+from netlist import BRIDGED, UNITS, Netlist, Part, kind, si
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 MODELS = ROOT / "hardware" / "lib" / "models.inc"
@@ -111,7 +111,8 @@ def subckt(nl: Netlist, name: str, ports: list[str], params: dict[str, str] | No
     params = dict(params or {})
     elements = []       # (element name, nets, value)
     for part in sorted(nl.parts.values(), key=lambda p: _order(p.ref)):
-        if part.dnp or (part.symbol in TEST_POINTS and not part.mpn):
+        # a bridged jumper is copper: netlist.py has already made one net of its two sides
+        if part.dnp or part.symbol == BRIDGED or (part.symbol in TEST_POINTS and not part.mpn):
             continue
         numbers = sorted(nl.numbers(part) | set(part.pins), key=_order)
         missing = [n for n in numbers if n not in part.pins]

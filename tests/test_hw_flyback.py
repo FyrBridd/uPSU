@@ -136,9 +136,9 @@ def allowed(points: list[tuple[float, float]], seconds: float) -> float:
 
 
 def drivers(nl) -> list:
-    """(driver, MOSFET) for the primary and the rectifier: each driver's output reaches its MOSFET's gate."""
+    """(driver, MOSFET) for the primary, the rectifier and the bleed: each driver's output reaches its MOSFET's gate."""
     pairs = []
-    for fet in (nl.one("BSC070N10NS5"), nl.one("BSC093N15NS5")):
+    for fet in (nl.one("BSC070N10NS5"), nl.one("BSC093N15NS5"), nl.one("NTMFS5C628NL")):
         gate = nl.on(fet, "G")
         found = [u for u in nl.parts.values() if u.mpn.startswith("UCC27517A")
                  and any(kind(r) == "R" for r in nl.between(nl.on(u, "OUT"), gate))]
@@ -169,13 +169,12 @@ def test_references_are_4xx_and_parts_are_listed(nl):
 
 def test_erc_reports_only_the_ports(nl):
     """Alone, the sheet has no parent for its ports; KiCad reports nothing else, except that the ports of ISENSE and
-    ISENSE_RTN each meet only R401 here. As on the link sheet, KiCad leaves one unconnected port out, ISENSE_RTN's, and
-    names it again when R402 or D401, neither of them on that net, is removed. T1's footprint is drawn by hardware/tools/t1_footprint.py.
+    ISENSE_RTN each meet only R401 here. T1's footprint is drawn by hardware/tools/t1_footprint.py.
     Power pins on a supply that another sheet drives are not driven here (tests/erc.py)."""
     found = erc.alone(kicad.erc(SHEET), nl)
     ports = [re.fullmatch(r"Hierarchical label '(\S+)' in root sheet cannot be connected to non-existent parent sheet",
                           v.description) for v in found]
-    assert sorted(m[1] for m in ports if m) == sorted(set(PORTS) - {"ISENSE_RTN"})
+    assert sorted(m[1] for m in ports if m) == sorted(PORTS)
     known = [(v.type, re.sub(r" at \(.*\)$", "", v.where)) for v, m in zip(found, ports) if not m]
     assert sorted(known) == [("isolated_pin_label", "/: Hierarchical Label 'ISENSE'"),
                              ("isolated_pin_label", "/: Hierarchical Label 'ISENSE_RTN'")]
@@ -200,7 +199,7 @@ def test_values_are_those_of_section_4_3(nl):
     assert shunt.pins["2"] == nl.name("ISENSE") and shunt.pins["3"] == nl.name("ISENSE_RTN")
     # clamp: drain, ES1D, SMCJ20A, SMCJ20A, VIN, all forward from the drain
     es1d = clamp_diode(nl)
-    tvs = [p for p in nl.parts.values() if p.mpn == "SMCJ20A"]
+    tvs = [p for p in nl.parts.values() if p.mpn == "SMCJ20A" and not p.dnp]
     assert len(tvs) == 2
     first = [p for p in tvs if p.pins["1"] == es1d.pins["1"]]
     assert len(first) == 1
@@ -254,7 +253,7 @@ def test_t1_polarity_blocks_the_rectifier_while_the_primary_conducts(nl):
     With the primary on, P1 is at VIN and P2 near 0, so S1, the rectifier's drain, sits at MID + n x VIN above COM,
     its source: the body diode, from source to drain, is reversed and the rectifier blocks."""
     assert "On-time: V(s1,s2) = n * V(p1,p2)." in (ROOT / "simulation" / "models" / "t1.inc").read_text()
-    t1, rect, link = nl.one("T1"), nl.one("BSC093N15NS5"), nl.one("SolderJumper")
+    t1, rect, link = nl.one("T1"), nl.one("BSC093N15NS5"), nl.one("SolderJumper-2_Open")
     assert sorted(link.pins.values()) == sorted([nl.name("VIN"), nl.on(t1, "P1")])
     assert nl.on(t1, "S2") == nl.name("MID") and nl.on(t1, "S1") == nl.on(rect, "D")
     assert nl.on(rect, "S") == nl.name("COM")
@@ -263,7 +262,7 @@ def test_t1_polarity_blocks_the_rectifier_while_the_primary_conducts(nl):
 
 
 def test_t1_primary_link_is_an_open_solder_jumper(nl):
-    link = nl.one("SolderJumper")
+    link = nl.one("SolderJumper-2_Open")
     assert link.symbol == "Jumper:SolderJumper_2_Open" and "_Open_" in link.footprint and not link.dnp
 
 
@@ -310,7 +309,7 @@ def test_snubber_resistor_is_rated_2_w(nl):
 def test_drivers_inputs_and_gates_have_their_resistors(nl):
     """Each driver's input has a resistor to the driver's ground, its output reaches the gate through a gate resistor,
     and each MOSFET's gate has a resistor to its own source. So with a supply absent or rising every gate sits off. The
-    primary driver's IN- is at its ground; the rectifier's is V3_BAD, with resistors to ground."""
+    primary driver's IN- is at its ground, and the bleed's; the rectifier's is V3_BAD, with resistors to ground."""
     for driver, fet in drivers(nl):
         ground = nl.on(driver, "GND")
         if fet.mpn == "BSC093N15NS5":
@@ -321,11 +320,6 @@ def test_drivers_inputs_and_gates_have_their_resistors(nl):
         assert resistors(nl, nl.on(driver, "IN+"), ground), f"{driver.ref} IN+"
         assert len(resistors(nl, nl.on(driver, "OUT"), nl.on(fet, "G"))) == 1
         assert resistors(nl, nl.on(fet, "G"), nl.on(fet, "S")), f"{fet.ref} gate"
-    switch = nl.one("NTMFS5C628NL")
-    assert resistors(nl, nl.on(switch, "G"), nl.on(switch, "S"))
-    comparators = [u for u in nl.parts.values() if u.mpn.startswith("TLV3201")
-                   and len(resistors(nl, nl.on(u, "OUT"), nl.on(switch, "G"))) == 1]
-    assert len(comparators) == 1
 
 
 def test_the_rectifiers_driver_reads_v3_bad(nl, record_property):
@@ -344,13 +338,19 @@ def test_the_rectifiers_driver_reads_v3_bad(nl, record_property):
 
 def test_drivers_run_from_their_rails_with_decoupling(nl):
     """Primary driver on 10V and GNDP, the rectifier's on +9V3 and COM; each with 100 nF and 1 µF
-    (SLUSBQ0C p. 20: a 0.1 µF ceramic close to VDD and a larger one beside it)."""
-    supplies = {"BSC070N10NS5": ("10V", "GNDP"), "BSC093N15NS5": ("+9V3", "COM")}
+    (SLUSBQ0C p. 20: a 0.1 µF ceramic close to VDD and a larger one beside it). The bleed's is on +5V and COM with 100
+    nF alone: it switches at most every 43 µs, and its 100 Ohm gate resistor holds its peak to 52 mA."""
+    supplies = {"BSC070N10NS5": ("10V", "GNDP"), "BSC093N15NS5": ("+9V3", "COM"), "NTMFS5C628NLT1G": ("+5V", "COM")}
     for driver, fet in drivers(nl):
         vdd, gnd = supplies[fet.mpn]
         assert nl.on(driver, "VDD") == nl.name(vdd) and nl.on(driver, "GND") == nl.name(gnd)
         caps = sorted(si(p.value, "F") for p in nl.between(vdd, gnd) if kind(p) == "C")
-        assert 100e-9 in caps and any(c >= 1e-6 for c in caps), f"{driver.ref}: {caps}"
+        assert 100e-9 in caps, f"{driver.ref}: {caps}"
+        if fet.mpn == "NTMFS5C628NLT1G":
+            (gate_r,) = resistors(nl, nl.on(driver, "OUT"), nl.on(fet, "G"))
+            assert V5[1] / span(gate_r)[0] <= 60e-3
+        else:
+            assert any(c >= 1e-6 for c in caps), f"{driver.ref}: {caps}"
 
 
 def test_bleed_cmd_has_its_pull_down(nl):

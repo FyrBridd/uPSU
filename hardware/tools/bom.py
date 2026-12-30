@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: 2026 The μPSU contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Writes a board's parts list, bom.csv beside its schematic: one row per order code, test points left out (they are
-bare copper), parts not fitted in rows of their own, and what a part is bought with (BOUGHT_WITH) in rows of its own.
-Run with the project's Python; it needs KiCad 10 or Docker. tests/test_hw_board.py checks the module's file against the
-schematic, tests/test_hw_carrier.py the carrier's.
+"""Writes a board's parts list, bom.csv beside its schematic: one row per order code, test points and bridged solder
+jumpers left out (they are bare copper), parts not fitted in rows of their own, and what a part is bought with
+(BOUGHT_WITH) in rows of its own. Run with the project's Python; it needs KiCad 10 or Docker. tests/test_hw_board.py
+checks the module's file against the schematic, tests/test_hw_carrier.py the carrier's.
 
     .venv/bin/python hardware/tools/bom.py channel      # the module: hardware/channel/bom.csv
     .venv/bin/python hardware/tools/bom.py carrier      # the test carrier: hardware/carrier/bom.csv
@@ -77,7 +77,7 @@ def _bought_with(nl) -> list[dict]:
 def rows(nl) -> list[dict]:
     groups = {}
     for p in nl.parts.values():
-        if p.symbol == "Connector:TestPoint":
+        if p.symbol in ("Connector:TestPoint", netlist.BRIDGED):
             continue
         key = (p.lcsc if p.lcsc != "by hand" else p.mpn, p.dnp)
         groups.setdefault(key, []).append(p)

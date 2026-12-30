@@ -31,9 +31,9 @@ rectifier never sees one, and a RECT_REQ that lasts that long has already held G
 delay must start from empty: through R736 and R743 alone C717 takes over 100 ns to run down after a long RECT_REQ, and a
 RECT_CMD again 90-120 ns later, with GATE_CMD just after, drove the rectifier at once and left the gate 48 ns
 behind it. U726 (TMUX1102, on while SEL is low) empties it through R738, long before RC_OK can let the gate in.
-The rectifier's own limits: U720 holds RECT_RAMP at COM while RECT_DLY is low; from its rise R725 charges C713. U721
-stops the rectifier at the on-time limit (the ramp at HALF) by clocking U723; U722's BLANK_DONE holds U723 clear for
-the first 160-300 ns; after that ZC_N low (zero current, U724) presets it. U723's Q-bar is RECT_OK.
+The rectifier's own limits: U720 holds RECT_RAMP at COM, through R747 and R748, while RECT_DLY is low; from its rise R725
+charges C713 through the same two. U721 stops the rectifier at the on-time limit (the ramp at HALF) by clocking U723;
+U722's BLANK_DONE holds U723 clear for the first 160-300 ns; after that ZC_N low (zero current, U724) presets it. U723's Q-bar is RECT_OK.
 
 Parts and pages:
     LM2901AV-Q1 (LM2901AVQDRQ1), TI SLCS142F: pins p. 3 (the LM339's map); VCC 2-32 V and inputs -0.3 to 36 V
@@ -77,23 +77,26 @@ MID over 35 V and OUT over 33 V
     a slow ramp less the comparator's 1.3 µs): MID 34.733-35.271 V, OUT 32.749-33.254 V.
 OUT over THR
     TRIP_PWM (20 kHz, duty = threshold / 35 V) switches U702, on VREF_T, between COM and VREF_T, so the isolator's
-    own levels do not matter; 100% is 2.5 V, 35 V at the output. R701 4.7k, C704 100 nF, R702 1k, C705 470 nF:
-    470 µs and 470 µs; ripple at THR_F 1.1 mV p-p at 50% (16 mV at the output), and 2.3 mV with each capacitor at its
-    least (0.34 µF for C705: 10%, 15% for temperature, and its typical DC-bias curve less an allowance,
+    own levels do not matter; 100% is 2.5 V, 35 V at the output. R701 3.01k + R753 1k, C704 100 nF, R702 1k,
+    C705 470 nF: 401 µs and 470 µs; ripple at THR_F 1.3 mV p-p at 50% (18 mV at the output), 2.7 mV with each capacitor
+    at its least (0.34 µF for C705: 10%, 15% for temperature, and its typical DC-bias curve less an allowance,
     tests/hw_common.py ceramic). R711 44.2k over R712 3.4k, MID's
-    divider, k = 0.071429, and R713 2.2k to IN-, so IN- sees 5.357k against IN+'s 5.7k.
+    divider, k = 0.071429, and R713 2.2k to IN-, so IN- sees 5.357k against IN+'s 5.01k.
     Error terms at the output (x 14.0): offset 4 mV; VREF 0.096%; the dividers 0.26% each way; the buffer's output
-    resistance, duty (1 - duty) VREF_T (Rol - Roh) / 4.7k, from +37.5 Ohm to -75 Ohm (5.6 mV at THR_F at 50%,
-    0.6 mV at 1 V); the bias currents (at most 1.2 mV); the link's pulse width distortion, 7.9 ns at 20 kHz
+    resistance, duty (1 - duty) VREF_T (Rol - Roh) / 4.01k, from +37.5 Ohm to -75 Ohm (12 mV at THR_F at 50%
+    the low way, 1.3 mV at 1 V); the bias currents (at most 1.2 mV); the link's pulse width distortion, 7.9 ns at 20 kHz
     (0.4 mV); half the ripple.
-    Worst, against +-(2% + 100 mV): 1 V 0.900-1.096; 2 V 1.877-2.111; 5 V 4.814-5.154; 10 V 9.732-10.213;
-    17.5 V 17.16-17.77; 25 V 24.65-25.30; 33 V 32.70-33.29. Simulated (1, 10, 33 V; the model's buffer
+    Worst, against +-(2% + 100 mV): 1 V 0.895-1.093; 2 V 1.870-2.110; 5 V 4.801-5.156; 10 V 9.710-10.220;
+    17.5 V 17.13-17.78; 25 V 24.62-25.31; 33 V 32.69-33.29. The least margin is 0.8 mV, at 5 V. Simulated (1, 10, 33 V; the model's buffer
     has no output resistance and the PWM no distortion, so these are narrower): 0.911-1.053, 9.908-10.138,
     32.762-33.054 V.
-    TRIP_PWM lost at 0.2 ms, 4.13 V set, OUT at 3.3 V: KILL at 0.99 ms at nominal, by 1.2 ms wanted, both in the
-    test's time: 0.79 and 1.0 ms after the loss. The nominal test's gate window (tests/test_trips.py) opened at 1 ms; by
-    ruling it opens at the limit, 1.2 ms. KNOWN OPEN: 1.332 ms with every part of the path at its slow end, C704 and
-    C705 each 10% high and a further 15% for temperature (tests/test_hw_trips_output.py).
+    TRIP_PWM lost at 0.2 ms, 4.13 V set, OUT at 3.3 V: KILL at about 0.90 ms at nominal (by hand; 0.99 ms
+    simulated with R701 alone at 4.7k), by 1.2 ms wanted, both in the test's time: 0.70 and 1.0 ms after the loss.
+    The nominal test's gate window (tests/test_trips.py) opened at 1 ms; by ruling it opens at the limit, 1.2 ms. With every part of the path at its slow end, C704 and C705 each 10% high and a
+    further 15% for temperature, 1.193 ms (tests/test_hw_trips_output.py); it was 1.332 ms with R701 alone at 4.7k.
+    Why 4.01k: the resistor is held from both sides. The kit's next single value under 4.7k, 3.4k, gives 1.082 ms, but
+    the buffer's output resistance and the ripple then take the least threshold out of its band: 4.782 V at 5 V set and
+    9.681 V at 10 V. 3.16k, 3.01k and 2.2k are worse; 4.2k would be late again, at 1.228 ms.
     THR: R703 100k from THR_PWM to C706 100 nF, 10 ms, for the controller's PB0; its leakage, 150 nA at most, flows
     through R703 alone and does not touch THR_F.
 +9V3 under 6.2 V
@@ -186,10 +189,12 @@ Interlock: at least 100 ns between the gate at the primary MOSFET and RECT_DRV, 
     118 ns before the primary turns on, so the rectifier's gate is off with 92 ns to spare even then (bench).
 The switches' discharge peaks, at 90 C against 285 mA (the line between SCDS410D's two points, p. 4)
     U726 through R738: 3.377 V / (100 Ohm - 1.65%) = 34 mA at most, whatever the switch's own resistance.
-    KNOWN OPEN: U709, U716 and U720 empty C711, C712 and C713 from 3V3 with nothing in series: 3.377 V / 3.7 Ohm =
-    913 mA, for a nanosecond on the timers and 10 to 20 ns on the ramp. It was so with the TMUX1101s too. One 10 Ohm
-    part (1%, 400 ppm/K: 3.6%) leaves 350 mA if the switch has none, two in series 175 mA. Two would cure the ramp, with
-    R725 moved to the switch's side of them: the on-time limit's most rises to 4.858 µs of 4.9. On the timers they would
+    U720 through R747 + R748, 2 x 10 Ohm (1%, 400 ppm/K: 3.6%): 175 mA from C713 at most, whatever its own resistance,
+    and 1.1 mA from R725, which is on U720's side of the two so that it does not hold C713 up through them.
+    KNOWN OPEN: U709 and U716 empty C711 and C712 from 3V3 with nothing in series: 3.377 V / 3.7 Ohm = 913 mA, for a
+    nanosecond. It was so with the TMUX1101s too. One 10 Ohm part leaves 350 mA if the switch has none, two in series
+    175 mA. Each has a position for the two: JP701 and JP702, solder jumpers drawn bridged, between the switch and the
+    timer, with R749 + R750 and R751 + R752 across them, not fitted. Cut the bridge and fit them, once A is measured: they
     bring A's least to 234.8 ns against 234.3 and B's to 60.1 against 52.9, but A's only with the switch's typical 6 pF
     counted: 221.7 ns without it.
 Why no SN74LVC1G3157 here (SCES424O: 128 mA at any time, p. 5; 17.3 pF on, p. 9; on 8 ns most, p. 10)
@@ -201,11 +206,16 @@ Why no SN74LVC1G3157 here (SCES424O: 128 mA at any time, p. 5; 17.3 pF on, p. 9;
     the three leave 57 ns of blanking of the 150 needed, or 124 ns with R725 on the switch's side of them. U726 could
     take one with R738, but then it would be a part type for one place, so all four are the TMUX1102 the board has.
 Rectifier on-time and blanking
-    From RECT_DLY rising, so the rectifier's own on-time: R725 3.01k from 3V3 into C713 2.2 nF (+ 10-20 pF, U720's
-    D and the comparators): tau 6.65 µs; to HALF 4.61 µs. Worst 4.491-4.826 µs with the delays, less U713's at its
+    From RECT_DLY rising, so the rectifier's own on-time: R725 3.01k and R747 + R748 20 Ohm from 3V3 into C713 2.2 nF
+    (+ 10-20 pF, U720's D and the comparators): tau 6.70 µs; to HALF 4.64 µs. Worst 4.519-4.858 µs with the delays, less U713's at its
     other extreme (limit 4.9 µs; 4.3 µs is above anything firmware sends). Blanking: R726 107k over R727 3.16k,
-    0.02869 of 3V3: 193 ns; worst 156.1-303.4 ns. Simulated: 4.497-4.822 µs; with no current from the start the
-    rectifier is driven for 167 ns at the low corner.
+    0.02869 of 3V3: 194 ns; worst 157.0-304.9 ns. Simulated: 4.497-4.822 µs; with no current from the start the
+    rectifier is driven for 167 ns at the low corner (both simulated without R747 and R748, which add 0.7%).
+    U720 empties C713 in a time constant of 69 ns at most (22 ns without the two): 243 ns from 3V3 to V_RBLANK, where
+    U723 is let go and RECT_OK may rise. Between two drives with a gate pulse between them it has 282 ns and the pulse,
+    at least; after a pulse of 188 ns or more the next blanking is still 150 ns. After a shorter one, or a RECT_CMD that
+    comes back with no gate pulse, it is shorter, or RECT_OK stays low: the rectifier is off early or for that cycle.
+    The dead times A and B do not contain the ramp.
 Zero current
     Q701 (BSS131) passes VSW to VSW_S while VSW is low and stops it at its gate (3V3 through R728 1k, C714 10 nF)
     less its threshold: VSW_S stays under about 2.5 V with VSW at 110 V. C715 1 nF and R729 100k hold VSW_S while
@@ -241,7 +251,7 @@ Loads
     µA, R737 34 µA; the timers while held: R721 1.1 mA (while GATE_CMD is high), R722 3.5 mA (while RECT_REQ is high),
     R725 1.1 mA (while RECT_DLY is low); R736 and R743 4.4 mA for the 75 ns it charges C717; FAULT_N 0.33 mA when a
     fault is present. About 10 mA at most.
-    +9V3: REF3425 95 µA and its load (U702 and the filters' 0.5 mA most, R706 and R710 none at rest); LM2901AV
+    +9V3: REF3425 95 µA and its load (U702 and the filters' 0.6 mA most, R706 and R710 none at rest); LM2901AV
     2.5 mA; R714-R715 0.25 mA. About 3.4 mA. +5V: R734-R735 0.45 mA, U729 65 µA: 0.52 mA; while 3V3 is
     bad V3_BAD's pull-down takes up to 6.9 mA more. -5V: 1.1 µA.
 """
@@ -301,11 +311,11 @@ def path(*points, dots=()):
         s.junction(at)
 
 
-def two(ref, value, key, p1, d="d"):
+def two(ref, value, key, p1, d="d", dnp=False):
     """A resistor or capacitor with pin 1 at p1 and pin 2 7.62 mm away in direction d."""
     lib = {"R": "Device:R", "C": "Device:C"}[ref[0]]
     p = s.part(lib, ref, value, mv(p1, STEP[d][0] * 3.81, STEP[d][1] * 3.81),
-               rot={"d": 0, "u": 180, "r": 90, "l": 270}[d], part=key)
+               rot={"d": 0, "u": 180, "r": 90, "l": 270}[d], part=key, dnp=dnp)
     assert p["1"] == mv(p1), (ref, p["1"], p1)
     return p
 
@@ -382,9 +392,9 @@ def cmp(ref, at, cap, vcc="3V3"):
     return u
 
 
-def switch(ref, at, which, cap, mirror=None, rise=20.32):
+def switch(ref, at, which, cap, mirror=None, rise=20.32, dx=10.16):
     u = s.part(f"Analog_Switch:{which}DBV", ref, which, at, mirror=mirror, part=which.lower())
-    dec(u["5"], cap, rise=rise)
+    dec(u["5"], cap, dx=dx, rise=rise)
     gnd(u["3"])
     return u
 
@@ -406,7 +416,7 @@ for i, net in enumerate(TEST_POINTS):
 
 # ------------------------------------------------------------------------------------------- reference, threshold
 s.note("The trips' own 2.5 V (REF3425; nothing here meets VREF) and TRIP_PWM,\nswitched between COM and VREF_T by U702, "
-       "filtered to THR_F (470 µs + 470 µs)", (25.4, 48.26))
+       "filtered to THR_F (401 µs + 470 µs)", (25.4, 48.26))
 u = s.part("upsu:REF3425", "U701", "REF3425", (63.5, 76.2), part="ref3425")
 y = 71.12
 path((27.94, y), u["IN"], dots=[(38.1, y), (48.26, y)])
@@ -430,16 +440,18 @@ gnd(b["2"])
 o = b["4"]
 path(o, (162.56, o[1]), dots=[(149.86, o[1])])
 s.local("THR_PWM", (152.4, o[1]))
-r = two("R701", "4.7k", "r4k7_0603", (162.56, o[1]), "r")
-path(r["2"], (182.88, o[1]), dots=[(175.26, o[1])])
-s.local("THR_1", (176.53, o[1]))
-to_ground("C704", "100n", "c100n_0603", (175.26, o[1]))
-r = two("R702", "1k", "r1k_01_0603", (182.88, o[1]), "r")
-path(r["2"], (210.82, o[1]), dots=[(198.12, o[1])])
-# a type of its own: at the parts' most a lost TRIP_PWM raises KILL at 1.332 ms, over the 1.2 ms limit (known open), and
-# two 1 µF in series would make that 1.388 ms (read from one run of the rejected pair; no test holds it)
-to_ground("C705", "470n", "c470n_0603", (198.12, o[1]))
-label("THR_F", (210.82, o[1]), "r")
+# 4.01k: at 4.7k a lost TRIP_PWM trips too late, and at 3.4k, the kit's next, the threshold's worst case leaves its band
+two("R701", "3.01k", "r3k01_01_0603", (162.56, o[1]), "r")
+r = two("R753", "1k", "r1k_01_0603", (170.18, o[1]), "r")
+path(r["2"], (193.04, o[1]), dots=[(182.88, o[1])])
+s.local("THR_1", (184.15, o[1]))
+to_ground("C704", "100n", "c100n_0603", (182.88, o[1]))
+r = two("R702", "1k", "r1k_01_0603", (193.04, o[1]), "r")
+path(r["2"], (213.36, o[1]), dots=[(203.2, o[1])])
+# a type of its own: at the parts' most a lost TRIP_PWM raises KILL at 1.193 ms of 1.2 ms, and two 1 µF in series would
+# be later: by 0.056 ms with R701 alone at 4.7k (read from one run of the rejected pair; no test holds it)
+to_ground("C705", "470n", "c470n_0603", (203.2, o[1]))
+label("THR_F", (213.36, o[1]), "r")
 y = 101.6
 path((149.86, o[1]), (149.86, y), (157.48, y))
 r = two("R703", "100k", "r100k_0603", (157.48, y), "r")
@@ -609,9 +621,10 @@ def timer(y, names, refs, pull=None):
     whose Q, inverted (hi), turns the switch (sw, on while SEL is low) on to hold the timer (r, c) empty; the
     comparator (cm) clears ff once the timer is below HALF, and the AND gate (ok) says the timer has run. names:
     request, request_n, hold, hold_n, empty_n, timer, charged, ok, and the AND's top input; refs: inv, ff, sw, cm, ok
-    and hi, their caps, the resistor that is r, the one or more in series across it, and c."""
+    and hi, their caps, the resistor that is r, the one or more in series across it, c, and the position between sw and
+    the timer: a bridged solder jumper and the two resistors, not fitted, that go in series across it."""
     req, req_n, hold, hold_n, empty_n, tmr, chg, ok, top = names
-    (ui, uf, us, uc, uo, uh), caps, r1, r2, (cr, cv, ck) = refs
+    (ui, uf, us, uc, uo, uh), caps, r1, r2, (cr, cv, ck), (jumper, *spare) = refs
     label(req, (35.56, y), "l")
     i = inv(ui, (60.96, y), caps[0])
     if pull:
@@ -639,12 +652,22 @@ def timer(y, names, refs, pull=None):
     path(w["4"], (xs, w["4"][1]), (xs, y + 5.08))
     label(empty_n, (xs, y + 5.08), "d")
     c = cmp(uc, (205.74, y + 2.54), caps[3])
-    xn = 167.64
-    path(w["2"], c["IN+"], dots=[(xn, y), (xn + 12.7, y)])
-    hung("3V3", *r1, (xn, y))
+    # the position: r and c stay on the timer's side of it, so that only the switch's current is in it
+    xa, xb, xn = 162.56, 172.72, 181.61
+    j = s.part("Jumper:SolderJumper_2_Bridged", jumper, "bridged", (167.64, y), part="sj_bridged")
+    assert (j["A"], j["B"]) == ((xa, y), (xb, y))
+    path(w["2"], j["A"], dots=[(xa, y)])
+    first = two(spare[0], "10", "r10r_0603", (xa, y - 5.08), "u", dnp=True)
+    second = two(spare[1], "10", "r10r_0603", (xb, y - 12.7), "d", dnp=True)
+    path((xa, y), first["1"])
+    path(first["2"], second["1"])
+    path(second["2"], (xb, y))
+    path(j["B"], c["IN+"], dots=[(xb, y), (xn, y), (xn + 12.7, y)])
+    hung("3V3", *r1, (xn, y - 2.54))
+    s.wire((xn, y - 2.54), (xn, y))
     chain("3V3", r2, (xn + 12.7, y))
     to_ground(cr, cv, ck, (xn, y))
-    s.local(tmr, (w["2"][0] + 2.54, y))
+    s.local(tmr, (xn + 1.27, y))
     stub(c["IN-"], "HALF", "l")
     a = and3(uo, (266.7, y), caps[4])
     xj = 220.98
@@ -660,13 +683,14 @@ def timer(y, names, refs, pull=None):
 y2 = 284.48
 s.note("Interlock, gate side: from GATE_CMD falling, the rectifier waits for U709's timer (3.01k and 2 x 100k, 100 pF) "
        "to reach HALF. U708 holds the timer empty after any GATE_CMD pulse, however short,\nuntil U710 sees it below HALF. "
-       "The gate has priority: RECT_REQ needs GATE_CMD low.", (25.4, 243.84))
+       "The gate has priority: RECT_REQ needs GATE_CMD low. JP701 is drawn closed; cut it and fit R749 and R750 to slow "
+       "U709's discharge of C711.", (25.4, 243.84))
 a = timer(y2, ("GATE_CMD", "GATE_CMD_N", "GATE_HOLD", "GATE_HOLD_N", "GATE_EMPTY_N", "GATE_TMR",
                 "GATE_CHG", "GC_OK", "TRIP_OK"),
           (("U707", "U708", "U709", "U710", "U711", "U727"),
            ("C724", "C725", "C726", "C727", "C728", "C744"),
            ("R721", "3.01k", "r3k01_01_0603"), (("R739", "100k", "r100k_0603"), ("R744", "100k", "r100k_0603")),
-           ("C711", "100p", "c100p_np0_0603")), pull="R718")
+           ("C711", "100p", "c100p_np0_0603"), ("JP701", "R749", "R750")), pull="R718")
 b = and3("U712", (345.44, y2 + 5.08), "C729")
 s.wire(a["4"], b["6"])
 s.local("GC_OK", (281.94, y2))
@@ -703,25 +727,31 @@ s.note("R737 loads 3V3 so that, lost, it falls no slower\nfor the two inverters'
 y3 = 384.81
 s.note("Interlock, rectifier side: from RECT_REQ falling, the gate waits for U716's timer (1k and 22k, 100 pF) "
        "to reach HALF; U715 as U708. The rectifier's own limits: U720's ramp (3.01k, 2.2 nF)\nfrom RECT_DLY "
-       "rising ends it at the on-time limit (U721) and blanks the zero-current comparator (U722).", (25.4, 340.36))
+       "rising ends it at the on-time limit (U721) and blanks the zero-current comparator (U722). JP702, R751 and R752 as "
+       "JP701, R749 and R750.", (25.4, 340.36))
 a = timer(y3, ("RECT_REQ", "RECT_REQ_N", "RECT_HOLD", "RECT_HOLD_N", "RECT_EMPTY_N", "RECT_TMR",
                 "RECT_CHG", "RC_OK", "RECT_REQ_N"),
           (("U714", "U715", "U716", "U717", "U718", "U728"),
            ("C731", "C732", "C733", "C734", "C735", "C745"),
            ("R722", "1k", "r1k_01_0603"), (("R740", "22k", "r22k_0603"),),
-           ("C712", "100p", "c100p_np0_0603")))
+           ("C712", "100p", "c100p_np0_0603"), ("JP702", "R751", "R752")))
 stub(a["4"], "RC_OK", "r", 5.08)
 # the ramp from RECT_DLY rising, the on-time limit and the blanking
 XR = 340.36
-w = switch("U720", (XR, y3), "TMUX1102", "C737")
+w = switch("U720", (XR - 20.32, y3), "TMUX1102", "C737", dx=-10.16)
 stub(w["2"], "COM", "l", 5.08)
 stub(w["4"], "RECT_DLY", "l", 5.08)
 t = cmp("U721", (XR + 60.96, y3 + 2.54), "C738")
 xr, xjr = XR + 25.4, XR + 35.56
-path(w["1"], t["IN+"], dots=[(xr, y3), (xjr, y3)])
-hung("3V3", "R725", "3.01k", "r3k01_01_0603", (xr, y3))
+# R725 on U720's side of the two: while U720 holds the ramp, R725's current does not lift C713 through them
+r1 = two("R747", "10", "r10r_0603", (XR + 2.54, y3), "r")
+r2 = two("R748", "10", "r10r_0603", (XR + 12.7, y3), "r")
+path(w["1"], r1["1"], dots=[(XR - 3.81, y3)])
+hung("3V3", "R725", "3.01k", "r3k01_01_0603", (XR - 3.81, y3))
+s.wire(r1["2"], r2["1"])
+path(r2["2"], t["IN+"], dots=[(xr, y3), (xjr, y3)])
 to_ground("C713", "2.2n", "c2n2_np0_0603", (xr, y3))
-s.local("RECT_RAMP", (XR + 10.16, y3))
+s.local("RECT_RAMP", (xjr + 1.27, y3))
 stub(t["IN-"], "HALF", "l")
 yb = y3 + 40.64
 k = cmp("U722", (XR + 73.66, yb), "C739")

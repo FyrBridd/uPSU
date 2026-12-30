@@ -174,7 +174,8 @@ R1 a1 m {r}
 L1 m b2 {l}
 .ends
 
-* Solder jumper: open unless closed=1. A bridged one (sj_bridged) is the same model: it must be given closed=1.
+* Solder jumper: open unless closed=1. A bridged one (sj_bridged) is copper: netlist.py
+* reads its two sides as one net and spice.py leaves it out.
 .subckt SolderJumper a b closed=0
 R1 a b {1e9-closed*(1e9-1m)}
 .ends

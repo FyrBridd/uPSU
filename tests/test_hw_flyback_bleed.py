@@ -31,9 +31,9 @@ import netlist
 import sim
 import spice
 from netlist import kind, si
-from known_open import KnownOpen
 from test_hw_board import keep
-from test_hw_flyback import MID_MAX, PARTS, SHEET, TEMP_RISE, allowed, bleed_chain, curves, hot_low
+from test_hw_flyback import (MID_MAX, PARTS, SHEET, TEMP_RISE, TLV_OUT, UCC_IN, V5, allowed,
+                             bleed_chain, curves, hot_low)
 from hw_common import Network, other
 
 pytestmark = pytest.mark.xdist_group("flyback_bleed")
@@ -58,8 +58,9 @@ OFF_AFTER_A = 10e-3         # A: at most this after a pulse, while the limiter h
 OFF_SUPPLY_A = 1e-3         # A: at most this while supplies rise or fall, or a command lacks its driver's rail
 # The bleed's gate is driven only fully on or off, and the switch counts from the same drive (Ruling AG). From the
 # sums in hardware/channel/draw/flyback.py: each time the bleed conducts it may go on at most MISMATCH longer than
-# the switch counted (its gate falls through 100 Ohm after the drive has stopped); each turn-on or turn-off spends
-# at most T_LIN with the MOSFET conducting and more than 1 V across it; the MOSFET takes at most FET_W on average.
+# the switch counted (its gate falls through its driver and R410 after the drive has stopped); each turn-on or
+# turn-off spends at most T_LIN with the MOSFET conducting and more than 1 V across it; the MOSFET takes at most FET_W on
+# average.
 MISMATCH = 2e-6             # s per start of conduction
 T_LIN = 1e-6                # s per transition
 FET_W = 0.25                # W in any 10 s, about 10 K above the board at its 40 K/W (onsemi p. 1)
@@ -125,6 +126,15 @@ def the_and(nl):
     (u,) = [p for p in nl.parts.values() if p.mpn.startswith("TLV3201") and nl.on(p, "VCC") == nl.name("+5V")
             and nl.on(p, "IN-") == nl.name("BLEED_REF")]
     return u
+
+
+def gate_drive(nl) -> tuple:
+    """(the part whose output drives the bleed MOSFET's gate, the resistor between them)."""
+    gate = nl.on(nl.one("NTMFS5C628NL"), "G")
+    found = [(u, r) for u in nl.parts.values() if u.mpn.startswith(("TLV3201", "UCC27517A"))
+             for r in nl.between(nl.on(u, "OUT"), gate) if kind(r) == "R"]
+    assert len(found) == 1, [u.ref for u, _ in found]
+    return found[0]
 
 
 def subckt(nl, corner: str) -> tuple[str, dict]:
@@ -273,84 +283,51 @@ def check_ratings(nl, result: sim.Result, label: str) -> dict:
 
 # ------------------------------------------------------------------------------- 0: the timer switch's inverter
 
-# TLV3201, SBOS561C. Each edge draws about 30 mA from U404, far above the 4 mA of its VOL and VOH limits, so its output
-# is read from figure 6-16 (p. 9): A against the V lost to the rail, 125 °C, VCC 5.5 V, a typical part. Two allowances
-# multiply the current. For the part, the least short-circuit current over the typical, 25 °C, 5 V (p. 5: 40 of 48 mA
-# sinking, 52 of 60 mA sourcing), the only spread given at such currents. For the supply, the short-circuit current's
-# fall from 5.5 V along a line through figure 6-14's 125 °C points (p. 9) at 2.7 and 5 V.
-SINK = ((0, 4e-3, 8e-3, 12e-3, 16e-3, 20e-3, 24e-3, 28e-3, 32e-3, 36e-3, 36.4e-3),
-        (0, 0.199, 0.402, 0.610, 0.823, 1.047, 1.286, 1.546, 1.841, 2.196, 2.218), 40 / 48, (15.7, 39.5))
-SOURCE = ((0, 4e-3, 8e-3, 12e-3, 16e-3, 20e-3, 24e-3, 28e-3, 32e-3, 36e-3, 40e-3, 44e-3, 45.6e-3),
-          (0, 0.146, 0.294, 0.447, 0.607, 0.776, 0.954, 1.145, 1.352, 1.581, 1.838, 2.136, 2.219), 52 / 60, (17.8, 52.7))
-T_PD = 55e-9                # s: tPD at most, -40 to 125 °C (p. 5)
+T_PD = 55e-9                # s: a TLV3201's tPD at most, -40 to 125 °C (SBOS561C p. 5)
 # The bleed MOSFET's gate while it is on: 5.07 nF, the slope of its gate charge above the plateau (3 V at 16.5 nC to
 # 10 V at 52 nC, onsemi p. 4 figure 8; typical), with 50% more for the part, as in the flyback sheet's sums
 CHARGE_SPREAD = 1.5
 C_GATE_ON = CHARGE_SPREAD * (52 - 16.5) * 1e-9 / 7
 ON_LEAST = 61e-6            # s: the drive's shortest on-interval but for one per limiter cycle (flyback sheet)
-V5, V3 = (4.83, 5.17), (3.248, 3.377)       # V: +5V and 3V3 (flyback sheet)
-STEP_MARGIN = 0.2           # V: how far beyond BLEED_REF the drive's rising edge goes at once, at least
-
-
-def output(curve, vcc: float, volts: float, series: float) -> tuple[float, float]:
-    """U404 as an edge begins: (A, V lost in it), with `volts` across it and the gate's resistor in series, the output
-    at its weakest. Beyond the end of the figure's curve it gives no more current, whatever it loses."""
-    amps, lost, part, (i27, i5) = curve
-    short = lambda v: i5 + (v - 5) * (i5 - i27) / 2.3
-    amps = np.array(amps) * part * short(vcc) / short(5.5)
-    i = np.linspace(0, amps[-1], 20001)
-    i = i[np.interp(i, amps, lost) + i * series <= volts][-1]
-    return i, volts - i * series
-
-
-def opens_late(vcc: float, series: float, reference: float) -> float:
-    """How long after the drive falls it reaches BLEED_REF: 0 if its step gets there, or else the time the gate takes
-    to fall, through the resistor and U404 at its weakest, until the drive has followed it there."""
-    gate, late, dv = vcc, 0.0, 2e-3
-    while True:
-        i, drive = output(SINK, vcc, gate, series)
-        if drive <= reference:
-            return late
-        late, gate = late + C_GATE_ON * dv / i, gate - dv
+V3 = (3.248, 3.377)         # V: 3V3 (flyback sheet)
+STEP_MARGIN = 0.2           # V: how far beyond BLEED_REF each edge of the drive goes at once, at least
 
 
 def test_the_timer_switch_follows_the_drive(nl):
     """The timer's switch is on while its SEL is low, and SEL is the drive inverted by a comparator on +5V against
-    BLEED_REF. The drive meets the MOSFET's gate through a resistor, so each edge is a step, set by the comparator's
-    output against that resistor, and then a slow follow of the gate.
-
-    Rising, the step alone crosses BLEED_REF, by STEP_MARGIN or more with U404's output at its weakest. Falling, a clean
-    step is NOT guaranteed: a typical part's step crosses BLEED_REF, but at the weakest the drive stops above it and
-    crosses only as the gate falls. The switch then opens late and counts more than the drive, never less, which is the
-    safe direction. So what is held is the consequence: the switch opens within MISMATCH of the drive's fall, and what
-    it counts too much, at every closing, leaves the shortest pulse at 150 ms or more and a 126 ms request whole. The
-    allowances are stated above and are not datasheet limits. In the simulated sheet, whose U404 is typical (40 Ohm), the
-    switch follows each way within the two parts' delays of the drive's step."""
+    BLEED_REF. The drive is U404's output, and the MOSFET's gate is not on it: it meets only inputs and resistors, which
+    take less than the 4 mA that U404's output limits are given at. So each edge is one step from near one rail to near
+    the other, past BLEED_REF by STEP_MARGIN or more, and the switch follows within the comparator's and its own delay.
+    As it opens it counts that much more than the drive, never less, the safe direction; at every closing that leaves
+    the shortest pulse at 150 ms or more and a 126 ms request whole."""
     drive = the_and(nl)
     (sw,) = [p for p in nl.parts.values() if p.mpn.startswith("TMUX1102")]
     (inv,) = [p for p in nl.parts.values() if p.mpn.startswith("TLV3201") and nl.on(p, "OUT") == sw.pins["4"]]
     out = nl.on(drive, "OUT")
     assert (nl.on(inv, "IN-"), nl.on(inv, "IN+"), nl.on(inv, "VCC")) == (out, nl.name("BLEED_REF"), nl.name("+5V"))
     ohms = lambda a, b: Network(nl, a, b).ohms()
-    gate_r = ohms(out, nl.on(nl.one("NTMFS5C628NL"), "G"))
     up3, up5, down = ohms("3V3", "BLEED_REF"), ohms("+5V", "BLEED_REF"), ohms("BLEED_REF", "COM")
+    fitted = [p for p in nl.parts.values() if not p.dnp and out in p.pins.values() and p.symbol != "Connector:TestPoint"]
+    assert not [p.ref for p in fitted if kind(p) not in ("R", "") or p.symbol.startswith(("Device:D", "Transistor"))]
+    assert gate_drive(nl)[0] is not drive, "the drive meets the MOSFET's gate"
+    amps, short_of_5v, over_com = TLV_OUT
+    load = sum(V5[1] / (si(p.value, "Ω") * (1 - R_TOL)) for p in fitted if kind(p) == "R")
+    assert load < amps, f"{load * 1e3:.2f} mA on U404's output"
 
     def reference(sign, v3, v5):
         a, b, c = up3 * (1 - sign * R_TOL), up5 * (1 - sign * R_TOL), down * (1 + sign * R_TOL)
         return (v3 / a + v5 / b) / (1 / a + 1 / b + 1 / c)
-    ends = [(v5, gate_r * (1 + sign * R_TOL)) for v5 in V5 for sign in (-1, 1)]
     # BLEED_REF with the same +5V as the drive, and U406's offset
     low, high = lambda v5: reference(-1, V3[0], v5) - VOS, lambda v5: reference(+1, V3[1], v5) + VOS
-    fall = min(low(v5) - output(SINK, v5, v5, r)[1] for v5, r in ends)
-    rise = min(v5 - output(SOURCE, v5, v5, r)[1] - high(v5) for v5, r in ends)
-    late = max(opens_late(v5, r, low(v5)) for v5, r in ends) + T_PD + T_TRAN
+    fall = min(low(v5) - over_com for v5 in V5)
+    rise = min(v5 - short_of_5v - high(v5) for v5 in V5)
+    late = T_PD + T_TRAN
     figures = f"rising step {rise:.3f} V past BLEED_REF; falling step {fall:.3f} V past it; the switch opens " \
               f"{late * 1e9:.0f} ns after the drive falls, at most"
     print(figures)
     sim.note("inverter_fall_margin_v", fall)
     sim.note("inverter_rise_margin_v", rise)
-    sim.note("switch_opens_late_s", late)
-    assert rise >= STEP_MARGIN, figures
+    assert min(rise, fall) >= STEP_MARGIN, figures
     assert late <= MISMATCH, figures
     pulse = first_pulse(nl, "short", 0.0) / (1 + late / ON_LEAST)
     assert pulse >= PULSE[0] and pulse >= SHORT_REQUEST, f"{figures}; the shortest pulse {pulse * 1e3:.1f} ms"
@@ -388,46 +365,44 @@ VTH_HOT = 1.2 - 5e-3 * (HOTTEST - 25)   # V: the least threshold, less 5 mV/K (o
 SOA_A, SOA_S = 1.2 * (175 - HOTTEST) / (175 - 25), 10e-3
 
 
-def turns_off(vcc: float, series: float, charge: float, vth: float = VTH_HOT, curve=SINK) -> tuple[float, float]:
+# UCC27517A, TI SLUSBQ0C: its output sinks through 1.2 Ohm at most (p. 6: ROL, VDD 4.5 V, 10 mA, -40 to 140 °C; the
+# gate's 52 mA here is about a hundredth of its typical 4 A peak, so the same resistance is taken), and follows its
+# input within 26 ns (p. 7: tD1 at most, VDD 4.5 V)
+UCC_ROL, UCC_TD = 1.2, 26e-9
+UCC_VON = 4.65              # V: its highest turn-on (p. 6, -40 to 140 °C)
+
+
+def turns_off(driver, vcc: float, series: float, charge: float, vth: float = VTH_HOT) -> tuple[float, float]:
     """From the drive's fall until the bleed is off, and how much of that the MOSFET is half on (from the plateau's
-    start), s: U404 as `curve`, its weakest; the MOSFET at the threshold; `charge` times its typical gate charge."""
-    amps = lambda gate: output(curve, vcc, gate, series)[0]
+    start), s: the driver at its weakest; the MOSFET at the threshold; `charge` times its typical gate charge."""
+    assert driver.mpn.startswith("UCC27517A"), f"{driver.ref}, a {driver.mpn}: these figures are the UCC27517A's"
+    amps = lambda gate: gate / (series + UCC_ROL)
     plateau, off = vth + PLATEAU, vth + STOPS
 
     def falls(start, end, farads, steps=200):
         edges = np.linspace(start, end, steps + 1)
         return sum(farads * (a - b) / amps((a + b) / 2) for a, b in zip(edges, edges[1:]))
     half_on = charge * (QGD / amps(plateau) + falls(plateau, off, C_ISS))
-    return charge * falls(vcc, plateau, C_GATE_ON / CHARGE_SPREAD) + half_on, half_on
+    return UCC_TD + charge * falls(vcc, plateau, C_GATE_ON / CHARGE_SPREAD) + half_on, half_on
 
 
-# s: the bleed off, and the MOSFET half on, by the gate's charge; sums, so exact
-TURN_OFF_RECORDED = {1.0: (2.1442e-6, 0.8219e-6), CHARGE_SPREAD: (3.2163e-6, 1.2328e-6)}
-TURN_OFF_OPEN = ("known open, there before the cost-down: with U404 at its weakest and the MOSFET at 90 °C the bleed "
-                 "conducts 2.14 µs after its drive falls at typical gate charge and 3.22 µs with 50% more, against the "
-                 "2 µs the limiter's sums allow, and with 50% more the MOSFET is half on for 1.23 µs of 1 µs; cured by "
-                 "a gate driver between U404 and R410, such as the UCC27517A already on the board")
-
-
-@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=TURN_OFF_OPEN)
 @pytest.mark.parametrize("charge", [1.0, CHARGE_SPREAD], ids=["typical-charge", "50%-more-charge"])
 def test_the_bleed_turns_off_within_what_its_sums_allow(nl, charge):
     """From the drive's fall until the bleed is off, against MISMATCH, and how long of it the MOSFET is half on, against
     T_LIN; at or under passes. The switch's own opening delay would shorten the first, but has no stated minimum, so
     none is credited. Turn-on is shorter: the gate then has over twice the voltage to drive it across the plateau.
 
-    By hand, from datasheet figures. Three are allowances, not datasheet limits: U404's spread (its typical curve times
-    40/48), the scaling to its supply, and the 50% on the MOSFET's gate charge, for which onsemi gives typical figures
-    only. The MOSFET is at 90 °C, the board's hottest (HOTTEST). The figures move with it: at 70 °C they are 1.994 and
-    2.991 µs, and 0.75 and 1.13 µs half on; the typical 1.994 µs passes 2 µs about 1 K higher.
+    By hand, from datasheet figures. The driver's resistance and delay are datasheet limits, the resistance given at 10 mA
+    and taken as the same at the gate's 52 mA. The MOSFET's gate charge has typical figures only, so the 50% more is an
+    allowance. The MOSFET is at 90 °C, the board's hottest (HOTTEST).
 
     First, as ordinary checks in both cases, nothing exceeds a rating. The bleed resistors: with this much uncounted at
     every closing, 61 µs apart, the longest pulse and then the largest share of time the limiter allows. The MOSFET,
     which T_LIN protects: the bleed's current at the full voltage stays inside its safe area, whose 10 ms is far longer
     than a transition; one transition's energy is under that area's; and every transition of the worst 10 s, with its
     conduction, averages FET_W at most."""
-    (r410,) = [p for p in nl.between(nl.on(the_and(nl), "OUT"), nl.on(nl.one("NTMFS5C628NL"), "G")) if kind(p) == "R"]
-    ends = [turns_off(v5, si(r410.value, "Ω") * (1 + sign * R_TOL), charge) for v5 in V5 for sign in (-1, 1)]
+    driver, r410 = gate_drive(nl)
+    ends = [turns_off(driver, v5, si(r410.value, "Ω") * (1 + sign * R_TOL), charge) for v5 in V5 for sign in (-1, 1)]
     after, half_on = (max(times) for times in zip(*ends))
     longest = max(first_pulse(nl, c, 0.0, open_pin=0.0) for c in CORNERS) + after
     # the switch's share of time at the trip level if the request added nothing to the timer
@@ -450,10 +425,51 @@ def test_the_bleed_turns_off_within_what_its_sums_allow(nl, charge):
         assert average <= float(PARTS[p.mpn]["max_w"]), figures
     assert amps <= SOA_A and half_on <= SOA_S and energy <= MID_MAX * SOA_A * SOA_S and fet <= FET_W, figures
     print(figures)
-    for figure, recorded in zip((after, half_on), TURN_OFF_RECORDED[charge]):
-        keep(figure, recorded, 5e-10, figures)
-    if after > MISMATCH or half_on > T_LIN:
-        raise KnownOpen(figures)
+    assert after <= MISMATCH and half_on <= T_LIN, figures
+
+
+V5_LOST = 0.111             # V: +5V at rest with its regulator lost and nothing else (test_hw_board.py's back-feed sum)
+IGSS = 100e-9               # A: the MOSFET's gate leakage at most (onsemi p. 2, VGS 20 V, 25 °C; taken when hot too)
+TLV_IB = 5e-9               # A: a TLV3201 input's bias at most, -40 to 125 °C (SBOS561C p. 5)
+
+
+def test_the_bleeds_driver_is_supplied_and_rests_off(nl):
+    """The bleed MOSFET's gate has a UCC27517A of its own, behind the AND's output. It works from U404's rail, +5V, whose
+    least is over the driver's highest turn-on, with 100 nF of its own beside the other parts' there. Its spare input,
+    IN-, is tied to COM: tied to nothing, the pull-up inside would turn the driver off for good.
+
+    With its input open (U404's output lost, or U404 without a supply) the resistor from IN+ to COM holds it low against
+    what still reaches the net, U404's hysteresis resistor and U406's bias. The driver's own pull-down is not counted: it
+    has only a typical value (230 kOhm, p. 12), though the datasheet says a floating input leaves the output low (p. 13).
+
+    With its supply absent the output cannot stand above VDD by any path the datasheet draws, and the gate's own resistor
+    takes the MOSFET's leakage to COM. A lost +5V is not at 0 V: what other rails feed into it leaves V5_LOST. After a
+    housekeeping stop U604 may go on feeding it, and it may rest near 1.4 V (test_hw_board.py, known open), over the
+    MOSFET's least threshold: there only the datasheet's word holds the gate, that under its lockout the output is low
+    whatever its inputs do (p. 12). No supply is given down to which that is true."""
+    driver, _ = gate_drive(nl)
+    gate = nl.on(nl.one("NTMFS5C628NL"), "G")
+    drive = nl.on(the_and(nl), "OUT")
+    com = nl.name("COM")
+    assert driver.mpn.startswith("UCC27517A"), f"{driver.ref}, a {driver.mpn}, drives the gate itself"
+    assert (nl.on(driver, "IN+"), nl.on(driver, "IN-")) == (drive, com)
+    assert (nl.on(driver, "VDD"), nl.on(driver, "GND")) == (nl.name("+5V"), com)
+    assert V5[0] >= UCC_VON, f"{V5[0]} V, {UCC_VON} V"
+    on_5v = [p for p in nl.parts.values() if p.ref.startswith("U") and nl.name("+5V") in p.pins.values()]
+    caps = [p for p in nl.between("+5V", "COM") if kind(p) == "C" and si(p.value, "F") >= 100e-9]
+    assert len(caps) >= len(on_5v), f"{len(caps)} capacitors for {[p.ref for p in on_5v]}"
+    # the input open
+    down, up = Network(nl, drive, "COM"), Network(nl, drive, "BLEED_IN")
+    assert down.parts, "nothing holds the driver's input low"
+    rest = V3[1] * down.most / (down.most + up.least) + TLV_IB * down.most
+    assert rest < UCC_IN[0], f"IN+ rests at {rest:.3f} V"
+    # the supply absent, and the input open, whose output is low: the gate behind its own resistor
+    off = Network(nl, gate, "COM")
+    lost = V5_LOST + IGSS * off.most
+    figures = f"IN+ open rests at {rest * 1e3:.0f} mV of {UCC_IN[0]} V; the gate at {lost * 1e3:.0f} mV at most with +5V " \
+              f"lost, {IGSS * off.most * 1e3:.0f} mV with the output low, against {VTH_HOT:.3f} V"
+    print(figures)
+    assert lost < VTH_HOT, figures
 
 
 # ------------------------------------------------------------------------------- 1: held, short, rest, toggled

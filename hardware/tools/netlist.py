@@ -8,6 +8,9 @@ no other net has that name; otherwise by the whole path. A sheet read alone and
 the same sheet under the root therefore give the same names. A name is first
 taken as such a short name: one that several nets share, global or not, raises
 KeyError naming them all. Each reference must appear once.
+
+A solder jumper drawn bridged (BRIDGED) is read as the copper it is: the nets on its two sides are one, under the name
+the drawing gave either of them. drawn() still tells the sides apart.
 """
 import pathlib
 import re
@@ -25,6 +28,7 @@ PASSIVES = {f"Device:{name}": name[0] for name in (
     "R", "R_Small", "R_US", "R_Small_US", "C", "C_Small", "C_Polarized", "C_Polarized_Small", "C_Polarized_US",
     "C_Polarized_Small_US", "L", "L_Small")}
 UNITS = {"R": "Ω", "C": "F", "L": "H"}
+BRIDGED = "Jumper:SolderJumper_2_Bridged"
 
 
 def si(value: str, unit: str = "") -> float:
@@ -56,6 +60,11 @@ class Part(NamedTuple):
     dnp: bool
     pins: dict[str, str]     # pin number to net
     symbol: str = ""         # library:name, such as Device:R
+
+
+def _unnamed(net: str) -> bool:
+    """A net that the drawing gave no name: KiCad names it after one of its pins."""
+    return _short(net).startswith(("Net-(", "unconnected-("))
 
 
 def kind(part: Part) -> str:
@@ -96,6 +105,27 @@ class Netlist:
             symbol = f"{source.get('lib')}:{source.get('part')}"
             self.parts[ref] = Part(ref, comp.findtext("value", ""), fields.get("MPN", ""), fields.get("LCSC", ""),
                                    comp.findtext("footprint", ""), dnp, pins.get(ref, {}), symbol)
+        self._drawn = {ref: part.pins for ref, part in self.parts.items()}
+        for ref in sorted(self.parts):
+            if self.parts[ref].symbol == BRIDGED:
+                self._close(ref)
+
+    def _close(self, ref: str):
+        """Makes one net of those on the two sides of the jumper. ValueError if the drawing names both."""
+        ends = sorted(set(self.parts[ref].pins.values()))
+        named = [net for net in ends if not _unnamed(net)]
+        if len(named) > 1:
+            raise ValueError(f"{ref} joins {' and '.join(named)}; leave one side of a bridged jumper without a name")
+        keep = named[0] if named else ends[0]
+        for gone in (net for net in ends if net != keep):
+            self._nets[keep] |= self._nets.pop(gone)
+            self._names = {full: keep if net == gone else net for full, net in self._names.items()}
+            self.parts = {r: p._replace(pins={n: keep if net == gone else net for n, net in p.pins.items()})
+                          for r, p in self.parts.items()}
+
+    def drawn(self, part: Part) -> dict[str, str]:
+        """The part's pins and their nets as drawn, the two sides of a bridged jumper apart."""
+        return self._drawn.get(part.ref, part.pins)
 
     def _net(self, name: str) -> str:
         found = sorted(full for full in self._names if _short(full) == name)

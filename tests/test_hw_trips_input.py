@@ -1573,12 +1573,10 @@ TIMER_MAX = 3.377                   # V: 3V3 at its highest (housekeeping sheet)
 OUTPUT_SHEET = ROOT / "hardware" / "channel" / "trips_output.kicad_sch"
 TIMER_RECORDED = 0.9127             # A: a sum, so exact
 TIMER_OPEN = ("known open: {} empties {} from 3V3 with nothing in series, 913 mA at first against 285 mA, as the "
-              "TMUX1101 or TMUX1102 there always has; cured by {}")
+              "TMUX1101 or TMUX1102 there always has; cured by {}; the board has the position, {}, not fitted")
 TIMER_CURE = ("two 10 Ω parts in series (175 mA with no on-resistance at all; one leaves 350 mA), which would take the "
               "interlock's least dead times from 263.7 to 234.8 ns of 234.3 (221.7 without the switch's typical 6 pF, "
               "so not enough by itself), and from 71.0 to 60.1 ns of 52.9")
-RAMP_CURE = ("two 10 Ω parts in series (175 mA likewise), with R725 moved to the switch's side of them so that the "
-             "blanking keeps its 150 ns; the on-time limit's most would go from 4.826 to 4.858 µs of 4.9")
 # (sheet, the capacitor's net, its highest voltage across the switch, the recorded peak of a known-open item)
 SWITCHED_CAPACITORS = [
     pytest.param(SHEET, "RAMP", RAMP_MAX, None, id="U305-ramp"),
@@ -1588,21 +1586,30 @@ SWITCHED_CAPACITORS = [
     pytest.param(FLYBACK_SHEET, "BLEED_T", TIMER_MAX, None, id="U405-bleed-timer"),
     pytest.param(OUTPUT_SHEET, "GATE_TMR", TIMER_MAX, TIMER_RECORDED, id="U709-gate-timer",
                  marks=pytest.mark.xfail(strict=True, raises=KnownOpen,
-                                         reason=TIMER_OPEN.format("U709", "C711", TIMER_CURE))),
+                                         reason=TIMER_OPEN.format("U709", "C711", TIMER_CURE,
+                                                                  "JP701, cut, with R749 and R750"))),
     pytest.param(OUTPUT_SHEET, "RECT_TMR", TIMER_MAX, TIMER_RECORDED, id="U716-rectifier-timer",
                  marks=pytest.mark.xfail(strict=True, raises=KnownOpen,
-                                         reason=TIMER_OPEN.format("U716", "C712", TIMER_CURE))),
-    pytest.param(OUTPUT_SHEET, "RECT_RAMP", TIMER_MAX, TIMER_RECORDED, id="U720-on-time-ramp",
-                 marks=pytest.mark.xfail(strict=True, raises=KnownOpen,
-                                         reason=TIMER_OPEN.format("U720", "C713", RAMP_CURE))),
+                                         reason=TIMER_OPEN.format("U716", "C712", TIMER_CURE,
+                                                                  "JP702, cut, with R751 and R752"))),
+    pytest.param(OUTPUT_SHEET, "RECT_RAMP", TIMER_MAX, None, id="U720-on-time-ramp"),
     pytest.param(OUTPUT_SHEET, "RECT_RC", TIMER_MAX, None, id="U726-rectifier-delay"),
 ]
 
 
+def pull_ups(nl, net: str) -> list:
+    """The resistors from 3V3 straight to the net; none if it is 3V3 itself or the sheet has no 3V3."""
+    try:
+        return [p for p in nl.between("3V3", net) if kind(p) == "R" and net != nl.name("3V3")]
+    except KeyError:
+        return []
+
+
 def switch_on_capacitor(nl, net: str) -> tuple:
     """The TMUX1101 or TMUX1102 with a pin on the capacitor's net, directly or through a resistor of its own, and
-    that resistor (None if there is none). A resistor is the switch's own if the switch's pin meets nothing else: a
-    switch with a pin on a supply is not on every capacitor that a resistor joins to that supply."""
+    that resistor (None if there is none). A resistor is the switch's own if the switch's pin meets nothing else but
+    resistors from 3V3 (pull_ups): a switch with a pin on a supply is not on every capacitor that a resistor joins to
+    that supply."""
     net = nl.name(net)
     assert any(kind(p) == "C" for p in nl.parts.values() if net in p.pins.values()), f"no capacitor on {net}"
     found = []
@@ -1613,7 +1620,8 @@ def switch_on_capacitor(nl, net: str) -> tuple:
                     found.append((s, None))
                 elif (r := Network(nl, s.pins[pin], net)).parts and {
                         ref for ref, _ in nl.net(s.pins[pin])
-                        if nl.parts[ref].symbol != "Connector:TestPoint"} <= {s.ref, *r.refs}:
+                        if nl.parts[ref].symbol != "Connector:TestPoint"} - {p.ref for p in pull_ups(nl, s.pins[pin])
+                                                                             } <= {s.ref, *r.refs}:
                     found.append((s, r))
     assert len(found) == 1, f"{net}: {[s.ref for s, _ in found]}"
     return found[0]
@@ -1621,14 +1629,19 @@ def switch_on_capacitor(nl, net: str) -> tuple:
 
 @pytest.mark.parametrize("sheet,net,volts,recorded", SWITCHED_CAPACITORS)
 def test_a_switch_on_a_capacitor_stays_inside_its_peak_current(sheet, net, volts, recorded):
-    s, resistor_ = switch_on_capacitor(netlist.read(sheet), net)
+    """The capacitor's whole voltage across the switch and what is in series with it and, where the switch's pin also
+    has a resistor from 3V3 (R725, on U720's side of its two), that resistor's current as well."""
+    nl = netlist.read(sheet)
+    s, resistor_ = switch_on_capacitor(nl, net)
     series = val(resistor_) if resistor_ else 0.0
-    peak = volts / (SWITCH_RON + series)
+    (pin,) = [n for n in ("1", "2") if resistor_ and s.pins[n] in (resistor_.a, resistor_.b)] or [None]
+    pulled = sum(TIMER_MAX / (val(p) * (1 - spread(p))) for p in pull_ups(nl, s.pins[pin])) if pin else 0.0
+    peak = volts / (SWITCH_RON + series) + pulled
     rated = float(np.interp(HOTTEST, *SWITCH_PEAK))
     figures = f"{s.ref} on {net}: {volts:.3f} V over {SWITCH_RON} + {series:g} Ω is {peak * 1e3:.4g} mA, against " \
               f"{rated * 1e3:.0f} mA at {HOTTEST} °C"
     if series:      # with a resistor in series there is a bound: the resistor at its least and no on-resistance
-        bound = volts / resistor_.least
+        bound = volts / resistor_.least + pulled
         assert bound <= rated, f"{figures}; {bound * 1e3:.0f} mA with no on-resistance"
     if recorded is not None:
         keep(peak, recorded, 5e-4, figures)

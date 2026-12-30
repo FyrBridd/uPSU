@@ -67,11 +67,14 @@ I_GND = (1e-3, 0.3e-3)
 # Straight from +9V3: the synchronous rectifier's UCC27517A driving a BSC093N15NS5, 40.7 nC at most (Infineon, p. 2)
 # at 200 kHz (design section 4.3), 8.1 mA, and its own 0.2 mA; lowest, not switching, 0.2 mA.
 I_9V3 = (8.3e-3, 0.2e-3)
-# The board's summed loads (tests/test_hw_board.py LOADS; task 16 ruling 1), each about 5% over its sum and taken at
-# both corners, with the LT3032's ground current and the TPS560430X's efficiency at their worst (1 mA, 75%): 3V3
-# 100.4 mA (the STM32G474 at 125 °C with its peripherals, 76.4 mA) as 105 mA; +5V 4.6 mA as 5 mA; -5V 14.7 mA as
-# 15.5 mA; straight from +9V3 21.2 mA (the rectifier's driver, trips_output, VDAC, VAMP) as 22.5 mA.
-BOARD = (("3V3", 105e-3), ("+5V", 5e-3), ("-5V", 15.5e-3), ("+9V3", 22.5e-3))
+# The board's summed loads (tests/test_hw_board.py LOADS; task 16 ruling 1), each over its sum, by about 5% where not said
+# otherwise, and taken at both corners, with the LT3032's ground current and the TPS560430X's efficiency at their worst (1 mA, 75%): 3V3
+# 100.4 mA (the STM32G474 at 125 °C with its peripherals, 76.4 mA) as 105 mA; -5V 14.7 mA as
+# 15.5 mA; +5V 5.83 mA with the carrier's (tests/test_hw_join.py) as 6 mA; straight from +9V3 21.2 mA (the rectifier's
+# driver, trips_output, VDAC, VAMP) as 21.5 mA. The last two both load T2's positive rail and nothing else, so only their
+# sum counts here. It was 5 + 22.5 mA until the bleed's own gate driver took 1 mA more from +5V: the same 27.5 mA, so the
+# simulation is the same and only its margin is less. All that +9V3 then gives by the sums is 88.9 mA of 91.5 mA.
+BOARD = (("3V3", 105e-3), ("+5V", 6e-3), ("-5V", 15.5e-3), ("+9V3", 21.5e-3))
 # What the bridge then takes from 10V at its most (the low corner, 9.7 V), A: the driver's outputs only; its own
 # IDD is counted in tests/test_hw_board.py. Simulated, held by test_board_loads_stay_inside_every_rating.
 BOARD_10V = 106.6e-3

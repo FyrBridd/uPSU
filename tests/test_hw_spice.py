@@ -142,6 +142,38 @@ def elements(text: str) -> dict[str, list[str]]:
     return {line.split()[0]: line.split()[1:] for line in text.splitlines() if line and line[0] not in "*.+"}
 
 
+BRIDGED, OPEN_JUMPER = "Jumper:SolderJumper_2_Bridged", "Jumper:SolderJumper_2_Open"
+
+
+def with_jumper(symbol: str, far: str = "Net-(JP1-B)"):
+    """R1 from A to TIMER, a solder jumper from TIMER to `far`, R2 from there to B, and R3, not fitted, across it."""
+    parts = [("R1", "1k", "Device:R", "", TWO, False), ("R2", "2k", "Device:R", "", TWO, False),
+             ("R3", "10", "Device:R", "", TWO, True), ("JP1", "link", symbol, "SolderJumper-2", {"1": "A", "2": "B"}, False)]
+    return netlist.Netlist(xml(parts, {"A": [("R1", "1")], "/x/TIMER": [("R1", "2"), ("JP1", "1"), ("R3", "1")],
+                                       far: [("JP1", "2"), ("R3", "2"), ("R2", "1")], "B": [("R2", "2")]}))
+
+
+def test_a_bridged_solder_jumper_is_read_as_closed():
+    """Its two sides are one net under the name that was given, whichever side has it; drawn() tells the sides apart.
+    The simulated sheet has neither the jumper nor what is not fitted across it. An open one joins nothing."""
+    nl = with_jumper(BRIDGED)
+    assert nl.parts["R1"].pins["2"] == nl.parts["R2"].pins["1"] == "TIMER" and set(nl.parts["JP1"].pins.values()) == {"TIMER"}
+    assert nl.name("Net-(JP1-B)") == nl.name("/x/TIMER") == nl.name("TIMER") == "TIMER"
+    assert nl.net("TIMER") == {("R1", "2"), ("JP1", "1"), ("JP1", "2"), ("R3", "1"), ("R3", "2"), ("R2", "1")}
+    assert nl.between("A", "TIMER") == [nl.parts["R1"]] and nl.between("TIMER", "B") == [nl.parts["R2"]]
+    assert nl.drawn(nl.parts["JP1"]) == {"1": "TIMER", "2": "Net-(JP1-B)"} and nl.drawn(nl.parts["R1"]) == nl.parts["R1"].pins
+    found = elements(spice.subckt(nl, "x", ["A", "B"]))
+    assert found["R_R1"][1] == found["R_R2"][0] and not [name for name in found if "JP1" in name or "R3" in name]
+    still = with_jumper(OPEN_JUMPER)
+    assert still.parts["R1"].pins["2"] == "TIMER" and still.parts["R2"].pins["1"] == "Net-(JP1-B)"
+
+
+def test_a_bridged_solder_jumper_between_two_named_nets_is_refused():
+    """Closed, they would be one net with two names, and a test that asks for one would not say so."""
+    with pytest.raises(ValueError, match="JP1 joins .*FAR.*TIMER"):
+        with_jumper(BRIDGED, far="/x/FAR")
+
+
 def test_node_names_are_legal_and_distinct():
     names = ["+5V", "-5V", "5V", "gnd", "GND", "0", "/a/TAP", "/b/TAP", "Net-(U1-B)", "unconnected-(U1-Pad3)", "µ"]
     parts = [(f"R{i}", "1k", "Device:R", "", TWO, False) for i in range(len(names))]

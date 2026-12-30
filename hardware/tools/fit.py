@@ -55,7 +55,8 @@ HOLE_MM2 = math.pi * 6.0 ** 2 / 4
 # mm below the board of a through-hole part fitted on top: J103's tails, 3.2 at most (Hanxia HX PZ2.54-1x2P ZZ rev A,
 # 3.00 ±0.2), less the 1.6 mm board
 TAILS = {"J103": 1.6}
-COPPER_ONLY = {"Jumper:SolderJumper_2_Open", "Device:NetTie_2"}     # no part to buy or fit, so no height
+# No part to buy or fit, so no height
+COPPER_ONLY = {"Jumper:SolderJumper_2_Open", "Jumper:SolderJumper_2_Bridged", "Device:NetTie_2"}
 # Copper a part's rating needs, mm² on top: on an outer layer only as the datasheet measured it ("outer"), or on
 # top either way ("pads"). Q401, Q402: parts.csv's max_w on 6 cm²; Q803: the linear sheet; U801: the LT3081's
 # 225 mm² topside row (3081fc p. 19, Table 5; tests/test_hw_board.py's thermal sum); R401: 3 cm² of pad copper.
@@ -67,7 +68,8 @@ COPPER = {"Q401": (600, "outer"), "Q402": (600, "outer"), "Q803": (600, "outer")
 COPPER_BELOW = {"U801": 2500}
 WAYS = ("outer", "inner")
 # The high-current loops (channel design section 6) and the hot parts: on top whatever their height
-LOOPS = {"Q401", "R401", "D401", "D402", "D403", "Q402", "U801", "Q803", "Q804", "R409", "R425", "R405", "C408"}
+LOOPS = {"Q401", "R401", "D401", "D402", "D403", "D405", "JP402", "Q402", "U801", "Q803", "Q804", "R409", "R425", "R405",
+         "C408"}
 
 
 class Region(NamedTuple):

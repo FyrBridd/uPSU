@@ -24,7 +24,6 @@ import netlist
 import sim
 import spice
 from hw_common import GATE_PATH_ADDED, PARTS, ROOT, Network, ceramic, spread
-from known_open import KnownOpen, keep
 from netlist import kind, si
 from test_hw_pins import PINS
 
@@ -172,8 +171,14 @@ def lm_unit(nl, inn: str) -> int:
     return found[0]
 
 
+def ramp_switch(nl):
+    """The switch that empties the on-time ramp's capacitor: the TMUX1102 whose SEL is RECT_DLY."""
+    return driver(nl, "RECT_DLY", "TMUX1102", "4")
+
+
 def roles(nl) -> dict:
-    """The parts that set the trips and the timers, found by their nets."""
+    """The parts that set the trips and the timers, found by their nets. The ramp charges through R725 and then the
+    resistors that U720 empties it through (ramp_s), R725 being on U720's side of them."""
     r = {"mid_top": resistor(nl, "MID", "MID_S"), "mid_bot": resistor(nl, "MID_S", "COM"),
          "mid_ref": resistor(nl, "VREF_T", "MID_REF"),
          "o33_top": resistor(nl, "OUT", "OUT_S33T"), "o33_mid": resistor(nl, "OUT_S33T", "OUT_S33"),
@@ -186,7 +191,8 @@ def roles(nl) -> dict:
          "g_r": resistor(nl, "3V3", "GATE_TMR"), "g_c": capacitor(nl, "GATE_TMR", "COM"),
          "r_r": resistor(nl, "3V3", "RECT_TMR"), "r_c": capacitor(nl, "RECT_TMR", "COM"),
          "half_top": resistor(nl, "3V3", "HALF"), "half_bot": resistor(nl, "HALF", "COM"),
-         "ramp_r": resistor(nl, "3V3", "RECT_RAMP"), "ramp_c": capacitor(nl, "RECT_RAMP", "COM"),
+         "ramp_r": resistor(nl, "3V3", ramp_switch(nl).pins["1"]),
+         "ramp_s": Network(nl, ramp_switch(nl).pins["1"], "RECT_RAMP"), "ramp_c": capacitor(nl, "RECT_RAMP", "COM"),
          "bl_top": resistor(nl, "3V3", "V_RBLANK"), "bl_bot": resistor(nl, "V_RBLANK", "COM"),
          "dly_r": resistor(nl, "RECT_REQ", "RECT_RC"), "dly_c": capacitor(nl, "RECT_RC", "COM")}
     return r
@@ -378,19 +384,21 @@ def needed() -> tuple[float, float]:
     return a, b
 
 
-def ramp_sum(nl, s: int, top: str | None) -> float:
+def ramp_sum(nl, s: int, top: str | None, left: float = 0.0) -> float:
     """RECT_DRV's on-time when the ramp passes HALF (top None) or V_RBLANK's level: the ramp starts as RECT_DLY
-    rises, RECT_DRV one SN74LVC1G11 later (taken at its other extreme)."""
+    rises, RECT_DRV one SN74LVC1G11 later (taken at its other extreme). left: what the ramp still holds as it starts, as
+    a share of 3V3, beyond what U720's resistance leaves against R725."""
     r = roles(nl)
     hi = s > 0
-    tau = end(r["ramp_r"], s) * (val(r["ramp_c"]) * (1 + s * CT) + RAMP_PARASITIC[hi])
+    ohms = end(r["ramp_r"], s) + (end(r["ramp_s"], s) if r["ramp_s"].parts else 0.0)
+    tau = ohms * (val(r["ramp_c"]) * (1 + s * CT) + RAMP_PARASITIC[hi])
     if top is None:
         t, b = end(r["half_top"], -s), end(r["half_bot"], s)
     else:
         t, b = end(r["bl_top"], -s), end(r["bl_bot"], s)
     k = b / (t + b)
     level = k + (s * (VOS + abs(1.65 - 3.3 * k) * 10 ** (-56 / 20)) + (HYST / 2 if hi else 0)) / 3.3
-    start = 0 if hi else RON[1] / (r["ramp_r"].least + RON[1])
+    start = (0 if hi else RON[1] / (r["ramp_r"].least + RON[1])) + left
     return (tau * math.log((1 - start) / (1 - level))
             + sum(TPD[x][hi] for x in ("tmux", "tlv3201", "lvc74", "lvc11")) - TPD["lvc11"][not hi])
 
@@ -493,7 +501,109 @@ def test_rectifier_timer_sums_are_inside_their_windows(nl):
     assert ramp_sum(nl, -1, "bl") >= RECT_BLANK_MIN
 
 
+def ramp_emptying(nl, gate: float) -> float:
+    """How long U720 has, at least, to empty the ramp between two drives of the rectifier with a gate pulse of `gate`
+    (at GATE_OUT) between them. From RECT_REQ's fall: RC_OK's return and GATE_OUT's rise, the pulse, the gate timer and
+    RECT_REQ, and RECT_DLY's delay, each at its quickest; less RECT_DLY's own fall (C717 through R738 and U726 to
+    U725's lowest falling threshold) and U720's switching, at their slowest."""
+    falls = next(t for t in np.arange(0, 200e-9, 1e-9) if rect_rc_left(nl, t) <= VT_MINUS[0] * V3V3[1])
+    return (rc_ok_return_full(nl) + TPD["lvc11"][0] + gate + TPD["lvc04"][0] + TPD["lvc74"][0]
+            + hold_delay(nl, "g_r", False) + timer_sum(nl, "g_r", "g_c", -1) + 2 * TPD["lvc11"][0] + rect_delay(nl, -1)
+            - falls - TPD["lvc17"][1] - TPD["tmux"][1])
+
+
+# s: a gate pulse this long or longer leaves the ramp empty enough. Not a limit from elsewhere: it is what the drawn parts
+# give, rounded up, and firmware may send shorter pulses
+RAMP_GATE = 200e-9
+
+
+def test_the_ramp_empties_between_drives(nl):
+    """U720 empties C713 through its resistors, in a time constant near 70 ns at most, and the blanking starts from what
+    is left. After a gate pulse of RAMP_GATE the next blanking is still RECT_BLANK_MIN or more, from a ramp that had
+    reached 3V3. After a shorter one, or a RECT_CMD that comes back with no gate pulse between, it is shorter, or
+    RECT_OK stays low and that drive never comes: the rectifier is off early, its body diode carrying, which is the safe
+    side. No dead time of the interlock contains this time."""
+    r = roles(nl)
+    ohms = RON[1] + (r["ramp_s"].most if r["ramp_s"].parts else 0.0)
+    tau = ohms * (val(r["ramp_c"]) * (1 + CT) + RAMP_PARASITIC[1])
+    blank = lambda gate: ramp_sum(nl, -1, "bl", math.exp(-ramp_emptying(nl, gate) / tau))
+    figures = f"tau {tau * 1e9:.1f} ns; emptied for {ramp_emptying(nl, 0) * 1e9:.1f} ns and the gate's pulse; blanking " \
+              f"{blank(RAMP_GATE) * 1e9:.1f} ns after {RAMP_GATE * 1e9:.0f} ns, {blank(0) * 1e9:.1f} ns after almost none"
+    print(figures)
+    assert blank(RAMP_GATE) >= RECT_BLANK_MIN, figures
+
+
 # ----------------------------------------------------------------------------------------------- the netlist
+
+
+# The positions for two later fixes (protection gaps design, section 9): a solder jumper drawn bridged, in series, with
+# footprints across it that are not fitted. Cut the bridge and fit the parts, and they are in the path. For each: the
+# sheet, the bridged net, the part and pin the position is for, and the values of what goes across it, in series
+FLYBACK_SHEET = SHEET.with_name("flyback.kicad_sch")
+POSITIONS = [
+    pytest.param(SHEET, "GATE_TMR", ("TMUX1102", "2"), ["10", "10"], id="U709"),
+    pytest.param(SHEET, "RECT_TMR", ("TMUX1102", "2"), ["10", "10"], id="U716"),
+    pytest.param(FLYBACK_SHEET, "VIN", ("SMCJ20A", "2"), ["SMCJ20A"], id="clamp"),
+]
+BRIDGED = "Jumper:SolderJumper_2_Bridged"
+
+
+def position(nl, net: str) -> tuple:
+    """(the bridged jumper on the net, the parts across it that are not fitted, in order from the jumper's pin 1)."""
+    found = [p for p in nl.parts.values() if p.symbol == BRIDGED and nl.name(net) in p.pins.values()]
+    assert len(found) == 1, f"{net}: bridged jumpers {[p.ref for p in found]}"
+    (jumper,) = found
+    ends = nl.drawn(jumper)     # the jumper's two nets as drawn, not joined
+    chain, at = [], ends["1"]
+    spare = [p for p in nl.parts.values() if p.dnp and len(p.pins) == 2]
+    while at != ends["2"]:
+        on = [p for p in spare if p not in chain and at in nl.drawn(p).values()]
+        assert len(on) == 1, f"{jumper.ref}: {at} has {[p.ref for p in on]} not fitted"
+        chain.append(on[0])
+        (at,) = [n for n in nl.drawn(on[0]).values() if n != at]
+    return jumper, chain
+
+
+@pytest.mark.parametrize("sheet,net,through,values", POSITIONS)
+def test_the_positions_closed_in_copper_change_no_net(sheet, net, through, values):
+    """The bridge is drawn closed and read as closed: both its sides are the one net, with the name the net had, and
+    every part on that net is on it whichever side of the bridge it is drawn. Of the fitted parts' pins the far side has
+    only the one the position is for: the switch's, or the clamp's second TVS's anode. So the position is in that part's
+    path and nothing else's, and cutting the bridge with nothing fitted opens that path alone."""
+    nl = read(sheet)
+    jumper, chain = position(nl, net)
+    assert "_Bridged_" in jumper.footprint and not jumper.dnp
+    assert set(jumper.pins.values()) == {nl.name(net)}
+    assert sorted(p.value for p in chain) == sorted(values)
+    assert all(p.dnp for p in chain)
+    mpn, pin = through
+    sides = [{(p.ref, n) for p in nl.parts.values() if not p.dnp and p is not jumper and p.symbol != "Connector:TestPoint"
+              for n, at in nl.drawn(p).items() if at == end_} for end_ in nl.drawn(jumper).values()]
+    far, near = sorted(sides, key=len)
+    assert len(far) == 1 and near, f"{jumper.ref}: {far} | {near}"
+    ((ref, number),) = far
+    assert nl.parts[ref].mpn.startswith(mpn) and number == pin, (ref, number)
+    # read as closed: one net, and what is on it is what is on the two sides, the jumper and what goes across it
+    across = {(p.ref, n) for p in [jumper, *chain] for n in p.pins}
+    points = {(p.ref, n) for p in nl.parts.values() if p.symbol == "Connector:TestPoint" for n in p.pins}
+    assert nl.net(net) - across - points == far | near
+    if mpn == "SMCJ20A":        # the spare TVS lies the way the clamp's own do, its anode on VIN
+        assert nl.drawn(chain[0])["2"] == nl.name(net) and nl.drawn(chain[0])["1"] == nl.drawn(nl.parts[ref])[pin]
+
+
+def test_the_positions_add_no_fitted_part():
+    """bom.csv: the bridges are bare copper, so in no row at all; what goes across them is only in the rows of parts not
+    fitted."""
+    with open(ROOT / "hardware" / "channel" / "bom.csv", newline="") as f:
+        rows = list(csv.DictReader(f))
+    listed = {fitted: {ref for r in rows if (r["fitted"] != "no") == fitted for ref in r["references"].split()}
+              for fitted in (True, False)}
+    for case in POSITIONS:
+        sheet, net, _, values = case.values
+        jumper, chain = position(read(sheet), net)
+        assert jumper.ref not in listed[True] | listed[False], jumper.ref
+        refs = {p.ref for p in chain}
+        assert len(refs) == len(values) and refs <= listed[False] and not refs & listed[True], refs
 
 
 def test_references_are_7xx_and_parts_are_listed(nl):
@@ -664,8 +774,11 @@ def test_gate_and_rectifier_logic(nl):
     assert driver(nl, "RECT_REQ_N", "SN74LVC1G04", "4").pins["2"] == nl.name("RECT_REQ")
     zc = driver(nl, "RECT_OK", "SN74LVC1G74", "3")
     assert [zc.pins[n] for n in "1267"] == [nl.name(n) for n in ("RECT_TIMEOUT", "3V3", "RECT_BLANK_DONE", "ZC_N")]
-    ramp = driver(nl, "RECT_RAMP", "TMUX1102", "1")
-    assert (ramp.pins["2"], ramp.pins["4"]) == (nl.name("COM"), nl.name("RECT_DLY"))
+    ramp = ramp_switch(nl)
+    assert ramp.pins["2"] == nl.name("COM")
+    # it empties the ramp through resistors of its own, and R725 charges it from the switch's side of them
+    assert Network(nl, ramp.pins["1"], "RECT_RAMP").parts, "nothing in series between the switch and RECT_RAMP"
+    assert Network(nl, "3V3", ramp.pins["1"]).parts, "the ramp's charging resistor is not on the switch's side"
     # RECT_RC emptied while RECT_REQ is low: a TMUX1102 is on while SEL is low (SCDS410D p. 4)
     assert rect_switch(nl) is not None, "nothing empties RECT_RC"
     empty, series = rect_switch(nl)
@@ -799,6 +912,7 @@ def mixed(nl, logic: int, gate: int, rect: int, half: int, ramp: int, dly: int, 
     params, scale = {}, {}
     # a switch or comparator is in the path of the timer node on its S or D, or on its IN+ or IN-
     path = {nl.name(net): s for net, s in (("GATE_TMR", gate), ("RECT_TMR", rect), ("RECT_RAMP", ramp),
+                                            (ramp_switch(nl).pins["1"], ramp),
                                             ("RECT_RC", dly))}
     rc_switch = rect_switch(nl)
     lo = logic > 0
@@ -819,7 +933,7 @@ def mixed(nl, logic: int, gate: int, rect: int, half: int, ramp: int, dly: int, 
             params[p.ref] = f"vos={s * VOS} hyst={HYST if s > 0 else 0} tpd={TPD['tlv3201'][s > 0]}"
         elif p.mpn.startswith("SN74LVC3G17"):
             params[p.ref] = f"tpd={TPD['lvc17'][dly > 0]} vtp={VT_PLUS[vtp > 0]} vtn={VT_MINUS[vtn > 0]}"
-    for k, s in (("ramp_r", ramp), ("bl_bot", ramp), ("bl_top", -ramp), ("g_r", gate), ("r_r", rect),
+    for k, s in (("ramp_r", ramp), ("ramp_s", ramp), ("bl_bot", ramp), ("bl_top", -ramp), ("g_r", gate), ("r_r", rect),
                  ("half_bot", half), ("half_top", -half)):
         scale |= scales(r[k], s)
     # the models hold 6 pF at each switch's S already; the high end adds the other 10 pF
@@ -931,20 +1045,14 @@ def test_each_trip_acts_within_5us(nl, case):
 # TRIP_PWM lost, the case of tests/test_trips.py (test_lost_threshold_signal_trips) and its limit: the threshold is
 # 4.13 V with OUT at 3.3 V, the signal goes at 0.2 ms and KILL rises by 1.2 ms
 LOST_THR, LOST_AT, LOST_BY = 4.13, 0.2e-3, 1.2e-3
-LOST_RECORDED, LOST_BAND = 1.332e-3, 3e-6       # s in that test's time, simulated
-LOST_OPEN = ("known open: with every part of its path at its slow end, a lost TRIP_PWM (4.13 V set, OUT at 3.3 V) "
-             "raises KILL at 1.332 ms in the test's time, 1.13 ms after the loss, against the limit of 1.2 ms. C704 "
-             "and C705 are each 10% high for tolerance and a further 15% for temperature, with no credit for DC bias. "
-             "Found by task 13, not made by it: neither part changed, and no test ran this corner. At nominal it is "
-             "0.99 ms")
 
 
 def lost_signal(nl) -> float:
     """When KILL passes the test's 1.65 V, in tests/test_trips.py's time, with everything the way that makes it late:
-    OUT's comparator, dividers, reference and the filter's resistors at corner(THR, +1); C704 and C705 at their most,
-    unbiased; the buffer at its largest resistance to COM, in R701 and in the duty's mean, with the link's pulse width
-    distortion; the logic, KILL's chain and the BSS138s' leakage at their most. The signal goes at the end of a pulse,
-    when the filter holds most, after 3 ms of running."""
+    OUT's comparator, dividers, reference and the filter's resistors at corner(THR, +1); C704 and C705 at their most
+    (10% for tolerance and a further 15% for temperature), with no credit for DC bias; the buffer at its largest
+    resistance to COM, in R701 and in the duty's mean, with the link's pulse width distortion; the logic, KILL's chain
+    and the BSS138s' leakage at their most. The signal goes at the end of a pulse, when the filter holds most, after 3 ms of running."""
     r, c = roles(nl), corner(nl, "THR", 1)
     params, scale = c["params"], c["scale"]
     for ref in r["thr_r1"].refs:
@@ -971,15 +1079,12 @@ def lost_signal(nl) -> float:
     return m["t_kill"] - lost + LOST_AT
 
 
-@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=LOST_OPEN)
 def test_a_lost_threshold_signal_trips_at_the_worst_case(nl):
     """TRIP_PWM lost and stuck low, every part of its path at its slow end, against tests/test_trips.py's limit."""
     t = lost_signal(nl)
     figures = f"KILL at {t * 1e3:.4f} ms against {LOST_BY * 1e3:.1f} ms"
     sim.note("lost_kill", t)
-    keep(t, LOST_RECORDED, LOST_BAND, figures)
-    if t > LOST_BY:
-        raise KnownOpen(figures)
+    assert t <= LOST_BY, figures
 
 
 # ------------------------------------------------------------------ the latch

@@ -506,6 +506,9 @@ CLAMPS = {
 NO_VOLTAGE_RATING = {
     "FB901": "ferrite bead between 3V3 and VDDA: 3.4 V at most, and next to none across it",
     "JP401": "solder jumper, open as fitted",
+    "JP402": "solder jumper drawn bridged, in the clamp: nothing across it",
+    "JP701": "solder jumper drawn bridged, at U709: nothing across it",
+    "JP702": "as JP701, at U716",
     "L401": "ripple filter inductor: its DCR drop and the MID ripple, 50 mV at most",
     "L601": "buck inductor: 10.2 V at most across it",
     "NT901": "net tie",
@@ -841,9 +844,10 @@ def test_no_part_takes_more_than_60_percent_of_its_power_rating(nl, dc):
 CLAMP_RECORDED = 0.9317     # W in the worse of D402 and D403: a sum on CLAMP_W, which the simulation is held to
 CLAMP_OPEN = ("known open, for the owner: at T1's highest modelled leakage, 0.43 µH, the primary's clamp loses 1.776 W at "
               "20 V in, and with one SMCJ20A at 24.5 V and the other at 22.2 V the first takes 0.932 W, over 60% of its "
-              "1.5 W (0.9 W) and under the 1.5 W. A third clamp part or a higher clamp voltage would be a fix (module "
-              "design, section 8). A measured leakage of 0.41 µH or less would close it: in trial runs that no test "
-              "holds, the worse part took 0.883 W at 0.41 µH and 0.907 W at 0.42 µH")
+              "1.5 W (0.9 W) and under the 1.5 W. A third clamp part, for which the board has the position (cut JP402 "
+              "and fit D405), or a higher clamp voltage would be a fix (module design, section 8). A measured leakage "
+              "of 0.41 µH or less would close it: in trial runs that no test holds, the worse part took 0.883 W at "
+              "0.41 µH and 0.907 W at 0.42 µH")
 
 
 @pytest.mark.xfail(strict=True, raises=KnownOpen, reason=CLAMP_OPEN)
@@ -957,7 +961,10 @@ LOADS = {
             "trips_output": (10e-3, "TLV3501 5 mA, comparators, logic, the timers while held"),
             "flyback": (0.49e-3, "U403, the bleed's limiter and request"),
             "link": (7.6e-3, "ISO7762F VCC2 7.5 mA, R502-R504")},
-    "+5V": {"flyback": (lambda: 0.19e-3 + hold_down_load(), "U404, U406 and their resistors, R431 read from the board"),
+    # U407: 0.5 mA at rest, the top of SLUSBQ0C p. 8 figure 7's scale (typical, at 12 V; no maximum is given), 41 nC of
+    # gate charge every 86 µs at the fastest, which only a pulse draws, and R438
+    "+5V": {"flyback": (lambda: 0.19e-3 + 0.5e-3 + 41e-9 / 86e-6 + 0.06e-3 + hold_down_load(),
+                        "U404, U406 and their resistors, U407 and its gate, R431 read from the board"),
             "trips_output": (0.52e-3, "R734-R735, U729; and 6.9 mA for V3_BAD while 3V3 is bad"),
             "control": (0.17e-3, "AIN4's divider")},
     "-5V": {"linear": (14.5e-3, "the amplifiers 5.8 mA, the sink 8.6 mA"), "control": (0.20e-3, "AIN5's divider"),
@@ -969,7 +976,7 @@ LOADS = {
              "linear": (5.8e-3, "VAMP, while MID_F is under about 9 V")},
     "-9V3": {"control": (0.0, "Q901's gate only")},
 }
-# What tests/test_hw_housekeeping_rails.py simulates T2's rails at: the board's loads (BOARD, about 5% over the sums
+# What tests/test_hw_housekeeping_rails.py simulates T2's rails at: the board's loads (BOARD, over the sums
 # here) with the LT3032's ground current at its most, in A
 SIMULATED = {**dict(rails.BOARD), "LT3032_GND": rails.I_GND[0]}
 BUCK_EFFICIENCY = rails.EFFICIENCY[0]   # the TPS560430X at its highest load, as the simulation assumes
@@ -1192,8 +1199,8 @@ def backfeed(nl, lost: str | tuple[str, ...], held: dict[str, float] | None = No
     """Every net's level, steady state, with the rail (or rails) lost and every other supply at its highest (each at
     the end that lifts most). The paths are found here, not listed: every fitted resistor at -1%; every diode, transistor
     junction and MOSFET body diode at VF_LOW, or at VF_HIGH where it holds the lost rail down; the pull resistors
-    inside ICs (INTERNAL_PULLS) at their strongest; every signal pin of
-    an IC on the lost rail clamped to it at VF_LOW, unless FAIL_SAFE, which passes its current at SAFE_AT above the
+    inside ICs (INTERNAL_PULLS) at their strongest, but none from the lost rail to ground, which would hold it down;
+    every signal pin of an IC on the lost rail clamped to it at VF_LOW, unless FAIL_SAFE, which passes its current at SAFE_AT above the
     rail, in proportion below; an IC between a live supply and the lost one passing its SUPPLY_CURRENT; live ICs'
     outputs at their supply's highest, CURRENT_OUTPUTS as currents; capacitors open; inductors, beads, net ties and
     closed jumpers short. Returns (each net's level, the current into the lost rails by the part that carries it).
@@ -1290,6 +1297,8 @@ def backfeed(nl, lost: str | tuple[str, ...], held: dict[str, float] | None = No
                  if kind(p) == "R" and si(p.value, "Ω") > 0 and len(set(p.pins.values())) == 2]
     for p in parts:
         for pin, supply, ohms, _ in (v for k, v in INTERNAL_PULLS.items() if p.mpn.startswith(k)):
+            if nl.on(p, pin) in grounds and node[nl.on(p, supply)] in gone:
+                continue        # it only loads the lost rail, and how weak it may be is not specified: no credit
             resistors.append((f"{p.ref} {pin}", node[nl.on(p, pin)], node[nl.on(p, supply)], ohms))
     resistors = [r for r in resistors if r[1] != r[2]]
 
@@ -2072,12 +2081,12 @@ def test_the_rectifier_with_3v3_bad_and_5v_too_low(nl):
 LT3032_LEAST_IN, LT3032_DROPOUT = 1.8, 0.20
 REFERENCE_NEEDS = 2.6       # V: +9V3 for VREF_T: 2.5 V and the REF3425's dropout, 100 mV at no load (SBAS804G p. 7)
 # s, sums within 0.5 ms: +5V through the band, and from its highest to the band's foot, on its own capacitors
-BAND_TIME_RECORDED = (80.3e-3, 93.7e-3)
+BAND_TIME_RECORDED = (81.1e-3, 94.6e-3)
 # the same with +9V3's charge through U604 down to its typical least input, s, an estimate, within 0.5 ms
-BAND_TIME_FED = (111.1e-3, 112.6e-3)
+BAND_TIME_FED = (111.8e-3, 113.5e-3)
 BAND_REST_RECORDED = 1.393   # V: +5V at rest if U604 goes on passing current: backfeed()'s solution, within 5 mV
-BAND_TIME_OPEN = ("known open, for the owner: at a housekeeping stop (HK_OFF) +5V takes 80 ms on its own capacitors "
-                  "through the band in which KILL is not sure to be up with 3V3 under 1.65 V, and by estimate 111 ms "
+BAND_TIME_OPEN = ("known open, for the owner: at a housekeeping stop (HK_OFF) +5V takes 81 ms on its own capacitors "
+                  "through the band in which KILL is not sure to be up with 3V3 under 1.65 V, and by estimate 112 ms "
                   "with +9V3's charge through U604. If U604 still passes current at about 1.4 V in, which its "
                   "datasheet does not exclude, +5V stays in the band while MID and OUT are up")
 
@@ -2158,9 +2167,9 @@ meas tran m_off find v({gate}) at=64.9u""", 100e-6, -1, 3.0, v5=str(lifted), par
 
 TALLEST_ON_TOP, TALLEST_BELOW = 15.0, 2.5      # mm (module design section 6)
 # mm: the module's length by each way of counting copper, sums, within 0.01 mm; and whether the first meets the goal
-LENGTH_RECORDED = {"inner": 133.83, "outer": 170.52}
+LENGTH_RECORDED = {"inner": 135.61, "outer": 172.68}
 GOAL_MET = False
-LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 170.52 mm long against the 150 mm "
+LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 172.68 mm long against the 150 mm "
                "accepted. It keeps to 150 mm only if inner layers carry the heat copper of Q401, Q402 and Q803 "
                "(600 mm² each) and the LT3081's 2,500 mm² of backside copper; the layout must provide that (task 9)")
 

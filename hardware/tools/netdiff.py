@@ -28,7 +28,7 @@ def _order(name: str) -> list:
 
 
 def _unnamed(net: str) -> bool:
-    return netlist._short(net).startswith(("Net-(", "unconnected-("))
+    return netlist._unnamed(net)
 
 
 def dump(nl: netlist.Netlist) -> str:
