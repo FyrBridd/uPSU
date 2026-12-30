@@ -21,6 +21,16 @@ def test_every_pin_goes_where_the_table_says(nl):
     check_connector(nl, "J1001", "outlet")
 
 
+def test_two_pins_carry_com_and_one_is_spare(nl):
+    """Pins 9 and 10 are COM, so that with either open the board it plugs into keeps its ground (protection gaps design,
+    section 8; tests/test_hw_join.py: test_load_step_is_off_with_the_com_pin_open)."""
+    table = {p.pin: (p.signal, p.direction) for p in connectors.read() if p.connector == "outlet"}
+    assert table[9] == table[10] == ("COM", "power")
+    assert [n for n, (_, way) in table.items() if way == "spare"] == [8]
+    pins = nl.parts["J1001"].pins
+    assert {n for n, net in pins.items() if net == nl.name("COM")} == {"9", "10"}
+
+
 def test_outlet_has_only_the_connector(nl):
     assert set(nl.parts) == {"J1001"}
     assert nl.parts["J1001"].mpn in PARTS

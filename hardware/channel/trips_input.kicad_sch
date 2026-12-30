@@ -2413,7 +2413,18 @@
 		)
 		(uuid "1ad5a864-d660-5a8e-8eb8-5bcd8f7cb17a")
 	)
-	(text "U325, armed: set while GATE_SRC is low, cleared while RUN is low; its clock is not used.\nGATE_RUN needs it, so a rise of RUN under a high gate signal starts nothing.\nU326: RUN_I is RUN again, from the RUN latch's Q-bar, so that RUN's own net has no more readers."
+	(text "R329: a controller pin set as an output by mistake cannot\nhurt U311 or turn the gate on"
+		(exclude_from_sim no)
+		(at 337.82 208.28 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "2c46f4bd-ce9d-5fcb-8599-552c974541c9")
+	)
+	(text "U325, armed: set while GATE_SRC is low, cleared while RUN is low; its clock is not used.\nGATE_RUN needs it, so a rise of RUN under a high gate signal starts nothing.\nU326: RUN_I is RUN again, from the RUN latch's Q-bar, so that RUN_Q has no more readers."
 		(exclude_from_sim no)
 		(at 416.56 401.32 0)
 		(effects
@@ -2422,7 +2433,7 @@
 			)
 			(justify left)
 		)
-		(uuid "38393449-a438-5366-ab94-a58196c87baa")
+		(uuid "32fce302-e57a-5893-b804-ae8a5cad01af")
 	)
 	(text "C325 at U317, C326 at U318 and so on to C332 at U324; C337 at U325, C338 at U326; C339 at U327"
 		(exclude_from_sim no)
@@ -2445,17 +2456,6 @@
 			(justify left)
 		)
 		(uuid "468a0c82-4aab-5c5e-8fcd-a827b2a45fca")
-	)
-	(text "Pulse: GATE_OK = GATE_SRC and RUN and PULSE_OK; GATE_DRV = GATE_OK and GATE_ON and CYCLE (the least period, below, makes GATE_ON and CYCLE).\nU309 stops the pulse at 9 A (after the blanking) or at the on-time limit,\nand is cleared until the blanking ends."
-		(exclude_from_sim no)
-		(at 292.1 83.82 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "5af79bea-1857-5992-9a43-6b8812efbaaf")
 	)
 	(text "Least gate period (protection gaps design 5.1): the ramp runs on from an accepted rise until it has passed the period level and the pulse is over; it is then emptied, and no rise is accepted until it is under the blanking level"
 		(exclude_from_sim no)
@@ -2489,6 +2489,17 @@
 			(justify left)
 		)
 		(uuid "916a8eec-3e22-5eee-ac39-7d3b11340b2f")
+	)
+	(text "Pulse: GATE_OK = GATE_SRC and RUN_Q and PULSE_OK; GATE_DRV = GATE_OK and GATE_ON and CYCLE (the least period, below, makes GATE_ON and CYCLE).\nU309 stops the pulse at 9 A (after the blanking) or at the on-time limit,\nand is cleared until the blanking ends."
+		(exclude_from_sim no)
+		(at 292.1 83.82 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "d24f7d48-635c-557d-81ad-aee8543d18ca")
 	)
 	(text "9 A: ISENSE (10 mV/A) against 85 mV; 128 mV with the test jumper"
 		(exclude_from_sim no)
@@ -4383,16 +4394,6 @@
 	)
 	(wire
 		(pts
-			(xy 302.26 215.9) (xy 312.42 215.9)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "4b457a67-a252-5a90-a263-5d552debac4b")
-	)
-	(wire
-		(pts
 			(xy 320.04 45.72) (xy 330.2 45.72)
 		)
 		(stroke
@@ -4890,6 +4891,16 @@
 			(type default)
 		)
 		(uuid "6fdbb472-73c8-5b75-8b62-08adeccd6e85")
+	)
+	(wire
+		(pts
+			(xy 302.26 215.9) (xy 309.88 215.9)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "6fe5e3f1-1e16-5336-83d1-f1b02710eac8")
 	)
 	(wire
 		(pts
@@ -7241,6 +7252,16 @@
 		)
 		(uuid "ff7c3919-9eed-50e2-93bc-9090691df6c9")
 	)
+	(label "RUN_Q"
+		(at 193.04 312.42 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "001b8a05-2fe3-50a5-8821-acb7859a8c61")
+	)
 	(label "RUN_N"
 		(at 307.34 226.06 180)
 		(effects
@@ -7270,6 +7291,16 @@
 			(justify right bottom)
 		)
 		(uuid "0aa64c5a-c8c4-50f2-80dc-b53cf9abcebc")
+	)
+	(label "RUN_Q"
+		(at 303.53 215.9 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "1009811a-bbab-5c10-9da6-3a56e25814e4")
 	)
 	(label "V_PERIOD_SW"
 		(at 71.12 330.2 270)
@@ -7450,6 +7481,16 @@
 			(justify right bottom)
 		)
 		(uuid "724110e4-6cea-5050-a095-fbebf1841762")
+	)
+	(label "RUN_Q"
+		(at 358.14 127 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "7604b340-620f-566a-a7fc-b43eb0fc4e20")
 	)
 	(label "VREF_P"
 		(at 101.6 50.8 0)
@@ -9741,17 +9782,6 @@
 		)
 		(uuid "0e051410-dd94-510c-82ea-6d3682ea02f7")
 	)
-	(hierarchical_label "RUN"
-		(shape output)
-		(at 358.14 127 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "13ef780a-b29e-5cc7-a328-c80b082b1947")
-	)
 	(hierarchical_label "RUN_SET"
 		(shape input)
 		(at 144.78 43.18 180)
@@ -9796,6 +9826,17 @@
 		)
 		(uuid "3201b189-a500-57cd-bc28-0e410f2dfe34")
 	)
+	(hierarchical_label "RUN"
+		(shape output)
+		(at 317.5 215.9 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "3b8d543c-b731-5e2e-a10d-115672c234d3")
+	)
 	(hierarchical_label "MID_OK"
 		(shape input)
 		(at 231.14 259.08 180)
@@ -9806,17 +9847,6 @@
 			(justify right)
 		)
 		(uuid "3b8eb0dd-0b0a-5779-a5b4-5ed1773aff06")
-	)
-	(hierarchical_label "RUN"
-		(shape output)
-		(at 193.04 312.42 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "48bbdc33-1792-5983-b413-a03519fc97e8")
 	)
 	(hierarchical_label "TEST_FITTED"
 		(shape input)
@@ -9982,17 +10012,6 @@
 			(justify right)
 		)
 		(uuid "c4233622-878f-5dbb-bad7-4c89fb74f9b8")
-	)
-	(hierarchical_label "RUN"
-		(shape output)
-		(at 312.42 215.9 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "c5646b00-ceaf-5858-abaf-0a0d3824f023")
 	)
 	(hierarchical_label "OUTPUT_ENABLE_P"
 		(shape output)
@@ -10466,6 +10485,107 @@
 			(project ""
 				(path "/907f071b-9d34-50b7-8a9d-64ffe1f8c828"
 					(reference "C328")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 313.69 215.9 90)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "0d07f3e5-9b9b-58b2-9c71-5a872ccd1a67")
+		(property "Reference" "R329"
+			(at 313.69 211.074 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "470"
+			(at 313.69 213.614 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 313.69 215.9 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 313.69 215.9 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 313.69 215.9 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "0603WAF4700T5E"
+			(at 313.69 215.9 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C23179"
+			(at 313.69 215.9 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "7d751677-9f3f-5794-86ac-a10cefbbf28a")
+		)
+		(pin "2"
+			(uuid "cad3ebe9-b47b-5a8d-9ac7-e7d3a149382e")
+		)
+		(instances
+			(project ""
+				(path "/907f071b-9d34-50b7-8a9d-64ffe1f8c828"
+					(reference "R329")
 					(unit 1)
 				)
 			)

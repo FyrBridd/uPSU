@@ -575,7 +575,7 @@
 			(embedded_fonts no)
 		)
 	)
-	(text "Every pin as connectors.csv gives it; pins down, odd pins one row and even pins the other.\n8 and 9 are spare: not connected."
+	(text "Every pin as connectors.csv gives it; pins down, odd pins one row and even pins the other.\n9 and 10 are both COM, so either may be open. 8 is spare: not connected."
 		(exclude_from_sim no)
 		(at 25.4 33.02 0)
 		(effects
@@ -584,7 +584,7 @@
 			)
 			(justify left)
 		)
-		(uuid "e6c1e88c-cb43-50ad-b535-3458e0e4bd45")
+		(uuid "10b1c6f4-a26d-55ac-8dbb-02c854415f6f")
 	)
 	(text "Outlet (module design 5): J1001, on the isolated side."
 		(exclude_from_sim no)
@@ -596,10 +596,6 @@
 			(justify left)
 		)
 		(uuid "ed02ea74-e3e8-5eb3-9d02-c1713d31de96")
-	)
-	(no_connect
-		(at 86.36 73.66)
-		(uuid "25725462-2340-54b3-b26a-1d7b5570419e")
 	)
 	(no_connect
 		(at 99.06 71.12)
@@ -727,6 +723,16 @@
 	)
 	(wire
 		(pts
+			(xy 86.36 73.66) (xy 78.74 73.66)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "eab3cdaa-17ad-519b-8748-a30da5f68a08")
+	)
+	(wire
+		(pts
 			(xy 99.06 73.66) (xy 106.68 73.66)
 		)
 		(stroke
@@ -832,6 +838,17 @@
 			(justify right)
 		)
 		(uuid "798de186-861e-5dd1-8d11-7cfdf6138b49")
+	)
+	(hierarchical_label "COM"
+		(shape passive)
+		(at 78.74 73.66 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "95b7b58a-60dc-5e44-bdc5-d2b13c2e5e52")
 	)
 	(hierarchical_label "OUT"
 		(shape passive)

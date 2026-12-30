@@ -4,15 +4,16 @@
 J101-J1101 and J1001-J1201.
 
 Checked here: the Nucleo, powered alone, cannot power the module's 3V3P through any of its pins; every signal between
-supplies ends at a part that blocks; each Nucleo pin meets what pins.csv says it does, and which of them meet a module
-output with no resistor between (known open); the isolated rails carry the carrier's loads too; and the load step
-stays off without its signal or its supply, and with the outlet's one COM pin open, with a debug probe plugged in or
-not. Datasheets: TI SN74AHCT125 SCLS264R; the others as in the two boards' own tests.
+supplies ends at a part that blocks; each Nucleo pin meets what pins.csv says it does, and none meets a module output
+without a resistor between, which keeps two opposed outputs inside their ratings and still gives the Nucleo its levels;
+the isolated rails carry the carrier's loads too; and the load step stays off without its signal or its supply, and with
+either of the outlet's two COM pins open, with a debug probe plugged in or not. Datasheets: TI SN74AHCT125 SCLS264R,
+SN74LVC1G74 SCES794G, SN74LVC1G11 SCES487J; ST DS12589 Rev 6 (STM32G431); the others as in the two boards' own
+tests.
 """
 import copy
 import heapq
 import math
-import re
 
 import pytest
 
@@ -20,13 +21,13 @@ import connectors
 import join
 import netlist
 import test_hw_board as board
-from hw_common import PARTS, ROOT, check_rail
-from known_open import KnownOpen
+from hw_common import ROOT, Network, check_rail
 from netlist import kind
 from test_hw_carrier import (CLAMP_VTH, DRV_II, DRV_VIL, LEAK, P5V, Q_IGSS, SHEET as CARRIER, THROUGH, TMUX_SEL, V3V3,
                              load_step, primary_rows)
-from test_hw_control import IMON_ERROR_MAX, TT_A_MAX, TT_LEAK
-from test_hw_inlet import NUC_3V3, PULL_MAX, PULL_OPPOSED, RF, one, val
+from test_hw_control import TT_A_MAX, TT_LEAK
+from test_hw_inlet import (BUTTON_N_LOAD, LVC_IO, NUC_3V3, NUC_IIO, NUC_VIH_SHARE, PULL_MAX, PULL_OPPOSED, RF, V3V3P,
+                           one, val)
 
 MODULE = ROOT / "hardware" / "channel" / "board.kicad_sch"
 MATES = {"J101": "J1101", "J1001": "J1201"}
@@ -38,8 +39,13 @@ def carrier() -> netlist.Netlist:
 
 
 @pytest.fixture(scope="module")
-def nl(carrier) -> netlist.Netlist:
-    return join.join(netlist.read(MODULE), carrier, MATES)
+def module() -> netlist.Netlist:
+    return netlist.read(MODULE)
+
+
+@pytest.fixture(scope="module")
+def nl(module, carrier) -> netlist.Netlist:
+    return join.join(module, carrier, MATES)
 
 
 def series(nl, start: str, ends: set[str]) -> dict[str, float]:
@@ -119,7 +125,7 @@ CROSSINGS = {
 }
 for net in ("RUN", "RUN_OFF", "RX_P", "TX_P"):
     CROSSINGS[("3V3P", "NUC_3V3", net)] = "into the Nucleo: a fitted Nucleo runs whenever 10V is up, from its VIN"
-for net in ("BOOT0_P", "BUTTON", "RUN", "RUN_OFF", "RUN_SET", "RX_P", "TEST_FITTED", "TEST_PULSE", "TRIP_PWM_P"):
+for net in ("BOOT0_P", "BUTTON", "RUN_Q", "RUN_OFF", "RUN_SET", "RX_P", "TEST_FITTED", "TEST_PULSE", "TRIP_PWM_P"):
     CROSSINGS[("NUC_3V3", "3V3P", net)] = "the Nucleo on its USB: test_a_powered_nucleo_cannot_power_3v3p"
 # The parts that may be at the receiving end: their pins take the signal with their own supply at 0. The Nucleo's
 # STM32G431 takes 4 V with VDD at 0 (DS12589 Table 14, p. 69)
@@ -164,7 +170,8 @@ def test_kill_rises_with_5v_lost(nl, fail_safe):
 
 def test_each_controller_pin_meets_what_pins_csv_says(nl):
     """Each primary row of pins.csv, from the Nucleo's pin to the module. The pin is on the row's net. A signal that the
-    module drives (connectors.csv) has one output on it, or for TEST_FITTED, behind its resistor, none; one that it
+    module drives (connectors.csv) meets one resistor and no part's pin, and one output is behind the resistor, or for
+    TEST_FITTED, whose resistor is a jumper's, none; one that it
     receives has no output but the Nucleo's, and an IC's input. A row whose safe level is low or high has a resistor
     to that level, of at most 100 kOhm, or 4.7 kOhm against the loader's pull, on the net or, for BUTTON_READ, on
     BUTTON."""
@@ -180,8 +187,12 @@ def test_each_controller_pin_meets_what_pins_csv_says(nl):
         types = [nl.types[r, pin].split("+")[0] for r, pin in nl.net(line) if r.startswith("U") and r != nucleo.ref]
         if line in way:
             crossing.add(line)
-            expected = 1 if way[line] == "out" and line != "TEST_FITTED_IN" else 0
-            assert types.count("output") == expected, (line, types)
+            if way[line] == "out":
+                (r,) = [nl.parts[ref] for ref, _ in nl.net(line) if kind(nl.parts[ref]) == "R"]
+                assert types == [], (line, types)
+                (inner,) = set(r.pins.values()) - {nl.name(line)}
+                types = [nl.types[ref, pin].split("+")[0] for ref, pin in nl.net(inner) if ref.startswith("U")]
+            assert types.count("output") == (1 if line in RESISTORS else 0), (line, types)
             assert set(types) <= {"input", "output"}, (line, types)
             assert way[line] == "out" or "input" in types, (line, types)
         else:
@@ -196,13 +207,8 @@ def test_each_controller_pin_meets_what_pins_csv_says(nl):
 
 # KiCad's types of a pin that can drive a net
 DRIVES = {"output", "tri_state", "bidirectional", "open_collector", "open_emitter", "power_out"}
-DIRECT_RECORDED = {"RUN": {"U311"}, "TX_P": {"U503"}}   # the signal, and what drives it
-DIRECT_OPEN = ("known open: RUN and TX_P leave the module straight from a logic output, U311's Q and U503. If firmware "
-               "sets the primary controller's pin there as an output by mistake, the two outputs oppose each other "
-               "with nothing in between to limit the current. RUN is also U310's input, the gate's AND, and no sum "
-               "here shows that the level between the two stays under U310's threshold with the latch cleared. A "
-               "resistor in series on the module's side of each connector pin, about 1 kOhm, with U310 staying on "
-               "U311's side of RUN's, would close it (channel design, section 12)")
+# The nets of the module's outputs to the controller: the logic's side of each one's series resistor
+RESISTORS = {"RUN": "RUN_Q", "TX_P": "TX_P_OUT"}
 
 
 def direct_outputs(nl, module_parts) -> dict[str, set[str]]:
@@ -221,16 +227,76 @@ def direct_outputs(nl, module_parts) -> dict[str, set[str]]:
     return found
 
 
-@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=DIRECT_OPEN)
 def test_no_module_output_meets_a_controller_pin_directly(nl, carrier):
     """Firmware may set any pin of the primary controller as an output, by mistake. An output of the module that the
-    pin meets must then be behind a resistor. Only that there is a resistor is checked, not its value or its place. The
-    set of pins without one is held exactly, so one more fails, and so does a cure of either."""
+    pin meets must then be behind a resistor. Only that there is a resistor is checked here; the tests below have its value
+    for each of RESISTORS, and tests/test_hw_trips_input.py its place on RUN
+    (test_a_controller_pin_driven_high_cannot_enable_the_gate)."""
     found = direct_outputs(nl, nl.parts.keys() - carrier.parts.keys())
     figures = ", ".join(f"{signal} from {' and '.join(sorted(refs))}" for signal, refs in sorted(found.items()))
-    assert found == DIRECT_RECORDED, f"no resistor: {figures or 'none'}; not the recorded set"
-    if found:
-        raise KnownOpen(f"no resistor: {figures}")
+    assert found == {}, f"no resistor: {figures}"
+
+
+# An SN74LVC output that is high, SCES794G p. 7 (the SN74LVC1G11's is the same, SCES487J p. 5): (A, V under VCC at the most).
+# The second is given at VCC 3 V, and taken for 3V3P, which is more. Between the two points the datasheets give nothing:
+# the drop is ASSUMED to be no more than on the line between them
+LVC_HIGH = ((100e-6, 0.1), (16e-3, 0.6))
+# The STM32G431's pull-down on PB4 while PA10 is high, until firmware turns it off: 5.1 kOhm, with no tolerance given
+# (DS12589 Rev 6, Table 12 note 6, p. 60). USB Type-C's ±20% for a dead battery's Rd is ASSUMED
+DEAD_BATTERY_RD = 5.1e3 * (1 - 0.2)
+FT_C_LEAK = 2e-6        # A: PB4 is an FT_c pin (DS12589 Table 53, p. 111: 2000 nA at most up to VDD)
+# The load on TX_P past its resistor, F: ASSUMED, the figure that tests/test_hw_inlet.py takes for BUTTON_N's pin and tracks.
+# No document names the link's rate: 115200 baud is ASSUMED
+TX_LOAD, TX_BAUD = BUTTON_N_LOAD, 115200
+
+
+def lvc_high(ohms: float) -> float:
+    """V at an SN74LVC output on 3V3P at its least that is high into ohms to ground, by LVC_HIGH."""
+    (i0, v0), (i1, v1) = LVC_HIGH
+    slope = (v1 - v0) / (i1 - i0)
+    amps = (V3V3P[0] - v0 + slope * i0) / (ohms + slope)
+    assert i0 <= amps <= i1, f"{amps * 1e3:.2f} mA"
+    return amps * ohms
+
+
+@pytest.mark.parametrize("signal", RESISTORS)
+def test_opposed_outputs_stay_inside_their_ratings(nl, signal):
+    """The controller's pin set as an output, by mistake, against the module's: at most 3.6 V, the Nucleo's supply at its
+    most (UM2397 Table 6, p. 13; 3V3P is less), across the series resistor at its least, no credit for either output's own
+    resistance. The current is inside both parts' absolute ratings, 20 mA for the STM32G431's pin (DS12589 Table 15,
+    p. 70) and 50 mA for the SN74LVC's (SCES794G p. 5, SCES487J p. 4), and the resistor inside 60% of its own."""
+    r = Network(nl, RESISTORS[signal], signal)
+    volts = max(NUC_3V3[1], V3V3P[1])
+    amps = volts / r.least
+    assert amps <= min(NUC_IIO, LVC_IO), f"{amps * 1e3:.2f} mA"
+    (part,) = r.parts
+    assert volts * amps <= board.POWER_SHARE * board.rating(part, "max_w"), f"{volts * amps * 1e3:.1f} mW"
+
+
+def test_run_still_reads_high_through_its_resistor(nl):
+    """RUN high, the latch's Q through the resistor at its most, against the pull-down that the controller may have on that
+    pin (PB4) until its firmware starts, at its least (DEAD_BATTERY_RD, an assumed tolerance), and the pin's leakage.
+    What the pin then sees is over its VIH, 0.7 VDD (pins.md; DS12589 Table 53, p. 111), with VDD at its most, 3.6 V.
+    The pull-up that PB4 has after reset would help and is left out."""
+    (row,) = [r for r in primary_rows() if r["signal"] == "RUN"]
+    nucleo = nl.one("NUCLEO-G431KB")
+    assert nl.on(nucleo, row["pin"]) == nl.name("RUN") and row["pin"] == "CN4-15", "PB4, Nucleo D12"
+    series_ohms = Network(nl, RESISTORS["RUN"], "RUN").most
+    level = lvc_high(series_ohms + DEAD_BATTERY_RD) * DEAD_BATTERY_RD / (series_ohms + DEAD_BATTERY_RD) \
+        - FT_C_LEAK * series_ohms
+    needed = NUC_VIH_SHARE * NUC_3V3[1]
+    assert level >= needed, f"{level:.3f} V against {needed:.2f} V"
+
+
+def test_tx_p_edges_are_short_beside_a_bit(nl):
+    """TX_P's edge through its resistor into TX_LOAD, to the controller's thresholds, 0.7 and 0.3 VDD (DS12589 Table 53,
+    p. 111), each at the end that takes longer: under a hundredth of a bit at TX_BAUD. The load and the rate are assumptions,
+    so this is an estimate and not a bound."""
+    (_, _), (amps, drop) = LVC_HIGH
+    tau = (Network(nl, RESISTORS["TX_P"], "TX_P").most + drop / amps) * TX_LOAD
+    rise = tau * math.log(V3V3P[0] / (V3V3P[0] - NUC_VIH_SHARE * NUC_3V3[1]))
+    fall = tau * math.log(V3V3P[1] / ((1 - NUC_VIH_SHARE) * NUC_3V3[0]))
+    assert max(rise, fall) <= 0.01 / TX_BAUD, f"{rise * 1e9:.0f} ns up, {fall * 1e9:.0f} ns down"
 
 
 # ------------------------------------------------------------------------------------------------- supply budgets
@@ -274,8 +340,6 @@ def test_rails_carry_the_carriers_loads_too(nl, carrier, rail):
 
 # ------------------------------------------------------------------------------------------------- the load step
 
-RIMON_V_PER_A = 0.2     # IMON: 1 kOhm at 1/5000 of the output current (linear sheet)
-L801_OHMS = 34e-3       # DLW5BTM102TQ2L, a winding (linear sheet)
 GATE_OFF = CLAMP_VTH[0] / 2     # V: Q1201 is off, as in tests/test_hw_carrier.py: half the IRLZ44N's least threshold
 
 
@@ -300,19 +364,24 @@ def test_load_step_is_off_without_its_signal_or_supply(nl, fail_safe):
     assert lifted < GATE_OFF, f"+5V lost: the gate at {lifted:.3f} V"
 
 
-def with_pin_open(nl, carrier, signal: str) -> tuple[netlist.Netlist, str]:
-    """The joined netlist with the outlet's pin for the signal open, and the net the carrier's side is then on: a
-    new one if that was the signal's only pin, and otherwise the same, as the other pins still join it."""
-    if len(connectors.signals("outlet")[signal]) > 1:
-        return nl, nl.name(signal)
-    whole, cut = nl.name(signal), f"{signal}_CUT"
-    out = copy.copy(nl)
-    out.parts = {ref: p._replace(pins={n: cut if net == whole and ref in carrier.parts else net
-                                       for n, net in p.pins.items()}) for ref, p in nl.parts.items()}
-    moved = {(ref, pin) for ref, pin in nl.net(signal) if ref in carrier.parts}
-    out._nets = {**nl._nets, whole: nl._nets[whole] - moved, cut: moved}
-    out._names = {**nl._names, cut: cut}
-    return out, cut
+def with_pins_open(module, carrier, *pins: str) -> netlist.Netlist:
+    """The two boards joined with those pins of the outlet open. A net of the carrier's that then meets no pin of the
+    module's is on its own, and its name gets _CUT."""
+    header, socket = "J1001", MATES["J1001"]
+    away = copy.copy(module)
+    away.parts = {**module.parts, header: module.parts[header]._replace(
+        pins={n: f"unconnected-({header}-Pad{n})" if n in pins else net for n, net in module.parts[header].pins.items()})}
+    theirs = carrier.parts[socket].pins
+    lost = {theirs[n]: f"{theirs[n]}_CUT" for n in pins} if pins else {}
+    for n, net in away.parts[header].pins.items():
+        if n not in pins and not netlist._short(net).startswith("unconnected-"):
+            lost.pop(theirs[n], None)
+    ours = copy.copy(carrier)
+    ours.parts = {ref: p._replace(pins={n: lost.get(net, net) for n, net in p.pins.items()})
+                  for ref, p in carrier.parts.items()}
+    ours._nets = {lost.get(net, net): nodes for net, nodes in carrier._nets.items()}
+    ours._names = {lost.get(net, full): lost.get(net, net) for full, net in carrier._names.items()}
+    return join.join(away, ours, MATES)
 
 
 def lifted_ground(cut, ends: tuple[str, ...], probe: bool = False) -> float:
@@ -336,56 +405,60 @@ def check_com_open(cut, ground: str, probe: bool) -> str:
     reset, low = lifted_ground(cut, returns, probe), lifted_ground(cut, (*returns, "LOAD_STEP"), probe)
     leak = Q_IGSS * val(one(cut, q.pins["1"], ground)) * (1 + RF)
     figures = (f"the carrier's ground up to {reset:.3f} V with the controller in reset, {low:.3f} V with "
-               f"LOAD_STEP held low, and Q1201's gate {leak:.3f} V more, against {GATE_OFF} V; LOAD_STEP up to {reset:.3f} V against "
-               f"{TT_A_MAX} V")
+               f"LOAD_STEP held low, and Q1201's gate {leak:.3f} V more, against {GATE_OFF} V; LOAD_STEP up to "
+               f"{reset:.3f} V against {TT_A_MAX} V")
     return "" if max(reset, low) + leak < GATE_OFF and reset <= TT_A_MAX else figures
 
 
+def com_pins(module) -> list[str]:
+    """The outlet's pins that are on COM, as the module is drawn."""
+    return sorted((n for n, net in module.parts["J1001"].pins.items() if net == module.name("COM")), key=int)
+
+
 @pytest.mark.parametrize("probe", (False, True), ids=("no_probe", "probe"))
-def test_load_step_is_off_with_the_com_pin_open(nl, carrier, probe):
-    """J1001's COM pin open, without and with a debug probe on the header. The carrier's COM is then a net of its own:
-    U1201's ground and enable, the pull-downs of LOAD_STEP and the gate, the spare inputs, the header's grounds. R1204
-    ties it to OUT_RTN, which has three pins and is the module's COM through R805. U1201's output is no lower than its
-    own ground (VO is at least 0 V to it), and R1203 ties the gate to it too, so the gate stands at the lifted ground
-    and its leakage's 0.022 V more. In 220 Ohm, 1.65% high, U1201's 20 µA make 4 mV, and with the probe's 1 mA
-    (PROBE_I, an assumption) 0.228 V: the probe may take 2.1 mA before the gate reaches GATE_OFF. U1201's input clamp is
-    not counted: the datasheet gives its current only. SWDIO, SWCLK and NRST meet only the header."""
-    cut, ground = with_pin_open(nl, carrier, "COM")
+@pytest.mark.parametrize("pin", ("9", "10"))
+def test_load_step_is_off_with_the_com_pin_open(nl, module, carrier, pin, probe):
+    """Each of J1001's two COM pins open in turn, the other in place, without and with a debug probe on the header. The
+    carrier's COM (U1201's ground and enable, the pull-downs of LOAD_STEP and the gate, the spare inputs, the header's
+    grounds) stays on the module's by the other pin alone: no resistor and no other part joins it to OUT_RTN on the carrier.
+    So its ground is not lifted, and the gate stands at its leakage's 0.022 V. The other pin is taken to make contact; its
+    20 mOhm are not counted, 2 mV at 0.11 A (tests/test_hw_connectors.py). SWDIO, SWCLK and NRST meet only the header."""
+    assert com_pins(module) == ["9", "10"]
+    assert not {p.ref for p in nl.between("COM", "OUT_RTN")} & set(carrier.parts)
+    cut = with_pins_open(module, carrier, pin)
+    _, drv = load_step(cut)
+    assert cut.on(drv, "7") == cut.name("COM")
     header = cut.one("DC3-2.54-20PAS")
     for net in ("SWDIO", "SWCLK", "NRST"):
         assert {r for r, _ in cut.net(net) if r in carrier.parts
                 and carrier.parts[r].symbol != "Connector:TestPoint"} == {header.ref}, net
-    figures = check_com_open(cut, ground, probe)
+    figures = check_com_open(cut, "COM", probe)
     assert not figures, figures
 
 
-def test_an_open_3v3_pin_reaches_no_part_of_the_load_step(nl, carrier):
+def test_only_the_com_pins_give_the_carriers_ground_a_way_back(module, carrier):
+    """What else joins the carrier's COM to the module: nothing that holds it. With both COM pins open its only paths
+    through two-pin parts, capacitors left out, are the two pull-downs, to LOAD_STEP and to the gate and its driver, and not
+    the output, OUT_RTN or a supply; a load between OUT and OUT_RTN, or on J1205, is on neither. The ground then follows +5V
+    and the load step is not held off. So the test above rests on the other pin, and both open is outside what the
+    module and carrier are made for."""
+    assert com_pins(module) == ["9", "10"]
+    cut = with_pins_open(module, carrier, "9", "10")
+    q, drv = load_step(cut)
+    ground = cut.on(drv, "7")
+    assert ground != cut.name("COM")
+    assert set(series(cut, ground, {cut.name("LOAD_STEP")})) \
+        == {ground, cut.name("LOAD_STEP"), q.pins["1"], drv.pins["3"]}
+    assert check_com_open(cut, ground, False)
+
+
+def test_an_open_3v3_pin_reaches_no_part_of_the_load_step(module, carrier):
     """J1001's 3V3 pin open: on the carrier 3V3 goes to the debug header and nowhere else, so only the probe loses its
     supply. The load step runs from +5V, and no path through a two-pin part leads from there to it."""
-    cut, supply = with_pin_open(nl, carrier, "3V3")
+    (pin,) = [n for n, net in module.parts["J1001"].pins.items() if net == module.name("3V3")]
+    cut = with_pins_open(module, carrier, pin)
     header = cut.one("DC3-2.54-20PAS")
+    supply = header.pins["1"]
+    assert supply != cut.name("3V3")
     assert {r for r, _ in cut.net(supply) if cut.parts[r].symbol != "Connector:TestPoint"} == {header.ref}
     assert set(series(cut, supply, set())) == {supply}
-
-
-def test_the_resistor_from_com_to_out_rtn_carries_next_to_nothing(nl):
-    """With every pin joined R1204 is across what carries the output's return from OUT_RTN to COM on the module: R805, a
-    0 Ohm link of 50 mOhm at most, at 1.5 A; or the choke L801's winding if ever fitted in its place, 34 mOhm, taken at
-    the 9 A that the outlet's three OUT_RTN pins are rated for. 75 mV or 306 mV across 216 Ohm divert 0.35 or 1.41 mA by
-    R1204 and the COM pin. No current is sensed in the return (IMON is the LT3081's); the limit is IMON_ERROR_MAX's,
-    0.4 mV on 0.2 V/A, 2 mA of output current. OUT_SENSE is read against COM, which moves against OUT_RTN by the
-    diverted current in the same resistance: 17 or 48 µV, under the same 0.4 mV. R1204 loses 0.43 mW at most here, and
-    less with the COM pin open."""
-    between = {p.ref: p for p in nl.between("COM", "OUT_RTN")}
-    link = between.pop("R805")
-    (r,) = between.values()
-    ohms = float(re.search(r"at most (\d+) mOhm", PARTS[link.mpn]["description"])[1]) * 1e-3
-    pins = connectors.PIN_RATING * len(connectors.signals("outlet")["OUT_RTN"])
-    rating = board.POWER_SHARE * float(PARTS[r.mpn]["max_w"])
-    for way, amps in ((ohms, board.OUT_CURRENT), (L801_OHMS, pins)):
-        volts = amps * way
-        diverted = volts / (val(r) * (1 - RF))
-        assert diverted <= IMON_ERROR_MAX / RIMON_V_PER_A, f"{diverted * 1e3:.2f} mA"
-        assert diverted * way <= IMON_ERROR_MAX, f"{diverted * way * 1e6:.1f} µV"
-        assert volts * diverted <= rating, f"{volts * diverted * 1e3:.2f} mW"
-    assert (DRV_ICC + PROBE_I) ** 2 * val(r) * (1 + RF) <= rating

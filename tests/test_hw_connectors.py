@@ -18,17 +18,19 @@ DESIGN = {
         "RUN": (1, "out"), "TX_P": (1, "out"), "TEST_FITTED_IN": (1, "out"),
     },
     "outlet": {
-        "OUT": (3, "power"), "OUT_RTN": (3, "power"), "COM": (1, "power"), "+5V": (1, "power"), "3V3": (1, "power"),
+        "OUT": (3, "power"), "OUT_RTN": (3, "power"), "COM": (2, "power"), "+5V": (1, "power"), "3V3": (1, "power"),
         "OUT_SENSE": (1, "in"), "SWCLK": (1, "in"), "NRST": (1, "in"),
         "SWDIO": (1, "both"), "LOAD_STEP": (1, "out"),
     },
 }
-SPARES = {"inlet": 3, "outlet": 2}
+SPARES = {"inlet": 3, "outlet": 1}
 PINS = {"inlet": 26, "outlet": 16}
 GROUND = {"inlet": "GNDP", "outlet": "COM"}
-# A: the most each group of pins carries. GNDP returns VIN's and 10V's; OUT and OUT_RTN are CH3's.
+# A: the most each group of pins carries. GNDP returns VIN's and 10V's; OUT and OUT_RTN are CH3's. COM returns what the
+# base takes from +5V and 3V3, a few milliamps by the design; here all that the module's budget gives the two rails (BOARD
+# in tests/test_hw_housekeeping_rails.py), 5 and 105 mA. OUT's current returns by OUT_RTN.
 CURRENT = {("inlet", "VIN"): 3.0, ("inlet", "GNDP"): 3.15, ("inlet", "10V"): 0.15,
-           ("outlet", "OUT"): 3.0, ("outlet", "OUT_RTN"): 3.0}
+           ("outlet", "OUT"): 3.0, ("outlet", "OUT_RTN"): 3.0, ("outlet", "COM"): 0.11}
 
 
 def rows(connector: str) -> list[connectors.Pin]:

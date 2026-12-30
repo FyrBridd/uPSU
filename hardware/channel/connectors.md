@@ -24,16 +24,19 @@ Both halves are drawn as seen from above. The module's header is fitted through 
 
 - `BUTTON` is the debounced button line. The switch, its series resistor and its capacitor are on the carrier. The pull-up to 3V3P, and the buffer that makes `BUTTON_N`, are on the module.
 - `TEST_FITTED_IN` is the controller's side of the module's 1 MΩ. It lets the controller read the test jumper and not select the test mode. `TEST_FITTED` itself, and `3V3P`, do not leave the module.
+- `RUN` and `TX_P` leave the module through 470 Ω each. Behind the resistors the nets are `RUN_Q` and `TX_P_OUT`.
 - `OUT_SENSE` joins `OUT` at the output socket, on the carrier or the base.
 
 ## Pin order
 
 - Each `VIN` pin faces a `GNDP` pin, and each `OUT` pin an `OUT_RTN` pin.
 - `VIN` and `10V` have only spares, `GNDP` and their own kind beside them, facing or diagonal, so a solder bridge between two pins cannot put either on a controller's signal, or join them.
-- `OUT_SENSE` sits between `OUT` and the spares, for the same reason.
-- `+5V` has only a spare, `COM`, `SWCLK`, `SWDIO` and `NRST` beside it. `3V3`, and `LOAD_STEP`, whose controller pin takes at most 3.6 V (`pins.md`), are further away.
+- `OUT_SENSE` has only `OUT`, `OUT_RTN`, `COM` and a spare beside it, for the same reason.
+- `+5V` has only `COM`, `SWCLK`, `SWDIO` and `NRST` beside it. `3V3`, and `LOAD_STEP`, whose controller pin takes at most 3.6 V (`pins.md`), are further away.
 
 If one pin of a group that carries power does not make contact, the others stay inside their rating.
+
+`COM` has two pins, 9 and 10. It returns what the board takes from `+5V` and `3V3`, a few milliamps; either pin alone could carry all that the module's budget gives the two rails, 0.11 A. With one open the other keeps the board's isolated-side ground, so the board needs no part from `COM` to `OUT_RTN`. The output's current returns by `OUT_RTN`, and the two meet on the module.
 
 ## Positions
 

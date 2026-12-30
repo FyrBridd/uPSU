@@ -46,11 +46,16 @@ PORTS = ["3V3P", "GNDP", "ISENSE", "ISENSE_RTN", "GATE_P", "GATE_DRV", "RUN_SET"
 HIER = [p for p in PORTS if p not in ("3V3P", "GNDP")]
 # the signals inside the trips, each with a test point
 TRIP_NETS = ["VREF_P", "V_PEAK", "ISENSE_F", "PEAK_OK", "RAMP", "TIMEOUT", "BLANK_DONE", "PULSE_OK", "GATE_SRC",
-             "GATE_DRV", "RUN", "CLR_N", "RUN_CLR_N", "PERIOD_DONE_N", "CYCLE", "EMPTYING_N", "GATE_ON", "GATE_OK",
+             "GATE_DRV", "RUN_Q", "CLR_N", "RUN_CLR_N", "PERIOD_DONE_N", "CYCLE", "EMPTYING_N", "GATE_ON", "GATE_OK",
              "ARMED", "RUN_I"]
 PULL_MAX = 100e3        # pins.md: at most 100 kΩ to the safe level
 PULLS = {"RUN_SET": "GNDP", "TEST_PULSE": "GNDP", "TEST_FITTED": "GNDP", "RUN_OFF": "3V3P", "BUTTON_N": "3V3P"}
 DECOUPLING = 100e-9
+# SN74LVC1G74's Q, SCES794G p. 7, at VCC 3 V: at (A) it is at most (V) when low and at least (V) when high. SN74LVC1G11's
+# inputs, SCES487J p. 4, VCC 3-3.6 V: VIL at most and VIH at least, V
+LVC_Q, LVC_IN = (16e-3, 0.4, 2.4), (0.8, 2.0)
+# V: the most across RUN's resistor, the Nucleo's supply at its most (UM2397 Table 6, p. 13); 3V3P is less
+PIN_MAX = 3.6
 LOW = 0.1               # V: low in the simulations
 DRIVE_OHMS = 50         # the isolator's and the Nucleo's outputs
 
@@ -197,7 +202,7 @@ def roles(nl) -> dict:
 
 
 def cycle(nl) -> dict:
-    """The least period's parts, found by their nets: GATE_RUN = GATE_SRC and RUN and ARMED; the armed latch, whose
+    """The least period's parts, found by their nets: GATE_RUN = GATE_SRC and RUN_Q and ARMED; the armed latch, whose
     Q is ARMED, and the inverter that makes RUN_I for it; the cycle flip-flop, whose Q is CYCLE; the emptying latch,
     whose Q-bar is EMPTYING_N; the on flip-flop, whose Q is GATE_ON; the gate that ends the cycle; the period
     comparator; the period level's switch; and the gate that makes GATE_OK, which was GATE_DRV's own before the least
@@ -417,7 +422,7 @@ def test_erc_reports_only_the_ports(nl):
     assert known == sorted([("pin_not_driven", f"/: Symbol {pin} [Input, Line]")
                             for pin in ("U308 Pin 6", "U327 Pin 1", "U327 Pin 3")]
                            + [("isolated_pin_label", f"/: Hierarchical Label '{n}'")
-                              for n in ("ISENSE", "GATE_P", "OUTPUT_ENABLE_P", "MID_OK", "V10_OK")])
+                              for n in ("ISENSE", "GATE_P", "RUN", "OUTPUT_ENABLE_P", "MID_OK", "V10_OK")])
 
 
 def test_every_trip_signal_has_a_test_point(nl):
@@ -470,14 +475,15 @@ def test_peak_comparator_reads_isense_against_its_own_return(nl):
 
 
 def test_gate_drv_needs_run_the_gate_signal_and_both_pulse_latches(nl):
-    """GATE_DRV = GATE_OK and GATE_ON and CYCLE, and GATE_OK = GATE_SRC and RUN and PULSE_OK, the gate as it was
+    """RUN here is the RUN latch's own Q, the net RUN_Q (test_a_controller_pin_driven_high_cannot_enable_the_gate).
+    GATE_DRV = GATE_OK and GATE_ON and CYCLE, and GATE_OK = GATE_SRC and RUN and PULSE_OK, the gate as it was
     before the least period: the gate signal, RUN and the stop latch each still reach the gate through gates alone, so
     that no flip-flop's state can drive it while one of them is low (as 3V3P rises, say).
     GATE_SRC = GATE_P, or TEST_PULSE while TEST_FITTED, and GATE_RUN = GATE_SRC and RUN and ARMED. ARMED is a latch
     that GATE_SRC low sets and RUN low clears (its clock not used), so that GATE_RUN rises only as GATE_SRC does: when
     RUN comes back under a gate signal that is already high, ARMED is low until that signal has fallen. The latch
-    reads RUN as RUN_I, an inverter's copy of it made from the RUN latch's Q-bar: RUN's own net goes to a controller's
-    pin, where every LVC pin counts against an unpowered 3V3P (tests/test_hw_join.py).
+    reads RUN as RUN_I, an inverter's copy of it made from the RUN latch's Q-bar: RUN_Q reaches a controller's pin
+    through R329, and every LVC pin on it counts against an unpowered 3V3P (tests/test_hw_join.py).
     A rise of GATE_RUN clocks the cycle flip-flop (D high), unless the emptying latch holds it clear;
     CYCLE's rise clocks the on flip-flop (D high), which GATE_RUN low clears: GATE_ON. The emptying latch is set by
     CYCLE_END_N = PERIOD_DONE_N or GATE_ON (the ramp past the period level and the pulse over) and cleared by BLANK_DONE
@@ -487,11 +493,11 @@ def test_gate_drv_needs_run_the_gate_signal_and_both_pulse_latches(nl):
     assert ins_of(g) == {nl.name(n) for n in ("GATE_OK", "GATE_ON", "CYCLE")}
     c = cycle(nl)
     assert c, "the sheet has no least-period logic"
-    assert ins_of(c["ok"]) == {nl.name(n) for n in ("GATE_SRC", "RUN", "PULSE_OK")}
-    assert ins_of(c["run"]) == {nl.name(n) for n in ("GATE_SRC", "RUN", "ARMED")}
+    assert ins_of(c["ok"]) == {nl.name(n) for n in ("GATE_SRC", "RUN_Q", "PULSE_OK")}
+    assert ins_of(c["run"]) == {nl.name(n) for n in ("GATE_SRC", "RUN_Q", "ARMED")}
     clk_d_pre_clr = ("1", "2", "7", "6")
     assert [c["armed"].pins[n] for n in clk_d_pre_clr] == [nl.name(n) for n in ("GNDP", "GNDP", "GATE_SRC", "RUN_I")]
-    assert c["run_i"].pins["2"] == driver(nl, "RUN", "SN74LVC1G74", "5").pins["3"] == nl.name("RUN_N")
+    assert c["run_i"].pins["2"] == driver(nl, "RUN_Q", "SN74LVC1G74", "5").pins["3"] == nl.name("RUN_N")
     assert [c["cycle"].pins[n] for n in clk_d_pre_clr] == [nl.name(n) for n in ("GATE_RUN", "3V3P", "3V3P", "EMPTYING_N")]
     assert [c["on"].pins[n] for n in clk_d_pre_clr] == [nl.name(n) for n in ("CYCLE", "3V3P", "3V3P", "GATE_RUN")]
     assert [c["empty"].pins[n] for n in clk_d_pre_clr] == [nl.name(n) for n in ("GNDP", "GNDP", "CYCLE_END_N",
@@ -519,7 +525,7 @@ def test_gate_drv_needs_run_the_gate_signal_and_both_pulse_latches(nl):
 def test_run_latch_is_set_by_an_edge_and_cleared_by_button_run_off_and_supervisor(nl):
     """RUN_CLR_N = CLR_N and MID_OK and V10_OK, and CLR_N = BUTTON_N and not RUN_OFF and 3V3P's supervisor. V10_OK is
     the 10 V supervisor's, on the inlet sheet (protection gaps design, section 5.2; tests/test_hw_supplies.py)."""
-    run = driver(nl, "RUN", "SN74LVC1G74", "5")
+    run = driver(nl, "RUN_Q", "SN74LVC1G74", "5")
     assert [run.pins[n] for n in ("1", "2", "7")] == [nl.name(n) for n in ("RUN_SET", "3V3P", "3V3P")]
     assert run.pins["6"] == nl.name("RUN_CLR_N")
     last = driver(nl, "RUN_CLR_N", "SN74LVC1G11", "4")
@@ -530,13 +536,35 @@ def test_run_latch_is_set_by_an_edge_and_cleared_by_button_run_off_and_superviso
     assert sup.pins["3"] == nl.name("3V3P")
     assert ins_of(clr) == {nl.name("BUTTON_N"), inv.pins["4"], sup.pins["2"]}
     # OUTPUT_ENABLE_P: RUN and no jumper, as not (Q-bar and 1, or TEST_FITTED). From Q-bar, which goes nowhere else
-    # but to the inverter that makes RUN_I for the least period's armed latch, on this sheet too: RUN is also on a
-    # controller's pin
+    # but to the inverter that makes RUN_I for the least period's armed latch, on this sheet too: RUN_Q
+    # also reaches a controller's pin, through R329
     oe = driver(nl, "OUTPUT_ENABLE_P", "SN74LVC1G04", "4")
     either = driver(nl, oe.pins["2"], "SN74LVC1G0832", "4")     # Y = A.B + C (SCES606E p. 1)
     assert either.pins["6"] == nl.name("TEST_FITTED")
     assert {either.pins["1"], either.pins["3"]} == {run.pins["3"], nl.name("3V3P")}
     assert {ref for ref, _ in nl.net(run.pins["3"])} == {run.ref, either.ref, cycle(nl)["run_i"].ref}
+
+
+def test_a_controller_pin_driven_high_cannot_enable_the_gate(nl):
+    """RUN's connector pin is a controller's, which firmware may drive by mistake (protection gaps design, section 5.5).
+    The net RUN meets one resistor and nothing else; behind it is RUN_Q, the RUN latch's Q, and every gate that reads
+    RUN reads it there: U310 for GATE_OK and U319 for GATE_RUN. The latch then outweighs the pin, either way round.
+    With the latch clear and the pin at 3.6 V, the most of the controller's supply, what flows is under the 16 mA at
+    which Q is still 0.4 V at most (SCES794G p. 7, VCC 3 V; 3V3P is more), under the gates' VIL, 0.8 V (SCES487J p. 4).
+    With the latch set and the pin at 0 V, Q is 2.4 V at least at 16 mA (p. 7), over their VIH, 2.0 V. Not covered: 3V3P
+    under 3 V, as it rises or falls."""
+    ok, run_gate = driver(nl, "GATE_OK", "SN74LVC1G11", "4"), cycle(nl)["run"]
+    latch = driver(nl, "RUN_Q", "SN74LVC1G74", "5")
+    r = resistor(nl, "RUN_Q", "RUN")
+    assert {ref for ref, _ in nl.net("RUN")} == {*r.refs}
+    assert {(ref, pin) for ref, pin in nl.net("RUN_Q") if nl.parts[ref].symbol != "Connector:TestPoint"} \
+        == {(latch.ref, "5")} | {(p.ref, pin) for p in (ok, run_gate) for pin in ("1", "3", "6")
+                                 if p.pins[pin] == nl.name("RUN_Q")} | {(ref, pin) for ref in r.refs
+                                 for pin, net in nl.parts[ref].pins.items() if net == nl.name("RUN_Q")}
+    assert nl.name("RUN_Q") in ins_of(ok) and nl.name("RUN_Q") in ins_of(run_gate)
+    fought = PIN_MAX / r.least
+    assert fought <= LVC_Q[0], f"{fought * 1e3:.2f} mA"
+    assert LVC_Q[1] < LVC_IN[0] and LVC_Q[2] > LVC_IN[1]
 
 
 def test_inputs_rest_at_their_safe_level(nl):
@@ -548,11 +576,13 @@ def test_inputs_rest_at_their_safe_level(nl):
 def test_controller_pins_cannot_power_3v3p(nl):
     """With 3V3P at 0 V and the Nucleo on its own USB, every primary controller pin on this sheet or the link sheet
     is taken as high at 3.3 V, or pulled up (pins.csv: TX_P has the loader's pull-up, 25 kΩ at least, DS12288
-    p. 128). Each such pin may meet only a resistor, an LVC pin (it takes 6.5 V with VCC at 0 and passes at most
-    10 µA, Ioff, SCES794G p. 5 and the like) or a TMUX1102 SEL (-0.5 to 6 V whatever VDD is, 0.05 µA, SCDS410D
-    pp. 4, 6): nothing else is inside its absolute maximum with its supply at 0. Taking every such current as
-    reaching 3V3P, the bleed R317 at its tolerance's high end keeps 3V3P below 0.55 V, under the 1.1 V where the
-    supervisor's RESET is no longer driven and no logic works (TPS3809 p. 5; LVC from 1.65 V)."""
+    p. 128). A pin's paths are followed through any resistor that does not end on 3V3P or GNDP, such as R329 and
+    R516, and the resistor is given no credit. Each such pin may meet only a resistor, an LVC pin (it takes 6.5 V
+    with VCC at 0 and passes at most 10 µA, Ioff, SCES794G p. 5 and the like) or a TMUX1102 SEL (-0.5 to 6 V
+    whatever VDD is, 0.05 µA, SCDS410D pp. 4, 6): nothing else is inside its absolute maximum with its supply at 0.
+    Taking every such current as reaching 3V3P, the bleed R317 at its tolerance's high end keeps 3V3P below 0.55 V,
+    under the 1.1 V where the supervisor's RESET is no longer driven and no logic works (TPS3809 p. 5; LVC from 1.65
+    V)."""
     link = netlist.read(LINK_SHEET)
     primary = {row["signal"] for row in csv.DictReader(PINS.open()) if row["board"] == "primary"}
     current = 0.0
@@ -560,10 +590,16 @@ def test_controller_pins_cannot_power_3v3p(nl):
         rail = sheet.name("3V3P")
         for net in sorted(primary):
             try:
-                on_net = sheet.net(net)
+                nets = [sheet.name(net)]
             except KeyError:        # not on this sheet
                 continue
-            for ref, pin in on_net:
+            on_net = []             # (the net, a part, its pin)
+            for near in nets:       # grows as resistors lead on
+                on_net += [(near, *node) for node in sorted(sheet.net(near))]
+                for p in (sheet.parts[ref] for ref, _ in sheet.net(near)):
+                    if kind(p) == "R":
+                        nets += [n for n in p.pins.values() if n not in (*nets, rail, sheet.name("GNDP"))]
+            for near, ref, pin in on_net:
                 part = sheet.parts[ref]
                 if part.symbol == "Connector:TestPoint":
                     continue
@@ -575,7 +611,7 @@ def test_controller_pins_cannot_power_3v3p(nl):
                 elif part.mpn.startswith("TMUX1102") and pin == "4":
                     current += 0.05e-6
                 else:
-                    raise AssertionError(f"{net} meets {ref} pin {pin} ({part.mpn})")
+                    raise AssertionError(f"{net} meets {ref} pin {pin} ({part.mpn}) on {near}")
     bleed = [p for p in nl.between("3V3P", "GNDP") if kind(p) == "R"]
     assert len(bleed) == 1
     assert current * val(bleed[0]) * (1 + RF) <= 1.1 * 0.5, f"{current * 1e6:.1f} µA"
@@ -953,7 +989,7 @@ def test_run_latch_is_cleared_after_3v3p_rises(nl, rise, held):
     m = run(nl, f"meas tran run max v(run) from={end + 1e-6} to={end + 0.35}\n"
                 f"meas tran drv max v(gate_drv) from=0 to={end + 0.35}", f"{end + 0.35}",
             supply=supply, drives={"RUN_SET": str(held), "RUN_OFF": "0", "TEST_FITTED": "0", "GATE_P": gate},
-            params={p.ref: "q0=1" for p in (driver(nl, "RUN", "SN74LVC1G74", "5"), cycle(nl).get("cycle"),
+            params={p.ref: "q0=1" for p in (driver(nl, "RUN_Q", "SN74LVC1G74", "5"), cycle(nl).get("cycle"),
                                             cycle(nl).get("on")) if p}, tmax=f"{max(rise / 200, 1e-6)}")
     assert m["run"] < LOW
     assert m["drv"] < LOW, f"GATE_DRV reached {m['drv']:.3f} V during the rise"
@@ -1382,7 +1418,7 @@ def test_a_rise_at_the_edge_of_readiness_is_safe_either_way(nl, s, empty, late):
         done = parts["done"].ref
         c["params"][done] = re.sub(r"tpd=\S+", f"tpd={TPD['tlv3201'][1]}", c["params"][done])
     figures = period_sum(nl, s, False, empty)
-    begun = with_params(c, {parts["cycle"].ref: "q0=1", driver(nl, "RUN", "SN74LVC1G74", "5").ref: "q0=1"})
+    begun = with_params(c, {parts["cycle"].ref: "q0=1", driver(nl, "RUN_Q", "SN74LVC1G74", "5").ref: "q0=1"})
     ic = f".ic v({node(nl, 'RAMP')})={2.5 * figures['level'] - 0.02}"
     quiet = {"RUN_SET": "0", "RUN_OFF": "0", "TEST_FITTED": "0"}
     m = run(nl, f"meas tran ended when {v(nl, 'CYCLE')}=1.65 fall=1\nmeas tran ready when {v(nl, 'EMPTYING_N')}=1.65 "
@@ -1449,7 +1485,7 @@ def test_the_cycle_logic_keeps_inside_the_flip_flops_timing(nl):
     # figure is taken for how soon after it: a clock edge inside the recovery time may be taken). So a clearing pulse
     # of RUN_CLEAR_NEEDS does it
     assert (c["armed"].pins["1"], c["armed"].pins["2"]) == (nl.name("GNDP"), nl.name("GNDP"))
-    latch = driver(nl, "RUN", "SN74LVC1G74", "5")
+    latch = driver(nl, "RUN_Q", "SN74LVC1G74", "5")
     assert c["armed"].pins["6"] == c["run_i"].pins["4"] and c["run_i"].pins["2"] == latch.pins["3"]
     assert latch.pins["2"] == nl.name("3V3P")
     copied = TPD["lvc74_set"][1] + TPD["lvc04"][1]              # from the pulse's start to RUN_I low

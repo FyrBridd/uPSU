@@ -57,6 +57,16 @@ def buffered(nl, net: str) -> str:
     return nl.name(net)
 
 
+def behind(nl, net: str) -> str:
+    """The net on the module's side of the one resistor in series with a connector pin's net (TX_P's), or the net itself
+    if there is none. A resistor to 3V3P or GNDP is a pull, not in series."""
+    rails = {nl.name("3V3P"), nl.name("GNDP")}
+    found = [n for p in (nl.parts[ref] for ref, _ in nl.net(net)) if kind(p) == "R"
+             for n in p.pins.values() if n != nl.name(net) and n not in rails]
+    assert len(found) <= 1, (net, found)
+    return found[0] if found else nl.name(net)
+
+
 def test_references_are_5xx_and_parts_are_listed(nl):
     for part in nl.parts.values():
         assert re.fullmatch(r"[A-Z]+5\d\d", part.ref), part.ref
@@ -94,7 +104,7 @@ def test_each_signal_crosses_on_one_channel_of_its_direction(nl):
         letter = ins[0]
         assert letter in (FORWARD if forward else REVERSE), f"{p_net} is on channel {letter}"
         out = nl.on(u, f"OUT{letter}")
-        assert (out if forward else buffered(nl, out)) == nl.name(i_net if forward else p_net), \
+        assert (out if forward else buffered(nl, out)) == (nl.name(i_net) if forward else behind(nl, p_net)), \
             f"{p_net}: channel {letter}'s output"
         used.append(letter)
     assert sorted(used) == list("ABCDEF")
@@ -124,7 +134,7 @@ def test_barrier_capacitor_is_drawn_and_not_fitted(nl):
     assert float(PARTS[found[0].mpn]["max_v"]) >= 1000
     side1 = {nl.name(n) for n in ("3V3P", "GNDP", "RX_P", "TRIP_PWM_P", "BOOT0_P", "OUTPUT_ENABLE_P", "GATE_P",
                                   "TX_P", "MID_OVER_N")} | {buffered(nl, n) for n in FROM_NUCLEO} \
-        | {nl.on(iso(nl), f"OUT{x}") for x in REVERSE}
+        | {nl.on(iso(nl), f"OUT{x}") for x in REVERSE} | {behind(nl, "TX_P")}
     for p in nl.parts.values():
         if p not in (iso(nl), nl.one("TLP2361"), found[0]):
             nets = set(p.pins.values())
@@ -141,8 +151,10 @@ def test_controller_pins_reach_only_parts_that_take_them_unpowered(nl):
     """The ISO7762F's pins would power an unpowered VCC1 through their clamps (SLLSER1H p. 29, note 2; p. 6: at most
     VCC1 + 0.5 V), so the primary controller's pins, the three it drives and TX_P, on which its loader holds a
     pull-up (pins.csv), reach it only through LVC parts on 3V3P, whose pins take 6.5 V with VCC at 0 and pass at
-    most 10 µA (Ioff: SCES470F pp. 4-5, SCES487J pp. 4-5), and resistors."""
-    for net in FROM_NUCLEO + ["TX_P"]:
+    most 10 µA (Ioff: SCES470F pp. 4-5, SCES487J pp. 4-5), and resistors. TX_P meets its series resistor only, and the
+    net behind that is checked too."""
+    assert {kind(nl.parts[ref]) for ref, _ in nl.net("TX_P")} == {"R"}
+    for net in FROM_NUCLEO + ["TX_P", behind(nl, "TX_P")]:
         for ref, pin in nl.net(net):
             part = nl.parts[ref]
             assert kind(part) == "R" or part.mpn.startswith("SN74LVC"), f"{net}: {ref} pin {pin}"

@@ -29,17 +29,22 @@ p. 128). Straight from OUTF, that pull-up would hold OUTF above VCC1 + 0.5 V whi
 p. 6) and feed 3V3P through its clamp. So OUTF reaches TX_P through U503, an SN74LVC1G11 on 3V3P with its three
 inputs joined (Y = A, SCES487J p. 3): its output takes up to 6.5 V with VCC at 0 and passes at most 10 µA (Ioff,
 pp. 4-5). With 3V3P up and the Nucleo off, U503 drives PA10 at 3.3 V: an STM32G431 pin takes up to 4 V with its
-VDD at 0 (TT pins, DS12589 Table 14, p. 69) and no current is injected below that (Table 15, p. 70), so it needs
-no resistor; the same holds for GATE_P, which only meets the trip logic on 3V3P. The current that does reach 3V3P
+VDD at 0 (TT pins, DS12589 Table 14, p. 69) and no current is injected below that (Table 15, p. 70), so that case needs
+no resistor. GATE_P only meets the trip logic on 3V3P. The current that does reach 3V3P
 while it is off (pull-ups and Ioff) is added up from both sheets' netlists by
 tests/test_hw_trips_input.py::test_controller_pins_cannot_power_3v3p (sums in hardware/channel/draw/trips_input.py).
+    TX_P leaves through R516 = 470 Ohm (protection gaps design, section 5.5), for firmware that sets PA10 as an output by
+    mistake: 7.8 mA at most (3.6 V in 462 Ohm), against 20 mA for the pin (DS12589 Table 15, p. 70) and 50 mA for U503
+    (SCES487J p. 4). Against the loader's pull-up, 25 kOhm at least, it leaves TX_P 0.07 V over U503's low. Into 50 pF,
+    assumed, an edge takes 39 ns to PA10's threshold, 0.4% of a bit at 115200 baud; no document names the rate yet
+    (tests/test_hw_join.py).
     U503: VCC 1.65-5.5 V, 100 nF (C505); at most 10 µA (p. 5). Delay 1.3-6.2 ns at 3.3 V to 125 C (p. 6).
     U502: VCC 1.65-5.5 V, 100 nF (C503); at most 10 µA (p. 5). Schmitt inputs, rising 1.5-1.87 V and falling
     0.84-1.14 V at 3 V (p. 5), against the Nucleo's 2.4 V high and 0.4 V low. Delay 1.2-5.4 ns at 3.3 V (p. 6).
     Its inputs are held when the Nucleo is absent or in reset: TRIP_PWM_P and BOOT0_P to GNDP (R506, R507, 100 kOhm,
     their safe level low, pins.md: at most 100 kOhm on the side that receives it), RX_P to 3V3P (R505, the UART's idle
     level; any, pins.csv). 100 kOhm against the Nucleo's 150 nA of leakage (DS12288 p. 128) is 15 mV.
-    So a signal takes at most 5.4 + 17 = 22.4 ns to cross, TX 17 + 6.2 = 23.2 ns; Task 13 allows 70 ns for the
+    So a signal takes at most 5.4 + 17 = 22.4 ns to cross, TX 17 + 6.2 = 23.2 ns to U503's output; Task 13 allows 70 ns for the
     link.
 
 Barrier capacitor: C504, 1 nF 2 kV X7R 1206 (FH 1206B102K202NT), from GNDP to COM, drawn but not fitted (section 4.2;
@@ -152,7 +157,12 @@ tx = s.part("74xGxx:74LVC1G11", "U503", "SN74LVC1G11", (167.64, 137.16), mirror=
 path(iso["OUTF"], (187.96, iso["OUTF"][1]), (187.96, tx["1"][1]), tx["1"], dots=[(185.42, tx["1"][1])])
 path(tx["6"], (185.42, tx["6"][1]), (185.42, tx["1"][1]))
 path((185.42, tx["1"][1]), (185.42, tx["3"][1]), tx["3"])
-path(tx["4"], (PORT_L, tx["4"][1]))
+# R516 keeps U503 and the Nucleo's pin inside their ratings if firmware sets that pin as an output by mistake
+r = s.part("Device:R", "R516", "470", (113.03, tx["4"][1]), rot=90, part="r470r_0603")
+ends = sorted((r["1"], r["2"]))
+path(tx["4"], ends[1])
+s.local("TX_P_OUT", (124.46, tx["4"][1]))
+path(ends[0], (PORT_L, tx["4"][1]))
 s.port("TX_P", (PORT_L, tx["4"][1]), rot=180, shape="output")
 path(tx["VCC"], (tx["VCC"][0], 124.46))
 path((165.1, 124.46), (170.18, 124.46), dots=[(tx["VCC"][0], 124.46)])

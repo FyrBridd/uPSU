@@ -2670,16 +2670,6 @@
 	)
 	(wire
 		(pts
-			(xy 154.94 137.16) (xy 88.9 137.16)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "1ea7f3cb-bda9-5f66-a7f7-ec6884ed2fc5")
-	)
-	(wire
-		(pts
 			(xy 325.12 71.12) (xy 325.12 73.66)
 		)
 		(stroke
@@ -2910,6 +2900,16 @@
 	)
 	(wire
 		(pts
+			(xy 154.94 137.16) (xy 116.84 137.16)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "5baaa18a-9f27-57d1-85f5-3382209fd8d6")
+	)
+	(wire
+		(pts
 			(xy 193.04 116.84) (xy 101.6 116.84)
 		)
 		(stroke
@@ -2957,6 +2957,16 @@
 			(type default)
 		)
 		(uuid "65e66be4-f5eb-5268-a84c-273d49797276")
+	)
+	(wire
+		(pts
+			(xy 109.22 137.16) (xy 88.9 137.16)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "65ea865f-f6c0-5a46-8837-47831809732c")
 	)
 	(wire
 		(pts
@@ -3457,6 +3467,16 @@
 			(type default)
 		)
 		(uuid "fea7619a-f304-5d0b-9888-757ce6934531")
+	)
+	(label "TX_P_OUT"
+		(at 124.46 137.16 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "38c06794-e4f9-516d-8b9d-1fd2ef7c8cd1")
 	)
 	(global_label "3V3P"
 		(shape passive)
@@ -4692,6 +4712,107 @@
 			(project ""
 				(path "/16c11b2d-292c-5035-aaff-f4cddf8cd5ae"
 					(reference "R510")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 113.03 137.16 90)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "41eb9c0f-7e34-5ae3-80e1-a9b6d457356f")
+		(property "Reference" "R516"
+			(at 113.03 132.334 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "470"
+			(at 113.03 134.874 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 113.03 137.16 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 113.03 137.16 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 113.03 137.16 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "0603WAF4700T5E"
+			(at 113.03 137.16 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C23179"
+			(at 113.03 137.16 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "52f1c2eb-53cb-5fe3-9858-4fff0650fe4c")
+		)
+		(pin "2"
+			(uuid "4b52ba8e-8a04-5415-a5f7-0b1fc68256e7")
+		)
+		(instances
+			(project ""
+				(path "/16c11b2d-292c-5035-aaff-f4cddf8cd5ae"
+					(reference "R516")
 					(unit 1)
 				)
 			)

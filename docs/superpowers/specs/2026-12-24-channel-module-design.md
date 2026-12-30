@@ -109,7 +109,7 @@ Two 2.54 mm two-row pin headers on the module's underside, pins down: one at the
 | 6 | GNDP | |
 | 2 | 10V | 9.7–10.3 V at the pins, the window every check already assumes. The module draws up to about 0.15 A and keeps its own reservoir |
 | 1 each | RUN_SET, RUN_OFF, HK_OFF, BOOT0_P, RX_P, TRIP_PWM_P, TEST_PULSE | From the primary controller |
-| 1 each | RUN, TX_P, TEST_FITTED | To the primary controller. TEST_FITTED through the module's 1 MΩ, so the pin is the net `TEST_FITTED_IN` |
+| 1 each | RUN, TX_P, TEST_FITTED | To the primary controller. RUN and TX_P through 470 Ω each on the module; TEST_FITTED through the module's 1 MΩ, so the pin is the net `TEST_FITTED_IN` |
 | 1 | BUTTON | The debounced button line: a switch to GNDP through its resistor, with its capacitor. The module pulls it up |
 | 3 | Spare | Not connected on the module |
 
@@ -120,10 +120,10 @@ Two 2.54 mm two-row pin headers on the module's underside, pins down: one at the
 | 3 | OUT | 1.5 A now; three pins leave room for CH3's 3 A |
 | 3 | OUT_RTN | |
 | 1 | OUT_SENSE | Joined to OUT at the output socket, on the carrier or base. The module holds it if the pin is open, as now |
-| 1 | COM | |
+| 2 | COM | Pins 9 and 10, so the board keeps its isolated-side ground with either open (protection gaps design, section 8) |
 | 1 each | +5V, 3V3 | For the load-step driver and the debug probe. A few milliamps |
 | 1 each | LOAD_STEP, NRST, SWCLK, SWDIO | |
-| 2 | Spare | Not connected on the module |
+| 1 | Spare | Not connected on the module |
 
 Rules for both:
 
@@ -149,7 +149,7 @@ Rules for both:
 
 **Width: 56 mm.** Three modules sit side by side between the ribs' tips, with 2 mm between them and 3 mm to each rib: 178 mm. That leaves 3.5 mm at the drawing's nominal width and 2.3 mm at its narrowest. At 56 mm, T1 (36.4 mm), T2 (9.5 mm) and the isolator (5.4 mm) fit across the barrier strip with 4.7 mm spare, which closes that known-open item.
 
-**Length: 125 mm is the goal.** With the 10 V converter gone, the connectors added, and the heat copper of the MOSFETs and the LT3081 carried on inner layers, the fit tool's figures come to about 120–135 mm at this width. That is at the edge of the goal, and the layout decides. Up to 150 mm is accepted, and then the case is the 1455U2201BK. **As drawn, the fit tool gives 133.78 mm: 8.78 mm over the goal, inside the limit.** That is with the heat copper on inner layers; with it on the outer layers the sum is 170.43 mm, over the limit, and stays known open.
+**Length: 125 mm is the goal.** With the 10 V converter gone, the connectors added, and the heat copper of the MOSFETs and the LT3081 carried on inner layers, the fit tool's figures come to about 120–135 mm at this width. That is at the edge of the goal, and the layout decides. Up to 150 mm is accepted, and then the case is the 1455U2201BK. **As drawn, the fit tool gives 133.83 mm: 8.83 mm over the goal, inside the limit.** That is with the heat copper on inner layers; with it on the outer layers the sum is 170.52 mm, over the limit, and stays known open.
 
 **Stack:**
 
@@ -323,5 +323,5 @@ What the money buys has changed more than the total: it was to be the price of a
 | T1's worst leakage puts the clamp at 1.776 W of its 1.8 W, and one of its parts, at their worst split, over 0.9 W; at the modelled floor of its leakage, 0.325 µH, the primary's current rings to 10.67 A with nominal parts and 11.09 A at the high corner, over 10.3 A | Section 8: known open, and settled before layout |
 | Header pins add resistance and inductance in the input path | The flyback's own ceramics stay on the module; the pins carry at most half their rating |
 | The fit depends on inner layers carrying the heat copper | The layout's thermal check, as the channel design's section 6.1. The case now has height for a heat sink on the LT3081 if copper is not enough |
-| The base board later needs a signal the connectors lack | Three spare pins on the input side and two on the isolated side |
+| The base board later needs a signal the connectors lack | Three spare pins on the input side and one on the isolated side |
 | The saving is smaller than counted | The cap test fixes the part count. The money follows the live quote, which the owner approves before anything is ordered |

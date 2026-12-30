@@ -5,7 +5,7 @@ with the project's Python; it needs KiCad 10 or Docker. Everything here is on 3V
 tests/test_hw_trips_input.py.
 
 What it does. GATE_SRC = GATE_P, or TEST_PULSE while the test jumper is fitted (U308, Y = A.B + C). GATE_OK =
-GATE_SRC and RUN and PULSE_OK (U310), and GATE_DRV = GATE_OK and GATE_ON and CYCLE (U324): the least period, below,
+GATE_SRC and RUN_Q and PULSE_OK (U310), and GATE_DRV = GATE_OK and GATE_ON and CYCLE (U324): the least period, below,
 makes GATE_ON and CYCLE, and can only take drive away. PULSE_OK is the stop latch U309's Q-bar: its PRE-bar is
 PEAK_OK, low at 9 A; its clock is TIMEOUT, which rises at the on-time limit; its CLR-bar is BLANK_DONE, low while the
 ramp is under the blanking level. So the latch is held clear (Q-bar high) from the emptying of the ramp at the end of
@@ -154,7 +154,7 @@ The least period (protection gaps design, section 5.1; Ruling BG)
     GATE_RUN = GATE_SRC and RUN and ARMED (U319). ARMED is the Q of U325, an SN74LVC1G74 used as a set-reset latch, its
     clock and D at GNDP: GATE_SRC low on PRE-bar sets it and RUN_I low on CLR-bar clears it (with both low its Q is
     high; if GATE_SRC then rises while RUN_I is still low, it is cleared). RUN_I is RUN again, made by the inverter
-    U326 from the RUN latch's Q-bar (RUN_N): RUN's own net goes to a controller's pin, where every LVC pin counts
+    U326 from the RUN latch's Q-bar (RUN_N): RUN_Q reaches a controller's pin through R329, and every LVC pin on it counts
     against an unpowered 3V3P, and tests/test_hw_join.py's 243 µA had 2.7 µA left. So GATE_RUN rises only as GATE_SRC
     does, or as ARMED does when GATE_SRC has fallen and risen again inside U325's delay, and never as RUN does. While
     RUN stays set U325 stays set, whatever the gate signal does, and adds nothing to the gate's path. The cycle
@@ -229,7 +229,15 @@ RUN latch
     inlet sheet makes both: MID_OK from the MID watcher's optocoupler, low while MID is over the watcher's level
     (protection gaps design, section 6), and V10_OK from 10V's supervisor, low while 10V is under 7.71-8.23 V and for
     120-280 ms after (section 5.2). U327 adds 1.3-6.2 ns to each clear.
-    Q is RUN; Q-bar with TEST_FITTED gives OUTPUT_ENABLE_P = RUN and no jumper:
+    Q is RUN_Q, which U310 and U319 read; where this file says RUN of the gate's logic, it is this net. The port RUN, to
+    the primary controller's pin (CN4-15), is behind R329 = 470 Ohm (protection gaps design, section 5.5). If firmware sets
+    that pin as an output by mistake, 7.8 mA at most flows (3.6 V in 462 Ohm), against 20 mA for the pin (DS12589 Rev 6
+    Table 15, p. 70) and 50 mA for Q (SCES794G p. 5), and 28 mW in R329. Q then still outweighs the pin, with 3V3P
+    at 3 V or more: 0.4 V at most low and 2.4 V at least high, at 16 mA (p. 7), against the gates' 0.8 and 2.0 V.
+    Against the 5.1 kOhm pull-down that PB4 may have (pins.md), the pin is at 2.79 V at least, over its 2.52 V (0.7 x 3.6 V);
+    that takes the pull-down 20% low and Q's drop on a line between two datasheet points, both assumed (tests/test_hw_join.py). R329 is in no path to
+    the gate, so no delay of the trips or of RUN's clear has it.
+    Q-bar with TEST_FITTED gives OUTPUT_ENABLE_P = RUN and no jumper:
     U315 (SN74LVC1G0832, its B at 3V3P, so A or C) is high for Q-bar or TEST_FITTED, and U316 (SN74LVC1G04) inverts
     it. It starts from Q-bar, which stays on this sheet, and not from RUN, which goes to a controller's pin: a pin
     wrongly driven high on RUN does not enable the output. Both inputs are steady levels; no timing rests on it.
@@ -275,11 +283,12 @@ Back-powering (3V3P at 0 V, the Nucleo on its own USB)
     pins, which would go above VCC1 + 0.5 V (SLLSER1H p. 6), are reached only through LVC parts on the link sheet,
     TX_P through U503 there. Into 3V3P, taking every Ioff as reaching it and the pull-ups 1.65% low:
         R315, R316 to 3V3P and the link sheet's R505: 3 x 33.6 µA = 100.7 µA; LVC pins on RUN_SET (U311), RUN_OFF
-        (U312), TEST_PULSE (U308), TEST_FITTED (U308, U315), BUTTON_N (U313) and RUN (U310, U311, U319):
+        (U312), TEST_PULSE (U308), TEST_FITTED (U308, U315), BUTTON_N (U313) and RUN (U310, U311, U319, through R329,
+        for which no credit is taken):
         9 x 10 µA; on the link sheet U502's three inputs and U503's output: 4 x 10 µA; SEL of U306, U307 and U318:
         0.15 µA. Total 230.9 µA. R317 (2.2k, 1.65% high) holds 3V3P at 0.52 V at most, under the test's 0.55 V, the
         1.1 V where U314 starts and the 1.65 V the logic needs. U325 reads RUN_I and not RUN for this count's sake.
-    The other way: RUN goes to the Nucleo's CN4-15 from 3V3P logic; an STM32G431 pin takes 4 V with VDD at 0
+    The other way: RUN goes to the Nucleo's CN4-15 from 3V3P logic through R329; an STM32G431 pin takes 4 V with VDD at 0
     (DS12589 Table 14, p. 69), and the controller's pins see at most 3V3P, the TPS70933's 3.3 V, below 3.6 V.
     GATE_DRV into the UCC27517A: see above.
 
@@ -583,7 +592,7 @@ s.wire(r["2"], r2["1"])
 down(r2["2"])
 
 # ------------------------------------------------------------------------------------------- pulse logic
-s.note("Pulse: GATE_OK = GATE_SRC and RUN and PULSE_OK; GATE_DRV = GATE_OK and GATE_ON and CYCLE (the least "
+s.note("Pulse: GATE_OK = GATE_SRC and RUN_Q and PULSE_OK; GATE_DRV = GATE_OK and GATE_ON and CYCLE (the least "
        "period, below, makes GATE_ON and CYCLE).\n"
        "U309 stops the pulse at 9 A (after the blanking) or at the on-time limit,\nand is cleared until the "
        "blanking ends.", (292.1, 83.82))
@@ -599,7 +608,7 @@ down(gate["2"])
 path(src["4"], (355.6, src["4"][1]), (355.6, gate["6"][1]), gate["6"], dots=[(349.25, src["4"][1])])
 tp((349.25, src["4"][1]), rise=-5.08)
 s.local("GATE_SRC", (355.6, src["4"][1]))
-left(gate["1"], "RUN", "port", length=7.62, shape="output")
+left(gate["1"], "RUN_Q", length=7.62)
 # the least period's gate: no drive without an accepted rise (GATE_ON) and a running ramp (CYCLE)
 last = s.part("74xGxx:74LVC1G11", "U324", "SN74LVC1G11", (424.18, 127.0), part="sn74lvc1g11")
 up(last["5"])
@@ -676,8 +685,14 @@ s.local("RUN_CLR_N", (RCX, 251.46))
 path((246.38, 236.22), (243.84, 236.22))
 s.part("Connector:TestPoint", f"TP{next(tps)}", "", (243.84, 236.22))
 q = run["Q"]
-path(q, (312.42, q[1]), dots=[(302.26, q[1])])
-s.port("RUN", (312.42, q[1]), shape="output")
+# RUN's pin is a controller's: every gate reads RUN_Q, on the latch's side of R329
+path(q, (309.88, q[1]), dots=[(302.26, q[1])])
+s.local("RUN_Q", (303.53, q[1]))
+r = s.part("Device:R", "R329", "470", (313.69, q[1]), rot=90, part="r470r_0603")
+ends = sorted((r["1"], r["2"]))
+assert ends[0] == (309.88, q[1]), r.pins
+s.port("RUN", ends[1], shape="output")
+s.note("R329: a controller pin set as an output by mistake cannot\nhurt U311 or turn the gate on", (337.82, q[1] - 7.62))
 tp((302.26, q[1]))
 either = s.part("74xGxx:74LVC1G0832", "U315", "SN74LVC1G0832", (327.66, 231.14), part="sn74lvc1g0832")
 up(either["5"])
@@ -736,13 +751,13 @@ path(o, (165.1, o[1]), dots=[(157.48, o[1])])
 s.local("PERIOD_DONE_N", (165.1, o[1]))
 tp((157.48, o[1]))
 s.note("U317's output is low once the ramp\nhas passed the period level", (124.46, VP_Y + 20.32))
-# GATE_RUN = GATE_SRC and RUN and ARMED
+# GATE_RUN = GATE_SRC and RUN_Q and ARMED
 LY = 312.42
 run_and = s.part("74xGxx:74LVC1G11", "U319", "SN74LVC1G11", (213.36, LY), part="sn74lvc1g11")
 up(run_and["5"])
 down(run_and["2"])
 left(run_and["6"], "GATE_SRC")
-left(run_and["1"], "RUN", "port", shape="output")
+left(run_and["1"], "RUN_Q")
 left(run_and["3"], "ARMED")
 
 
@@ -822,8 +837,8 @@ s.note("U320, cycle: clocked by GATE_RUN, D high; held clear while the ramp is e
 tp((398.78, gate["4"][1]), rise=-5.08)      # GATE_OK, beside U310: here so that the older test points keep their numbers
 # the armed latch: only a rise of the gate signal starts a cycle. Set while GATE_SRC is low, cleared while RUN is low:
 # when RUN comes back under a gate signal that is already high, GATE_RUN stays low until that signal has fallen.
-# It reads RUN as RUN_I, made on this sheet from the RUN latch's Q-bar: RUN itself goes to a controller's pin, and
-# each LVC pin on such a net counts against an unpowered 3V3P (tests/test_hw_join.py)
+# It reads RUN as RUN_I, made on this sheet from the RUN latch's Q-bar: RUN_Q reaches a controller's pin through
+# R329, and each LVC pin on such a net counts against an unpowered 3V3P (tests/test_hw_join.py)
 AX = 441.96
 arm = flop("U325", (AX, EY))
 high(arm)
@@ -849,7 +864,7 @@ tp((o[0] + 10.16, o[1]))
 s.local("RUN_I", (o[0] + 17.78, o[1]))
 s.note("U325, armed: set while GATE_SRC is low, cleared while RUN is low; its clock is not used.\n"
        "GATE_RUN needs it, so a rise of RUN under a high gate signal starts nothing.\n"
-       "U326: RUN_I is RUN again, from the RUN latch's Q-bar, so that RUN's own net has no more readers.",
+       "U326: RUN_I is RUN again, from the RUN latch's Q-bar, so that RUN_Q has no more readers.",
        (AX - 25.4, EY + 25.4))
 # 3V3P at the least period's parts
 caps = [*(f"C{n}" for n in range(325, 333)), "C337", "C338", "C339"]

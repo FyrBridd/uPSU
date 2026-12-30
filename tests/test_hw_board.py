@@ -1609,8 +1609,8 @@ def test_hw_common_holds_mids_least_capacitance(nl):
 
 def mid_hazard_premises(nl) -> None:
     """What the tests of MID driven up from the input side rest on, read from the drawn board: GATE_OK is the AND of
-    RUN, PULSE_OK and GATE_SRC alone, and GATE_DRV is GATE_OK with the least period's GATE_ON and CYCLE and nothing
-    else; GATE_SRC is U308's choice of GATE_P or, with the jumper, TEST_PULSE; GATE_P comes from the ISO7762F
+    RUN_Q (the RUN latch's Q), PULSE_OK and GATE_SRC alone, and GATE_DRV is GATE_OK with the
+    least period's GATE_ON and CYCLE and nothing else; GATE_SRC is U308's choice of GATE_P or, with the jumper, TEST_PULSE; GATE_P comes from the ISO7762F
     (determined only above 2.25 V); and RUN is cleared by the MID watcher, whose optocoupler's LED is fed from MID and
     whose output needs 3V3P alone: MID_OVER_N, the inlet's filter and buffer, MID_OK, RUN_CLR_N, the RUN latch.
     tests/test_hw_watcher.py holds its level and its delay."""
@@ -1624,13 +1624,13 @@ def mid_hazard_premises(nl) -> None:
     assert gate.mpn.startswith("SN74LVC1G11") and inputs(gate) == {nl.name(n) for n in ("GATE_OK", "GATE_ON",
                                                                                          "CYCLE")}, gate
     ok = driver_of("GATE_OK")
-    assert ok.mpn.startswith("SN74LVC1G11") and inputs(ok) == {nl.name(n) for n in ("RUN", "PULSE_OK",
+    assert ok.mpn.startswith("SN74LVC1G11") and inputs(ok) == {nl.name(n) for n in ("RUN_Q", "PULSE_OK",
                                                                                      "GATE_SRC")}, ok
     src = driver_of("GATE_SRC")
     assert src.mpn.startswith("SN74LVC1G0832") and inputs(src) == {nl.name(n) for n in ("GATE_P", "TEST_PULSE",
                                                                                         "TEST_FITTED")}, src
     assert driver_of("GATE_P").mpn.startswith("ISO7762F")
-    latch, clear = driver_of("RUN"), driver_of("RUN_CLR_N")
+    latch, clear = driver_of("RUN_Q"), driver_of("RUN_CLR_N")
     assert latch.mpn.startswith("SN74LVC1G74") and nl.on(latch, "~{CLR}") == nl.name("RUN_CLR_N")
     assert clear.mpn.startswith("SN74LVC1G11") and nl.name("MID_OK") in inputs(clear)
     series, _, buffer, *_ = mid_filter(nl)
@@ -2158,9 +2158,9 @@ meas tran m_off find v({gate}) at=64.9u""", 100e-6, -1, 3.0, v5=str(lifted), par
 
 TALLEST_ON_TOP, TALLEST_BELOW = 15.0, 2.5      # mm (module design section 6)
 # mm: the module's length by each way of counting copper, sums, within 0.01 mm; and whether the first meets the goal
-LENGTH_RECORDED = {"inner": 133.78, "outer": 170.43}
+LENGTH_RECORDED = {"inner": 133.83, "outer": 170.52}
 GOAL_MET = False
-LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 170.43 mm long against the 150 mm "
+LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 170.52 mm long against the 150 mm "
                "accepted. It keeps to 150 mm only if inner layers carry the heat copper of Q401, Q402 and Q803 "
                "(600 mm² each) and the LT3081's 2,500 mm² of backside copper; the layout must provide that (task 9)")
 

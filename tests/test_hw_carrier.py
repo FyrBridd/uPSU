@@ -691,12 +691,12 @@ def test_load_step_is_off_by_default(nl):
     assert OUT_MAX + KICK_VF <= 0.8 * Q_VDS and OUT_MAX <= 0.8 * KICK_V
 
 
-def test_com_is_tied_to_out_rtn_by_one_resistor(nl):
-    """The isolated side's ground keeps a way back with the module's one COM pin open (tests/test_hw_join.py has the
-    sums): one resistor on the isolated side, not a short, and no other part between the two."""
-    tie = one(nl, "COM", "OUT_RTN")
-    assert nl.between("COM", "OUT_RTN") == [tie]
-    assert re.fullmatch(r"R12\d\d", tie.ref) and tie.symbol == "Device:R" and val(tie) > 0
+def test_nothing_on_the_carrier_joins_com_to_out_rtn(nl):
+    """The module has two COM pins, so the isolated side's ground needs no other way back with one of them open
+    (tests/test_hw_join.py), and none is drawn: OUT_RTN's own current cannot take it. COM and OUT_RTN meet on the
+    module only."""
+    assert nl.between("COM", "OUT_RTN") == []
+    assert {n for n, net in nl.parts["J1201"].pins.items() if net == nl.name("COM")} == {"9", "10"}
 
 
 def test_debug_header_fits_an_st_link(nl):

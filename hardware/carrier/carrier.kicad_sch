@@ -5897,28 +5897,6 @@
 		)
 		(uuid "141eec6e-ebc2-5f33-b42c-42af9404329f")
 	)
-	(text "R1204: this side's ground returns by OUT_RTN if the\nmodule's one COM pin is open. Without it U1201's supply\ncurrent, and a debug probe's, would lift COM and the\ngate, and turn the load step on."
-		(exclude_from_sim no)
-		(at 513.08 166.37 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "1823be40-49a8-59d5-95e8-a8ee863ffb19")
-	)
-	(text "J1201, the module's isolated-side socket.\n8 and 9 are spare."
-		(exclude_from_sim no)
-		(at 403.86 40.64 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "1cc06875-fb44-5a7d-a94c-5797a43e8f55")
-	)
 	(text "Test carrier (module design, section 7): through-hole parts only. Sums and datasheets in carrier.py."
 		(exclude_from_sim no)
 		(at 25.4 22.86 0)
@@ -6072,6 +6050,17 @@
 			(justify left)
 		)
 		(uuid "d3ebd3e2-4544-5d45-946f-62fd6ac803cd")
+	)
+	(text "J1201, the module's isolated-side socket.\n9 and 10 are both COM; 8 is spare."
+		(exclude_from_sim no)
+		(at 403.86 40.64 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "e928bf80-744e-5f48-bd4a-20e8d381dce1")
 	)
 	(text "ISOLATED SIDE, on COM. References 12xx."
 		(exclude_from_sim no)
@@ -6277,10 +6266,6 @@
 	(no_connect
 		(at 213.36 195.58)
 		(uuid "2ebe33a5-b463-54ea-86a5-3a8cef550c7a")
-	)
-	(no_connect
-		(at 429.26 66.04)
-		(uuid "3b0b9ad8-8c61-5413-ad1f-b5ec4f5d7461")
 	)
 	(no_connect
 		(at 439.42 256.54)
@@ -6541,6 +6526,16 @@
 			(type default)
 		)
 		(uuid "1c0e1e76-1260-5ec7-bd18-02fbe4a5357b")
+	)
+	(wire
+		(pts
+			(xy 429.26 66.04) (xy 424.18 66.04)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "1da8dd1e-ecd9-5cb1-b799-d2e075e4f3e0")
 	)
 	(wire
 		(pts
@@ -7194,16 +7189,6 @@
 	)
 	(wire
 		(pts
-			(xy 530.86 154.94) (xy 530.86 157.48)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "6e5ec402-3e33-502d-a5cf-cf5a41db617b")
-	)
-	(wire
-		(pts
 			(xy 228.6 73.66) (xy 233.68 73.66)
 		)
 		(stroke
@@ -7691,16 +7676,6 @@
 			(type default)
 		)
 		(uuid "a6b76db8-8a6c-5e8b-a6aa-04e495a95667")
-	)
-	(wire
-		(pts
-			(xy 530.86 147.32) (xy 530.86 144.78)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "abc67dd6-10e9-5c76-bfce-d2709cbc0957")
 	)
 	(wire
 		(pts
@@ -8872,6 +8847,16 @@
 		)
 		(uuid "68ec4e83-0d49-5519-af85-1a3101b56eec")
 	)
+	(label "COM"
+		(at 424.18 66.04 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "69a443bc-c83e-59db-9824-759d9abc6345")
+	)
 	(label "TEST_PULSE"
 		(at 215.9 190.5 0)
 		(effects
@@ -9011,16 +8996,6 @@
 			(justify right bottom)
 		)
 		(uuid "7e4542e4-d742-58d7-b412-624262250e3c")
-	)
-	(label "OUT_RTN"
-		(at 530.86 144.78 90)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "813442a8-adfe-5def-818e-d772c3cdc406")
 	)
 	(label "LED_GREEN"
 		(at 215.9 172.72 0)
@@ -9231,16 +9206,6 @@
 			(justify right bottom)
 		)
 		(uuid "a6a6b720-26df-513e-b645-5aba03b5244f")
-	)
-	(label "COM"
-		(at 530.86 157.48 270)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "a87d8c6a-8535-563d-8431-cd19f3381e72")
 	)
 	(label "VIN"
 		(at 53.34 139.7 180)
@@ -16975,109 +16940,6 @@
 			(project "carrier"
 				(path "/990ef812-e2c0-5c9f-a124-e195653ca9d9"
 					(reference "D1106")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "Device:R")
-		(at 530.86 151.13 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "e6e39a76-9cca-5a28-b8cd-c08ddeea09b0")
-		(property "Reference" "R1204"
-			(at 533.146 149.86 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "220"
-			(at 533.146 152.4 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal"
-			(at 530.86 151.13 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 530.86 151.13 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Resistor"
-			(at 530.86 151.13 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "MPN" "MRS25000C2200FCT00"
-			(at 530.86 151.13 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "LCSC" "by hand"
-			(at 530.86 151.13 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "8f4e44a3-a1aa-5cb7-afc4-a8666d540657")
-		)
-		(pin "2"
-			(uuid "82d7dc3a-20c4-5d48-ac07-ca24fd73250c")
-		)
-		(instances
-			(project "carrier"
-				(path "/990ef812-e2c0-5c9f-a124-e195653ca9d9"
-					(reference "R1204")
 					(unit 1)
 				)
 			)

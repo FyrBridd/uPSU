@@ -23,7 +23,7 @@ SHAPES = {"power": "passive", "in": "output", "out": "input", "both": "bidirecti
 s = sheet.Sheet("Outlet: the module's isolated-side connector", paper="A4")
 s.note("Outlet (module design 5): J1001, on the isolated side.", (25.4, 22.86), size=2)
 s.note("Every pin as connectors.csv gives it; pins down, odd pins one row and even pins the other.\n"
-       "8 and 9 are spare: not connected.", (25.4, 33.02))
+       "9 and 10 are both COM, so either may be open. 8 is spare: not connected.", (25.4, 33.02))
 j = s.part("Connector_Generic:Conn_02x08_Odd_Even", "J1001", "OUTLET", (91.44, 71.12), part="hdr_2x8")
 for pin in connectors.read():
     if pin.connector != "outlet":

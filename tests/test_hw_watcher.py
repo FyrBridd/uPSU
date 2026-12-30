@@ -221,8 +221,8 @@ def delay(nl) -> float:
     # the path the sum takes is the drawn one
     clear = trips.driver(nl, "RUN_CLR_N", "SN74LVC1G11", "4")
     assert nl.name("MID_OK") in trips.ins_of(clear)
-    assert trips.driver(nl, "RUN", "SN74LVC1G74", "5").pins["6"] == nl.name("RUN_CLR_N")
-    assert nl.name("RUN") in trips.ins_of(trips.driver(nl, "GATE_OK", "SN74LVC1G11", "4"))
+    assert trips.driver(nl, "RUN_Q", "SN74LVC1G74", "5").pins["6"] == nl.name("RUN_CLR_N")
+    assert nl.name("RUN_Q") in trips.ins_of(trips.driver(nl, "GATE_OK", "SN74LVC1G11", "4"))
     assert nl.name("GATE_OK") in trips.ins_of(trips.driver(nl, "GATE_DRV", "SN74LVC1G11", "4"))
     return sum(delay_parts(nl).values())
 

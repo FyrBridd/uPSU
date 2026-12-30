@@ -25,7 +25,7 @@ R1101,1,0.18,AC03000001807JAC00,by hand,Resistor_THT:R_Axial_DIN0516_L15.5mm_D5.
 R1102 R1103,2,1k,MRS25000C1001FCT00,by hand,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,by hand,
 R1104 R1108,2,10k,MRS25000C1002FCT00,by hand,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,by hand,
 R1105 R1106 R1107,3,470,MRS25000C4700FCT00,by hand,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,by hand,
-R1201 R1204,2,220,MRS25000C2200FCT00,by hand,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,by hand,
+R1201,1,220,MRS25000C2200FCT00,by hand,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,by hand,
 R1202,1,100k,MRS25000C1003FCT00,by hand,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,by hand,
 R1203,1,220k,MRS25000C2203FCT00,by hand,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,by hand,
 SW1101,1,TS665CJ,TS665CJ,C393938,Button_Switch_THT:SW_PUSH_6mm,yes,

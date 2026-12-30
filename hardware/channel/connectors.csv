@@ -33,7 +33,7 @@ outlet,5,OUT,power,COM
 outlet,6,OUT_RTN,power,COM
 outlet,7,OUT_SENSE,in,COM
 outlet,8,spare,spare,COM
-outlet,9,spare,spare,COM
+outlet,9,COM,power,COM
 outlet,10,COM,power,COM
 outlet,11,+5V,power,COM
 outlet,12,SWCLK,in,COM

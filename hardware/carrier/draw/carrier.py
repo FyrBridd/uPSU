@@ -74,12 +74,10 @@ Load step: Q1201 (IRLZ44N) between LS_D and OUT_RTN, an external resistor on J12
     ±25 mA; p. 6: VOH is VCC - 0.1 V at -50 µA: 4.73 V at least. R1203 = 220k, the gate's pull-down, draws 24 µA. The gate
     charges at 5.17 V / (220 x 0.9835) = 23.9 mA at most. R1202 = 100k rests LOAD_STEP low: with 1 µA of input
     current 0.10 V, under VIL's 0.8 V. With +5V gone R1203 holds the gate at 22 mV (IGSS 100 nA). Spare gates: inputs on COM.
-    R1204 = 220 Ohm from COM to OUT_RTN. The module has one COM pin and three of OUT_RTN, which joins COM there through
-    R805 (0 Ohm). With the COM pin open, U1201's ICC, 20 µA at most (p. 6), and a debug probe's current from 3V3, about
-    1 mA (assumed: no datasheet figure), have no other way back: they would lift this side's ground, and the gate with
-    it, and turn the load step on. In R1204, 1.65% high, they lift the ground 0.23 V and the gate 0.25 V, under 0.5 V,
-    half of Q1201's least threshold; a probe may take 2.1 mA. In normal use R1204 has R805's drop across it: 75 mV at
-    most, 0.35 mA. LIMIT: with all three OUT_RTN pins open the output's return would go through R1204, up to 5 W.
+    COM comes from the module on two pins, 9 and 10, so with either open this side keeps its ground. Nothing here joins COM
+    to OUT_RTN, which meet on the module, so OUT's return cannot take COM's pins from here. LIMIT: with both COM pins
+    open U1201's ICC, 20 µA at most (p. 6), and a debug probe's current have no way back: they lift this side's ground,
+    and the gate with it, and may turn the load step on.
     D1201 = 1N5401 (Vishay 88516, 19-Dec-2025, p. 2: 100 V, 3 A, 1.2 V at 3 A) takes a wound resistor's current at turn-off.
 Debug header: J1206, the ST-LINK/V2-ISOL's 20-pin SWD connector, as bench.py had it (UM1075 Rev 10, Table 5, p. 13).
 
@@ -301,7 +299,7 @@ inlet = list(connectors.signals("inlet"))
 test_points(1101, inlet + ["NUC_3V3"], (33.02, 261.62), 10, 25.4)
 
 # ------------------------------------------------------------------------------------------- the module's isolated-side socket
-s.note("J1201, the module's isolated-side socket.\n8 and 9 are spare.", (403.86, 40.64))
+s.note("J1201, the module's isolated-side socket.\n9 and 10 are both COM; 8 is spare.", (403.86, 40.64))
 socket("J1201", "OUTLET", "socket_2x8", "outlet", (434.34, 63.5))
 
 # ------------------------------------------------------------------------------------------- output sockets
@@ -345,11 +343,6 @@ d = two("D1201", "1N5401", "n1n5401", (520.7, 124.46))
 j = s.part("Connector:Screw_Terminal_01x02", "J1205", "LOAD", (551.18, 129.54), part="kf301")
 path(q["2"], (q["2"][0], 132.08), j["2"], dots=[d["2"]])
 label("LS_D", (508.0, 132.08), "r")
-s.note("R1204: this side's ground returns by OUT_RTN if the\nmodule's one COM pin is open. Without it U1201's supply\n"
-       "current, and a debug probe's, would lift COM and the\ngate, and turn the load step on.", (513.08, 166.37))
-r = two("R1204", "220", "r220r_tht", (530.86, YL))
-stub(r["1"], "OUT_RTN", "u")
-stub(r["2"], "COM", "d")
 path(d["1"], (538.48, 124.46), (538.48, 129.54), j["1"], dots=[(530.86, 124.46)])
 stub((530.86, 124.46), "OUT", "u")
 
