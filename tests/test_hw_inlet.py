@@ -35,7 +35,7 @@ DECOUPLING = 100e-9
 
 V10 = (9.7, 10.3)                           # at the module's pins (module design, section 5)
 V3V3P = (3.3 * 0.98, 3.3 * 1.02)            # TPS70933 (SBVS186H p. 5): ±2% over load, line and temperature
-NUC_3V3 = (3.0, 3.6)                        # UM2397 Table 4: the Nucleo's 3V3, CN3-14
+NUC_3V3 = (3.0, 3.6)                        # UM2397 Rev 2 Table 6, p. 13: the Nucleo's 3V3, CN3-14
 # TPS70933, TI SBVS186G: EN must stay below 6.5 V (p. 4); on above 0.9 V (p. 6).
 EN_MAX, EN_ON = 6.5, 0.9
 LED_I = (1e-3, 8e-3)                        # an indicator's current, at least visible and inside 8 mA a pin

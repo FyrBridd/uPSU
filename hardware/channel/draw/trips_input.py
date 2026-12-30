@@ -692,7 +692,8 @@ r = s.part("Device:R", "R329", "470", (313.69, q[1]), rot=90, part="r470r_0603")
 ends = sorted((r["1"], r["2"]))
 assert ends[0] == (309.88, q[1]), r.pins
 s.port("RUN", ends[1], shape="output")
-s.note("R329: a controller pin set as an output by mistake cannot\nhurt U311 or turn the gate on", (337.82, q[1] - 7.62))
+s.note("R329: with 3V3P at 3 V or more, a controller pin set as an\noutput by mistake cannot hurt U311 or turn the gate on",
+       (337.82, q[1] - 7.62))
 tp((302.26, q[1]))
 either = s.part("74xGxx:74LVC1G0832", "U315", "SN74LVC1G0832", (327.66, 231.14), part="sn74lvc1g0832")
 up(either["5"])

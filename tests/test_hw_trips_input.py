@@ -54,7 +54,7 @@ DECOUPLING = 100e-9
 # SN74LVC1G74's Q, SCES794G p. 7, at VCC 3 V: at (A) it is at most (V) when low and at least (V) when high. SN74LVC1G11's
 # inputs, SCES487J p. 4, VCC 3-3.6 V: VIL at most and VIH at least, V
 LVC_Q, LVC_IN = (16e-3, 0.4, 2.4), (0.8, 2.0)
-# V: the most across RUN's resistor, the Nucleo's supply at its most (UM2397 Table 6, p. 13); 3V3P is less
+# V: the most across RUN's resistor, the Nucleo's supply at its most (UM2397 Rev 2 Table 6, p. 13); 3V3P is less
 PIN_MAX = 3.6
 LOW = 0.1               # V: low in the simulations
 DRIVE_OHMS = 50         # the isolator's and the Nucleo's outputs

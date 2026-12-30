@@ -2413,17 +2413,6 @@
 		)
 		(uuid "1ad5a864-d660-5a8e-8eb8-5bcd8f7cb17a")
 	)
-	(text "R329: a controller pin set as an output by mistake cannot\nhurt U311 or turn the gate on"
-		(exclude_from_sim no)
-		(at 337.82 208.28 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "2c46f4bd-ce9d-5fcb-8599-552c974541c9")
-	)
 	(text "U325, armed: set while GATE_SRC is low, cleared while RUN is low; its clock is not used.\nGATE_RUN needs it, so a rise of RUN under a high gate signal starts nothing.\nU326: RUN_I is RUN again, from the RUN latch's Q-bar, so that RUN_Q has no more readers."
 		(exclude_from_sim no)
 		(at 416.56 401.32 0)
@@ -2456,6 +2445,17 @@
 			(justify left)
 		)
 		(uuid "468a0c82-4aab-5c5e-8fcd-a827b2a45fca")
+	)
+	(text "R329: with 3V3P at 3 V or more, a controller pin set as an\noutput by mistake cannot hurt U311 or turn the gate on"
+		(exclude_from_sim no)
+		(at 337.82 208.28 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "7daff9e9-c6e7-50dd-9d1a-33f9332c8063")
 	)
 	(text "Least gate period (protection gaps design 5.1): the ramp runs on from an accepted rise until it has passed the period level and the pulse is over; it is then emptied, and no rise is accepted until it is under the blanking level"
 		(exclude_from_sim no)
