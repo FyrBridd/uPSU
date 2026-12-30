@@ -28,17 +28,18 @@ rose: the supervisor's delay outlasts each rise (check_starts_from_rest), and th
 leaves no flux, no current and no charge behind. So at the three rise times those events are one and the same run.
 
 Both rest on the supervisor, U609, holding EN low from VCLK = 1.1 V. Its datasheet gives that for a rise of 15 µs/V or
-slower, and a 10V step raises VCLK faster: known open, test_a_10v_step_cannot_outrun_the_clock_supervisor in
-tests/test_hw_supplies.py. The power-up events assume it holds (release past the end of the run) and take VCLK's rise as
-its regulator's start-up time, 200-600 µs. test_an_unheld_power_up_stays_inside_the_limits runs the 10 µs case without
-either assumption. With it the bridge starts at once, from rest, as it does after the delay.
+slower, and a 10V step raises VCLK at 21.7 µs/V at the fastest (test_a_10v_step_cannot_outrun_the_clock_supervisor in
+tests/test_hw_supplies.py). The power-up events take it that it holds (release past the end of the run) and take
+VCLK's rise as its regulator's start-up time, 200-600 µs. test_an_unheld_power_up_stays_inside_the_limits runs
+the 10 µs case without either, so nothing rests on the supervisor alone. With it the bridge starts at once, from rest, as it
+does after the delay.
 """
 import pytest
 
 import netlist
 from test_hw_housekeeping import SHEET, SUP_DELAY, SUP_VIT, UCC_VON, V10, V_CLK, fault_limit, oscillator, window
 from test_hw_housekeeping_rails import RAIL_MIN, T_FF, flux_limit, pulse_limit, run
-from test_hw_supplies import VCLK_RECORDED
+from test_hw_supplies import VCLK_RISE
 
 # ngspice on the drawn sheet's netlist, through test_hw_housekeeping_rails.py: make test-hardware runs these
 pytestmark = [pytest.mark.sim, pytest.mark.kicad]
@@ -74,8 +75,8 @@ def hk_off(length: float, corner: str = "high", edge: str = FAST) -> dict:
 
 def check_starts_from_rest(rise: float) -> None:
     """The supervisor releases EN at least SUP_DELAY after VCLK, which is never above 10 V, passes its threshold: by
-    then 10 V has finished rising. This takes the delay as given, which for a 10V step the datasheet does not: known
-    open, test_a_10v_step_cannot_outrun_the_clock_supervisor (tests/test_hw_supplies.py)."""
+    then 10 V has finished rising. The datasheet gives the delay for a 10V step too: VCLK rises slowly enough
+    (test_a_10v_step_cannot_outrun_the_clock_supervisor, tests/test_hw_supplies.py)."""
     assert rise * SUP_VIT[0] / V10[1] + SUP_DELAY > rise
 
 
@@ -185,11 +186,12 @@ def test_stop_leaves_no_charge_to_restart_with(event, rise):
 @pytest.mark.parametrize("q", (0, 1))
 @pytest.mark.xdist_group("housekeeping_supply_10us")
 def test_an_unheld_power_up_stays_inside_the_limits(q):
-    """The consequence of the known-open supervisor item (test_a_10v_step_cannot_outrun_the_clock_supervisor): 10 V
-    rises in 10 µs, VCLK at the rate that test finds, 7.3 µs/V, the oscillator runs as soon as VCLK reaches 2.7 V, and
-    the supervisor holds nothing. The bridge starts at once, inside the same flux and current limits as every start."""
+    """If the supervisor failed at a step, though VCLK's rise is inside what it is given for: 10 V rises in 10 µs,
+    VCLK at the fastest that test_a_10v_step_cannot_outrun_the_clock_supervisor finds, 21.7 µs/V, the oscillator runs
+    as soon as VCLK reaches 2.7 V, and the supervisor holds nothing. The bridge starts at once, inside the same flux
+    and current limits as every start."""
     m = run(f"power_up_unheld_q{q}", "high", FAST, stop=T_RUN, release=0.0, q0=q, osc_delay=0.0,
-            ldo_start=V_CLK[1] * VCLK_RECORDED, vdd=((0, 0), (RISES["10us"], V10[1])))
+            ldo_start=V_CLK[1] * VCLK_RISE, vdd=((0, 0), (RISES["10us"], V10[1])))
     assert m["outa_late"] > V10[1] / 2, "the bridge runs"
     assert max(m["flux_hi"], -m["flux_lo"]) <= flux_limit(), m
     assert max(m["ipri_max"], -m["ipri_min"]) <= pulse_limit(), m

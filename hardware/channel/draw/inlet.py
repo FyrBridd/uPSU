@@ -24,10 +24,21 @@ Connector: J101, wired from connectors.csv, a 2 x 13 pin header, HCTL PZ254-2-13
     No power-good output. Load: at most 47 mA, from 212.1 °C/W (DBV, p. 5) and TJ 125 °C, with 55 °C around it:
     (125 - 55) / 212.1 / (10.3 - 3.3 V) = 47 mA.
 
+10 V supervisor (protection gaps design, section 5.2): U106 (TPS3809K33, TI SLVS228D) makes V10_OK, into the RUN latch's
+    clear on the trips_input sheet. Its supply is 10V through R122 = 5.76k over R123 = 3.4k (0.1%, 25 ppm/K), so its
+    threshold, 2.87-2.99 V, is 7.71-8.23 V on 10V, with its own 25 µA at most (p. 6) in R122: over the 6.13 V at which
+    the MOSFET is still driven fully, and under 9.7 V. The 0.2 V more that its delay is given for is 8.77 V. Its supply is
+    3.54-3.84 V with 10V in its range (6 V recommended, 6.5 V at most, p. 5). RESET is defined from 1.1 V, 3.12 V on 10V,
+    under the gate driver's lockout, 3.45 V at the least. C122 = 100 nF is its bypass (p. 4) and, with the divider's
+    2.14k, a filter of 0.15-0.27 ms: 10V falling by the module's own 0.15 A, out of its own capacitors, clears RUN over
+    6.13 V. V10_OK follows U106's supply, so it is up to 0.6 V over 3V3P; U327's input takes 5.5 V whatever its supply.
+    Sums in tests/test_hw_supplies.py.
+
 10 V reservoir: C118 = 47 µF hybrid (Panasonic EEHZC1H470P, ±20%) and C119 = 10 µF 50 V 1210 ceramic, the flyback
     sheet's; the 10 V converter's output keeps its own. 3V3P's start draws on them, whatever the base's 10 V does: the
-    capacitors on 3V3P, 35.3 µF at most, take 120 µC at 3.4 V, a dip of 3.19 V in 37.6 µF (47 µF at -20%), so 10V holds
-    6.51 V against the 3.64 V that VCLK's supervisor needs.
+    capacitors on 3V3P, 35.3 µF at most, take 120 µC at 3.4 V, and VCLK's (housekeeping sheet), 19.4 µF at most, 66 µC if
+    both start at once: a dip of 4.94 V in 37.6 µF (47 µF at -20%), so 10V holds 4.76 V against the 3.64 V that VCLK's
+    supervisor needs. It passes U106's threshold on the way, when RUN is clear in any case.
 
 Button: the switch, its 1k and its 100 nF are on the carrier or the base, and BUTTON is the debounced line. R114 = 100k
     pulls it to 3V3P. U105 (SN74LVC3G17, Schmitt buffer, on 3V3P with C120) makes BUTTON_SH from it, and R115 +
@@ -61,7 +72,7 @@ References: U103, C113, C114, R112 and R113 keep the numbers they had on the inp
     that comes from the primary sheet has its old reference beside it below.
 
 Loads: 3V3P: 3.4 mA and 0.33 mA while the test jumper is fitted, 34 µA in R114 while the button is pressed and in R120 while
-    MID is over the watcher's level, U105 10 µA at most. 10V: U103 and R112, R113 (50 µA).
+    MID is over the watcher's level, U105 10 µA at most. 10V: U103 and R112, R113 (50 µA), R122 and R123 (1.13 mA).
 """
 import pathlib
 import sys
@@ -79,7 +90,7 @@ tps = iter(range(101, 112))
 # Ports, as this sheet sees them: what J101 receives goes out to the channel
 SHAPES = {"TX_P": "input", "RX_P": "output", "TRIP_PWM_P": "output", "BOOT0_P": "output", "RUN_SET": "output",
           "RUN_OFF": "output", "TEST_PULSE": "output", "RUN": "input", "HK_OFF": "output", "BUTTON_N": "output",
-          "TEST_FITTED": "output", "MID_OVER_N": "input", "MID_OK": "output"}
+          "TEST_FITTED": "output", "MID_OVER_N": "input", "MID_OK": "output", "V10_OK": "output"}
 GLOBAL = {"VIN", "3V3P", "GNDP", "10V"}
 ROT = {"r": 0, "u": 90, "l": 180, "d": 270}
 STEP = {"r": (1, 0), "u": (0, -1), "l": (-1, 0), "d": (0, 1)}
@@ -273,9 +284,25 @@ to_ground("C121", "100p", "c100p_np0_0603", (340.36, YM))
 path(g2["2"], (383.54, YM))
 label("MID_OK", (383.54, YM), "r")
 
+# ------------------------------------------------------------------------------------------- 10V's supervisor
+s.note("10 V supervisor (protection gaps design 5.2): V10_OK clears RUN while 10V is under 7.71-8.23 V,\n"
+       "and for 120-280 ms after. C122 holds U106's supply through ripple.", (25.4, 226.06))
+YS = 251.46
+path((40.64, YS), (53.34, YS))
+label("10V", (40.64, YS), "l")
+r122 = two("R122", "5.76k", "r5k76_01_0603", (53.34, YS), "r")
+sup = s.part("Power_Supervisor:LM809", "U106", "TPS3809K33", (109.22, 261.62), part="tps3809k33")
+path(r122["2"], (sup["VCC"][0], YS), sup["VCC"], dots=[(71.12, YS), (83.82, YS), (104.14, YS)])
+s.local("V10_SENSE", (88.9, YS))
+flag((104.14, YS))                          # the divider makes U106's supply
+to_ground("R123", "3.4k", "r3k4_01_0603", (71.12, YS))
+to_ground("C122", "100n", "c100n_0603", (83.82, YS))
+stub(sup["GND"], "GNDP", "d")
+stub(sup["~{RESET}"], "V10_OK", "r", 10.16)
+
 # ------------------------------------------------------------------------------------------- test points
 s.note("Test points for the nets that stay on the module.\nJ101's signals have theirs on the carrier.", (287.02, 182.88))
-for i, net in enumerate(("3V3P", "BUTTON_N", "TEST_FITTED", "MID_OVER_N", "MID_OK")):       # first three: TP201, 212, 213
+for i, net in enumerate(("3V3P", "BUTTON_N", "TEST_FITTED", "MID_OVER_N", "MID_OK", "V10_OK")):       # first three: TP201, 212, 213
     tp(net, (294.64 + 12.7 * i, 203.2))
 
 s.save(ROOT / "hardware" / "channel" / "inlet.kicad_sch")

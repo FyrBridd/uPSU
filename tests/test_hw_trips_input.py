@@ -36,12 +36,13 @@ from hw_common import PARTS, ROOT, Network, ceramic, mid_filter, spread
 from test_hw_link import SHEET as LINK_SHEET
 from known_open import KnownOpen
 from test_hw_board import keep
+from test_hw_housekeeping import SUP_DELAY
 from test_hw_pins import PINS
 
 SHEET = ROOT / "hardware" / "channel" / "trips_input.kicad_sch"
 INLET_SHEET = ROOT / "hardware" / "channel" / "inlet.kicad_sch"
 PORTS = ["3V3P", "GNDP", "ISENSE", "ISENSE_RTN", "GATE_P", "GATE_DRV", "RUN_SET", "RUN_OFF", "BUTTON_N", "MID_OK",
-         "TEST_PULSE", "TEST_FITTED", "RUN", "OUTPUT_ENABLE_P"]
+         "V10_OK", "TEST_PULSE", "TEST_FITTED", "RUN", "OUTPUT_ENABLE_P"]
 HIER = [p for p in PORTS if p not in ("3V3P", "GNDP")]
 # the signals inside the trips, each with a test point
 TRIP_NETS = ["VREF_P", "V_PEAK", "ISENSE_F", "PEAK_OK", "RAMP", "TIMEOUT", "BLANK_DONE", "PULSE_OK", "GATE_SRC",
@@ -405,17 +406,18 @@ def test_references_are_3xx_and_parts_are_listed(nl):
 def test_erc_reports_only_the_ports(nl):
     """Alone, the sheet has no parent for its ports. Besides those, KiCad reports only what follows from that: U308's
     input fed from GATE_P alone is not driven (the isolator drives it, on the link sheet), nor U327's fed from MID_OK
-    (U105 does, on the inlet sheet), and a port that meets a single pin here is isolated. As on the link sheet, KiCad leaves some unconnected ports out (ISENSE's), so the
-    ports it names are checked to be ports, not to be all of them.
-    Power pins on a supply that another sheet drives are not driven here (tests/erc.py)."""
+    and V10_OK (U105 and U106 do, on the inlet sheet), and a port that meets a single pin here is isolated. As on the
+    link sheet, KiCad leaves some unconnected ports out (ISENSE's), so the ports it names are checked to be ports, not
+    to be all of them. Power pins on a supply that another sheet drives are not driven here (tests/erc.py)."""
     found = erc.alone(kicad.erc(SHEET), nl)
     ports = [re.fullmatch(r"Hierarchical label '(\S+)' in root sheet cannot be connected to non-existent parent sheet",
                           v.description) for v in found]
     assert {m[1] for m in ports if m} <= set(HIER)
     known = sorted((v.type, re.sub(r" at \(.*\)$", "", v.where)) for v, m in zip(found, ports) if not m)
-    assert known == sorted([("pin_not_driven", f"/: Symbol {pin} [Input, Line]") for pin in ("U308 Pin 6", "U327 Pin 1")]
+    assert known == sorted([("pin_not_driven", f"/: Symbol {pin} [Input, Line]")
+                            for pin in ("U308 Pin 6", "U327 Pin 1", "U327 Pin 3")]
                            + [("isolated_pin_label", f"/: Hierarchical Label '{n}'")
-                              for n in ("ISENSE", "GATE_P", "OUTPUT_ENABLE_P", "MID_OK")])
+                              for n in ("ISENSE", "GATE_P", "OUTPUT_ENABLE_P", "MID_OK", "V10_OK")])
 
 
 def test_every_trip_signal_has_a_test_point(nl):
@@ -515,13 +517,13 @@ def test_gate_drv_needs_run_the_gate_signal_and_both_pulse_latches(nl):
 
 
 def test_run_latch_is_set_by_an_edge_and_cleared_by_button_run_off_and_supervisor(nl):
-    """RUN_CLR_N = CLR_N and MID_OK, and CLR_N = BUTTON_N and not RUN_OFF and the supervisor. The third input of the
-    second gate is on 3V3P until the 10 V supervisor takes it (protection gaps design, section 5.2)."""
+    """RUN_CLR_N = CLR_N and MID_OK and V10_OK, and CLR_N = BUTTON_N and not RUN_OFF and 3V3P's supervisor. V10_OK is
+    the 10 V supervisor's, on the inlet sheet (protection gaps design, section 5.2; tests/test_hw_supplies.py)."""
     run = driver(nl, "RUN", "SN74LVC1G74", "5")
     assert [run.pins[n] for n in ("1", "2", "7")] == [nl.name(n) for n in ("RUN_SET", "3V3P", "3V3P")]
     assert run.pins["6"] == nl.name("RUN_CLR_N")
     last = driver(nl, "RUN_CLR_N", "SN74LVC1G11", "4")
-    assert ins_of(last) == {nl.name(n) for n in ("CLR_N", "MID_OK", "3V3P")}
+    assert ins_of(last) == {nl.name(n) for n in ("CLR_N", "MID_OK", "V10_OK")}
     clr = driver(nl, "CLR_N", "SN74LVC1G11", "4")
     inv = driver(nl, "RUN_OFF", "SN74LVC1G04", "2")
     sup = nl.one("TPS3809")
@@ -692,14 +694,33 @@ def inlet_path(sheet, s: int) -> list[str]:
             f"Xin_buf {' '.join(nodes)} SN74LVC3G17{text}"]
 
 
+def supervisor_path(sheet, params: str = "") -> list[str]:
+    """The inlet's drawn way from 10V, the node v10, to V10_OK: the divider with its capacitor, and the supervisor."""
+    sup = supervisor_10v(sheet)
+    tap = sheet.on(sup, "VCC")
+    top, bottom, c = (Network(sheet, *ends) for ends in (("10V", tap), (tap, "GNDP"), (tap, "GNDP", "C")))
+    assert {k: sup.pins[k] for k in "12"} == {"1": sheet.name("GNDP"), "2": sheet.name("V10_OK")}
+    return [f"Rin_top v10 v10_s {top.value()}", f"Rin_bottom v10_s 0 {bottom.value()}", f"Cin_s v10_s 0 {c.value()!r}",
+            f"Xin_sup 0 v10_ok v10_s TPS3809 {params}"]
+
+
+def supervisor_10v(nl):
+    """The supervisor that makes V10_OK, read from the inlet's netlist or the module's."""
+    (sup,) = [p for p in nl.parts.values() if p.mpn.startswith("TPS3809K33") and p.pins["2"] == nl.name("V10_OK")]
+    return sup
+
+
 def simulate(nl, measures: str, stop: str, supply="3.3", drives=None, isense="0", shunt=0.01, extra="", c=None,
              params=None, tmax="1n", ground="0", rtn_track=TRACK, inductive="0", through_inlet=None,
-             filter_end: int = 0) -> sim.Result:
+             filter_end: int = 0, v10: tuple | None = None) -> sim.Result:
     """drives: a port to a source's wave, through DRIVE_OHMS; isense: the primary current, A, as an expression of
     time. c: a corner from corner(). ground: GNDP at R401's pad 4 against this sheet's GNDP, a source's wave;
-    rtn_track: the ISENSE_RTN track's resistance. inductive: R401's L di/dt, V, as an expression of time.
-    MID_OK follows 3V3P, as the inlet's buffer does while MID is under the watcher's level, unless drives has it; or,
-    with through_inlet (the inlet's netlist or the module's), it comes from MID_OVER_N through inlet_path()."""
+    rtn_track: the ISENSE_RTN track's resistance. inductive: R401's L di/dt, V, as an expression of time. MID_OK
+    follows 3V3P, as the inlet's buffer does while MID is under the watcher's level, unless drives has it; or, with
+    through_inlet (the inlet's netlist or the module's), it comes from MID_OVER_N through inlet_path(). V10_OK follows
+    3V3P too, as the 10 V supervisor does with 10V in its range; or, with v10 (the inlet's netlist, 10V as a source's
+    wave, the supervisor's parameters, and a ripple on 10V, another wave), it comes from 10V through
+    supervisor_path()."""
     c = c or {"params": {}, "scale": {}}
     text = spice.subckt(nl, "trips_input", PORTS, {**c["params"], **(params or {})})
 
@@ -717,6 +738,11 @@ def simulate(nl, measures: str, stop: str, supply="3.3", drives=None, isense="0"
         lines += inlet_path(through_inlet, filter_end)
     elif "MID_OK" not in (drives or {}):
         lines.append(f"Rmid_ok v3p mid_ok {DRIVE_OHMS}")
+    if v10:
+        sheet, wave, given_, ripple = v10
+        lines += [f"V10 v10 v10_r {wave}", f"V10r v10_r 0 {ripple}", *supervisor_path(sheet, given_)]
+    elif "V10_OK" not in (drives or {}):
+        lines.append(f"Rv10_ok v3p v10_ok {DRIVE_OHMS}")
     lines += [f"Rl_{n} {n.lower()} 0 1e9" for n in ("GATE_DRV", "RUN", "OUTPUT_ENABLE_P")]
     return sim.run("drawn", None, {"lib": spice.MODELS, "subckt": text, "circuit": "\n".join(lines + [extra]),
                                    "step": "1n", "stop": f"{stop} 0 {tmax}", "measures": measures})
@@ -1431,9 +1457,16 @@ def test_the_cycle_logic_keeps_inside_the_flip_flops_timing(nl):
     assert clear == pytest.approx(RUN_CLEAR_NEEDS, abs=0.05e-9), f"{clear * 1e9:.1f} ns"
     # the low on the armed latch's CLR-bar then lasts from RUN_I's fall to the pulse's end at the least: a whole pulse
     assert RUN_CLEAR_NEEDS - copied >= LVC74_NEEDS["pulse"]
-    # the supervisor's low lasts 120 ms at the least (TPS3809, SLVS228D p. 6) and the button's as long as a finger;
+    # Each supervisor's low, on 3V3P (U314) and on 10V (inlet sheet), lasts its release delay at the least, SUP_DELAY
+    # (TPS3809K33, SLVS228D p. 6), and both reach the latch through gates alone, whose two edges may differ by a gate's
+    # whole delay each: what is left is far more than the clear needs. The button's low lasts as long as a finger, and
     # RUN_OFF's is the primary controller's to keep
-    assert RUN_CLEAR_NEEDS < 120e-3
+    clears = {supervisor_10v(netlist.read(INLET_SHEET)).mpn, nl.one("TPS3809").mpn}
+    assert all(m.startswith("TPS3809K33") for m in clears), clears
+    last = driver(nl, "RUN_CLR_N", "SN74LVC1G11", "4")
+    assert {nl.name("V10_OK"), nl.name("CLR_N")} <= ins_of(last)
+    shortest = SUP_DELAY - 2 * TPD["lvc11"][1]
+    assert shortest >= RUN_CLEAR_NEEDS, f"{shortest * 1e3:.3f} ms"
     # the on flip-flop's CLR-bar (GATE_RUN) is high again before its clock (CYCLE) rises: the cycle flip-flop is between
     assert TPD["lvc74_q"][0] >= LVC74_NEEDS["recovery"]
     # the low on the emptying latch's PRE-bar ends only once the latch, the cycle flip-flop and the gate have answered

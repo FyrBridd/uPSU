@@ -28,7 +28,7 @@ HERE = ROOT / "hardware" / "channel"
 
 # To the inlet sheet (left) and to the outlet sheet (right), in the order of the channel's pins on board.kicad_sch
 INLET = ["RUN_SET", "RUN_OFF", "BUTTON_N", "TEST_PULSE", "TEST_FITTED", "RUN", "HK_OFF", "BOOT0_P", "RX_P", "TX_P",
-         "TRIP_PWM_P", "MID_OVER_N", "MID_OK"]
+         "TRIP_PWM_P", "MID_OVER_N", "MID_OK", "V10_OK"]
 OUTLET = ["+5V", "3V3", "COM", "OUT", "OUT_SENSE", "OUT_RTN", "LOAD_STEP", "NRST", "SWCLK", "SWDIO"]
 
 # x of each column's left edge and its width; the gaps between them are where the wires run
@@ -39,7 +39,7 @@ TOP = 60.96             # the lowest of the rows above the sheets; the others ar
 # (file, left edge, right edge, top), each edge's ports from the top, "" an empty row
 SHEETS = [
     ("trips_input.kicad_sch", A, WIDE_A, 72.39,
-     ["RUN_SET", "RUN_OFF", "BUTTON_N", "TEST_PULSE", "TEST_FITTED", "RUN", "MID_OK"],
+     ["RUN_SET", "RUN_OFF", "BUTTON_N", "TEST_PULSE", "TEST_FITTED", "RUN", "MID_OK", "V10_OK"],
      ["GATE_DRV", "ISENSE", "ISENSE_RTN", "", "GATE_P", "OUTPUT_ENABLE_P"]),
     ("flyback.kicad_sch", B, WIDE, 71.12,
      ["GATE_DRV", "ISENSE", "ISENSE_RTN"],

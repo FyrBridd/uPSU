@@ -663,6 +663,13 @@ Q1 c b e bc857q
 D1 a k d1n4148ws
 .model d1n4148ws d is=2.5n n=1.75 rs=0.6 cjo=4p tt=4n bv=100
 .ends
+* BAS116,215, Nexperia BAS116, 5 August 2020: pin 1 A, 2 not connected, 3 K. Page 3: 0.9 V at 1 mA, 1.0 V at 10 mA,
+* 1.1 V at 50 mA, at most, 25 °C, which the model follows; 2 pF typical; trr 3 us at most. Its leakage is not modelled.
+.subckt BAS116 a nc k
+D1 a k dbas116
+.model dbas116 d is=1p n=1.68 rs=0.6 cjo=2p tt=3u bv=85
+Rnc nc 0 1e12
+.ends
 * BAT46WJ,115, Nexperia BAT46WJ: pin 1 K, 2 A (page 1). Page 4: 315 mV typical, 350 mV at most at 10 mA, 25 °C;
 * 0.7 uA typical at 50 V. As the Schottky of simulation/models/linear.inc (0.30 V at 10 mA).
 .subckt BAT46WJ k a

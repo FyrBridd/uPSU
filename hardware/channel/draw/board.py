@@ -24,7 +24,7 @@ HERE = ROOT / "hardware" / "channel"
 TOP = 50.8
 # The channel's ports, in the order channel.py lists them
 INLET = ["RUN_SET", "RUN_OFF", "BUTTON_N", "TEST_PULSE", "TEST_FITTED", "RUN", "HK_OFF", "BOOT0_P", "RX_P", "TX_P",
-         "TRIP_PWM_P", "MID_OVER_N", "MID_OK"]
+         "TRIP_PWM_P", "MID_OVER_N", "MID_OK", "V10_OK"]
 OUTLET = ["+5V", "3V3", "COM", "OUT", "OUT_SENSE", "OUT_RTN", "LOAD_STEP", "NRST", "SWCLK", "SWDIO"]
 
 # (file, x, width, left ports, right ports)

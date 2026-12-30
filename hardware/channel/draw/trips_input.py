@@ -225,9 +225,10 @@ The least period (protection gaps design, section 5.1; Ruling BG)
 RUN latch
     U311 (SN74LVC1G74): D and PRE-bar high, CLK = RUN_SET, so only a rising edge sets it and a controller stuck
     high cannot hold it set. CLR_N = U313 (SN74LVC1G11) of BUTTON_N, RESET of U314 (TPS3809K33 on 3V3P) and
-    RUN_OFF through U312 (SN74LVC1G04). CLR-bar = RUN_CLR_N = U327 (SN74LVC1G11) of CLR_N and MID_OK, which the inlet
-    sheet makes from the MID watcher's optocoupler: low while MID is over the watcher's level (protection gaps design,
-    section 6). U327's third input is free, at 3V3P. It adds 1.3-6.2 ns to each clear.
+    RUN_OFF through U312 (SN74LVC1G04). CLR-bar = RUN_CLR_N = U327 (SN74LVC1G11) of CLR_N, MID_OK and V10_OK. The
+    inlet sheet makes both: MID_OK from the MID watcher's optocoupler, low while MID is over the watcher's level
+    (protection gaps design, section 6), and V10_OK from 10V's supervisor, low while 10V is under 7.71-8.23 V and for
+    120-280 ms after (section 5.2). U327 adds 1.3-6.2 ns to each clear.
     Q is RUN; Q-bar with TEST_FITTED gives OUTPUT_ENABLE_P = RUN and no jumper:
     U315 (SN74LVC1G0832, its B at 3V3P, so A or C) is high for Q-bar or TEST_FITTED, and U316 (SN74LVC1G04) inverts
     it. It starts from Q-bar, which stays on this sheet, and not from RUN, which goes to a controller's pin: a pin
@@ -627,7 +628,8 @@ s.local("PULSE_OK", (360.68, qn[1]))
 
 # ------------------------------------------------------------------------------------------- the RUN latch
 s.note("RUN latch: set only by a rising edge of RUN_SET; cleared by BUTTON_N low, RUN_OFF high, MID over the\n"
-       "watcher's level (MID_OK low), or 3V3P below 2.93 V and for 120-280 ms after (U314).\n"
+       "watcher's level (MID_OK low), 10V below about 8 V (V10_OK low) or 3V3P below 2.93 V (U314), each supervisor\n"
+       "for 120-280 ms after.\n"
        "OUTPUT_ENABLE_P is RUN with no test jumper.", (25.4, 203.2))
 inv = s.part("74xGxx:74LVC1G04", "U312", "SN74LVC1G04", (190.5, 215.9), part="sn74lvc1g04")
 left(inv["2"], "RUN_OFF", "port")
@@ -660,12 +662,12 @@ path(vcc, (vcc[0], 203.2), dots=[(vcc[0], 205.74)])
 p3((vcc[0], 203.2))
 down(run["GND"])
 o = clr["4"]
-# RUN_CLR_N: CLR_N and MID_OK (the MID watcher, by way of the inlet sheet), and one input free, at 3V3P
+# RUN_CLR_N: CLR_N, MID_OK (the MID watcher, by way of the inlet sheet) and V10_OK (10V's supervisor, on the inlet sheet)
 watch = s.part("74xGxx:74LVC1G11", "U327", "SN74LVC1G11", (254.0, 259.08), part="sn74lvc1g11")
 path(o, (246.38, o[1]), (246.38, 243.84), (233.68, 243.84), (233.68, watch["6"][1]), watch["6"], dots=[(246.38, 236.22)])
 s.local("CLR_N", (246.38, 241.3))
 left(watch["1"], "MID_OK", "port", length=7.62)
-left(watch["3"], "3V3P", "power")
+left(watch["3"], "V10_OK", "port", length=7.62)
 up(watch["5"])
 down(watch["2"])
 RCX = run["~{CLR}"][0]

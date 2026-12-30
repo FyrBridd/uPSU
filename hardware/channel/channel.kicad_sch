@@ -1059,6 +1059,16 @@
 	)
 	(wire
 		(pts
+			(xy 63.5 92.71) (xy 25.4 92.71)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "6d5b5d04-5934-57f3-805f-26934ede66e0")
+	)
+	(wire
+		(pts
 			(xy 210.82 43.18) (xy 325.12 43.18)
 		)
 		(stroke
@@ -2390,6 +2400,17 @@
 		)
 		(uuid "72c9c8cc-9df1-5556-890c-f25d678ae6e8")
 	)
+	(hierarchical_label "V10_OK"
+		(shape input)
+		(at 25.4 92.71 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "852dc52d-f933-5019-b179-435fb51de111")
+	)
 	(hierarchical_label "SWDIO"
 		(shape bidirectional)
 		(at 381 200.66 0)
@@ -3232,7 +3253,7 @@
 	)
 	(sheet
 		(at 63.5 72.39)
-		(size 38.1 22.86)
+		(size 38.1 25.4)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
@@ -3257,7 +3278,7 @@
 			)
 		)
 		(property "Sheetfile" "trips_input.kicad_sch"
-			(at 63.5 95.8346 0)
+			(at 63.5 98.3746 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -3330,6 +3351,16 @@
 		(pin "MID_OK" input
 			(at 63.5 90.17 180)
 			(uuid "5a05e4a0-8db9-5cf9-a36a-30a667626905")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "V10_OK" input
+			(at 63.5 92.71 180)
+			(uuid "0644b9dc-7ad6-53a0-ace5-c5d40b663665")
 			(effects
 				(font
 					(size 1.27 1.27)

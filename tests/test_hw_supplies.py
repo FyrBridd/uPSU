@@ -6,7 +6,12 @@ removal (module design, section 5). What each check proves, and no more:
 - 10V alone: nothing made from 10V reaches T1, so T1 carries nothing over. MID is not at 0 V, though: the isolated rails
   feed it to at most 3.30 V through the linear stage. OUT stays under 1 V because the 8 mA sink takes far more than all
   that can be pushed into it (test_ten_volts_alone_leaves_the_output_under_1_v).
-- VIN alone, 10V stepping and 10V sagging each miss a worst-case sum: three strict known-open items.
+- VIN alone: a diode from the gate to 10V holds the gate under half the MOSFET's lowest threshold, with 10V at 0 V. With 10V
+  held part of the way up, under the level where the unpowered driver starts to work, the diode holds the gate only to
+  that level plus its drop: no test covers that.
+- 10V stepping: VCLK rises slowly enough for its supervisor.
+- 10V sagging: a supervisor on 10V clears RUN while the gate is still fully driven, for a fall as fast as the module's own
+  load makes on its own capacitors. A short on 10V falls faster than that, and is not covered.
 - VIN returning is simulated, with the 9 A trip's threshold, its delay and T1's inductance nominal and at the project's
   own worst corners, each at 0.325 and 0.43 µH of leakage, both modelled: the floor (ideal turns at the least board
   tolerance) and the drawn copper at the worst (tests/hw_common.py). The highest instant, a ring, passes 10.3 A at the
@@ -15,7 +20,8 @@ removal (module design, section 5). What each check proves, and no more:
   The ring's timing, 165-235 ns into the pulse, was read from waveforms; no test holds it. The current as the drive ends
   is inside 7.5-10.3 A in every case but one, 10.42 A: known open too (ENDS_RECORDED).
 
-The other checks are sums from the module's netlist with every figure at its worst. 10V's rise is in
+The other checks are sums from the module's netlist with every figure at its worst, or, for 10V resting at the supervisor's
+threshold and rising slowly, simulations of the drawn trips_input sheet with the inlet's supervisor. 10V's rise is in
 tests/test_hw_housekeeping_events.py.
 """
 import re
@@ -27,57 +33,60 @@ import netlist
 import sim
 import test_hw_board as board
 from fit import BARRIER, side
-from hw_common import LEAKAGE_FLOOR, LEAKAGES, PARTS, Network, ceramic
+from hw_common import DT, LEAKAGE_FLOOR, LEAKAGES, OVP, PARTS, Network, ceramic, spread
 from known_open import KnownOpen
 from netlist import kind, si
 from test_hw_board import keep, total
 from test_hw_carrier import SHEET as CARRIER, VIN_MAX, VIN_RISE_MAX, bulk
+from test_hw_connectors import CURRENT
 from test_hw_flyback import UCC_VOH_DROP
-from test_hw_housekeeping import LDO_DROP, LDO_EN_ON, SUP_VIT, V10
-from test_hw_inlet import RF, one, val
+from test_hw_housekeeping import LDO_DROP, LDO_EN_ON, SUP_DELAY, SUP_I, SUP_VALID, SUP_VIT, V10
+from test_hw_inlet import RF, SHEET as INLET, one, val
 from test_hw_join import MODULE, series
-from test_hw_trips_input import (I_LIMIT, L_SHUNT, LDO_MAX, ON_TIME, RISE_SLOWEST, SHEET as TRIPS, SLOWEST, TERMINAL,
-                                 TRIP_9A, peak_sum)
+from test_hw_trips_input import (C_STABLE, I_LIMIT, L_SHUNT, LDO_MAX, ON_TIME, RISE_SLOWEST, SHEET as TRIPS, SLOWEST,
+                                 TERMINAL, TRIP_9A, edges, peak_sum, supervisor_10v, trace)
 from test_mid_loop import CARRIER_BULK, CARRIER_DAMPING, CARRIER_DAMPING_TOL, carrier_input
 from test_power_stage import BLANKINGS, MODEL_FILTER, late_trip, t1_model
 
+VCLK_RISE = 21.74e-6        # s/V: VCLK's fastest rise, the sum below: test_hw_housekeeping_events.py starts the bridge on it
 MADE_FROM_10V = ("10V", "3V3P", "VCLK")     # 10V and what the module's two TPS70933 make of it
 # BSC070N10NS5, Infineon Rev 2.3, p. 4: Crss 28 pF at most, given at VDS 50 V only; VGS(th) 2.2 V at least, 25 °C.
-# Diagram 11 (p. 8, typical) has Crss rising to 45 pF at 30 V, 140 pF at 10 V and 510 pF at 0 V, so over the range
-# that VIN crosses 28 pF is not the largest: the sum in test_vin_alone_cannot_lift_the_gate is on the kind side.
+# Over the range that VIN crosses, Crss is larger: diagram 11 (p. 8, typical) has 45 pF at 30 V, 140 pF at 10 V and 510 pF
+# at 0 V. CRSS_LOW is that last, scaled by the table's most over its typical, 28 / 16: an estimate and no bound.
 CRSS, VTH_MIN = 28e-12, 2.2
+CRSS_LOW = 510e-12 * 28 / 16
+# BAS116, Nexperia, 5 August 2020, p. 3: VF at most 1.0 V at 10 mA, 25 °C; IR at most 80 nA at 75 V and Tj 150 °C. Pins: 1
+# anode, 3 cathode. DIODE_COLD, V: VF's rise from 25 to 0 °C, the coldest ambient, at 2 mV/K: assumed, no datasheet figure
+DIODE_VF, DIODE_IR, DIODE_COLD = (1.0, 10e-3), (80e-9, 75.0, 150.0), 25 * 2e-3
 # UCC27517A, TI SLUSBQ0C p. 6: VOFF, the falling UVLO threshold, 3.45 V at least, -40 to 140 °C; under it the output is
 # held low whatever the inputs (p. 12)
 UCC27517A_VOFF_MIN = 3.45
+C_LEAST = 1.5e-6         # F: the TPS70933's output capacitance at the least, effective (SBVS186G p. 15)
 LDO_DROP_150 = (1.4, 150e-3)     # V, A: the TPS70933's dropout at most at 150 mA (SBVS186H p. 5); LDO_DROP: 50 mA
 VGS_SPECIFIED = 6.0     # V: BSC070N10NS5 Rev 2.3 p. 4: RDS(on) is given at VGS 10 V and 6 V (10.2 mOhm at most, 20 A)
 
-# Known open (channel design, section 12). Each figure is a sum, so its test fails if a part change makes it worse, or
-# cures it.
-LIFT_RECORDED = 1.5654      # V on the gate
-LIFT_OPEN = ("known open: with 10V at 0 V and VIN rising at 5.5 V/µs, the MOSFET's reverse-transfer capacitance lifts "
-             "its gate to 1.57 V against 1.10 V, half the lowest threshold. The unpowered driver's output diode to 10V "
-             "probably clamps the gate, but its datasheet does not say so. A fix must meet the charge over VIN's whole "
-             "rise, where the capacitance is larger, and not only this static sum: an estimate from the typical curve, "
-             "that no test holds, peaks at 1.64 V, and at 2.83 V with the curve scaled by 1.75; scaled, 1 kOhm at the "
-             "gate still gives 1.17 V and 470 Ohm 0.74 V (channel design, section 12)")
-VCLK_RECORDED = 7.277e-6    # s/V
-VCLK_OPEN = ("known open: when 10V steps, U606's 500 mA into VCLK's least capacitance, 3.64 µF, raises VCLK at 7.3 "
-             "µs/V. The TPS3809 (U609) gives RESET low during power-up only for 15 µs/V or slower. 3.9 µF more on VCLK "
-             "at its least would close it. A 10 µF 50 V 1210 part in C625's place would give about 15.3 µs/V, 2% of "
-             "margin: that is on the capacitor's typical bias curve less an allowance, not a datasheet bound, and no "
-             "test holds it. If RESET is released at once, the bridge starts inside its flux and current limits "
-             "(test_an_unheld_power_up_stays_inside_the_limits); a RESET that toggles during the rise is not covered "
-             "(channel design, section 12)")
-SAG_RECORDED = 3.45         # V on 10V
-SAG_OPEN = ("known open: as 10V sags, nothing stops the gate until the driver's lockout, 3.45 V at the least, but the "
-            "MOSFET's on-resistance is given down to a 6 V gate only, 6.13 V on 10V with the driver's drop. A "
-            "supervisor on 10V that stops the gate between 6.13 and 9.7 V would close it (channel design, section 12)")
+# TPS3809K33, TI SLVS228D: p. 5: RESET's low level 0.2 V at most (from VDD 1.1 V), its high level VDD - 0.2 V at the least;
+# recommended supply 6 V at most, 6.5 V absolute; p. 6: td is given for VDD 0.2 V or more over the threshold; RESET low
+# within 10 µs. SUP_HYST, V: typical only
+SUP_OUT, SUP_REC, SUP_OVERDRIVE, SUP_FALL, SUP_HYST = 0.2, 6.0, 0.2, 10e-6, 40e-3
+# SN74LVC1G11, SCES487J: inputs 0-5.5 V recommended (p. 5), whatever VCC; Ioff 10 µA at most with VCC at 0 (p. 6); at VCC
+# 3-3.6 V high from 2.0 V and low to 0.8 V (p. 5)
+LVC_IN_MAX, LVC_IOFF, LVC_LEVELS = 5.5, 10e-6, (0.8, 2.0)
 
 
 @pytest.fixture(scope="module")
 def nl():
     return netlist.read(MODULE)
+
+
+@pytest.fixture(scope="module")
+def trips():
+    return netlist.read(TRIPS)
+
+
+@pytest.fixture(scope="module")
+def inlet():
+    return netlist.read(INLET)
 
 
 def on(nl, nets) -> list:
@@ -101,23 +110,77 @@ def test_nothing_joins_10v_or_3v3p_to_vin(nl):
     assert not supplied & {p.ref for p in on(nl, reached)}
 
 
-@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=LIFT_OPEN)
-def test_vin_alone_cannot_lift_the_gate(nl):
-    """10V at 0 V, VIN rising as fast as the carrier's surge case gives. The driver has no supply, so its datasheet
-    promises nothing of its output, and only R404 holds the gate, to the source and through R401 to GNDP. The current
-    through the MOSFET's reverse-transfer capacitance, all of it in that resistance, lifts the gate by less than half
-    the lowest threshold."""
+def gate_ohms(nl) -> float:
+    """What holds Q401's gate to GNDP with the driver not driving, Ohm, at its largest: R404, to the source, and R401."""
     q = nl.one("BSC070N10NS5")
     gate, source = nl.on(q, "G"), nl.on(q, "S")
     shunt = nl.one("RLP25FEGR010")
     assert {shunt.pins["1"], shunt.pins["4"]} == {source, nl.name("GNDP")}
-    ohms = val(one(nl, gate, source)) * (1 + RF) + si(shunt.value, "Ω") + TERMINAL
-    volts = CRSS * VIN_RISE_MAX * ohms
-    figures = f"{CRSS * VIN_RISE_MAX * 1e6:.0f} µA x {ohms / 1e3:.2f} kOhm = {volts:.2f} V against {VTH_MIN / 2:.2f} V"
+    return val(one(nl, gate, source)) * (1 + RF) + si(shunt.value, "Ω") + TERMINAL
+
+
+def gate_diodes(nl) -> list:
+    """The diodes with their anode on Q401's gate and their cathode on 10V."""
+    gate = nl.on(nl.one("BSC070N10NS5"), "G")
+    return [p for p in on(nl, [gate]) if p.symbol.startswith("Diode:") and not p.dnp
+            and (p.pins["1"], p.pins["3"]) == (gate, nl.name("10V"))]
+
+
+def least_10v(nl) -> float:
+    """10V's capacitance at its least, F: the hybrid at -20%, the ceramics each less tolerance, bias and temperature."""
+    caps = [p for p in nl.between("10V", "GNDP") if kind(p) == "C" and not p.dnp]
+    (hybrid,) = [p for p in caps if p.mpn.startswith("EEHZ")]
+    return 0.8 * val(hybrid) + sum(val(p) * ceramic(p, V10[1])[0] for p in caps if p is not hybrid)
+
+
+def test_vin_alone_cannot_lift_the_gate(nl):
+    """10V at 0 V, VIN rising as fast as the carrier's surge case gives. The driver has no supply, so its datasheet
+    promises nothing of its output. The current through the MOSFET's reverse-transfer capacitance lifts the gate by less
+    than half the lowest threshold. Two things take it: the resistance to GNDP, where 28 pF alone would lift the gate to
+    1.57 V, and the diode to 10V, which holds the gate to its drop over 10V whatever the resistance does. The diode's
+    drop is its datasheet's most at 10 mA with an assumed rise for the cold; that the current stays under 10 mA rests on
+    CRSS_LOW, an estimate. All of VIN's charge then goes into 10V's own capacitance, which it hardly lifts."""
+    ohms, amps = gate_ohms(nl), CRSS * VIN_RISE_MAX
+    volts = amps * ohms
+    figures = f"{amps * 1e6:.0f} µA x {ohms / 1e3:.2f} kOhm = {volts:.2f} V"
+    if gate_diodes(nl):
+        (d,) = gate_diodes(nl)
+        assert d.mpn.startswith("BAS116"), "DIODE_VF is that part's"
+        most = CRSS_LOW * VIN_RISE_MAX
+        assert most <= DIODE_VF[1], f"{most * 1e3:.2f} mA"
+        volts = DIODE_VF[0] + DIODE_COLD + CRSS_LOW * VIN_MAX / least_10v(nl)
+        figures = f"{most * 1e3:.2f} mA into the diode: {volts:.3f} V"
     sim.note("gate_lift", volts)
-    keep(volts, LIFT_RECORDED, 5e-4, figures)
-    if volts >= VTH_MIN / 2:
-        raise KnownOpen(figures)
+    assert volts < VTH_MIN / 2, f"{figures} against {VTH_MIN / 2:.2f} V"
+
+
+def test_the_gate_diodes_leakage_cannot_lift_the_gate(nl):
+    """10V up, anywhere from 0 to 10.3 V, and the driver not driving: the diode's reverse current runs into the gate's
+    resistance to GNDP. It is the datasheet's most at 75 V and a junction at 150 °C, over anything it meets here: the
+    board is at 90 °C at the most, and a lower reverse voltage leaks no more."""
+    (d,) = gate_diodes(nl)
+    assert d.mpn.startswith("BAS116"), "DIODE_IR is that part's"
+    amps, volts, junction = DIODE_IR
+    assert V10[1] <= volts and 25 + DT <= junction
+    lift = amps * gate_ohms(nl)
+    sim.note("leakage_lift", lift)
+    assert lift < VTH_MIN / 2, f"{lift * 1e3:.2f} mV"
+
+
+def test_the_gate_never_passes_the_10v_rail_through_the_diode(nl):
+    """With the rail up the diode is never forward biased by the driver: the driver that makes the gate's level takes its
+    supply from the net at the diode's cathode, so no level it gives, from GNDP to its supply, is over the cathode's; and
+    the gate meets nothing but that driver, through one resistor, its resistor to the source, and the diode."""
+    (d,) = gate_diodes(nl)
+    q = nl.one("BSC070N10NS5")
+    gate = nl.on(q, "G")
+    rest = [p for p in on(nl, [gate]) if p.ref not in (d.ref, q.ref)]
+    assert all(kind(p) == "R" for p in rest) and len(rest) == 2, rest
+    (series_,) = [p for p in rest if nl.on(q, "S") not in p.pins.values()]
+    (u,) = [p for p in on(nl, set(series_.pins.values()) - {gate}) if p.ref.startswith("U")]
+    assert u.mpn.startswith("UCC27517A")
+    assert nl.on(u, "VDD") == d.pins["3"] == nl.name("10V") and nl.on(u, "GND") == nl.name("GNDP")
+    assert float(PARTS[d.mpn]["max_v"]) >= V10[1]
 
 
 def test_ten_volts_alone_switches_nothing(nl):
@@ -194,7 +257,6 @@ def test_ten_volts_alone_leaves_the_output_under_1_v(nl, monkeypatch):
 # ------------------------------------------------------------------------------------------------------- 10V arriving
 
 
-@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=VCLK_OPEN)
 def test_a_10v_step_cannot_outrun_the_clock_supervisor(nl):
     """test_3v3p_rises_no_faster_than_the_supervisor_is_given_for's sum, for VCLK: 10V steps, and U606's largest current
     limit goes into VCLK's least capacitance, each part less its tolerance, DC bias and temperature. (VCLK's loads,
@@ -209,9 +271,19 @@ def test_a_10v_step_cannot_outrun_the_clock_supervisor(nl):
     rise = least / I_LIMIT
     figures = f"{least * 1e6:.3f} µF at {I_LIMIT} A: {rise * 1e6:.2f} µs/V against {RISE_SLOWEST * 1e6:.0f}"
     sim.note("vclk_rise", rise)
-    keep(rise, VCLK_RECORDED, 5e-9, figures)
-    if rise < RISE_SLOWEST:
-        raise KnownOpen(figures)
+    keep(rise, VCLK_RISE, 0.05e-6, figures)
+    assert rise >= RISE_SLOWEST, figures
+
+
+def test_vclk_stays_inside_the_regulators_output_range(nl):
+    """The TPS70933 is stable with 1.5 to 47 µF effective at its output (SBVS186G section 8.1.1, p. 15): VCLK's
+    capacitors, each at its least (tolerance, bias, temperature) and at its most."""
+    caps = [p for p in nl.between("VCLK", "GNDP") if kind(p) == "C" and not p.dnp]
+    assert "CL32A106KBJNNNE" in {p.mpn for p in caps}, "the 10 µF that slows VCLK's rise"
+    least, most = (sum(val(p) * ceramic(p, LDO_MAX)[i] for p in caps) for i in (0, 1))
+    sim.note("vclk_least", least)
+    sim.note("vclk_most", most)
+    assert C_LEAST <= least and most <= C_STABLE, f"{least * 1e6:.2f}-{most * 1e6:.2f} µF"
 
 
 # ------------------------------------------------------------------------------------------------- the order of leaving
@@ -246,27 +318,193 @@ def test_10v_leaving_first_stops_the_gate_before_the_logic_fails(nl):
     assert UCC27517A_VOFF_MIN > needed, figures
 
 
-@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=SAG_OPEN)
+class Supervisor:
+    """10V's supervisor, from the drawing: 10V, a divider, its capacitor, a TPS3809K33 whose supply is the tap."""
+
+    def __init__(self, nl):
+        self.part = supervisor_10v(nl)
+        self.tap = nl.on(self.part, "VCC")
+        assert nl.on(self.part, "GND") == nl.name("GNDP")
+        self.top, self.bottom = Network(nl, "10V", self.tap), Network(nl, self.tap, "GNDP")
+        self.c = Network(nl, self.tap, "GNDP", "C")
+        # nothing else is on the tap: what the sums below leave out
+        meets = {r for r, _ in nl.net(self.tap) if nl.parts[r].symbol != "Connector:TestPoint"}
+        assert meets == {self.part.ref, *self.top.refs, *self.bottom.refs, *self.c.refs}
+
+    def rail(self, volts: float, most: bool) -> float:
+        """10V with the part's supply at volts: at its most, with the divider's ratio at its largest and the part's own
+        supply current, 25 µA at the most, through the upper arm; at its least, the other end and no current."""
+        top, bottom = (self.top.most, self.bottom.least) if most else (self.top.least, self.bottom.most)
+        return volts * (1 + top / bottom) + most * SUP_I * top
+
+    def supply(self, rail: float, most: bool) -> float:
+        """The part's supply with 10V at rail."""
+        top, bottom = (self.top.least, self.bottom.most) if most else (self.top.most, self.bottom.least)
+        return (rail / top - (0 if most else SUP_I)) / (1 / top + 1 / bottom)
+
+    def tau(self, most: bool) -> float:
+        """The divider's time constant with its capacitor, s."""
+        (c,) = self.c.parts
+        ohms = 1 / (1 / self.top.value() + 1 / self.bottom.value())
+        # both arms at one end is further than their spread allows the pair to be
+        return ohms * (1 + (1 if most else -1) * max(spread(p) for p in self.top.parts + self.bottom.parts)) \
+            * val(c) * ceramic(c, V_TAP)[most]
+
+
+V_TAP = 4.0     # V: over the tap's highest with 10V in its range, for its capacitor's bias
+
+
 def test_a_sagging_10v_never_leaves_the_gate_half_driven(nl):
     """The lowest 10V at which the gate can still run is at or above the lowest gate voltage that the MOSFET's
-    on-resistance is given at, plus the driver's drop. Two things stop the gate as 10V falls: the driver's own lockout,
-    and U314, which clears RUN once 3V3P is under its threshold (3V3P is never above 10V). Nothing else on the module
-    reads 10V: its ICs are the two drivers and two regulators, and its resistors only divide it for the regulators'
-    EN."""
+    on-resistance is given at, plus the driver's drop. Three things stop the gate as 10V falls: the driver's own lockout,
+    U314, which clears RUN once 3V3P is under its threshold (3V3P is never above 10V), and the supervisor on 10V, which
+    clears RUN through V10_OK. This is where they act on a slow sag; the next test has the lag. Nothing else on the
+    module reads 10V: its ICs are the two drivers and two regulators, its diode is the gate's, and its resistors only
+    divide it for the regulators' EN and the supervisor."""
     v10 = nl.name("10V")
-    parts = [p for p in on(nl, [v10]) if kind(p) != "C"]
-    assert sorted(p.mpn[:9] for p in parts if kind(p) != "R") == ["TPS70933D", "TPS70933D", "UCC27517A", "UCC27524A"], \
-        "a new part reads 10V: revisit this known-open item"
-    enables = {nl.on(nl.parts[u], "EN") for u in ("U103", "U606")}
-    assert {n for p in parts if kind(p) == "R" for n in p.pins.values()} == {v10} | enables
-    stops = max(UCC27517A_VOFF_MIN, SUP_VIT[0])
+    levels, taps = [UCC27517A_VOFF_MIN, SUP_VIT[0]], set()
+    if any(netlist._short(p.pins["2"]) == "V10_OK" for p in nl.parts.values() if p.mpn.startswith("TPS3809K33")):
+        sup = Supervisor(nl)
+        (clear,) = [nl.parts[r] for r, pin in nl.net("RUN_CLR_N") if nl.parts[r].mpn.startswith("SN74LVC1G11")]
+        (latch,) = [nl.parts[r] for r, pin in nl.net("RUN_CLR_N") if nl.parts[r].mpn.startswith("SN74LVC1G74")]
+        assert nl.name("V10_OK") in {clear.pins[n] for n in "136"} and clear.pins["4"] == latch.pins["6"]
+        levels.append(sup.rail(SUP_VIT[0], False))
+        taps.add(sup.tap)
+    stops = max(levels)
     needed = VGS_SPECIFIED + UCC_VOH_DROP
     assert needed <= V10[0], "10V in its range drives the gate fully"
-    figures = f"the gate runs down to {stops:.2f} V on 10V against {VGS_SPECIFIED} + {UCC_VOH_DROP} = {needed:.2f} V"
     sim.note("gate_stops", stops)
-    keep(stops, SAG_RECORDED, 1e-9, figures)
-    if stops < needed:
-        raise KnownOpen(figures)
+    assert stops >= needed, \
+        f"the gate runs down to {stops:.2f} V on 10V against {VGS_SPECIFIED} + {UCC_VOH_DROP} = {needed:.2f} V"
+    parts = [p for p in on(nl, [v10]) if kind(p) != "C"]
+    assert sorted(p.mpn[:9] for p in parts if kind(p) != "R") \
+        == ["BAS116,21", "TPS70933D", "TPS70933D", "UCC27517A", "UCC27524A"], "a new part reads 10V: revisit this"
+    enables = {nl.on(nl.parts[u], "EN") for u in ("U103", "U606")}
+    assert {n for p in parts if kind(p) == "R" for n in p.pins.values()} == {v10} | enables | taps
+
+
+def test_a_falling_10v_stops_the_gate_in_time(nl):
+    """10V loses its source and falls by the module's own draw, 0.15 A at the most (tests/test_hw_connectors.py), out of
+    its own capacitors at their least. The supervisor's supply lags it by the divider's time constant at the most (a
+    ramp's lag through an RC never passes that), and RESET follows within 10 µs, so RUN is clear with 10V still over
+    what drives the gate fully. A fall by more current, a short on 10V, is not covered."""
+    sup = Supervisor(nl)
+    fall = CURRENT["inlet", "10V"] / least_10v(nl)
+    late = sup.tau(True) + SUP_FALL
+    at = sup.rail(SUP_VIT[0], False) - fall * late
+    needed = VGS_SPECIFIED + UCC_VOH_DROP
+    sim.note("sag_stops", at)
+    sim.note("sag_rate_most", (sup.rail(SUP_VIT[0], False) - needed) / late)
+    assert at >= needed, f"{fall / 1e3:.2f} V/ms for {late * 1e6:.0f} µs: {at:.2f} V against {needed:.2f} V"
+
+
+# ----------------------------------------------------------------------------------------------- 10V's supervisor
+
+
+def test_the_10v_supervisor_acts_between_6_13_and_9_7_v(nl):
+    """Its threshold on the rail, from the datasheet's range (-40 to 85 °C), the divider's tolerance and drift, and the
+    part's supply current at its most through the upper arm: at the least over what drives the gate fully, and at the
+    most, with the 0.2 V more that the release delay is given for, under 10V's lowest. The hysteresis, 40 mV, is typical
+    only, and the 0.2 V is five times it."""
+    sup = Supervisor(nl)
+    least, most = sup.rail(SUP_VIT[0], False), sup.rail(SUP_VIT[1], True)
+    released = sup.rail(SUP_VIT[1] + SUP_OVERDRIVE, True)
+    for name, volts in (("acts_least", least), ("acts_most", most), ("released", released)):
+        sim.note(name, volts)
+    assert VGS_SPECIFIED + UCC_VOH_DROP < least and most < released < V10[0], f"{least:.3f}-{most:.3f}, {released:.3f} V"
+    assert SUP_HYST < SUP_OVERDRIVE
+
+
+def test_the_10v_supervisor_is_valid_before_the_drivers_lockout_ends(nl):
+    """The rail at which the supervisor's supply reaches the 1.1 V from which its output is defined, at its most, is
+    under the driver's lockout at its least: below it the driver holds the gate low whatever RUN does."""
+    volts = Supervisor(nl).rail(SUP_VALID, True)
+    sim.note("valid_from", volts)
+    assert volts < UCC27517A_VOFF_MIN, f"{volts:.3f} V"
+
+
+def test_the_10v_supervisor_releases_120_ms_after_10v_returns(nl):
+    """Its supply with 10V anywhere in its range is over the threshold's most by the 0.2 V that the delay is given for,
+    so V10_OK is low for 120 ms at the least after 10V is back over the threshold: longer than 10V's slowest given rise,
+    0.1 s (module design, section 5). It resets at power-up too: a step on 10V raises its supply no faster than the
+    15 µs/V its power-up reset is given for."""
+    sup = Supervisor(nl)
+    assert sup.supply(V10[0], False) >= SUP_VIT[1] + SUP_OVERDRIVE
+    assert SUP_DELAY == 120e-3 and SUP_DELAY > 0.1
+    rise = sup.tau(False) / sup.supply(V10[1], True)            # an RC's steepest is at the start of the step
+    sim.note("tap_rise", rise)
+    assert rise >= RISE_SLOWEST, f"{rise * 1e6:.1f} µs/V"
+
+
+def test_the_10v_supervisors_pins_stay_inside_their_ratings(nl):
+    """With 10V at 10.3 V its supply is inside the recommended 6 V, and at the 10 V converter's overshoot too. Its
+    output, no higher than its supply, is inside what U327's input takes, 5.5 V whatever VCC, and passes at most 10 µA
+    into it with 3V3P at 0 V, which the resistor on 3V3P holds to under half of the 1.1 V where U314's output is defined.
+    Its high, 0.2 V under its supply, and its low, 0.2 V, are inside the input's levels."""
+    sup = Supervisor(nl)
+    for rail in (V10[1], V10[1] * OVP):
+        assert sup.supply(rail, True) <= min(SUP_REC, LVC_IN_MAX), f"{sup.supply(rail, True):.2f} V"
+    sim.note("supply_most", sup.supply(V10[1], True))
+    assert LVC_IOFF * val(one(nl, "3V3P", "GNDP")) * (1 + RF) <= SUP_VALID / 2
+    assert sup.supply(V10[0], False) - SUP_OUT >= LVC_LEVELS[1] and SUP_OUT <= LVC_LEVELS[0]
+    assert SUP_VIT[0] - SUP_OUT >= LVC_LEVELS[1], "as it releases"
+
+
+def nominal(inlet, volts: float) -> float:
+    """10V with the supervisor's supply at volts: the drawn values, with the model's own 200 kOhm across the supply."""
+    sup = Supervisor(inlet)
+    top, bottom = sup.top.value(), sup.bottom.value()
+    return volts * (1 + top / bottom + top / 200e3)
+
+
+GATE_TRAIN = "PULSE(0 3.3 {at} 2n 2n 3u {period})"      # GATE_P: short pulses, all through the run
+RELEASE = SUP_DELAY             # s: the datasheet's shortest: it lets RUN go soonest
+
+
+def test_10v_resting_at_the_threshold_clears_run_once(trips, inlet):
+    """The drawn trips_input sheet with the inlet's supervisor and no hysteresis, which the datasheet gives as typical
+    only. 10V starts 20 mV over the threshold, with 20 mV of 100 kHz ripple; RUN is set once both supervisors have let
+    go; from 0.135 s 10V falls at 1 V/s, to 40 mV under the threshold, and rests there. RUN falls once, and GATE_DRV has
+    no edge after it, though the gate signal goes on. 10V returns at 0.21 s: an edge of RUN_SET before the supervisor's
+    release does nothing, and the release sets nothing by itself; the next edge sets RUN, and the gate runs again."""
+    level = nominal(inlet, 2.93)
+    back = 0.21
+    wave = (f"PWL(0 {level + 0.02} 0.135 {level + 0.02} 0.195 {level - 0.04} {back} {level - 0.04} {back + 1e-3} 10)")
+    w = trace(trips, ["RUN", "V10_OK", "GATE_DRV"], f"{back + 0.17}", tmax="2u",
+              v10=(inlet, wave, f"vit=2.93 hys=0 td={RELEASE}", "SIN(0 0.02 100k)"),
+              params={trips.one("TPS3809").ref: f"td={RELEASE}"},
+              drives={"RUN_OFF": "0", "TEST_FITTED": "0", "GATE_P": GATE_TRAIN.format(at="10u", period="1m"),
+                      "RUN_SET": f"PWL(0 0 0.13 0 {0.13 + 1e-8} 3.3 0.14 3.3 {0.14 + 1e-8} 0 "
+                                 f"{back + 0.03} 0 {back + 0.03 + 1e-8} 3.3 {back + 0.04} 3.3 {back + 0.04 + 1e-8} 0 "
+                                 f"{back + 0.15} 0 {back + 0.15 + 1e-8} 3.3)"})
+    up, down = edges(w, "RUN")
+    ok_up, ok_down = edges(w, "V10_OK")
+    gate_up, gate_down = edges(w, "GATE_DRV")
+    print(f"RUN up {up}, down {down}; V10_OK up {ok_up}, down {ok_down}; {len(gate_up)} gate pulses")
+    assert len(up) == 2 and len(down) == 1, (up, down)
+    assert 0.13 <= up[0] < 0.1301 and 0.135 < down[0] < back
+    assert ok_up[0] >= RELEASE and back + RELEASE <= ok_up[-1] <= back + 0.13, ok_up
+    assert back + 0.15 <= up[1] < back + 0.1501, "only an edge after the release sets RUN"
+    assert [t for t in gate_up if up[0] < t < down[0]], "the gate ran"
+    assert not [t for t in gate_up + gate_down if down[0] + 1e-7 < t < up[1]], "an edge on GATE_DRV with RUN clear"
+    assert [t for t in gate_up if t > up[1]], "the gate runs again"
+
+
+def test_10v_rising_slowly_never_drives_the_gate_half_on(trips, inlet):
+    """10V rises from 0 at 1 V/s with RUN_SET toggling and the gate signal pulsing all the time. 3V3P follows 10V less
+    0.2 V, an assumed dropout, up to 3.3 V, so its own supervisor, U314, lets go with 10V at about 3.3 V. GATE_DRV has
+    no edge until 10V is over 6.13 V and its supervisor has let go, with the shortest delay; then the gate runs, so
+    the run could have shown one."""
+    stop = nominal(inlet, 2.93) + 0.3
+    w = trace(trips, ["RUN", "V10_OK", "GATE_DRV"], f"{stop}", tmax="100u", supply="PWL(0 0 0.2 0 3.5 3.3)",
+              v10=(inlet, f"PWL(0 0 {stop} {stop})", f"vit=2.93 hys=0 td={RELEASE}", "0"),
+              params={trips.one("TPS3809").ref: f"td={RELEASE}"},
+              drives={"RUN_OFF": "0", "TEST_FITTED": "0", "GATE_P": GATE_TRAIN.format(at="1m", period="7m"),
+                      "RUN_SET": "PULSE(0 3.3 5m 10n 10n 10m 20m)"})
+    first, released = min(edges(w, "GATE_DRV")[0]), edges(w, "V10_OK", 1.65)[0][-1]
+    print(f"GATE_DRV first at 10V = {first:.3f} V, V10_OK high from {released:.3f} V")
+    assert first > released > VGS_SPECIFIED + UCC_VOH_DROP      # 1 V/s: the time is the rail
+    assert first < released + 0.03, "the gate runs once it may"
 
 
 # ------------------------------------------------------------------------------------------------------ VIN returning

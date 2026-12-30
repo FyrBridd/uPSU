@@ -34,7 +34,7 @@ LINK_SHEET = ROOT / "hardware" / "channel" / "link.kicad_sch"
 PORTS = ["COM", "+9V3", "+5V", "-5V", "3V3", "MID", "OUT", "VSW", "GATE_CMD", "RECT_CMD", "TRIP_RESET", "TRIP_PWM",
          "OUTPUT_ENABLE", "GATE_OUT", "RECT_DRV", "TRIPPED", "KILL", "THR", "V3_BAD"]
 INPUT_PORTS = ["3V3P", "GNDP", "ISENSE", "ISENSE_RTN", "GATE_P", "GATE_DRV", "RUN_SET", "RUN_OFF", "BUTTON_N",
-               "TEST_PULSE", "TEST_FITTED", "RUN", "OUTPUT_ENABLE_P", "MID_OK"]
+               "TEST_PULSE", "TEST_FITTED", "RUN", "OUTPUT_ENABLE_P", "MID_OK", "V10_OK"]
 LINK_PORTS = ["3V3P", "GNDP", "RX_P", "TRIP_PWM_P", "BOOT0_P", "OUTPUT_ENABLE_P", "GATE_P", "TX_P",
               "3V3", "COM", "RX", "TRIP_PWM", "BOOT0", "OUTPUT_ENABLE", "GATE_OUT", "TX", "MID", "MID_OVER_N"]
 # the signals inside the trips, each with a test point
@@ -1117,7 +1117,7 @@ def chain(nl, link_delay: float, c=None, input_corner: bool | None = None) -> tu
                 "ISENSE_RTN": "0"}
     lines = [f"X1 {' '.join(nodes[p] for p in PORTS)} trips_output",
              f"X2 {' '.join(nodes_in.get(p, 'i_' + p.lower()) for p in INPUT_PORTS)} trips_input",
-             "V3p v3p 0 3.3", "Rmok v3p i_mid_ok 1k",
+             "V3p v3p 0 3.3", "Rmok v3p i_mid_ok 1k", "Rvok v3p i_v10_ok 1k",
              "Vrs d_run_set 0 PWL(0 0 0.2u 0 0.202u 3.3)", "Rrs d_run_set i_run_set 50",
              "Vro i_run_off 0 0", "Vtf i_test_fitted 0 0", "Vtp i_test_pulse 0 0", "Vbn i_button_n 0 3.3",
              "Rl_run i_run 0 1e9", "Rl_oep i_output_enable_p 0 1e9", "Cl_drv gate_drv 0 50p",
@@ -1354,7 +1354,7 @@ def test_gate_stays_off_after_3v3p_dips_until_reset(nl, dip):
     lines = [f"X1 {' '.join(nodes[p] for p in PORTS)} trips_output",
              f"X2 {' '.join(n_in.get(p, 'i_' + p.lower()) for p in INPUT_PORTS)} trips_input",
              f"X3 {' '.join(n_link.get(p, 'l_' + p.lower()) for p in LINK_PORTS)} link",
-             f"V3p v3p 0 {dip}", "Rmok v3p i_mid_ok 1k",
+             f"V3p v3p 0 {dip}", "Rmok v3p i_mid_ok 1k", "Rvok v3p i_v10_ok 1k",
              # the primary controller, on 3V3P: RUN set at 30 µs and again at 260 µs; TRIP_PWM for 4.13 V
              "Brs d_run_set 0 V=min(V(v3p),3.3)*((time>30u && time<32u) || (time>260u && time<262u) ? 1 : 0)",
              "Rrs d_run_set i_run_set 50", "Vro i_run_off 0 0", "Vtf i_test_fitted 0 0", "Vtp i_test_pulse 0 0",
@@ -1463,7 +1463,7 @@ def drawn_trips(link_delay: float = LINK_NOMINAL) -> str:
         f"X1 {' '.join(nodes[p] for p in PORTS)} trips_output",
         f"X2 {' '.join(n_in.get(p, 'i_' + p.lower()) for p in INPUT_PORTS)} trips_input",
         "Rv3b v3b com 750", "V9 p9v3 com 9.3", "V5 p5v com 5", "Vm5 m5v com -5", "V33 v3v3 com 3.3", "V3p v3p gndp 3.3",
-        "Rmok v3p i_mid_ok 1k", "Bvsw vswd com V=V(vsw,com)+V(mid,com)",
+        "Rmok v3p i_mid_ok 1k", "Rvok v3p i_v10_ok 1k", "Bvsw vswd com V=V(vsw,com)+V(mid,com)",
         "Bg d_g com V=3.3*V(gate_in,com)", "Rg d_g gcmd 50", "Bs d_s com V=3.3*V(sr_in,com)", "Rs d_s rcmd 50",
         "Br d_r com V=3.3*V(reset,com)", "Rr d_r rst 50", "Voe d_oe com 3.3", "Roe d_oe oe 50",
         f"Vsaw saw com PULSE(0 1 0 {period - 10e-9!r} 10n 0 {period!r})",

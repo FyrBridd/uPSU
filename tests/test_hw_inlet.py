@@ -26,7 +26,7 @@ CHANNEL = ROOT / "hardware" / "channel"
 SHEET = CHANNEL / "inlet.kicad_sch"
 # The nets that go on to the channel sheet; BUTTON and TEST_FITTED_IN end at parts on this sheet
 PORTS = ["TX_P", "RX_P", "TRIP_PWM_P", "BOOT0_P", "RUN_SET", "RUN_OFF", "TEST_PULSE", "RUN", "HK_OFF", "BUTTON_N",
-         "TEST_FITTED", "MID_OVER_N", "MID_OK"]
+         "TEST_FITTED", "MID_OVER_N", "MID_OK", "V10_OK"]
 GLOBAL = {"VIN", "3V3P", "GNDP", "10V"}
 DT = 65.0                                   # K: 25 to 90 °C on the board
 RF = 0.01 + 100e-6 * DT                     # 0603WAF: 1%, 100 ppm/K
@@ -234,15 +234,17 @@ def test_3v3p_regulator_runs_from_10v_alone(nl):
 
 def test_reservoir_holds_10v_through_3v3ps_start(sheets):
     """tests/test_hw_board.py's test_3v3p_charging_does_not_reset_housekeeping on this sheet's parts: when the 3V3P
-    regulator starts, the capacitors on 3V3P, on every sheet of the module (each at its most, charged to 3.4 V), take
-    their charge from the reservoir. Counting only the hybrid capacitor at -20%, 10V still stays far above what keeps VCLK over its
-    supervisor's threshold: TPS3809 2.99 V at most plus the TPS70933's 0.65 V dropout
-    (tests/test_hw_housekeeping.py). Nothing is taken from the base."""
+    regulator and VCLK's start, both at once, the capacitors on 3V3P and VCLK, on every sheet of the module (each at
+    its most, charged to 3.4 V), take their charge from the reservoir. Counting only the hybrid capacitor at -20%, 10V
+    still stays far above what keeps VCLK over its supervisor's threshold: TPS3809 2.99 V at most plus the TPS70933's
+    0.65 V dropout (tests/test_hw_housekeeping.py). Nothing is taken from the base."""
     nl = sheets["inlet"]
     on_3v3p = on_the_sheets(sheets, "3V3P")
     assert set(on_3v3p) == {"inlet", "trips_input", "link"}
-    charge = 3.4 * sum(val(p) * ceramic(p, 0)[1] for s in on_3v3p.values() for p in s.between("3V3P", "GNDP")
-                       if kind(p) == "C")
+    on_vclk = on_the_sheets(sheets, "VCLK")
+    assert set(on_vclk) == {"housekeeping"}
+    charge = 3.4 * sum(val(p) * ceramic(p, 0)[1] for found, rail in ((on_3v3p, "3V3P"), (on_vclk, "VCLK"))
+                       for s in found.values() for p in s.between(rail, "GNDP") if kind(p) == "C")
     hybrid = [p for p in nl.between("10V", "GNDP") if p.mpn.startswith("EEHZ")]
     assert len(hybrid) == 1
     dip = charge / (si(hybrid[0].value, "F") * 0.8)
@@ -401,5 +403,5 @@ def test_warning_light_load(nl):
 def test_nets_that_stay_on_the_module_have_test_points(nl):
     """Module design, section 7: what the test order probes inside the module keeps a test pad. The connector's
     signals have theirs on the carrier."""
-    for net in ("3V3P", "BUTTON_N", "TEST_FITTED", "MID_OVER_N", "MID_OK"):
+    for net in ("3V3P", "BUTTON_N", "TEST_FITTED", "MID_OVER_N", "MID_OK", "V10_OK"):
         assert any(nl.parts[ref].symbol == "Connector:TestPoint" for ref, _ in nl.net(net)), net

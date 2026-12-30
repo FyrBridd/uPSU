@@ -2435,6 +2435,17 @@
 		)
 		(uuid "45f6b6e1-0b3f-5e39-ac02-8760ae285567")
 	)
+	(text "RUN latch: set only by a rising edge of RUN_SET; cleared by BUTTON_N low, RUN_OFF high, MID over the\nwatcher's level (MID_OK low), 10V below about 8 V (V10_OK low) or 3V3P below 2.93 V (U314), each supervisor\nfor 120-280 ms after.\nOUTPUT_ENABLE_P is RUN with no test jumper."
+		(exclude_from_sim no)
+		(at 25.4 203.2 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "468a0c82-4aab-5c5e-8fcd-a827b2a45fca")
+	)
 	(text "Pulse: GATE_OK = GATE_SRC and RUN and PULSE_OK; GATE_DRV = GATE_OK and GATE_ON and CYCLE (the least period, below, makes GATE_ON and CYCLE).\nU309 stops the pulse at 9 A (after the blanking) or at the on-time limit,\nand is cleared until the blanking ends."
 		(exclude_from_sim no)
 		(at 292.1 83.82 0)
@@ -2478,17 +2489,6 @@
 			(justify left)
 		)
 		(uuid "916a8eec-3e22-5eee-ac39-7d3b11340b2f")
-	)
-	(text "RUN latch: set only by a rising edge of RUN_SET; cleared by BUTTON_N low, RUN_OFF high, MID over the\nwatcher's level (MID_OK low), or 3V3P below 2.93 V and for 120-280 ms after (U314).\nOUTPUT_ENABLE_P is RUN with no test jumper."
-		(exclude_from_sim no)
-		(at 25.4 203.2 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "b29348a6-db05-57d7-b258-e382af4bc3b7")
 	)
 	(text "9 A: ISENSE (10 mV/A) against 85 mV; 128 mV with the test jumper"
 		(exclude_from_sim no)
@@ -3753,6 +3753,16 @@
 	)
 	(wire
 		(pts
+			(xy 238.76 264.16) (xy 231.14 264.16)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "20dd47b5-1887-5d78-b6d2-4ef99ca88883")
+	)
+	(wire
+		(pts
 			(xy 38.1 132.08) (xy 38.1 137.16)
 		)
 		(stroke
@@ -4900,16 +4910,6 @@
 			(type default)
 		)
 		(uuid "71ab55c7-a905-5eed-a859-94f4acecc0a6")
-	)
-	(wire
-		(pts
-			(xy 238.76 264.16) (xy 233.68 264.16)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "721d05b1-4e91-5494-84c9-8e92028128b1")
 	)
 	(wire
 		(pts
@@ -8467,28 +8467,6 @@
 	)
 	(global_label "3V3P"
 		(shape passive)
-		(at 233.68 264.16 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "66f26528-9e57-54ed-869f-ed7d060d8756")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 233.68 264.16 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-	)
-	(global_label "3V3P"
-		(shape passive)
 		(at 132.08 304.8 90)
 		(effects
 			(font
@@ -9894,6 +9872,17 @@
 			(justify right)
 		)
 		(uuid "6e225bfc-79c4-5a88-a2bc-c383c4eed5af")
+	)
+	(hierarchical_label "V10_OK"
+		(shape input)
+		(at 231.14 264.16 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "71ed46a6-ea02-5eb1-be4e-a41a7c63877c")
 	)
 	(hierarchical_label "TEST_PULSE"
 		(shape input)

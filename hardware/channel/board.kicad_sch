@@ -235,6 +235,16 @@
 	)
 	(wire
 		(pts
+			(xy 88.9 86.36) (xy 116.84 86.36)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "d5d4f2af-6a4a-5e3c-bc6f-cdcc95a9d078")
+	)
+	(wire
+		(pts
 			(xy 88.9 73.66) (xy 116.84 73.66)
 		)
 		(stroke
@@ -430,7 +440,7 @@
 	)
 	(sheet
 		(at 116.84 50.8)
-		(size 50.8 38.1)
+		(size 50.8 40.64)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
@@ -455,7 +465,7 @@
 			)
 		)
 		(property "Sheetfile" "channel.kicad_sch"
-			(at 116.84 89.4846 0)
+			(at 116.84 92.0246 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -595,6 +605,16 @@
 				(justify left)
 			)
 		)
+		(pin "V10_OK" input
+			(at 116.84 86.36 180)
+			(uuid "191c1489-f106-5bdc-a1ce-180967bfdbd8")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
 		(pin "+5V" output
 			(at 167.64 53.34 0)
 			(uuid "6edb3af4-a484-538e-a300-4991f8322e97")
@@ -705,7 +725,7 @@
 	)
 	(sheet
 		(at 50.8 50.8)
-		(size 38.1 38.1)
+		(size 38.1 40.64)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
@@ -730,7 +750,7 @@
 			)
 		)
 		(property "Sheetfile" "inlet.kicad_sch"
-			(at 50.8 89.4846 0)
+			(at 50.8 92.0246 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -863,6 +883,16 @@
 		(pin "MID_OK" output
 			(at 88.9 83.82 0)
 			(uuid "2a19ee95-5321-5d59-8dcb-3afabc8dddb0")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(pin "V10_OK" output
+			(at 88.9 86.36 0)
+			(uuid "65e53ca8-7bd0-5af9-a684-f601ea04cc5b")
 			(effects
 				(font
 					(size 1.27 1.27)

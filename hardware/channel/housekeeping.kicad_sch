@@ -3738,6 +3738,12 @@
 		(uuid "cf5828ef-5cfa-5065-95af-a10afc14ccfe")
 	)
 	(junction
+		(at 88.9 114.3)
+		(diameter 1.016)
+		(color 0 0 0 0)
+		(uuid "d13821a6-8f10-5ca7-8367-18e24aa8252f")
+	)
+	(junction
 		(at 284.48 124.46)
 		(diameter 1.016)
 		(color 0 0 0 0)
@@ -4080,6 +4086,16 @@
 			(type default)
 		)
 		(uuid "1b640c3f-4f08-5d6f-87e9-3357ae614083")
+	)
+	(wire
+		(pts
+			(xy 73.66 114.3) (xy 88.9 114.3)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "1cd02fdd-5a84-5413-bcd6-37ccde202b4d")
 	)
 	(wire
 		(pts
@@ -5093,6 +5109,16 @@
 	)
 	(wire
 		(pts
+			(xy 88.9 114.3) (xy 116.84 114.3)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "ae17877b-ec34-5b7a-9f24-da31dee6a0e5")
+	)
+	(wire
+		(pts
 			(xy 154.94 114.3) (xy 190.5 114.3)
 		)
 		(stroke
@@ -5440,16 +5466,6 @@
 			(type default)
 		)
 		(uuid "d8573c4a-1f20-5800-9b67-7a25511dee83")
-	)
-	(wire
-		(pts
-			(xy 73.66 114.3) (xy 116.84 114.3)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "d928f614-7d11-534d-8fe4-d2ba0904c0c3")
 	)
 	(wire
 		(pts
@@ -6513,6 +6529,28 @@
 		(uuid "abccf78d-b8e2-5297-b54e-d46751808e86")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 116.84 162.56 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "GNDP"
+		(shape passive)
+		(at 88.9 121.92 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "bbd5206f-f245-5f40-a8a6-cbb339af8981")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 88.9 121.92 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8746,6 +8784,109 @@
 			(project ""
 				(path "/55d821f8-c0c5-59d5-b562-9d779ee648d0"
 					(reference "C601")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 88.9 118.11 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "4979b34b-71d2-5ed3-8e50-a396a65e6e1b")
+		(property "Reference" "C630"
+			(at 92.202 116.84 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "10u"
+			(at 92.202 119.38 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric"
+			(at 88.9 118.11 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 88.9 118.11 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Unpolarized capacitor"
+			(at 88.9 118.11 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "CL32A106KBJNNNE"
+			(at 88.9 118.11 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C380537"
+			(at 88.9 118.11 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "83e0fc6c-48a5-5b96-bf93-8765f3c6dafe")
+		)
+		(pin "2"
+			(uuid "8de9ec1d-fd57-50cf-a42c-492b459883dc")
+		)
+		(instances
+			(project ""
+				(path "/55d821f8-c0c5-59d5-b562-9d779ee648d0"
+					(reference "C630")
 					(unit 1)
 				)
 			)

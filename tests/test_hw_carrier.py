@@ -363,9 +363,17 @@ def test_bench_leads_do_not_overstress_vin(nl, module, lead_l, lead_r):
 # ----------------------------------------------------------------------------------------------- the 10 V input
 
 
+def rating(part) -> float:
+    """The part's absolute maximum voltage in parts.csv."""
+    assert PARTS[part.mpn]["max_v"], part.ref
+    return float(PARTS[part.mpn]["max_v"])
+
+
 def limit_on_10v(module) -> tuple[float, str]:
     """The lowest level of 10V at which some module part passes an absolute maximum, and that part. Each part
-    with a pin on 10V by its rating in parts.csv; a resistor from 10V must feed a TPS70933's EN through a divider."""
+    with a pin on 10V by its rating in parts.csv; a resistor from 10V must feed, through a divider, a TPS70933's EN or
+    the supply of the 10 V supervisor, rated in parts.csv (6.5 V, SLVS228D p. 5; its own current, which lowers its
+    supply, is left out)."""
     found = []
     for sheet in on_the_sheets(module, "10V").values():
         for ref in refs(sheet, "10V"):
@@ -374,13 +382,13 @@ def limit_on_10v(module) -> tuple[float, str]:
                 continue
             if kind(p) == "R":
                 en = other(sheet, p, "10V")
-                ldo = [sheet.parts[r] for r in refs(sheet, en) if r.startswith("U")]
-                assert len(ldo) == 1 and ldo[0].mpn.startswith("TPS70933") and sheet.on(ldo[0], "EN") == en
+                (u,) = [sheet.parts[r] for r in refs(sheet, en) if r.startswith("U")]
+                pin, volts = ("EN", TPS709_EN_ABS) if u.mpn.startswith("TPS70933") else ("VCC", rating(u))
+                assert u.mpn.startswith(("TPS70933", "TPS3809K33")) and sheet.on(u, pin) == en
                 low, high = val(p) * (1 - RF), val(one(sheet, en, "GNDP")) * (1 + RF)
-                found.append((TPS709_EN_ABS * (low + high) / high, f"{ldo[0].ref} EN"))
+                found.append((volts * (low + high) / high, f"{u.ref} {pin}"))
             else:
-                assert PARTS[p.mpn]["max_v"], p.ref
-                found.append((float(PARTS[p.mpn]["max_v"]), p.ref))
+                found.append((rating(p), p.ref))
     return min(found)
 
 
@@ -602,7 +610,8 @@ def test_3v3p_and_10v_are_not_lifted_by_a_nucleo_on_its_usb(nl, module):
     """Ported. The board unpowered and the Nucleo on its own USB: first the loader's states, then every pin high.
     BUTTON is taken at the pin's full level, as if its series resistor were none. R317 (the 3V3P bleed) keeps 3V3P
     under half of the 1.1 V where the TPS3809 stops driving RESET. 10V meets the Nucleo only through the diode, whose
-    leakage at 90 °C, on the line between its figures at 25 and 125 °C, runs into the two 200 kOhm EN dividers."""
+    leakage at 90 °C, on the line between its figures at 25 and 125 °C, runs into the dividers of the two
+    regulators' EN and of the 10 V supervisor."""
     rows = primary_rows()
     loader = {r["signal"] for r in rows if "pull-up" in r["loader"] or r["loader"].startswith("drives")}
     names = THROUGH | {"BUTTON_READ": "BUTTON"}

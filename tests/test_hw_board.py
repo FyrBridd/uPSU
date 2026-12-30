@@ -100,6 +100,8 @@ ONLY_FOR = {"EEHZA1H101P": (("VIN", "GNDP"), "input bulk capacitor"),
             "NTMFS5C628NL": (("VIN", "OUT_RTN"), "reverse protection and load step"),
             "PMEG6020ER": (("10V",), "10 V converter's rectifier and the fan's diode"),
             "BAS116": (("10V", "3V3P"), "primary controller's supply and the fan's pull-up")}
+# The module's own use of such a type on one of those nets, by the two nets it joins (anode, cathode): Q401's gate to 10V
+OWN_USE = {"BAS116": ("Q401.G", "10V")}
 
 
 def test_no_shared_circuit_is_on_the_module(nl):
@@ -110,7 +112,10 @@ def test_no_shared_circuit_is_on_the_module(nl):
     assert [(p.ref, p.mpn, why) for p in parts for mpn, why in SHARED.items() if p.mpn.startswith(mpn)] == []
     for mpn, (nets, why) in ONLY_FOR.items():
         shared = {nl.name(n) for n in nets}
-        assert [p.ref for p in parts if p.mpn.startswith(mpn) and shared & set(p.pins.values())] == [], why
+        own = [p.ref for p in parts if mpn in OWN_USE and p.mpn.startswith(mpn)
+               and [p.pins["1"], p.pins["3"]] == [net_of(nl, k) for k in OWN_USE[mpn]]]
+        assert len(own) == (mpn in OWN_USE), own
+        assert [p.ref for p in parts if p.mpn.startswith(mpn) and shared & set(p.pins.values())] == own, why
     connecting = {p.ref for p in parts if p.symbol.startswith("Connector") and p.symbol != "Connector:TestPoint"
                   or re.match(r"J\d", p.ref)}
     assert connecting == {"J101", "J103", "J1001"}
@@ -147,6 +152,7 @@ NET_TABLE = {
     "OUTPUT_ENABLE_P": {"trips_input", "link"},
     "MID_OVER_N": {"inlet", "link"},
     "MID_OK": {"inlet", "trips_input"},
+    "V10_OK": {"inlet", "trips_input"},
     "COM": {"flyback", "link", "housekeeping", "trips_output", "linear", "control", "outlet"},
     "+9V3": {"flyback", "housekeeping", "trips_output", "linear", "control"},
     "-9V3": {"housekeeping", "control"},
@@ -253,6 +259,7 @@ RAILS = {
     "GNDP": (0.0, 0.0), "COM": (0.0, 0.0), "QGND": (0.0, 0.0),
     "VIN": (0.0, 29.4),                 # module design section 5: 4.5-29.4 V at J101
     "10V": (0.0, 10.3),                 # module design section 5: 9.7-10.3 V at J101
+    "V10_SENSE": (0.0, 3.85),           # 10V's divider for its supervisor (tests/test_hw_supplies.py)
     "3V3P": (0.0, 3.4), "VCLK": (0.0, 3.4),         # TPS70933, ±1% (tests/test_hw_housekeeping.py)
     "+9V3": (0.0, 10.2), "-9V3": (-10.2, 0.0),      # design section 12: +9V3 is 7.5-10.2 V
     "+5V": (0.0, 5.15), "-5V": (-5.15, 0.0),        # LT3032-5, ±3% (tests/test_hw_housekeeping.py)
@@ -1037,10 +1044,12 @@ def capacitance(nl, rail: str, ground: str) -> float:
 
 
 def test_3v3p_charging_does_not_reset_housekeeping(nl):
-    """When the 3V3P regulator starts, its capacitors (each at its most, charged to 3.4 V) take their charge from
-    10V's. Counting only the hybrid capacitor at -20%, 10V still stays far above what keeps VCLK over its supervisor's threshold:
-    TPS3809 2.99 V at most plus the TPS70933's 0.65 V dropout (tests/test_hw_housekeeping.py)."""
-    charge = 3.4 * sum(si(p.value, "F") * ceramic(p, 0)[1] for p in nl.between("3V3P", "GNDP") if kind(p) == "C")
+    """When the 3V3P regulator and VCLK's start, both at once, their capacitors (each at its most, charged to 3.4 V)
+    take their charge from 10V's. Counting only the hybrid capacitor at -20%, 10V still stays far above what keeps
+    VCLK over its supervisor's threshold: TPS3809 2.99 V at most plus the TPS70933's 0.65 V dropout
+    (tests/test_hw_housekeeping.py)."""
+    charge = 3.4 * sum(si(p.value, "F") * ceramic(p, 0)[1] for rail in ("3V3P", "VCLK")
+                       for p in nl.between(rail, "GNDP") if kind(p) == "C")
     hybrid = [p for p in nl.between("10V", "GNDP") if p.mpn.startswith("EEHZ")]
     assert len(hybrid) == 1
     dip = charge / (si(hybrid[0].value, "F") * 0.8)
@@ -1073,6 +1082,8 @@ CROSSINGS = {
     ("3V3", "VDAC", "DAC_SCLK"): "through 10k: 0.31 mA at most into VDD's clamp with VDAC down (control sheet)",
     ("3V3", "VDAC", "DAC_SDIN"): "as DAC_SCLK", ("3V3", "VDAC", "DAC_SYNC"): "as DAC_SCLK",
     ("3V3P", "10V", "GATE_DRV"): "the UCC27517A's inputs take -6 to 20 V whatever VDD (flyback sheet)",
+    ("V10_SENSE", "3V3P", "V10_OK"): "the 10 V supervisor into U327, an LVC input that takes 5.5 V whatever VCC and passes "
+                                     "10 µA at most (test_the_10v_supervisors_pins_stay_inside_their_ratings)",
     ("VCLK", "10V", "EN"): "the UCC27524A's inputs and enables take -5 to 20 V whatever VDD (housekeeping sheet)",
     ("VCLK", "10V", "Net-(U602-Q)"): "as EN", ("VCLK", "10V", "~{Q}"): "as EN",
     ("VDAC", "+9V3", "DAC_FB"): "the TLV767's own feedback from its output",
@@ -2152,9 +2163,9 @@ meas tran m_off find v({gate}) at=64.9u""", 100e-6, -1, 3.0, v5=str(lifted), par
 
 TALLEST_ON_TOP, TALLEST_BELOW = 15.0, 2.5      # mm (module design section 6)
 # mm: the module's length by each way of counting copper, sums, within 0.01 mm; and whether the first meets the goal
-LENGTH_RECORDED = {"inner": 133.00, "outer": 169.69}
+LENGTH_RECORDED = {"inner": 133.68, "outer": 170.37}
 GOAL_MET = False
-LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 169.69 mm long against the 150 mm "
+LENGTH_OPEN = ("known open: with the heat copper on the outer layers the module is 170.37 mm long against the 150 mm "
                "accepted. It keeps to 150 mm only if inner layers carry the heat copper of Q401, Q402 and Q803 "
                "(600 mm² each) and the LT3081's 2,500 mm² of backside copper; the layout must provide that (task 9)")
 

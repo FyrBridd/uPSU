@@ -13,7 +13,11 @@ VCLK: TPS70933 (TI SBVS186G) from 10V, for the input side's logic only (design s
     6.5 V (p. 4); 1.68 V at least when 10V is at 3.4 V, the lowest at which the driver can still run (VOFF, SLUSBP4C
     p. 5), above its 0.9 V. Load at most 6.5 mA (tests/test_hw_housekeeping.py, vclk_load): dropout 0.65 V x
     6.5 / 50 = 0.08 V, so VCLK holds its range whenever the driver can run. C624 = 1 µF in, beside
-    C605's 4.7 µF, and C625 = 4.7 µF out (2.2 µF each, p. 6): 2.94 µF and 3.64 µF at the least.
+    C605's 4.7 µF, and C625 = 4.7 µF and C630 = 10 µF (50 V X5R, 1210) out (2.2 µF each side, p. 6): 2.94 µF and
+    10.87 µF at the least. C630 is for U609: a step on 10V charges VCLK at the regulator's current limit, 500 mA at the
+    most, so VCLK rises at 21.7 µs/V or slower, and U609 gives RESET low during power-up only for 15 µs/V or slower
+    (SLVS228D p. 6). At the most VCLK has 19.4 µF, inside the regulator's 47 µF (tests/test_hw_supplies.py). These are on
+    the capacitors' typical bias curves less an allowance (hw_common.ceramic).
 
 Oscillator: LTC6900 (Linear Technology 6900fa), changed from a Schmitt-trigger RC (design section 12)
     An SN74LVC1G14 at 3 V has VT+ 1.5-1.87 V and VT- 0.84-1.14 V (TI SCES218AA p. 7). Its period goes with
@@ -277,13 +281,14 @@ sup = s.part("Power_Supervisor:LM809", "U609", "TPS3809K33", (190.5, RAIL + 10.1
 sync = s.part("74xGxx:74AUC1G74", "U607", "SN74LVC1G74", (114.3, Y2), part="sn74lvc1g74")
 mono2 = s.part("74xGxx:74LVC1G123", "U610", "SN74LVC1G123", (154.94, RAIL + 12.7), unit=2, part="sn74lvc1g123")
 c_inv = s.part("Device:C", "C627", "100n", (73.66, RAIL + 3.81), part="c100n_0603")
+c_slow = s.part("Device:C", "C630", "10u", (88.9, RAIL + 3.81), part="c10u_1210")
 c_sup = s.part("Device:C", "C623", "100n", (203.2, RAIL + 3.81), part="c100n_0603")
 c_sync = s.part("Device:C", "C626", "100n", (121.92, RAIL + 3.81), part="c100n_0603")
 c_mono = s.part("Device:C", "C628", "100n", (139.7, RAIL + 3.81), part="c100n_0603")
 vclk((63.5, RAIL), rot=180)
-line(RAIL, [63.5, 68.58, 73.66, 116.84, 121.92, 139.7, 154.94, 190.5, 203.2])
+line(RAIL, [63.5, 68.58, 73.66, 88.9, 116.84, 121.92, 139.7, 154.94, 190.5, 203.2])
 column(68.58, [RAIL, ldo["OUT"][1], inv["VCC"][1]])
-for c in (c_inv, c_sup, c_sync, c_mono):
+for c in (c_inv, c_slow, c_sup, c_sync, c_mono):
     gnd(c["2"])
 gnd(sup["GND"])
 path(sync["VCC"], (116.84, RAIL))
