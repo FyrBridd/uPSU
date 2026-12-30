@@ -209,13 +209,16 @@ Rectifier on-time and blanking
     From RECT_DLY rising, so the rectifier's own on-time: R725 3.01k and R747 + R748 20 Ohm from 3V3 into C713 2.2 nF
     (+ 10-20 pF, U720's D and the comparators): tau 6.70 µs; to HALF 4.64 µs. Worst 4.519-4.858 µs with the delays, less U713's at its
     other extreme (limit 4.9 µs; 4.3 µs is above anything firmware sends). Blanking: R726 107k over R727 3.16k,
-    0.02869 of 3V3: 194 ns; worst 157.0-304.9 ns. Simulated: 4.497-4.822 µs; with no current from the start the
+    0.02869 of 3V3: 194 ns; worst 157.0-304.9 ns from an empty ramp (below). Simulated: 4.497-4.822 µs; with no current from the start the
     rectifier is driven for 167 ns at the low corner (both simulated without R747 and R748, which add 0.7%).
     U720 empties C713 in a time constant of 69 ns at most (22 ns without the two): 243 ns from 3V3 to V_RBLANK, where
-    U723 is let go and RECT_OK may rise. Between two drives with a gate pulse between them it has 282 ns and the pulse,
-    at least; after a pulse of 188 ns or more the next blanking is still 150 ns. After a shorter one, or a RECT_CMD that
-    comes back with no gate pulse, it is shorter, or RECT_OK stays low: the rectifier is off early or for that cycle.
-    The dead times A and B do not contain the ramp.
+    U723 is let go and RECT_OK may rise. Between two drives with a pulse at GATE_OUT between them it has 281 ns and the
+    pulse, at least. The next blanking is 150 ns or more after a pulse of 188 ns by the sum; the test holds 200 ns.
+    Known open, for the owner: after a shorter pulse it is less, from a ramp that had reached 3V3: 47 ns after almost no
+    pulse, and nothing here bounds the pulse from below; 132 ns after 100 ns at GATE_OUT, firmware's shortest, or 116 ns
+    if that is GATE_CMD's, 50 ns after RECT_CMD's fall, as RC_OK then cuts its front off. Simulated at the low corner,
+    the rectifier then goes off early and is not driven again in that cycle. If RECT_CMD comes back with no pulse at
+    GATE_OUT the blanking can be missing, or RECT_OK stays low. The dead times A and B do not contain the ramp.
 Zero current
     Q701 (BSS131) passes VSW to VSW_S while VSW is low and stops it at its gate (3V3 through R728 1k, C714 10 nF)
     less its threshold: VSW_S stays under about 2.5 V with VSW at 110 V. C715 1 nF and R729 100k hold VSW_S while

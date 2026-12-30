@@ -24,6 +24,7 @@ import netlist
 import sim
 import spice
 from hw_common import GATE_PATH_ADDED, PARTS, ROOT, Network, ceramic, spread
+from known_open import KnownOpen, keep
 from netlist import kind, si
 from test_hw_pins import PINS
 
@@ -496,6 +497,8 @@ def test_rectifier_delay_starts_from_empty(nl):
 
 
 def test_rectifier_timer_sums_are_inside_their_windows(nl):
+    """From an empty ramp: at rest, or after a pulse of RAMP_GATE or more at GATE_OUT (test_the_ramp_empties_between_
+    drives). After a shorter pulse the blanking is under its limit: test_the_blanking_after_a_short_gate_pulse."""
     lo, hi = ramp_sum(nl, -1, None), ramp_sum(nl, 1, None)
     assert RECT_ON[0] <= lo and hi <= RECT_ON[1], f"{lo * 1e6:.3f}-{hi * 1e6:.3f} µs"
     assert ramp_sum(nl, -1, "bl") >= RECT_BLANK_MIN
@@ -512,25 +515,59 @@ def ramp_emptying(nl, gate: float) -> float:
             - falls - TPD["lvc17"][1] - TPD["tmux"][1])
 
 
-# s: a gate pulse this long or longer leaves the ramp empty enough. Not a limit from elsewhere: it is what the drawn parts
-# give, rounded up, and firmware may send shorter pulses
-RAMP_GATE = 200e-9
-
-
-def test_the_ramp_empties_between_drives(nl):
-    """U720 empties C713 through its resistors, in a time constant near 70 ns at most, and the blanking starts from what
-    is left. After a gate pulse of RAMP_GATE the next blanking is still RECT_BLANK_MIN or more, from a ramp that had
-    reached 3V3. After a shorter one, or a RECT_CMD that comes back with no gate pulse between, it is shorter, or
-    RECT_OK stays low and that drive never comes: the rectifier is off early, its body diode carrying, which is the safe
-    side. No dead time of the interlock contains this time."""
+def blanking_after(nl, gate: float) -> float:
+    """The least blanking after a pulse of `gate` at GATE_OUT, from a ramp that had reached 3V3 in the drive before it:
+    U720 empties C713 through R747 and R748, and the ramp starts from what is left."""
     r = roles(nl)
     ohms = RON[1] + (r["ramp_s"].most if r["ramp_s"].parts else 0.0)
     tau = ohms * (val(r["ramp_c"]) * (1 + CT) + RAMP_PARASITIC[1])
-    blank = lambda gate: ramp_sum(nl, -1, "bl", math.exp(-ramp_emptying(nl, gate) / tau))
-    figures = f"tau {tau * 1e9:.1f} ns; emptied for {ramp_emptying(nl, 0) * 1e9:.1f} ns and the gate's pulse; blanking " \
-              f"{blank(RAMP_GATE) * 1e9:.1f} ns after {RAMP_GATE * 1e9:.0f} ns, {blank(0) * 1e9:.1f} ns after almost none"
+    return ramp_sum(nl, -1, "bl", math.exp(-ramp_emptying(nl, gate) / tau))
+
+
+# s, at GATE_OUT: the length at which the blanking is held. Not a limit from elsewhere: the sum needs 188 ns, and this is
+# above it. Firmware may send shorter pulses, and the drawn logic passes them: test_the_blanking_after_a_short_gate_pulse
+RAMP_GATE = 200e-9
+FIRMWARE_GATE = 100e-9      # firmware sends no shorter pulse (t_on_min_s, simulation/cosim/shim.c)
+FIRMWARE_DEAD = 50e-9       # DEAD_TIME_S, firmware/ctrl/flyback.c: RECT_CMD's fall to GATE_CMD's rise
+
+
+def test_the_ramp_empties_between_drives(nl):
+    """The case that holds: after a pulse of RAMP_GATE or more at GATE_OUT the next blanking is RECT_BLANK_MIN or more,
+    from a ramp that had reached 3V3. Shorter pulses do not hold it, and are the known-open case below."""
+    w = blanking_after(nl, RAMP_GATE)
+    figures = f"blanking {w * 1e9:.1f} ns after {RAMP_GATE * 1e9:.0f} ns at GATE_OUT"
     print(figures)
-    assert blank(RAMP_GATE) >= RECT_BLANK_MIN, figures
+    assert w >= RECT_BLANK_MIN, figures
+
+
+def firmware_gate(nl) -> float:
+    """What is counted at GATE_OUT of firmware's shortest GATE_CMD when the rectifier's drive ended a dead time before it:
+    GATE_CMD rises before RC_OK is back, and the front of the pulse is lost. Both dead time and pulse taken as exact."""
+    return FIRMWARE_DEAD + FIRMWARE_GATE - rc_ok_return_full(nl) - TPD["lvc11"][1]
+
+
+BLANK_OPEN = ("known open, for the owner: after a pulse under 188 ns (by sum) at GATE_OUT the on-time ramp is not empty, and "
+              "the rectifier's blanking is under 150 ns. Nothing on the sheet bounds the pulse from below: U712 is an "
+              "AND, and the hold flip-flops lengthen the dead times, not the pulse. Simulated, the drive ends early and "
+              "does not come again in that cycle: test_a_short_blanking_only_ends_the_drive_early")
+
+
+@pytest.mark.parametrize("gate, recorded", [
+    pytest.param(lambda nl: 0.0, 47.03e-9, id="almost-no-pulse"),
+    pytest.param(lambda nl: FIRMWARE_GATE, 131.62e-9, id="100ns-at-GATE_OUT"),
+    pytest.param(firmware_gate, 116.37e-9, id="100ns-at-GATE_CMD-after-50ns"),
+])
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=BLANK_OPEN)
+def test_the_blanking_after_a_short_gate_pulse(nl, gate, recorded):
+    """The blanking after the shortest pulse the drawn hardware passes, which is one of almost no length, and after
+    firmware's shortest, taken at GATE_OUT and at GATE_CMD. From a ramp that had reached 3V3, as in the case above."""
+    g = gate(nl)
+    w = blanking_after(nl, g)
+    figures = f"blanking {w * 1e9:.2f} ns after {g * 1e9:.1f} ns at GATE_OUT, {RECT_BLANK_MIN * 1e9:.0f} needed"
+    print(figures)
+    keep(w, recorded, 0.05e-9, figures)
+    if w < RECT_BLANK_MIN:
+        raise KnownOpen(figures)
 
 
 # ----------------------------------------------------------------------------------------------- the netlist
@@ -1191,10 +1228,51 @@ def test_rectifier_on_time_limit(nl):
 
 
 def test_rectifier_stops_when_no_current_flows_after_the_blanking(nl):
-    """VSW above zero from the start: the rectifier is driven only for the blanking, 150 ns at least."""
+    """VSW above zero from the start: the rectifier is driven only for the blanking, 150 ns at least. From a ramp at
+    rest, with no drive before it; after a short gate pulse it is less (test_the_blanking_after_a_short_gate_pulse)."""
     w = rect_width(nl, -1, vsw="0.05")
     sim.note("width", w)
     assert RECT_BLANK_MIN <= w <= 0.4e-6, f"{w * 1e9:.1f} ns"
+
+
+# VSW after the drive before, as rect_width() has it: a level either side of the zero-current point. "late" is the
+# secondary's edge coming after the short blanking and before the rested one: no current until then, and current after
+LATE_EDGE = 480e-9      # s, from RECT_CMD's return: RECT_DRV rises 281 ns after it here, so 199 ns into the drive
+
+
+@pytest.mark.parametrize("vsw", ["none", "late", "current"])
+@pytest.mark.parametrize("rise, fall, passed", [
+    pytest.param(1.05e-6, 1.15e-6, 1, id="100ns-at-GATE_CMD"),
+    pytest.param(1.01e-6, 1.092e-6, 1, id="almost-no-pulse"),
+    pytest.param(1.01e-6, 1.03e-6, 0, id="no-pulse-at-GATE_OUT"),
+])
+def test_a_short_blanking_only_ends_the_drive_early(nl, rise, fall, passed, vsw):
+    """RECT_CMD falls at 1 µs with the ramp at 3V3, a short GATE_CMD follows, and RECT_CMD comes back with GATE_CMD's
+    fall and stays high. The rectifier is driven once. With no current at the blanking's end the drive ends there,
+    and it does not come back although RECT_CMD stays high and, in "late", current then flows; with current it runs to
+    the on-time limit, and no longer.
+    Not covered: how much current the body diode carries after an early end, for how long, and what that heats. That is
+    the power stage's, not this sheet's. VSW is a level here, not a ringing edge, and one corner is run."""
+    stop = 8e-6
+    after = {"none": "0.05", "current": "-0.05",
+             "late": f"0.05 {fall + LATE_EDGE!r} 0.05 {fall + LATE_EDGE + 5e-9!r} -0.05"}[vsw]
+    m = run(nl, "", f"{stop!r}", sources={"VSW": f"PWL(0 -0.05 1u -0.05 1.005u {after})"},
+            drives={"RECT_CMD": f"PWL(0 3.3 1u 3.3 1.002u 0 {fall!r} 0 {fall + 2e-9!r} 3.3)",
+                    "GATE_CMD": f"PWL(0 0 {rise!r} 0 {rise + 1e-9!r} 3.3 {fall!r} 3.3 {fall + 1e-9!r} 0)"},
+            c=corner(nl, "ramp", -1), tmax="1n", waves="v(rect_drv) v(gate_out)")
+    ons, offs = edges(m.waves["time"], m.waves["v(rect_drv)"])
+    pulses = [b - a for a, b in zip(*edges(m.waves["time"], m.waves["v(gate_out)"]))]
+    figures = f"GATE_OUT {[f'{x * 1e9:.1f}' for x in pulses]} ns, RECT_DRV on {ons}, off {offs}"
+    assert len(pulses) == passed, figures        # the pulses that reach GATE_OUT
+    assert len(ons) == 1 and len(offs) == 2, figures            # the drive before ends, then one drive and its end
+    assert offs[0] < ons[0] < offs[1] < stop - 1e-6, figures
+    width = offs[1] - ons[0]
+    sim.note("width", width)
+    print(f"{width * 1e9:.1f} ns; {figures}")
+    if vsw == "current":
+        assert 1e-6 < width <= RECT_ON[1], figures
+    else:
+        assert width <= 0.4e-6, figures     # the most the rested blanking's test allows
 
 
 # ------------------------------------------------------------------ the interlock, with the link and trips_input
