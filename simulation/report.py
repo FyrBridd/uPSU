@@ -132,7 +132,7 @@ ROWS = [
     Row("Input sheet loss, 30 V at 1.5 A", "From 20 V: L101, R102, fuse and reverse protection", "test_power_stage.test_full_load_ripple_and_efficiency[20-nominal]", "input_sheet_w", "<=", .35, "W"),
     Row("Input sheet loss, 30 V at 1.5 A", "From 28 V: L101, R102, fuse and reverse protection", "test_power_stage.test_full_load_ripple_and_efficiency[28-nominal]", "input_sheet_w", "<=", .35, "W"),
     Row("Primary clamp", "Heat at full power, worst of 9 V, 20 V and 29.4 V in", "test_power_stage.test_stress_on_parts", "p_clamp", "<=", 1.8, "W", cases=3),
-    Row("Isolated rails lost", "Highest output, MID at 32 V and nothing connected", "test_linear.test_output_stays_off_when_the_isolated_rails_are_lost[model-1-True]", "vout_pk", "<=", 1, "V"),
+    Row("Isolated rails lost", "Highest output, MID at 32 V, nothing connected and KILL up", "test_linear.test_output_stays_off_when_the_isolated_rails_are_lost[model-1-True]", "vout_pk", "<=", 1, "V"),
     Row("Wrong voltage", "Highest output, 3.3 V set and 4.13 V trip", "test_faults.test_firmware_forces_wrong_voltage", "vout_pk", "<=", 4.63, "V"),
     Row("Wrong voltage", "Output afterwards", "test_faults.test_firmware_forces_wrong_voltage", "vout_end", "<=", .5, "V"),
     Row("Wrong voltage", "Highest output, with the trip reset also held", "test_faults.test_wrong_voltage_with_the_trip_reset_held", "vout_pk", "<=", 4.63, "V"),

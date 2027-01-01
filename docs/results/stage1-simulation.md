@@ -6,7 +6,7 @@ A simulation only shows what its models contain. These do not include layout, ma
 
 ## Results
 
-Where a test has several cases, the table shows the worst one. `simulation/report.py` writes it. The table is from one complete set of runs from 2026-12-31 to 2027-01-01, made in parts, with the same models throughout. Four of the 52 known-open cases are rows of the table. The other 48 are gate trains: 30 of the primary's peak current in a burst, 11 of its MOSFET's voltage, 4 of the clamp's heat, 2 of MID's top with its trip failed, and 1 of the peak current at 200 kHz. See Hardware trips, below, and the [channel design](../superpowers/specs/2026-12-16-channel-board-design.md), section 12.
+Where a test has several cases, the table shows the worst one. `simulation/report.py` writes it. The table is from one complete set of runs from 2026-12-31 to 2027-01-01, made in parts, with the same models throughout. Four of the 52 known-open cases are rows of the table. The other 48 are gate trains: 30 of the primary's peak current in a burst, 11 of its MOSFET's voltage, 4 of the clamp's heat, 2 of MID's top with its trip failed, and 1 of the peak current at 200 kHz. On 2027-01-01, after those runs, four known-open cases were added to the hardware tests and run with their file: the output with every isolated rail lost and KILL not held (`test_output_with_every_rail_lost_and_kill_not_held`). They are not in the table or its counts. With them the hardware tests have 57 known-open cases, 53 from the full run and these four. See Hardware trips, below, and the [channel design](../superpowers/specs/2026-12-16-channel-board-design.md), section 12.
 
 <!-- table begins -->
 
@@ -42,7 +42,7 @@ Where a test has several cases, the table shows the worst one. `simulation/repor
 | Input sheet loss, 30 V at 1.5 A | From 20 V: L101, R102, fuse and reverse protection | ≤ 0.35 W | 0.309 W | 0.0408 W | Pass |
 | Input sheet loss, 30 V at 1.5 A | From 28 V: L101, R102, fuse and reverse protection | ≤ 0.35 W | 0.17 W | 0.18 W | Pass |
 | Primary clamp | Heat at full power, worst of 9 V, 20 V and 29.4 V in | ≤ 1.8 W | 1.78 W | 0.0228 W | Pass |
-| Isolated rails lost | Highest output, MID at 32 V and nothing connected | ≤ 1 V | 0.498 V | 0.502 V | Pass |
+| Isolated rails lost | Highest output, MID at 32 V, nothing connected and KILL up | ≤ 1 V | 0.498 V | 0.502 V | Pass |
 | Wrong voltage | Highest output, 3.3 V set and 4.13 V trip | ≤ 4.63 V | 4.15 V | 0.485 V | Pass |
 | Wrong voltage | Output afterwards | ≤ 0.5 V | -0.0265 V | 0.527 V | Pass |
 | Wrong voltage | Highest output, with the trip reset also held | ≤ 4.63 V | 4.15 V | 0.485 V | Pass |
@@ -177,13 +177,13 @@ The figures under Reason are from the runs that led to each change. No test hold
 | The trip threshold starts again from the present setting at turn-on | After a higher setting, it could let the output turn on into a battery it should refuse |
 | The power budget includes the linear stage's own 8 mA | The smallest sources were slightly overdrawn. Available currents fall by 8 mA |
 | Firmware: the controller now allows for the secondary winding's 231 mΩ, and can correct for more | With that resistance, the flyback stayed below its target voltage at low output voltage and full current, for example into a short. The direct test is `test_full_current_into_a_low_mid_reaches_its_target`. The 1.5 A short-circuit case is the kind of event that would have shown it |
-| A fail-safe load on the output when the isolated supplies are lost | Without it, MID holds an open output at 9.5 V. With it, the output reads 0.49 to 0.53 V in the runs with every rail lost (0.32 V with the first 56 Ω source resistor). The tests hold only the 1 V limit |
+| A fail-safe load on the output when the isolated supplies are lost | Without it, MID holds an open output at 9.5 V. With it, the output reads 0.49 to 0.53 V in the runs with every rail lost (0.32 V with the first 56 Ω source resistor). The tests hold only the 1 V limit. These runs take KILL as up; without it the limit is known open (`test_output_with_every_rail_lost_and_kill_not_held`) |
 
 ## For the owner to know
 
 - From the weakest source (5 V, 1.5 A) the output takes about 105 ms to reach 30 V, because MID's capacitors charge first. From 60 W it takes about 15 ms.
 - A channel that is turned off draws about 15 mA from a 12 V battery left on its output, and 20 to 25 mA from 30 V. These are read from runs; the tests hold 20 mA and 30 mA.
-- If the isolated supplies are lost with MID at 32 V, the output reads 0.49 to 0.53 V in the runs, over the MOSFET's threshold range: 0.49 to 0.51 V with the stage 1 model, and 0.49 to 0.53 V with the circuit as drawn. The tests hold only the 1 V limit. By hand, the worst case is 0.72 V (channel design, section 12). The fail-safe load then takes 7.7 to 16.1 mA in the model, and up to 31 mA at the part's worst by hand, which a battery on the output must supply. With the supplies present it takes under 100 µA.
+- If the isolated supplies are lost with MID at 32 V, the output reads 0.49 to 0.53 V in the runs, over the MOSFET's threshold range: 0.49 to 0.51 V with the stage 1 model, and 0.49 to 0.53 V with the circuit as drawn. The tests hold only the 1 V limit. These runs take KILL as rising when the rails go and staying up, which is not guaranteed after a housekeeping stop. With KILL low throughout, and the DACs taken as stepping to full scale, the output goes from 0 V to 26.2–29.0 V and is under 1 V again after 35–64 ms: known open (`test_output_with_every_rail_lost_and_kill_not_held`; channel design, section 12). By hand, the worst case is 0.72 V (channel design, section 12). The fail-safe load then takes 7.7 to 16.1 mA in the model, and up to 31 mA at the part's worst by hand, which a battery on the output must supply. With the supplies present it takes under 100 µA.
 - Two channels in parallel take up to 100 ms to share evenly after a load change, because the trim moves only 5 mV every 10 ms. Meanwhile one channel can sit at its current limit. The output voltage stays within its limits throughout. A faster trim is a firmware change.
 
 ## Not covered

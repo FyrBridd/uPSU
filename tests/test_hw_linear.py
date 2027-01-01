@@ -21,6 +21,7 @@ import sim
 import spice
 from netlist import kind, si
 from hw_common import PARTS, ROOT, Network
+from known_open import KnownOpen, keep
 
 SHEET = ROOT / "hardware" / "channel" / "linear.kicad_sch"
 LINEAR_INC = ROOT / "simulation" / "models" / "linear.inc"
@@ -638,3 +639,56 @@ def test_output_stays_below_1v_with_rails_lost(rail, kill, vt, load):
     KILL; that it has gone by then is not shown here."""
     m = rails_lost(rail, vt, kill, RAIL_LOADS[load])
     assert m["vout_pk"] < 1.0 and m["set_pk"] < .3
+
+
+# (Q802's and Q803's threshold, the lost rails' load): OUT's peak, V, and s from the loss until it is under 1 V again.
+# Simulated at rails_lost()'s own steps; other steps moved a peak by up to 0.65 V in trial runs
+KILL_LOST_RECORDED = {(-2.1, "fast"): (26.15, 34.8e-3), (-2.1, "slow"): (28.86, 38.0e-3),
+                      (-1.0, "fast"): (28.98, 63.2e-3), (-1.0, "slow"): (29.04, 64.2e-3)}
+KILL_LOST_OPEN = ("known open, for the owner: with every rail lost, KILL low throughout and both DACs taken as stepping to "
+                  "full scale on the loss, OUT goes from 0 V to 26-29 V and is under 1 V again after 35-64 ms, once -5V has "
+                  "gone. KILL is not guaranteed after a housekeeping stop; that the DACs do this is assumed")
+
+
+@pytest.mark.xfail(strict=True, raises=KnownOpen, reason=KILL_LOST_OPEN)
+@pytest.mark.parametrize("load", RAIL_LOADS)
+@pytest.mark.parametrize("vt", [-2.1, -1.0])
+def test_output_with_every_rail_lost_and_kill_not_held(monkeypatch, vt, load):
+    """test_output_stays_below_1v_with_rails_lost's case "all", but KILL never rises. Same limit, 1 V.
+
+    Before the loss: MID 32 V, no load, the output set to 0 V and OUT at 0 V. So OUT does jump, from 0 V to the
+    recorded peak. What drives it is an ASSUMPTION of the harness: as the rails go, both DACs step from their setting
+    to full scale, 5 V, and stay there, the worst for SET. The drawn board should do the opposite: the DAC80502's
+    reference alarm turns its outputs to 0 V as its supply falls (SBAS793A p. 21), and Q901 shorts DAC_V to COM once
+    -9V3 has gone (control sheet). Neither is in this harness. In trial runs that no test holds, with the DACs kept at
+    their setting, OUT stayed under 0.5 V from 0 V, and from 3.63 V it rose by 0.06-0.34 V without a load and not at
+    all into 33 Ohm.
+
+    KILL is at 0 V throughout: the worst case, not a likely one. KILL is not sure after a housekeeping stop, because
+    with 3V3 bad nothing guarantees it while +5V is between 0.160 and 3.10 V, and +5V may rest there
+    (tests/test_hw_board.py: test_kill_with_3v3_bad_and_5v_resting_part_way,
+    test_kill_while_both_rails_fall_together).
+
+    What ends it: -5V goes, and Q802 (gate on -5V) then holds SET; OUT falls through Q803 and the sense dividers. No
+    test shows that -5V has gone before KILL may be lost.
+
+    Not simulated: KILL up at first and lost 10 or 30 ms into the run; those trial runs did not converge. Nor a low
+    set-point that the DACs keep: the harness has no parameter for it (bench check, channel design section 7.1)."""
+    run = sim.run
+    more = """
+meas tran vout_before find vout at=0.99m
+meas tran t_under when vout=1 fall=last"""
+    monkeypatch.setattr(sim, "run", lambda name, out, params: run(name, out, {**params,
+                                                                              "measures": params["measures"] + more}))
+    m = rails_lost("all", vt, False, RAIL_LOADS[load])
+    after = m["t_under"] - 1e-3
+    figures = (f"OUT from {m['vout_before']:.3f} V to {m['vout_pk']:.2f} V, under 1 V again {after * 1e3:.1f} ms after "
+               f"the rails go")
+    assert abs(m["vout_before"]) < 0.05, figures
+    sim.note("vout_pk", m["vout_pk"])
+    sim.note("t_under", after)
+    peak, back = KILL_LOST_RECORDED[vt, load]
+    keep(m["vout_pk"], peak, 0.1, figures)
+    keep(after, back, 1e-3, figures)
+    if m["vout_pk"] >= 1.0:
+        raise KnownOpen(figures)
