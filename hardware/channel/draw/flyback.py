@@ -207,12 +207,12 @@ Back-powering, by hand (models.inc has no input clamps):
     BLEED_REF, and from R420/R421, R427 and R433), and the bench's U1001 and R424 a little more. KILL
     (trips_output) rises only if Q703, on +5V, is off: below 0.146 V at its gate (tests/test_hw_board.py,
     test_kill_rises_with_a_rail_lost). Without a load the clamps held +5V at 0.67 V. R431 = 2.2k holds it at
-    0.111 V, Q703's gate at 0.101 V, with what U402's pull-up and U729 (trips_output) add through V3_BAD and U729's
-    inputs, which is why R436 and R437 are as low as they are; it takes 2.37 mA and 12 mW from +5V in use. The bleed's
-    comparator is unchanged: R431 only loads the rail. GATE_DRV and RECT_DRV may arrive before 10V or +9V3: the
-    UCC27517A's inputs take -6 to 20 V whatever VDD is (SLUSBQ0C p. 4), and its output is held low below its turn-on (p.
-    12); R404 and R408 hold the gates too. The controller's PB6 sees the request's own load only: R414, R415 and R420,
-    0.34 mA at most.
+    0.111 V, Q703's gate at 0.101 V (near-nominal: every resistor 1% low together; 0.104 V with each at its worst), with
+    what U402's pull-up and U729 (trips_output) add through V3_BAD and U729's inputs, which is why R436 and R437 are as
+    low as they are; it takes 2.37 mA and 12 mW from +5V in use. The bleed's comparator is unchanged: R431 only loads
+    the rail. GATE_DRV and RECT_DRV may arrive before 10V or +9V3: the UCC27517A's inputs take -6 to 20 V whatever VDD
+    is (SLUSBQ0C p. 4), and its output is held low below its turn-on (p. 12); R404 and R408 hold the gates too. The
+    controller's PB6 sees the request's own load only: R414, R415 and R420, 0.34 mA at most.
 
 Ripple filter: L401 = 1 µH (FNR5020S1R0MT) with R412 = 100 Ohm across, from MID to MID_F. Ceramics C419-C426,
     8 x 10 µF 1210: 8 x 2.97 = 23.8 µF, at least 22 µF at 32 V. C427 = 47 µF (EEHZC1H470P) in series with

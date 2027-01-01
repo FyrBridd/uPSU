@@ -124,10 +124,12 @@ Trip latch and KILL
     with a sagging +5V. Level 2.483-2.517 V: VREF_T 2.4 mV, offset 4 mV, 5 nA in each 1M of opposite sign 10.2 mV,
     hysteresis 0.6 mV (typical only), rejection 0.2 mV.
     R745, R746 1M: a lost +5V takes 3V3's and VREF_T's current through U729's input clamps, and Q703's gate must stay
-    under 0.146 V. With U402's own pull-up through U729's output it is at 0.101 V (0.070 V without this circuit).
+    under 0.146 V. With U402's own pull-up through U729's output it is at 0.101 V (0.070 V without this circuit),
+    near-nominal: 0.104 V with each resistor at its own worst end.
     C747 100 pF: against edges coupled into a 1M node. 0.113 ms at the longest, so at 3V3's fastest fall, 3.9 V/ms, U729
-    acts at 2.05 V. After an instant step it takes 36-87 µs to 1.7 V or less, and 0.84 ms to 0.5 mV under the level;
-    until then KILL and the rectifier rest on the logic (known open).
+    acts at 2.05 V. The 3.9 V/ms rests on typical bias curves less an allowance; up to 6.9 V/ms it acts by 1.7 V. After
+    an instant step it takes 36-87 µs to 1.7 V or less, and 0.84 ms to 0.5 mV under the level; until then KILL and the
+    rectifier rest on the logic (known open).
     With 3V3 under 1.65 V and +5V between 0.160 V, where Q703 turns off by itself, and 3.10 V, from where V3_BAD is sure
     to turn it off, KILL is not guaranteed (known open: tests/test_hw_board.py).
     V3_BAD's pull-down, R436 beside R437 (751 Ohm), is on the flyback sheet. High, V3_BAD is 2.99 V at least: U729 gives

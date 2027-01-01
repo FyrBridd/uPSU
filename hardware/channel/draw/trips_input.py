@@ -188,8 +188,9 @@ The least period (protection gaps design, section 5.1; Ruling BG)
     either way, or give a short pulse on CYCLE; the gate then gets a short pulse at the most, never drive without a
     ramp. Nor can it keep RUN's own edges. When RUN rises again within 20.0 ns of the start of its clearing, its rise
     may start a pulse. When the gate signal rises within 7.9 ns before RUN's rise (U325's delay) or 10.2 ns after it
-    (while RUN_I is still to follow RUN), that rise may give a whole pulse, a short one or none. And a low of the gate
-    signal shorter than 2.7 ns may not arm U325, so that the rise after it gives no pulse.
+    (while RUN_I is still to follow RUN), that rise may give a whole pulse, a short one or none. Both windows are sums
+    that no test holds, and the 10.2 ns leaves out U325's own settling, up to 7.9 ns more. And a low of the gate signal
+    shorter than 2.7 ns may not arm U325, so that the rise after it gives no pulse.
     Period level: R324 + R325 (5.76k + 10k) over R326 56k || R327 + R328 (2 x 10k; U318 on while no jumper):
         14.737k / 30.497k = 0.4832, V_PERIOD 1.2081 V. Jumper: 56 / 71.76 = 0.7804, 1.9509 V. C333 + C334, 280 pF to
         GNDP. Error: offset 4 mV + |1.65 - 1.21| x 10^(-56/20) = 4.70 mV, and the hysteresis as above.
@@ -215,8 +216,10 @@ The least period (protection gaps design, section 5.1; Ruling BG)
         the ground step. A swept rise is accepted from 56-206 ns after the cycle's end, never with the ramp above the
         blanking level, and gives a whole pulse or none; in the simulation the edge between the two is one instant.
     A train at 4.90 µs is never cut (twenty pulses, both corners), nor one at 5.0 µs. 4.90 µs is the channel
-        controller's 5.0 µs on an oscillator 2% fast; ST gives its HSI16 as 1.56% fast at the most (DS12288 Rev 6,
-        Table 43, p. 120: 16.08 MHz at the factory, +1% from 0 to 85 °C, +0.05% over VDD, multiplied).
+        controller's 5.0 µs on an oscillator 2% fast; ST gives its HSI16 as 1.56% fast at the most over 0 to
+        85 °C and 2.06% over -40 to 125 °C (DS12288 Rev 6, Table 43, p. 120: 16.08 MHz at the factory, +1% or +1.5%,
+        +0.05% over VDD, multiplied). At 2.06% the 5.0 µs is 4.899 µs, still over the 4.85 µs; a train at it passes
+        whole too.
     The gate's own delay: its rise now passes U308, U319, U320, U322 and U324, 8.8-34.1 ns (it was U308 and U310,
         3.1-12.1 ns), and its fall U308, U310 and U324, 4.4-18.3 ns: a pulse reaches the gate up to 15.8 ns shorter
         than the gate signal. The trips' own path to the gate has one gate more (U310, then U324), which is in the
