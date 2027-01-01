@@ -1,6 +1,6 @@
 # μPSU channel module: design
 
-Date: 2026-12-24. Status: approved by the owner on 2026-12-24, with the button's debounce kept beside the button (section 4) and the case's figures read from Hammond's drawings (section 6). The schematics were drawn by 2026-12-26: sections 6 and 12 give the length and the cost that came of them.
+Date: 2026-12-24. Status: approved by the owner on 2026-12-24, with the button's debounce kept beside the button (section 4) and the case's figures read from Hammond's drawings (section 6). The schematics were drawn by 2026-12-26: sections 6 and 12 give the length and the cost that came of them. The [protection gaps design](2026-12-27-protection-gaps-design.md) has since changed the circuits: the connector counts, the length, the part types and the risks below are as drawn on 2026-12-30.
 
 This turns the single-channel test board into a plug-in module that the finished instrument reuses. It revises [the channel board design](2026-12-16-channel-board-design.md) ("the channel design" below) and takes in [the cost-down revision](2026-12-23-channel-board-cost-down-design.md) ("the cost-down"). The channel design stays the authority for what the channel's circuits do. This document changes which board each circuit is on, the board's shape, and how it is tested.
 
@@ -129,7 +129,7 @@ Rules for both:
 
 - **Every signal the module receives whose resting level `pins.csv` gives as low or high has that resistor on the module**, as `pins.md` already requires of the receiving side. With a pin open or no base fitted, the gate is off and the output is off. The debug pins rest at any level, as now.
 - **A signal from the primary controller reaches the module's logic only through a part that passes no current with its supply off**, as now, so a controller that is powered alone cannot lift 3V3P.
-- **Either supply alone is safe.** VIN and 10 V now come from two sources. With VIN alone nothing runs. With 10 V alone, housekeeping and the controllers run and the flyback has nothing to switch. Both cases, and both orders of arrival and removal, leave the gate off or harmless and the output below 1 V. **One part of this is not held** and is known open in the channel design's section 12, where the parts that hold the rest have their rows: a diode on the MOSFET's gate for VIN alone, 10 µF more on VCLK for a step of 10 V, and a supervisor on 10 V that clears RUN as it sags. (Two cases are outside those sums: VIN rising with 10 V held part of the way up, and a short on 10 V.) When VIN returns with the gate commanded, the primary's current rings over the trip's window.
+- **Either supply alone is safe.** VIN and 10 V now come from two sources. With VIN alone nothing runs. With 10 V alone, housekeeping and the controllers run and the flyback has nothing to switch. Both cases, and both orders of arrival and removal, leave the gate off or harmless and the output below 1 V. **One part of this is not held**, the primary's current when VIN returns, and is known open in the channel design's section 12, where the parts that hold the rest have their rows: a diode on the MOSFET's gate for VIN alone, 10 µF more on VCLK for a step of 10 V, and a supervisor on 10 V that clears RUN as it sags. (Two cases are outside those sums: VIN rising with 10 V held part of the way up, and a short on 10 V.) When VIN returns with the gate commanded, the primary's current rings over the trip's window.
 - **10 V may arrive as a step or as a slow ramp.** The converter gave a 4.7 ms soft start; a bench output or the base may not. The start cases are run with 10 V rising in 10 µs, in 4.7 ms and in 100 ms. The module's reservoir on 10 V is what the 3V3P regulator's start draws on, as now.
 - Modules are fitted and removed with the power off.
 - One table, `hardware/channel/connectors.csv`, gives each pin's number, signal and direction. The module, the carrier and later the base are all drawn from it.
@@ -147,7 +147,7 @@ Rules for both:
 | Length | 160.00 or 220.00 mm, ±0.50 mm |
 | End panel | 191.00 × 66.00 mm, 1.63 mm thick, so a 1.6 mm circuit board replaces it directly. Four countersunk holes, 4.19 mm, on 181.50 × 58.02 mm centres |
 
-**Width: 56 mm.** Three modules sit side by side between the ribs' tips, with 2 mm between them and 3 mm to each rib: 178 mm. That leaves 3.5 mm at the drawing's nominal width and 2.3 mm at its narrowest. At 56 mm, T1 (36.4 mm), T2 (9.5 mm) and the isolator (5.4 mm) fit across the barrier strip with 4.7 mm spare, which closes that known-open item.
+**Width: 56 mm.** Three modules sit side by side between the ribs' tips, with 2 mm between them and 3 mm to each rib: 178 mm. That leaves 3.5 mm at the drawing's nominal width and 2.3 mm at its narrowest. At 56 mm, T1 (36.4 mm), T2 (9.5 mm) and the isolator (5.4 mm) fit across the barrier strip with 4.7 mm spare, which closes that known-open item. The MID watcher's optocoupler (4.2 mm) has since joined them: 55.49 mm of the 56 mm, 0.51 mm spare.
 
 **Length: 125 mm is the goal.** With the 10 V converter gone, the connectors added, and the heat copper of the MOSFETs and the LT3081 carried on inner layers, the fit tool's figures come to about 120–135 mm at this width. That is at the edge of the goal, and the layout decides. Up to 150 mm is accepted, and then the case is the 1455U2201BK. **As drawn, the fit tool gives 135.61 mm: 10.61 mm over the goal, inside the limit.** That is with the heat copper on inner layers; with it on the outer layers the sum is 172.68 mm, over the limit, and stays known open.
 
@@ -232,7 +232,7 @@ The cost-down's sections 6 and 7 apply to the module as written: its rules, its 
   | Diodes, inductors, connectors and the rest | 24 | Suppressor, two indicator colours, two inductors, four connectors, fuse holder, button; two pin headers arrive | 15 | 15 |
   | **Total** | **126** | | **110** | **107** |
 
-  The transistors' cap is 9 since the capacitor kit: the one merge left, a single BSS138 type, does not pass (channel design, section 12). The other caps stand, the total among them.
+  The transistors' cap is 9 since the capacitor kit: the one merge left, a single BSS138 type, does not pass (channel design, section 12). The other caps stood, the total among them, until the protection gaps design: the MID watcher's two parts, a shunt reference and an optocoupler, take the cap for integrated circuits from 29 to 30, and the total from 110 to 112. As drawn the module has 41 resistors, 17 capacitors, 30 integrated circuits, 9 transistors and 15 others: 112 of 112 (`tests/test_hw_parts.py`: `test_part_types_stay_under_the_cap`).
 - Three of the cost-down's riskiest changes concerned the 10 V converter and the input damper. They leave with those parts.
 - The load step's driver is a carrier part now, so that change is dropped.
 - The cost-down's rule that known-open figures must not get worse stands. The fit is judged against the new outline (section 6).
@@ -284,7 +284,9 @@ The pounds are at $1.33 to £1, as in the earlier counts. At the European Centra
 
 The count is about £20 over the estimate, most of it ordinary parts.
 
-Two parts have fewer than 50 in stock: the LTC6900IS5 (10) and the LT3081ER (33, and 12 on a reel). The order needs two of each. The alternatives, and every other part with thin stock, are in the channel design, sections 8.1 and 8.2. They are not drawn.
+**As drawn on 2026-12-30** the module has 112 part types and 593 fitted parts by its parts list (110 and 522 when the table was counted). Two more types are about $3.06 (£2.30) of feeder loading an order at the table's rate. The 71 more parts, their joints and the two new parts' prices are not counted: JLCPCB's live quote decides.
+
+Three parts have fewer than 50 in stock on 2026-12-30: the LTC6900IS5 (9), the DAC80502DRX (22) and the LT3081ER (33, and 6 on a reel). The order needs two of each. The alternatives, and every other part with thin stock, are in the channel design, sections 8.1 and 8.2. They are not drawn.
 
 Beside the order: five bare carriers, about £10 with delivery. Through-hole parts for two carriers, about £30–40. The parts fitted by hand (cores, T2, sockets, two Nucleo boards) are about £90, as before.
 
@@ -319,8 +321,8 @@ What the money buys has changed more than the total: it was to be the price of a
 | The module needs a board change after testing, so the two modules are not reused | Accepted. The change is then to a 56 × 125 mm board, not to the instrument |
 | The module comes out longer than 125 mm | The 220 mm case is the agreed fallback |
 | The width between the ribs' tips is measured from the drawing, not dimensioned on it | 2.3 mm of margin at the narrowest. A bought case is measured before the base board is laid out |
-| Two supplies in place of one bring a start or stop that was never checked | Section 5's rules and their tests. Not all of the rules are held: a fast rise of VIN alone, 10 V arriving as a step, 10 V sagging, and VIN returning are each known open (channel design, section 12) |
-| T1's worst leakage puts the clamp at 1.776 W of its 1.8 W, and one of its parts, at their worst split, over 0.9 W; at the modelled floor of its leakage, 0.325 µH, the primary's current rings to 10.67 A with nominal parts and 11.09 A at the high corner, over 10.3 A | Section 8: known open, and settled before layout |
+| Two supplies in place of one bring a start or stop that was never checked | Section 5's rules and their tests. A fast rise of VIN alone, 10 V arriving as a step and 10 V sagging are held since the protection gaps design. VIN returning is still known open: the primary's current rings over the trip's window. VIN rising with 10 V held part of the way up, and a short on 10 V, are not covered (channel design, section 12) |
+| T1's worst leakage puts the clamp at 1.776 W of its 1.8 W, and one of its parts, at their worst split, over 0.9 W; at the modelled floor of its leakage, 0.325 µH, the primary's current rings to 10.67 A with nominal parts and 11.09 A at the high corner, over 10.3 A | Section 8: known open until the leakage is measured on bare boards (D). A position for a third clamp part is drawn, closed in copper. The cases with T1 and the trip both at their worst stay over at any leakage tried, and come back to the owner with the measured figure |
 | Header pins add resistance and inductance in the input path | The flyback's own ceramics stay on the module; the pins carry at most half their rating |
 | The fit depends on inner layers carrying the heat copper | The layout's thermal check, as the channel design's section 6.1. The case now has height for a heat sink on the LT3081 if copper is not enough |
 | The base board later needs a signal the connectors lack | Three spare pins on the input side and one on the isolated side |

@@ -7,7 +7,7 @@ An open source, micro-sized triple bench power supply with three isolated output
 - Full voltage from any USB source. A weaker source gives less current, never less voltage.
 - Isolated channels that software can place in series, in parallel, or as a split supply
 
-**Status: schematics of the channel module and its test carrier.** One 30 V channel has been simulated. Its schematic is drawn as a plug-in module, two of which are meant to become channels 1 and 2 of the finished instrument, and is checked against the simulation and the datasheets. A hand-soldered carrier for testing one module is drawn too. The checks leave a list of known-open items, several of which wait for the owner, and the module's length is not settled. No board has been laid out or built. Do not build from these files.
+**Status: schematics of the channel module and its test carrier.** One 30 V channel has been simulated. Its schematic is drawn as a plug-in module, two of which are meant to become channels 1 and 2 of the finished instrument, and is checked against the simulation and the datasheets. A hand-soldered carrier for testing one module is drawn too. The protection gaps that the first checks found have been worked through on the schematic. A list of known-open items is left (channel board design, section 12): most wait for a measurement on the first boards or a decision by the owner. The module's length is a sum of areas, 135.61 mm of the 150 mm allowed, and the layout decides it. No board has been laid out or built. Do not build from these files.
 
 ## How it works
 
@@ -21,6 +21,7 @@ The idea started from Analog Devices' [CN0508](https://www.analog.com/cn0508).
 | [Simulation results](docs/results/stage1-simulation.md) | What the simulation shows, and part values for the hardware |
 | [Channel board design](docs/superpowers/specs/2026-12-16-channel-board-design.md) | What the channel's circuits do, and every change and known-open item since (section 12) |
 | [Channel module design](docs/superpowers/specs/2026-12-24-channel-module-design.md) | How the channel became a plug-in module: its outline, connectors, carrier and cost |
+| [Protection gaps design](docs/superpowers/specs/2026-12-27-protection-gaps-design.md) | The protection the first schematic lacked, and what was built (its last section) |
 | [Channel module schematic](docs/results/channel-module-schematic.pdf) | All eleven sheets, as a PDF |
 | [Test carrier schematic](docs/results/test-carrier-schematic.pdf) | The board a module is tested on, one sheet, as a PDF |
 
@@ -32,13 +33,13 @@ You need Linux, Python 3.11 or later, GCC, and ngspice 45.2 or later.
 sudo apt install ngspice gcc make python3-venv
 make setup
 make test-unit      # control code only, a few seconds
-make test           # control code and simulations, two hours or more
-make test-hardware  # the schematic's checks, which need KiCad, two to four hours with JOBS=2
+make test           # control code and simulations, several hours
+make test-hardware  # the schematic's checks, which need KiCad, several hours
 ```
 
 The control code in `firmware/ctrl` is plain C. The tests compile the same files into ngspice, so the simulated converter runs the code that the hardware will run.
 
-`make test` runs four simulations at once at low priority. Change `JOBS` in the `Makefile` if your computer has fewer cores.
+`make test` runs four simulations at once at low priority. Change `JOBS` in the `Makefile` if your computer has fewer cores. The last full runs, from 2026-12-30 to 2027-01-01, ran two at once on a computer that was busy with other work: the simulations took about 8 hours and the schematic's checks about 9.
 
 `make test` and `make test-unit` leave out the schematic's checks. `make test-hardware` runs them. It uses KiCad 10 if it is installed, and otherwise the `kicad/kicad:10.0` Docker image.
 

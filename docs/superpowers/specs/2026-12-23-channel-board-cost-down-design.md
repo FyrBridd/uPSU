@@ -167,7 +167,7 @@ After these: 33 IC types from 35, and 9 transistor types from 10. The diodes (12
 
 ## 7. How it is checked
 
-- **The caps are the module's now:** 110 part types in all: 41 resistors, 17 capacitors, 29 integrated circuits, 9 transistors and 15 others (channel module design, section 9). The transistors' cap was 8 and became 9 by the rule in the next point but one: the single BSS138 does not pass. The module stands at 110, with 28 integrated circuits. This document's caps, 126 in all, were for the single-channel board.
+- **The caps are the module's now:** 112 part types in all: 41 resistors, 17 capacitors, 30 integrated circuits, 9 transistors and 15 others (channel module design, section 9). They were 110 and 29 until the MID watcher's two parts (protection gaps design, section 6). The transistors' cap was 8 and became 9 by the rule in the next point but one: the single BSS138 does not pass. The module stood at 110 when this revision was done, with 28 integrated circuits, and is at 112 with 30. This document's caps, 126 in all, were for the single-channel board.
 - **A cap on part types.** A new test in `tests/test_hw_parts.py` counts the fitted order codes in `bom.csv` and fails above the cap, in total and for resistors and capacitors separately. It is written first, at this document's caps, and fails at 162.
 - **When a change fails.** The limit wins over the cap (my call): the change is dropped and the old part stays (rule 4). The builder then looks once for another merge that makes up the count, starting with the cuts not yet taken. If there is none, the cap in the test is set to the count reached, and the miss is reported to the owner with its cost: about £1.40 a part type. The cap never rises for any other reason.
 - **Existing tests, limits unchanged.** A test that names a part or a value follows the drawing. A test that states a limit is not edited. The review of each task checks this in the diff.
@@ -186,7 +186,7 @@ Carried in from the last review, as the first edits (wording only, no verdict ch
 
 ## 8. Expected result
 
-**What came of it, on the module:** 110 part types fitted, and about £675 for five bare modules with two assembled at this document's $1.33 to £1, or about £700 at the rate of 2026-12-24. This is a count from JLCPCB's prices of 2026-12-26, not a quote (channel module design, section 12). Part of the fall is circuits that moved to the base board, not cost-down.
+**What came of it, on the module:** 110 part types fitted (112 since the protection gaps design), and about £675 for five bare modules with two assembled at this document's $1.33 to £1, or about £700 at the rate of 2026-12-24. This is a count from JLCPCB's prices of 2026-12-26, not a quote (channel module design, section 12). Part of the fall is circuits that moved to the base board, not cost-down.
 
 The estimate below was for the single-channel board, before the module.
 

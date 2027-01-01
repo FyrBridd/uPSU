@@ -6,11 +6,11 @@ A simulation only shows what its models contain. These do not include layout, ma
 
 ## Results
 
-Where a test has several cases, the table shows the worst one. `simulation/report.py` writes it. The table is from one complete set of runs on 2026-12-26 and 2026-12-27, made in parts, with the same models throughout. Four of the nine known-open cases are rows of the table. The other five are gate trains: see Hardware trips, below.
+Where a test has several cases, the table shows the worst one. `simulation/report.py` writes it. The table is from one complete set of runs from 2026-12-31 to 2027-01-01, made in parts, with the same models throughout. Four of the 52 known-open cases are rows of the table. The other 48 are gate trains: 30 of the primary's peak current in a burst, 11 of its MOSFET's voltage, 4 of the clamp's heat, 2 of MID's top with its trip failed, and 1 of the peak current at 200 kHz. See Hardware trips, below, and the [channel design](../superpowers/specs/2026-12-16-channel-board-design.md), section 12.
 
 <!-- table begins -->
 
-297 tests passed, 0 failed, 0 skipped, 9 known open.
+387 tests passed, 0 failed, 0 skipped, 52 known open.
 
 | Test | Measured | Limit | Result | Margin | |
 |---|---|---|---|---|---|
@@ -38,8 +38,8 @@ Where a test has several cases, the table shows the worst one. `simulation/repor
 | Source overload at 5 V | Lowest input | ≥ 4.5 V | 4.93 V | 0.427 V | Pass |
 | Source overload at 5 V | Input current | ≤ 1.5 A | 0.471 A | 1.03 A | Pass |
 | Efficiency, 30 V at 1.5 A | From 20 V, flyback VIN to MID | ≥ 90 % | 89.39 % | -0.606 % | **Open** |
-| Efficiency, 30 V at 1.5 A | From 28 V, flyback VIN to MID | ≥ 91.5 % | 91.10 % | -0.405 % | **Open** |
-| Input sheet loss, 30 V at 1.5 A | From 20 V: L101, R102, fuse and reverse protection | ≤ 0.35 W | 0.309 W | 0.041 W | Pass |
+| Efficiency, 30 V at 1.5 A | From 28 V, flyback VIN to MID | ≥ 91.5 % | 91.1 % | -0.405 % | **Open** |
+| Input sheet loss, 30 V at 1.5 A | From 20 V: L101, R102, fuse and reverse protection | ≤ 0.35 W | 0.309 W | 0.0408 W | Pass |
 | Input sheet loss, 30 V at 1.5 A | From 28 V: L101, R102, fuse and reverse protection | ≤ 0.35 W | 0.17 W | 0.18 W | Pass |
 | Primary clamp | Heat at full power, worst of 9 V, 20 V and 29.4 V in | ≤ 1.8 W | 1.78 W | 0.0228 W | Pass |
 | Isolated rails lost | Highest output, MID at 32 V and nothing connected | ≤ 1 V | 0.498 V | 0.502 V | Pass |
@@ -65,7 +65,7 @@ Where a test has several cases, the table shows the worst one. `simulation/repor
 
 **Open**, Efficiency, 30 V at 1.5 A, From 20 V, flyback VIN to MID: the interlock on the channel board makes the dead times, 267 ns after the gate and 226 ns before it at nominal (454 and 328 ns at worst), and Q402's body diode carries for them; at the worst pair the stage reads 89.13%; no timer can reach the limit, so the choice is the owner's (Ruling AS).
 
-**Open**, Efficiency, 30 V at 1.5 A, From 28 V, flyback VIN to MID: the interlock on the channel board makes the dead times, 267 ns after the gate and 226 ns before it at nominal (454 and 328 ns at worst), and Q402's body diode carries for them; at the worst pair the stage reads 90.87%; no timer can reach the limit, so the choice is the owner's (Ruling AS).
+**Open**, Efficiency, 30 V at 1.5 A, From 28 V, flyback VIN to MID: the interlock on the channel board makes the dead times, 267 ns after the gate and 226 ns before it at nominal (454 and 328 ns at worst), and Q402's body diode carries for them; at the worst pair the stage reads 90.86%; no timer can reach the limit, so the choice is the owner's (Ruling AS).
 
 <!-- table ends -->
 
@@ -154,8 +154,8 @@ These margins fell by more than a third. The older figures are from earlier runs
 
 - Primary MOSFET voltage with a drive stuck on: from 16.5 V to 10.6 V of margin, because the clamp rose from 42 V to 49 V.
 - Phase margin over the MID capacitor's tolerance: from 27.5° to 17.5°. The tested range also changed, from −30% to +20% to −23% to +32%.
-- Efficiency, read from the flyback's drawn VIN to MID with the dead times of the interlock as drawn, misses its limits by 0.56 points at 20 V and 0.35 points at 28 V. It missed them by 0.27 and 0.12 points before T1's leakage rose from 0.40 to 0.43 µH in the model. These two rows are known open, for the owner to decide (Ruling AS, channel design section 10).
-- Clamp heat: from 0.17 W to 0.02 W of margin since the last version of this page, because of the same rise in leakage.
+- Efficiency, read from the flyback's drawn VIN to MID with the dead times of the interlock as drawn, misses its limits by 0.61 points at 20 V and 0.40 points at 28 V. It missed them by 0.27 and 0.12 points before T1's leakage rose from 0.40 to 0.43 µH in the model. These two rows are known open, for the owner to decide (Ruling AS, channel design section 10).
+- Clamp heat: from 0.17 W to 0.02 W of margin, because of the same rise in leakage.
 - Full voltage through a long cable, from 5 V, 1.5 A: it passed at 0.40 µH and is known open at 0.43 µH, for the firmware plan.
 
 The fall time improved, from 126 ms to 104 ms. The output capacitor is smaller (22 µF, not 27 µF), so it has less charge to lose.
