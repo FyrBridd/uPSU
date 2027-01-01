@@ -229,7 +229,9 @@ def rails_lost(circuit, **kw):
 @pytest.mark.parametrize("failsafe,ok", [(1, True), (0, False)])
 def test_output_stays_off_when_the_isolated_rails_are_lost(circuit, failsafe, ok):
     """MID holds 32 V in 300 uF and nothing is connected to the output. The LT3081 passes its
-    worst-case 5 mA. Without the fail-safe load the output would rise, so the test checks that too."""
+    worst-case 5 mA. Without the fail-safe load the output would rise, so the test checks that too.
+    ASSUMED: KILL comes up as the rails go and stays up, which a housekeeping stop does not guarantee
+    (tests/test_hw_linear.py::test_output_stays_below_1v_with_rails_lost)."""
     m = rails_lost(circuit, failsafe=failsafe)
     assert (m["vout_pk"] < 1.0) == ok
     assert m["set_pk"] < .3  # the kill transistor holds SET; the dead amplifiers are open

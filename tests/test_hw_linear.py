@@ -631,6 +631,10 @@ meas tran vamp_min min v(xlin.vamp) from=1m to={stop!r}"""
 @pytest.mark.parametrize("rail,kill", [("+5V", True), ("-5V", False), ("all", True)])
 def test_output_stays_below_1v_with_rails_lost(rail, kill, vt, load):
     """+5V or every rail lost: trips_output raises KILL. -5V lost: KILL stays low, and the depletion MOSFET on SET
-    holds it once -5V has fallen."""
+    holds it once -5V has fallen.
+    ASSUMED with every rail lost: KILL is up 10 µs after the rails go and stays up. After a housekeeping stop that is not
+    guaranteed while +5V is between 0.160 and 3.10 V with 3V3 bad, a band that +5V may come to rest in if U604 goes on
+    conducting (tests/test_hw_board.py::test_kill_while_both_rails_fall_together). Once -5V has gone SET is held without
+    KILL; that it has gone by then is not shown here."""
     m = rails_lost(rail, vt, kill, RAIL_LOADS[load])
     assert m["vout_pk"] < 1.0 and m["set_pk"] < .3

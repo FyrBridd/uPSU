@@ -651,7 +651,10 @@ def test_how_long_5v_may_lag_before_the_first_pulse_is_short(nl):
 
 @pytest.mark.parametrize("corner", CORNERS)
 def test_commands_without_their_drivers_rail_leave_the_gates_off(nl, corner):
-    """BLEED_CMD high with +5V absent; GATE_DRV and RECT_DRV high with 10V and +9V3 absent."""
+    """BLEED_CMD high with +5V absent; GATE_DRV and RECT_DRV high with 10V and +9V3 absent.
+    Absent is 0 V here. That is ASSUMED for a housekeeping stop: if U604 goes on conducting, +9V3 and +5V may rest at
+    up to 1.39 V (tests/test_hw_board.py::test_kill_while_both_rails_fall_together), where only the drivers' lockout
+    holds the gates (test_the_bleeds_driver_is_supplied_and_rests_off)."""
     supplies = f"V10 v10 0 0\nV9 v9 0 0\nV5 v5 0 0\nV3 v3 0 {CORNERS[corner]['v3']}"
     request = "Vreq req 0 {high}\nVg gd 0 3.3\nRg1 gd gdrv 1\nRg2 gd rdrv 1"
     m = run(nl, corner, request, supplies=supplies, stop=0.05, step=1e-4, measures="\n".join([
