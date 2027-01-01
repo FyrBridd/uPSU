@@ -210,7 +210,8 @@ TRAIN_OPEN = (f"known open: at {LEAKAGE_FLOOR} µH, the modelled floor of T1's l
               "current to 10.62 A about 170 ns after turn-on (read from a waveform; no test holds the timing), over the "
               "window's 10.3 A and under T1's 11.4 A point. At 158 ns, and at 0.43 µH, it stays inside. A measured "
               "leakage of 0.41 µH or more would close it: in trial runs in steps of 0.01 µH, that no test holds, it "
-              "read 10.31 A at 0.40 µH and 10.29 A at 0.41 µH")
+              "read 10.31 A at 0.40 µH and 10.29 A at 0.41 µH. That is nominal parts with no load on MID; with a "
+              "load, or at the high corner, it goes to 11.14 A (TRAIN_MORE_RECORDED)")
 # The same at the least period, by (leakage, blanking, corner, load in A, train). Simulated; the model's blanking is 62 ns
 # long (above). T1's leakage is to be measured, but 0.43 µH, the highest modelled, does not close it
 BURST_RECORDED = {
@@ -361,6 +362,43 @@ def test_at_200_khz_the_primary_stays_inside_the_trip_window(leakage, blanking):
     inside_the_window(m["i_pk"], TRAIN_RECORDED.get((leakage, blanking)), figures)
 
 
+# The same train with the load of BURST_LOADS and the bleed, and at the high corner, where the nominal case above has
+# neither. By (leakage, blanking, corner, load in A): the peak, A, where it passes WINDOW. Simulated over TRAIN_RUN, s,
+# as a load holds MID low for longer
+TRAIN_RUN = 1e-3
+TRAIN_MORE_RECORDED = {
+    (LEAKAGE_FLOOR, "317n", "nominal", 2.2): 10.82, (0.43, "317n", "nominal", 2.2): 10.30,
+    (LEAKAGE_FLOOR, "158n", "high-0nH", 0.0): 10.87, (LEAKAGE_FLOOR, "158n", "high-0nH", 2.2): 10.87,
+    (LEAKAGE_FLOOR, "317n", "high-0nH", 0.0): 11.06, (LEAKAGE_FLOOR, "317n", "high-0nH", 2.2): 11.14,
+    (0.43, "158n", "high-0nH", 0.0): 10.71, (0.43, "158n", "high-0nH", 2.2): 10.72,
+    (0.43, "317n", "high-0nH", 0.0): 10.73, (0.43, "317n", "high-0nH", 2.2): 10.77,
+    (LEAKAGE_FLOOR, "158n", "high-1nH", 0.0): 10.81, (LEAKAGE_FLOOR, "158n", "high-1nH", 2.2): 10.82,
+    (LEAKAGE_FLOOR, "317n", "high-1nH", 0.0): 10.97, (LEAKAGE_FLOOR, "317n", "high-1nH", 2.2): 11.09,
+    (0.43, "158n", "high-1nH", 0.0): 10.55, (0.43, "158n", "high-1nH", 2.2): 10.55,
+    (0.43, "317n", "high-1nH", 0.0): 10.93, (0.43, "317n", "high-1nH", 2.2): 11.13}
+TRAIN_MORE_OPEN = ("known open, for the owner: firmware's normal 200 kHz, with its longest pulse, into an empty MID rings the "
+                   "primary's current over the window's 10.3 A with 2.2 A and the bleed on MID at the longest blanking "
+                   "(nominal parts: 10.82 A at 0.325 µH of leakage, 10.301 A at 0.43 µH, 1 mA over), and at the high "
+                   "corner in every case: 10.55-11.06 A with no load, 10.55-11.14 A with it. 11.13 A at 0.43 µH, so no "
+                   "leakage modelled closes it. All are under T1's 11.4 A point")
+TRAIN_MORE = [(leakage, blanking, corner, iload) for corner in ("nominal", *HIGH_SHUNT) for iload in (0.0, 2.2)
+              for leakage in LEAKAGES for blanking in BLANKINGS if corner != "nominal" or iload]
+
+
+@pytest.mark.parametrize("leakage,blanking,corner,iload", [
+    pytest.param(*c, id="{}-{}-{}-{}A".format(*c), marks=[pytest.mark.xfail(strict=True, raises=KnownOpen,
+                                                                            reason=TRAIN_MORE_OPEN)]
+                 if c in TRAIN_MORE_RECORDED else []) for c in TRAIN_MORE])
+def test_at_200_khz_the_primarys_peak_with_a_load_and_at_the_high_corner(leakage, blanking, corner, iload):
+    """Firmware's normal rate, and its longest pulse, from an empty MID: with 2.2 A and the bleed on MID, at the high
+    corner (HIGH_L, HIGH_TRIP, HIGH_SHUNT), and with both. The peak only: the clamp's heat under a load is not held
+    here."""
+    m = gate_rate(FIRMWARE_ON, 5e-6, blanking, leakage, iload=iload, bleed=iload > 0, high=HIGH_SHUNT.get(corner),
+                  stop=TRAIN_RUN)
+    figures = f"primary peak {m['i_pk']:.3f} A against {WINDOW} A and T1's {T1_POINT} A; MID up to {m['mid_pk']:.2f} V"
+    inside_the_window(m["i_pk"], TRAIN_MORE_RECORDED.get((leakage, blanking, corner, iload)), figures)
+
+
 @pytest.mark.parametrize("blanking", BLANKINGS)
 @pytest.mark.parametrize("leakage", LEAKAGES)
 def test_a_1_mhz_gate_train_keeps_the_power_stage_inside_its_ratings(leakage, blanking):
@@ -383,10 +421,12 @@ def test_a_1_mhz_gate_train_keeps_the_power_stage_inside_its_ratings(leakage, bl
 # It ends at 10 ms.
 PULSE_KW = ((1e-6, 28.0), (1e-5, 11.0), (1e-4, 4.0), (1e-3, 1.5), (1e-2, 0.5))
 PULSE_DERATE = 0.6      # Fig. 3 (p. 4), read from the graph: what is left for a junction that starts at 150 °C
+# (drawn to 60.3% there, then straight down to nothing). The worse part starts cooler, at about 104 °C: the board's 90
+# °C and 0.932 W through 15 K/W to its leads (p. 1, typical), where the curve gives about 75%
 
 
 def pulse_joules(seconds: float) -> float:
-    """The energy one SMCJ20A may take in one pulse of this length that starts at a junction of 150 °C."""
+    """The energy one SMCJ20A may take in one pulse of this length that starts at a junction of 150 °C or less."""
     s = min(seconds, PULSE_KW[-1][0])
     kw = 10 ** np.interp(math.log10(s), [math.log10(x) for x, _ in PULSE_KW], [math.log10(y) for _, y in PULSE_KW])
     return float(kw) * 1e3 * PULSE_DERATE * s

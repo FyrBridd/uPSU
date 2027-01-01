@@ -672,8 +672,10 @@ def test_output_with_every_rail_lost_and_kill_not_held(monkeypatch, vt, load):
     What ends it: -5V goes, and Q802 (gate on -5V) then holds SET; OUT falls through Q803 and the sense dividers. No
     test shows that -5V has gone before KILL may be lost.
 
-    Not simulated: KILL up at first and lost 10 or 30 ms into the run; those trial runs did not converge. Nor a low
-    set-point that the DACs keep: the harness has no parameter for it (bench check, channel design section 7.1)."""
+    Not simulated: KILL up at first and lost 10 or 30 ms into the run; those trial runs did not converge. In trial runs
+    that no test holds, with KILL up as the rails go and low again 1 ms later, for good, OUT still peaked at 15.2-29.0
+    V. A low set-point that the DACs keep is not held by any test either: the trial runs above are all there is (bench
+    check, channel design section 7.1)."""
     run = sim.run
     more = """
 meas tran vout_before find vout at=0.99m

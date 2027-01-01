@@ -452,12 +452,20 @@ def test_the_drains_fastest_edge_is_inside_the_optocouplers_immunity(leakage, co
 def test_a_slow_rise_of_mid_clears_run_once(nl, slope, ripple):
     """Toshiba asks for LED edges under 0.5 µs (p. 3, note 1), and the reference is slower, so the optocoupler's output may
     chatter as the LED's current passes its threshold. The three drawn sheets together, MID rising slowly through the
-    level, with its 200 kHz ripple (50 mV at the most, tests/test_power_stage.py) or without: whatever MID_OVER_N does,
-    RUN falls once and stays low, and it falls before MID is 40 V."""
+    level, with its 200 kHz ripple (50 mV at the most, tests/test_power_stage.py) or without: RUN falls once, before MID
+    is 40 V, and stays low.
+
+    RUN_SET is high from before the crossing on, which must not set RUN again, and rises anew once MID is well over the
+    level, which must do nothing while MID_OK is low. In none of these runs does MID_OK chatter: it falls once, and the
+    test holds that, so what the latch does with a MID_OK that falls and rises again is not shown here
+    (tests/test_hw_trips_input.py: test_mid_over_clears_run_until_a_new_edge). The reference is the library's model
+    (ATL431LIB in models.inc), which is typical and far faster than response()'s estimate: a slower part lets MID rise
+    further before RUN falls, which this test does not cover."""
     link = netlist.read(trips.LINK_SHEET)
     from test_hw_link import PORTS as LINK_PORTS
     start = level(nl, 1) - 2.5 if slope < 5e3 else 35.0
     stop = 3.0 / slope + 20e-6
+    again = stop - 5e-6         # s: RUN_SET's second rise, with MID 3 V over its start
     nodes = {"3V3P": "v3p", "GNDP": "0", "COM": "0", "3V3": "v3", "GATE_P": "lk_gate_p"}
     own = ("MID", "MID_OVER_N")
     at = [p.lower() if p in own else nodes.get(p, "lk_" + p.lower()) for p in LINK_PORTS]
@@ -468,12 +476,15 @@ def test_a_slow_rise_of_mid_clears_run_once(nl, slope, ripple):
              "Rlk_gate lk_gate_p 0 1e6"]
     w = trips.trace(netlist.read(trips.SHEET), ["RUN", "MID_OK"], repr(stop), extra="\n".join(lines),
                     through_inlet=nl, tmax="100n",
-                    drives={"RUN_SET": trips.SET, "RUN_OFF": "0", "TEST_FITTED": "0"})
-    up, down = trips.edges(w, "RUN")
-    assert len(up) == 1 and len(down) == 1, (up, down)
-    fell = start + slope * (down[0] - 10e-6)
-    ok_down = trips.edges(w, "MID_OK")[1]
+                    drives={"RUN_SET": f"PWL(0 0 0.2u 0 0.202u 3.3 {again - 2e-6} 3.3 {again - 1.998e-6} 0 "
+                                       f"{again} 0 {again + 2e-9} 3.3)", "RUN_OFF": "0", "TEST_FITTED": "0"})
+    ok_up, ok_down = trips.edges(w, "MID_OK")
     sim.note("mid_ok_falls", len(ok_down))
+    assert len(ok_down) == 1 and not [t for t in ok_up if t > ok_down[0]], f"MID_OK chatters: {ok_up}, {ok_down}"
+    assert ok_down[0] < again - 2e-6, "MID_OK is low before RUN_SET rises anew"
+    up, down = trips.edges(w, "RUN")
+    assert len(up) == 1 and len(down) == 1 and w["RUN"][-1] < 0.8, (up, down)
+    fell = start + slope * (down[0] - 10e-6)
     assert WATCH_NEVER < fell < MID_MAX, f"RUN cleared at {fell:.2f} V"
 
 

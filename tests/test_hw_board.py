@@ -1486,8 +1486,10 @@ def mid_energy(nl) -> tuple[float, float]:
 
 
 def fastest_fall(nl) -> float:
-    """V/s: 3V3's fastest fall once its regulator has stopped: its ceramics at their least, the board's most current. A
-    short from 3V3 to COM is faster, and is not covered."""
+    """V/s: 3V3's fastest fall once its regulator has stopped: its ceramics at their least, the board's most current. An
+    estimate: the ceramics' least rests on typical bias curves less an allowance (hw_common.ceramic). V3_BAD's
+    comparator would still act by 1.7 V at 6.9 V/ms, by the sum of test_a_lost_3v3_on_its_own.
+    A short from 3V3 to COM is faster, and is not covered."""
     c = sum(si(p.value, "F") * ceramic(p, RAILS["3V3"][1])[0] for p in nl.between("3V3", "COM") if kind(p) == "C")
     return dict(rails.BOARD)["3V3"] / c
 
@@ -1920,8 +1922,8 @@ def test_a_step_of_3v3_leaves_kill_and_the_rectifier_to_the_logic(two, volts):
     """3V3 stepped in 1 µs from its highest to 0 V, to 1.7 V, or to 0.5 mV under the comparator's level at its
     highest, with the logic at its worst from before the step on (against()): TRIP_OK high and RECT_DRV switching,
     every 1 µs here, so that the gate's last pulse is timed that closely. KILL must be at 2.5 V and the gate under its
-    MOSFET's least threshold from the step on, and are not until V3_BAD has answered. At 0 V no output on 3V3 can stay
-    high; that case is the worst on paper only."""
+    MOSFET's least threshold from the step on, but for the KILL_SETTLES that KILL takes to rise by itself, and are not
+    until V3_BAD has answered. At 0 V no output on 3V3 can stay high; that case is the worst on paper only."""
     nt = two[0]
     to = trips.bad_level(nt, 1) - trips.HYST - 0.5e-3 if volts == "level" else float(volts)
     top, t0 = trips.V3V3[1], 20e-6
@@ -1940,7 +1942,8 @@ meas tran m_gate max v({gate}) from={t0} to={end}""", end, 1 if volts == "level"
     keep(late_kill, kill, 2e-6, figures)
     keep(late_gate, last, 2e-6, figures)
     keep(m["m_gate"], high, 0.05, figures)
-    if late_kill > 0 or (late_gate > 0 and m["m_gate"] >= RECT_VTH_LEAST):
+    # KILL takes up to KILL_SETTLES to rise however soon V3_BAD answers
+    if late_kill > KILL_SETTLES or (late_gate > 0 and m["m_gate"] >= RECT_VTH_LEAST):
         raise KnownOpen(figures)
 
 
@@ -1951,7 +1954,10 @@ def test_3v3_resting_at_the_level_never_pulses_the_rectifier(two, rate, way):
     back, with the logic as drawn: RECT_CMD switching all the while and TRIP_RESET rising every 50 µs, so that the latch
     is cleared whenever it can be. While the supervisor holds the latch set the rectifier's gate does not rise, and KILL
     is not low. The supervisor's release is shortened to 50 µs (120 ms at least, SLVS228D p. 6), so that the fast sweep
-    up reaches it: there the latch clears and KILL falls, as it should."""
+    up reaches it: there the latch clears and KILL falls, as it should.
+
+    The first KILL_SETTLES after the latch is held set are left out, for KILL to rise, and for the rectifier's gate as
+    well: what the gate does in those 40 µs is not held here."""
     nt = two[0]
     top = trips.V3V3[1]
     if rate == "1 V/s":
@@ -2026,6 +2032,8 @@ def test_kill_is_up_outside_the_band_of_5v(nl):
     (gate,) = {nl.on(q, "G") for q in kill_chain(nl)} - {nl.name("TRIP_OK")}
     pull_up = Network(nl, "+5V", gate).least
     assert high <= trips.V5V[0]
+    # the MOSFET that V3_BAD turns on is drawn and fitted, from Q703's gate to COM
+    assert held_by_v3_bad(nl, gate, LVC_MIN) is not None, f"nothing that V3_BAD drives holds {gate} down"
     for v5 in (high, *trips.V5V):
         assert min(v5 - flyback.TLV_OUT[1], flyback.TLV_OUT[0] * Network(nl, "V3_BAD", "COM").least) >= BSS138_ON[0]
         assert v5 * BSS138_ON[1] / (pull_up + BSS138_ON[1]) <= limit
